@@ -1,10 +1,14 @@
 # Status
-Current phase: 0 - Accounts and setup
-Last completed step: (none)
-Next step: 0.4 - Prepare the backend repository
+Current phase: 1 - Frontend shell, auth and schema
+Last completed step: 0.5 - Verification (Phase 0 done)
+Next step: 1.1 - Plan the frontend (Lovable, plan mode)
 Open issues:
-- (none)
+- Dependabot opened three GitHub Actions update pull requests; review and merge them once CI exists (Phase 2).
+- Anthropic dev key expires about 90 days after 30 Nov 2026: replace it in .env and Render before then.
+- Google Cloud free trial ends 1 Mar 2027: decide before then whether to upgrade so the demo keeps running.
+- Build guide corrections pending: strip the BOM PowerShell adds in step 0.4; replace the /agents check in 0.5 and 2.1b (the command was removed from Claude Code).
 
 ## Phase log
 | Phase | Completed | Verification | Notes |
 |---|---|---|---|
+| 0 - Accounts and setup | 2026-11-30 | 0.5 checklist passed: accounts, Supabase settings, budgets, kit committed, session context and supabase-dev MCP working | See build log 2026-11-30 |
