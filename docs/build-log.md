@@ -74,3 +74,48 @@ database. Leaked password protection is off: it is an Auth setting, not a migrat
 belongs on the launch checklist.
 Consequence: step 1.3 is complete. TD-010, TD-011 and TD-012 (the rls_auto_enable revoke and
 MAINTAIN in both revokes) go into one Phase 2 migration.
+
+## 2026-11-30 - Step 2.1: backend skeleton
+Context: first Python code. uv project (Python 3.12), settings, app factory, Supabase JWT
+verification, a lazily opened database pool, GET /health, /health/db and /api/me, and
+failure-path tests. Build Guide Appendices B to E copied into docs/build-guide-appendices.md.
+Decision: the error shape is Appendix C's, plus one code agreed with the owner:
+503 service_unavailable for a database or JWKS endpoint that is unreachable or too slow
+(Appendix C had no code for a non-LLM dependency outage). Environment variable names are
+exactly Appendix B's; the additions are timeouts only (JWKS_TIMEOUT_S, DB_CONNECT_TIMEOUT_S,
+DB_POOL_TIMEOUT_S, DB_STATEMENT_TIMEOUT_S, HTTP_TIMEOUT_S, ANTHROPIC_TIMEOUT_S). Appendix B has
+no PORT or LOG_LEVEL: settings ignore PORT (the container passes it to uvicorn) and derive the
+log level from APP_ENV. uvicorn was added as a dependency (the documented run command needs it).
+JWT: app/auth/jwks.py caches the key set for 10 minutes and calls the JWKS endpoint at most
+once per 60 seconds, counting every attempt, successful or not (owner requirement: random kid
+values must not make every request call Supabase). PyJWT 2.15's own cooldown_duration was tried
+first, but it counts only successful fetches, so during an outage every unknown kid still
+called Supabase while holding a client-wide lock; PyJWKClient is now used only for its HTTP
+fetch with the configured timeout. Keys are never served past the cache lifetime, so a revoked
+key stops working within 10 minutes; PyJWT's per-key cache (cache_keys) stays off because it
+never expires. A missing kid is rejected before any fetch. HS256 is accepted only when
+SUPABASE_JWT_SECRET is set (at least 32 bytes; a blank value means unset). A token without an
+is_anonymous claim is treated as a guest (fail closed).
+Database: the pool is created on the first connection() call (min 1, max 4, prepared
+statements off for the transaction pooler); the statement timeout is set per transaction with
+set_config(..., true) because session settings do not survive the transaction pooler.
+Every /api route is protected by a router-level dependency, and a test walks openapi.json to
+prove it. The app factory lives in app/factory.py so tests can import it without app/main.py
+building the default app from the environment.
+Consequence: FastAPI 0.165 nests included routers, so the request log builds the route
+template from the path and path_params (ids never reach the logs). httpx and httpcore loggers
+are set to WARNING because they log full URLs at INFO. Two pre-existing ruff findings in the
+kit's scripts were fixed (zip strict, an S608 false positive on a regex). scripts/export_openapi.py
+was missing although /regenerate-api-types uses it; added. /api/me usage counts are
+placeholders (TD-013).
+Security review (security-reviewer, same day): no blockers; four should-fix items fixed before
+the first commit: the JWKS cooldown above; a non-JSON or empty JWKS response and InvalidKeyError
+returned 500 (now 503 and 401); a blank SUPABASE_JWT_SECRET enabled HS256 with an empty key and
+.env.example did not load (env_ignore_empty, minimum length); guest detection failed open on a
+missing is_anonymous claim. Low items fixed: the request log uses the matched route template
+(no ids even for uppercase UUIDs), 422 messages shorten and cap client-chosen field locations,
+openapi.json is not served outside development, and pool close runs off the event loop.
+Deferred: exception text in logged tracebacks (TD-014); the user-id hash in logs is an unkeyed
+truncated SHA-256 (accepted: a keyed hash needs a new secret variable outside Appendix B, and
+the logs hold no other personal data); unmapped HTTP statuses become 500 until the upload
+routes map 400 and 413 to invalid_file and file_too_large.

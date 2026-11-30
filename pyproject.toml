@@ -1,4 +1,39 @@
-# Merge into pyproject.toml at Build Guide Step 2.1b (Claude Code does this).
+[project]
+name = "retailinsight-api"
+version = "0.1.0"
+description = "RetailInsight AI backend: FastAPI, pandas analytics and AI orchestration"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "anthropic>=2.14.0",
+    "babel>=2.19.0",
+    "fastapi>=0.165.0",
+    "holidays>=0.109",
+    "httpx>=0.29.0",
+    "numpy>=2.5.5",
+    "openpyxl>=3.1.5",
+    "pandas>=3.1.2",
+    "psycopg[binary,pool]>=3.3.9",
+    "pyarrow>=26.0.1",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.3",
+    "pyjwt[crypto]>=2.15.1",
+    "scipy>=1.18.1",
+    "tzdata>=2026.6",
+    "uvicorn>=0.55.0",
+]
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.170.27",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+]
+
+[tool.uv]
+package = false
 
 [tool.ruff]
 line-length = 100
@@ -26,8 +61,14 @@ max-statements = 50
 "scripts/**" = ["T201", "S603", "S607", "S310"]
 ".claude/hooks/**" = ["T201", "S603", "S607"]
 
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+
 [tool.pytest.ini_options]
-addopts = "-ra"
+addopts = "-ra --strict-markers"
+testpaths = ["tests"]
 markers = [
     "slow: long-running tests",
     "db: needs the development database",

@@ -1,0 +1,142 @@
+"""Application settings: every environment variable, read once through pydantic-settings.
+
+Variable names follow Build Guide Appendix B (docs/build-guide-appendices.md); the *_TIMEOUT_S
+settings are additions so every external call has an explicit, configurable timeout.
+Secrets are SecretStr and never logged.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Annotated, Literal
+from urllib.parse import urlsplit
+from uuid import UUID
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1"})
+
+# How long the JWK Set stays cached, and the minimum gap between refetches triggered by a
+# token whose key id is not in the cached set (stops random kid values from making every
+# request call Supabase).
+JWKS_CACHE_SECONDS = 600
+JWKS_UNKNOWN_KID_COOLDOWN_SECONDS = 60
+
+
+def _split_csv(value: object) -> object:
+    if isinstance(value, str):
+        return [part.strip() for part in value.split(",") if part.strip()]
+    return value
+
+
+def _check_origin(origin: str) -> str:
+    if origin == "*" or "*" in origin:
+        raise ValueError("CORS_ORIGINS must list exact origins; wildcards are not allowed")
+    parts = urlsplit(origin)
+    exact = f"{parts.scheme}://{parts.netloc}"
+    if parts.scheme not in ("http", "https") or not parts.netloc or origin != exact:
+        raise ValueError(
+            f"CORS origin {origin!r} must be scheme://host[:port] with no path or trailing slash"
+        )
+    if parts.scheme == "http" and parts.hostname not in LOCAL_HOSTS:
+        raise ValueError(f"CORS origin {origin!r} must use https (http only for localhost)")
+    return origin
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+        env_ignore_empty=True,  # VAR= means "unset", not an empty value
+    )
+
+    app_env: Literal["development", "production", "test", "smoke"] = "development"
+    cors_origins: Annotated[list[str], NoDecode]
+
+    supabase_url: str
+    supabase_secret_key: SecretStr
+    supabase_jwt_secret: SecretStr | None = None
+    database_url: SecretStr
+    storage_bucket: str = "datasets"
+
+    anthropic_api_key: SecretStr
+    anthropic_model: str = "claude-opus-5-5"
+    llm_effort: Literal["low", "medium", "high"] = "medium"
+    llm_max_tokens: int = Field(default=16000, gt=0)
+    prompt_version: str = "v1"
+
+    max_csv_mb: int = Field(default=10, gt=0)
+    max_xlsx_mb: int = Field(default=5, gt=0)
+    max_rows: int = Field(default=50000, gt=0)
+    max_columns: int = Field(default=100, gt=0)
+
+    daily_questions_registered: int = Field(default=30, ge=0)
+    daily_questions_guest: int = Field(default=15, ge=0)
+    daily_uploads: int = Field(default=10, ge=0)
+    global_daily_questions: int = Field(default=150, ge=0)
+
+    demo_dataset_id: UUID | None = None
+    admin_user_ids: Annotated[list[UUID], NoDecode] = []
+
+    # Timeouts in seconds for every external call.
+    jwks_timeout_s: float = Field(default=5.0, gt=0)
+    db_connect_timeout_s: float = Field(default=5.0, gt=0)
+    db_pool_timeout_s: float = Field(default=5.0, gt=0)
+    db_statement_timeout_s: float = Field(default=15.0, gt=0)
+    http_timeout_s: float = Field(default=10.0, gt=0)
+    anthropic_timeout_s: float = Field(default=60.0, gt=0)
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _parse_origins(cls, value: object) -> object:
+        return _split_csv(value)
+
+    @field_validator("cors_origins")
+    @classmethod
+    def _validate_origins(cls, value: list[str]) -> list[str]:
+        if not value:
+            raise ValueError("CORS_ORIGINS must list at least one origin")
+        return [_check_origin(origin) for origin in value]
+
+    @field_validator("admin_user_ids", mode="before")
+    @classmethod
+    def _parse_admins(cls, value: object) -> object:
+        return _split_csv(value)
+
+    @field_validator("supabase_jwt_secret")
+    @classmethod
+    def _validate_jwt_secret(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value().encode("utf-8")) < 32:
+            raise ValueError("SUPABASE_JWT_SECRET must be at least 32 bytes (or unset)")
+        return value
+
+    @field_validator("supabase_url")
+    @classmethod
+    def _validate_supabase_url(cls, value: str) -> str:
+        value = value.strip().rstrip("/")
+        parts = urlsplit(value)
+        local_http = parts.scheme == "http" and parts.hostname in LOCAL_HOSTS
+        if not parts.netloc or (parts.scheme != "https" and not local_http):
+            raise ValueError("SUPABASE_URL must be an https URL (http only for localhost)")
+        return value
+
+    @property
+    def jwt_issuer(self) -> str:
+        return f"{self.supabase_url}/auth/v1"
+
+    @property
+    def jwks_url(self) -> str:
+        return f"{self.supabase_url}/auth/v1/.well-known/jwks.json"
+
+    @property
+    def log_level(self) -> str:
+        return "DEBUG" if self.app_env == "development" else "INFO"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Settings from the environment and .env; required values are validated here."""
+    return Settings()  # type: ignore[call-arg]  # values come from the environment
