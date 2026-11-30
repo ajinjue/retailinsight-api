@@ -6,6 +6,7 @@ Open issues:
 - Dependabot opened three GitHub Actions update pull requests; review and merge them once CI exists (Phase 2).
 - Anthropic dev key expires about 90 days after 30 Nov 2026: replace it in .env and Render before then.
 - Google Cloud free trial ends 1 Mar 2027: decide before then whether to upgrade so the demo keeps running.
+- Before launch (Phase 7-8): set up custom SMTP (for example Resend, needs a domain) on the demo project, so emails come from "RetailInsight AI" and templates become editable; the built-in Supabase email has a fixed sender, low hourly limits and is for testing only.
 - Build guide corrections pending: strip the BOM PowerShell adds in step 0.4; replace the /agents check in 0.5 and 2.1b (the command was removed from Claude Code).
 
 ## Phase log
