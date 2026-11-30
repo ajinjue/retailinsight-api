@@ -1,0 +1,29 @@
+# AI orchestration rules
+- Use the official anthropic SDK. Model, effort and limits come only from settings.
+- tool_choice auto with strict schemas generated from the Pydantic models; never force a tool.
+- Recorded responses in tests/cassettes/ come from real calls (eval/run_eval.py --live
+  --record, run by
+  the owner), never written by hand. /release runs the three smoke items for real.
+- Set the Anthropic client timeout and max_retries explicitly; mypy checks SDK calls against
+  the SDK's types.
+- Business-profile text is untrusted too: wrap it like dataset text and truncate long fields.
+- Dataset-derived text (column names, values, descriptions) goes inside delimited data tags
+  and is never treated
+  as instructions.
+- prompt_versions.json stores, per PROMPT_VERSION, a hash of the prompt files and the
+  generated tool schemas,
+  computed on UTF-8 text with line endings normalised to LF so Windows and Linux agree.
+  tests/test_prompt_version.py fails if either changes without a new version.
+- Restructuring code here without changing prompt text or schemas is a refactor. Any wording
+  or schema change is
+  a prompt change: bump PROMPT_VERSION and re-run the affected evaluation items with
+  /run-eval.
+- Tests use the recorded mock client. Real API calls happen only through eval/run_eval.py
+  --live,
+  with the owner's permission.
+- The explanation call uses structured outputs (headline, details, caveats); see
+  app/presentation/CLAUDE.md for
+  limits, sanitising, grounding against display strings and the templated fallback.
+- The orchestrator reports progress through a callback; the streaming endpoint turns it into
+  stage events and
+  the non-streaming endpoint ignores it, so both share one code path.

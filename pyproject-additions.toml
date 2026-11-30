@@ -1,0 +1,43 @@
+# Merge into pyproject.toml at Build Guide Step 2.1b (Claude Code does this).
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "N", "PTH", "C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915",
+          "BLE", "S", "T20", "TRY002", "TRY201", "TRY400"]
+# BLE: no blind except; S: security (incl. S110 try-except-pass, S608 SQL built from strings, hard-coded
+# passwords); T20: no print(); TRY: raise specific exceptions and log them with logger.exception
+# N: naming (lowercase modules matter on case-sensitive Linux); PTH: pathlib instead of os.path
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-args = 6
+max-branches = 12
+max-returns = 6
+max-statements = 50
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR0913", "PLR0915", "S101", "S105", "S106", "S311"]
+# Hooks and scripts are command-line tools: they print, run fixed commands and open fixed URLs on purpose.
+"scripts/**" = ["T201", "S603", "S607", "S310"]
+".claude/hooks/**" = ["T201", "S603", "S607"]
+
+[tool.pytest.ini_options]
+addopts = "-ra"
+markers = [
+    "slow: long-running tests",
+    "db: needs the development database",
+]
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+# Coverage targets are enforced by scripts/check_coverage.py (one place for the numbers).

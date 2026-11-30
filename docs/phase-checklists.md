@@ -1,0 +1,102 @@
+# Phase verification checklists
+
+Copied from the Build Guide. Used by /phase-check.
+
+## Phase 0
+
+- [ ] Both Supabase projects exist with Email and Anonymous sign-ins enabled and redirect URLs set.
+- [ ] Lovable is connected to retailinsight-dev and to the retailinsight-web GitHub repository.
+- [ ] The Anthropic spend limit is set; the Google Cloud budget alerts exist.
+- [ ] The starter kit, docs/PRD.md and the completed .mcp.json are committed in retailinsight-api; starting claude in the folder shows the "Session context" block and /mcp shows supabase-dev after you sign in.
+
+## Phase 1
+
+- [ ] Register, confirm email, sign in, sign out and sign back in; the session survives a page reload.
+- [ ] Forgot password sends an email; the link opens /reset-password and the new password works.
+- [ ] Protected routes redirect when signed out.
+- [ ] Create two test accounts. Account A cannot see Account B's profile (check in the app and in Supabase Table Editor with the RLS policies listed).
+- [ ] Every table shows "RLS enabled" in Supabase.
+- [ ] Search the Lovable code for "service_role", "secret" and "sk-" – nothing should be found.
+
+## Phase 2
+
+- [ ] Completeness check and the new lint safety rules pass; failure-path tests for JWKS and the database pass; adding a package triggers an approval prompt.
+- [ ] Frontend types contract: WEB_TYPES_URL is set and uv run python scripts/check_frontend_types.py reports a match after the first paste into Lovable.
+- [ ] Dependabot alerts and security updates are on in both repositories.
+- [ ] Ubuntu and Windows CI jobs are green; git ls-files --eol shows i/lf for committed text files.
+- [ ] Quality configuration merged: ruff complexity rules active, coverage check and scripts/fingerprints.py run locally and in CI.
+- [ ] The Settings page shows your user id from the Render backend.
+- [ ] Signed out, /api/me returns 401; a request from a non-allowlisted origin is blocked by CORS (check the browser console).
+- [ ] CI is green on GitHub; gitleaks finds nothing.
+- [ ] No secret appears in the Lovable code or bundle.
+- [ ] Hooks proven: reading .env is blocked, a lint error is reported after an edit, and a failing test stops Claude Code from finishing.
+- [ ] /agents lists the five subagents, the eight skills appear when typing /, sessions start with the Session context block, and /mcp shows supabase-dev connected (read-only).
+- [ ] CI is green in both repositories, including the openapi.json check and the web secret scan.
+- [ ] The security-reviewer subagent reports no high findings for the auth and db modules.
+
+## Phase 3
+
+- [ ] Refactoring checkpoint done: top candidates fixed with /refactor, scripts/fingerprints.py unchanged, coverage targets met, docs/tech-debt.md reviewed, entry in docs/build-log.md.
+- [ ] Uploading demo_retail_messy.xlsx shows the expected warnings; numbers match tests/fixtures.
+- [ ] A renamed .exe or an oversized file is rejected and nothing appears in Storage.
+- [ ] Supabase Storage shows original and v1.parquet under your user id folder; the bucket is private.
+- [ ] Account B gets "not found" for Account A's dataset URL.
+- [ ] Column roles persist after reload.
+- [ ] The security-reviewer subagent has reviewed the upload pipeline (file validation, storage paths, ownership); no high findings remain.
+
+## Phase 4
+
+- [ ] Display values are correct for en-CA and fr-CA (for example $1,234.50 in en-CA, 1 234,50 $ in fr-CA and CA$1,234.50 in en-US) and the formatter property test passes.
+- [ ] Refactoring checkpoint done: top candidates fixed with /refactor, scripts/fingerprints.py unchanged, coverage targets met, docs/tech-debt.md reviewed, entry in docs/build-log.md.
+- [ ] All tool tests pass, including the independent answer key.
+- [ ] POST /analyze with top_bottom_n on the demo file returns a ranked table and a bar-chart spec.
+- [ ] "last_month" on the demo data returns the last full month before the dataset's final date, not an empty result.
+- [ ] Invalid column names or filter types return a 422 with a clear message.
+
+## Phase 5
+
+- [ ] A double-clicked or retried question is answered once (same client_message_id); the smoke evaluation has passed once (run by you).
+- [ ] Progress stages appear while an answer is prepared; answers show a headline, details and caveats; an injected HTML or link payload never appears in an answer; a forced grounding failure shows the Explanation simplified note.
+- [ ] Refactoring checkpoint done: top candidates fixed with /refactor, scripts/fingerprints.py unchanged, coverage targets met, docs/tech-debt.md reviewed, entry in docs/build-log.md.
+- [ ] Ask the starter questions; numbers match the answer key; the profit question is declined, naming the missing cost/profit definition.
+- [ ] An ambiguous question ("show me sales") gets a clarifying question.
+- [ ] The "How this was calculated" panel shows the dataset version and filters.
+- [ ] analysis_runs rows contain model, tokens, cost and latency.
+- [ ] docs/evaluation.md shows results for two configurations and meets the PRD targets.
+
+## Phase 6
+
+- [ ] Thumbs-up and thumbs-down are stored (one per user per answer); a CSV export neutralises a cell that starts with =.
+- [ ] Refactoring checkpoint done: top candidates fixed with /refactor, scripts/fingerprints.py unchanged, coverage targets met, docs/tech-debt.md reviewed, entry in docs/build-log.md.
+- [ ] Cleaning the messy file removes duplicates and merges category variants into version 2; version 1 and the original are unchanged.
+- [ ] Enriching with date parts and calendar features adds the documented columns; Canada Day and other known holidays are flagged; "Which day of the week sells best?" now works.
+- [ ] Questions after cleaning reference version 2 in the provenance panel.
+- [ ] A saved insight appears on the dashboard; the exported CSV matches the displayed table.
+- [ ] Deleting a dataset removes its files, versions, conversations and insights.
+- [ ] The security-reviewer subagent has reviewed data preparation and insights; /regenerate-api-types has been run and Lovable uses the new types.
+
+## Phase 7
+
+- [ ] e2e/ committed with package-lock.json; selectors match the Lovable wording (the workflow activates when DEMO_URL is set in Phase 8).
+- [ ] Browser and device check done: both journeys work on Chrome, Edge, Firefox and Safari (WebKit), at desktop width and 375 px, plus one real phone.
+- [ ] In a private window: landing page → Try the demo → first answer in under 60 seconds (warm backend).
+- [ ] A guest cannot upload, clean or enrich; the API returns 403 even when called directly with the guest token.
+- [ ] The 16th guest question shows the daily limit message.
+- [ ] The security test suite passes in CI.
+- [ ] SELECT * FROM cron.job shows the purge job; ops views return rows in the SQL editor.
+- [ ] The security-reviewer subagent has reviewed guest rules and usage caps; no high or medium findings remain.
+
+## Release (Phase 8)
+
+- [ ] Functionality: All PRD §15.1 acceptance criteria pass on the live demo.
+- [ ] Security: Security tests green; secret scan clean; storage bucket private; CORS restricted to the published domain.
+- [ ] Cost: Section 8.5 checklist complete.
+- [ ] Reliability: Cloud Scheduler keep-alive job exists; the weekly live check is green; demo-migration check passed in the deploy; cold start tested after 30 minutes idle.
+- [ ] Evidence: Evaluation table and model comparison in README; CI badge; ops views screenshot.
+- [ ] Docs: README, architecture, data model, API, evaluation, case study; both repositories linked.
+- [ ] Readiness: CI green on the release commit; readiness-reviewer report saved in docs/reviews/ with no high findings; smoke evaluation passed; every new dependency was approved and passed dependency review.
+- [ ] Contract: scripts/check_frontend_types.py reports that the frontend types match openapi.json (the latest frontend-contract run is green).
+- [ ] Platforms: Ubuntu and Windows CI jobs green; container smoke test passed in the deploy workflow; browser and device check (Step 7.5) done.
+- [ ] Quality: Coverage targets met in CI; no function over the complexity limits without a cited TD entry; docs/tech-debt.md reviewed; notable refactors recorded in docs/build-log.md.
+- [ ] Presentation: Demo video linked; screenshots added; known limitations stated.
+- [ ] Workflow: .claude workspace, CLAUDE.md and .mcp.json committed (no secrets; .mcp.json holds only the dev project ref); security-reviewer report saved in docs/reviews/ for this version; the deploy workflow's demo-migration check passed; docs/STATUS.md updated; release diff.

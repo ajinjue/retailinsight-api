@@ -1,0 +1,26 @@
+# Checks that the Lovable frontend's src/lib/api/types.ts matches this repository's openapi.json.
+# Free and read-only (it only reads the public web repository), but the result depends on another
+# repository, so it runs after openapi.json changes on main, weekly and on demand, and never blocks a
+# pull request. A failure means: paste build/types.ts into Lovable (/regenerate-api-types explains how),
+# then re-run this workflow.
+name: frontend-contract
+on:
+  push:
+    branches: [main]
+    paths: ["openapi.json"]
+  schedule:
+    - cron: "0 8 * * 1"
+  workflow_dispatch:
+jobs:
+  types:
+    if: ${{ vars.WEB_TYPES_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix e2e
+      - run: python3 scripts/check_frontend_types.py
+        env:
+          WEB_TYPES_URL: ${{ vars.WEB_TYPES_URL }}

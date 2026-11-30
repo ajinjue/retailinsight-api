@@ -1,0 +1,38 @@
+# The weekly live check: browser journeys on the live demo plus one API and database health check.
+# Free and read-only, so it runs weekly on its own.
+# Asking the AI analyst costs money, so that test runs only when you start this workflow by hand and tick
+# "ask_ai_question" (design rule: anything that costs money keeps you in the loop).
+name: e2e
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+    inputs:
+      ask_ai_question:
+        description: "Also ask one AI question per browser (costs API tokens)"
+        type: boolean
+        default: false
+jobs:
+  browsers:
+    if: ${{ vars.DEMO_URL != '' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npx playwright test
+        env:
+          DEMO_URL: ${{ vars.DEMO_URL }}
+          API_URL: ${{ vars.API_URL }}
+          RUN_AI_QUESTION: ${{ github.event_name == 'workflow_dispatch' && inputs.ask_ai_question && '1' || '0' }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: e2e/playwright-report

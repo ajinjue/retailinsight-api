@@ -1,0 +1,11 @@
+# Same line endings on Windows, macOS and Linux (CI and the container are Linux).
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.xlsx binary
+*.parquet binary
+*.png binary
+*.jpg binary
+*.docx binary
+*.pdf binary

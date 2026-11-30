@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+dist/
+*.egg-info/
+# Claude Code: personal settings and hook state
+.claude/settings.local.json
+.claude/state/
+# Generated frontend types (pasted into Lovable)
+build/
+# Operating-system files
+.DS_Store
+Thumbs.db
+desktop.ini
+# Browser tests
+e2e/node_modules/
+e2e/playwright-report/
+e2e/test-results/
+# Test artefacts
+.coverage
+coverage.json
+.hypothesis/
+.pytest_cache/
+# Secrets
+.env
+.env.*
+!.env.example

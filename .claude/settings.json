@@ -1,0 +1,67 @@
+{
+  "env": { "PYTHONUTF8": "1" },
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.local)",
+      "Read(./.env.production)",
+      "Edit(./.env)",
+      "Read(./secrets/**)"
+    ],
+    "ask": [
+      "Bash(gcloud run deploy:*)",
+      "Bash(gcloud secrets:*)",
+      "Bash(git push:*)",
+      "Bash(uv run python eval/run_eval.py --live:*)",
+      "Bash(python eval/run_eval.py --live:*)",
+      "Bash(gh pr merge:*)",
+      "Bash(gh pr edit:*)",
+      "Bash(gh workflow run:*)",
+      "Bash(uv add:*)",
+      "Bash(uv pip install:*)",
+      "Bash(pip install:*)",
+      "Bash(npm install:*)",
+      "Bash(npm i :*)",
+      "Bash(npx:*)",
+      "Edit(./pyproject.toml)",
+      "Edit(./e2e/package.json)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command",
+            "command": "uv run --no-project --python 3.12 python \"$CLAUDE_PROJECT_DIR/.claude/hooks/session_context.py\"" }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Read|Edit|Write|MultiEdit|Grep|Bash",
+        "hooks": [
+          { "type": "command",
+            "command": "uv run --no-project --python 3.12 python \"$CLAUDE_PROJECT_DIR/.claude/hooks/block_secrets.py\"" }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          { "type": "command",
+            "command": "uv run --no-project --python 3.12 python \"$CLAUDE_PROJECT_DIR/.claude/hooks/format_python.py\"" }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command",
+            "command": "uv run --no-project --python 3.12 python \"$CLAUDE_PROJECT_DIR/.claude/hooks/quality_gate.py\"",
+            "timeout": 300 }
+        ]
+      }
+    ]
+  }
+}
