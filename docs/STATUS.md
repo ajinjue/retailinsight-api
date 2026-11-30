@@ -1,7 +1,7 @@
 # Status
 Current phase: 1 - Frontend shell, auth and schema
-Last completed step: 0.5 - Verification (Phase 0 done)
-Next step: 1.1 - Plan the frontend (Lovable, plan mode)
+Last completed step: 1.2 - Shell and authentication (Lovable; manual checks passed)
+Next step: 1.3 - Apply the database migration (1.3a review in Claude Code, 1.3b apply in Lovable, 1.3c verify)
 Open issues:
 - Dependabot opened three GitHub Actions update pull requests; review and merge them once CI exists (Phase 2).
 - Anthropic dev key expires about 90 days after 30 Nov 2026: replace it in .env and Render before then.
