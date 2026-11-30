@@ -9,6 +9,13 @@
 - Every new table: enable RLS. Browser roles get SELECT policies only where the PRD allows.
   API-owned tables get no
   INSERT, UPDATE or DELETE policies.
+- Only the user's message stores client_message_id, never the assistant's answer (the unique
+  index on messages (conversation_id, client_message_id) would reject the second row).
+- business_profiles from the browser: insert the row once, then update only the profile fields.
+  Never upsert, and never send id, user_id or the timestamps in an update (column grants refuse
+  them).
+- The demo account must be a registered (non-anonymous) user, or the 48-hour guest purge would
+  try to delete it and abort.
 - Lovable applies migrations to the development project; afterwards verify with the
   supabase-dev MCP server.
   The same files are applied to the demo project before a release.
