@@ -1,7 +1,7 @@
 # Status
 Current phase: 1 - Frontend shell, auth and schema
-Last completed step: 1.3a - Migration 001 reviewed (three security reviews; fixes applied)
-Next step: 1.3b - Apply db/migrations/001_initial.sql in Lovable, then 1.3c verify (see build log 2026-11-30, step 1.3a)
+Last completed step: 1.3 - Database migration 001 reviewed, applied in Lovable and verified (see build log 2026-11-30)
+Next step: 1.4 - Business profile onboarding (Lovable)
 Open issues:
 - Dependabot opened three GitHub Actions update pull requests; review and merge them once CI exists (Phase 2).
 - Anthropic dev key expires about 90 days after 30 Nov 2026: replace it in .env and Render before then.

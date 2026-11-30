@@ -52,3 +52,25 @@ anon and authenticated with r (select) but not a, w or d (insert, update, delete
 select defaclrole::regrole, defaclacl from pg_default_acl
 where defaclnamespace = 'public'::regnamespace and defaclobjtype = 'r';
 ```
+
+## 2026-11-30 - Step 1.3c: migration 001 verified on the development database
+Context: Lovable applied 001_initial.sql (PostgreSQL 17.12; Supabase history version
+20261130131530); verified read-only through the supabase-dev MCP server.
+Result: the 10 public tables, their RLS, 12 policies, constraints, indexes, triggers and
+functions match the file; ops.applied_migrations holds 001_initial. Browser roles have only
+SELECT (and PostgreSQL 17's MAINTAIN, which PostgREST cannot use) on every table, plus the
+business_profiles column grants; the postgres default privileges show anon and authenticated
+with rm on tables and no EXECUTE on functions. Lovable created the datasets bucket separately:
+private, 10 MB, no storage policies.
+Advisors: the anonymous-access warnings on the 10 public tables are expected, because guests are
+authenticated users (anonymous sign-in) and every policy is "to authenticated". Of the other 3,
+two are pg_cron's own policies on cron.job and cron.job_run_details, and the one on
+realtime.messages names public.messages' msg_select although realtime.messages has no
+policies (an advisor false positive). The SECURITY DEFINER warnings are for
+public.rls_auto_enable, the function behind the ensure_rls event trigger that enables RLS on
+new public tables; it predates 001 and is not in any repository migration. The 5 unindexed
+composite-key notes are deferred (TD-011); the 18 unused-index notes are expected on an empty
+database. Leaked password protection is off: it is an Auth setting, not a migration, and
+belongs on the launch checklist.
+Consequence: step 1.3 is complete. TD-010, TD-011 and TD-012 (the rls_auto_enable revoke and
+MAINTAIN in both revokes) go into one Phase 2 migration.
