@@ -9,6 +9,7 @@ is not set, from the .env file in the repository root. It is never printed. Use 
 migration_checker role for the demo database.
 Exit codes: 0 nothing missing; 1 missing migrations or lint errors; 2 could not check.
 """
+
 import argparse
 import os
 import pathlib
@@ -32,7 +33,7 @@ def lint_errors() -> list[str]:
     for path in sorted(MIGRATIONS.glob("*.sql")):
         text = path.read_text(encoding="utf-8")
         name = re.escape(path.stem)
-        pattern = r"insert into ops\.applied_migrations \(name\) values \('" + name + r"'\)"
+        pattern = r"insert into ops\.applied_migrations \(name\) values \('" + name + r"'\)"  # noqa: S608 - regex, not SQL
         if not re.search(pattern, text):
             errors.append(f"{path.name} does not record itself in ops.applied_migrations")
     return errors

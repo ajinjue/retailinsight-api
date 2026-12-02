@@ -35,3 +35,31 @@ deploys, touches Lovable or needs judgement waits for you.
 Nothing in .claude/, CLAUDE.md files, .mcp.json, docs/ or eval/ is part of the deployed
 container;
 scripts/container_smoke.py checks this.
+
+## Run locally
+
+Needs [uv](https://docs.astral.sh/uv/); it installs Python 3.12 and the pinned dependencies.
+Commands are the same in PowerShell and bash.
+
+1. Install dependencies: `uv sync`
+2. Create your settings file: copy `.env.example` to `.env` and fill in the required values
+   (CORS_ORIGINS, SUPABASE_URL, SUPABASE_SECRET_KEY, DATABASE_URL, ANTHROPIC_API_KEY). Never
+   commit `.env`.
+3. Start the API: `uv run uvicorn app.main:app --reload --port 8000`
+4. Check it: open http://localhost:8000/health (no external calls) and
+   http://localhost:8000/health/db (runs SELECT 1). Interactive docs are at /docs when
+   APP_ENV=development. /api routes need a Supabase access token in
+   `Authorization: Bearer <token>`.
+
+Checks (the same ones the quality gate and CI run):
+
+- Tests: `uv run pytest -q` (fast suite: `uv run pytest -q -m "not slow and not db"`; db tests
+  need TEST_DATABASE_URL pointing at the development database)
+- Lint and types: `uv run ruff check .` and `uv run mypy app`
+- Coverage: `uv run pytest --cov=app --cov-branch --cov-report=json -q`, then
+  `uv run python scripts/check_coverage.py`
+- API contract: `uv run python scripts/export_openapi.py` (add `--check` to verify)
+
+Errors always use one JSON shape:
+`{"error": {"code": "...", "message": "...", "request_id": "req_...", "retry_after": null}}`.
+The same request id is in the X-Request-ID header and in the logs.

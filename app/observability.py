@@ -1,0 +1,175 @@
+"""Request IDs, structured JSON logging and the per-request middleware.
+
+Logs carry the request id, route template, status, duration and a hashed user id; never
+question text, comments, file contents, tokens or keys.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import secrets
+import sys
+import time
+from contextvars import ContextVar
+from datetime import UTC, datetime
+from typing import Any
+
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+REQUEST_ID_HEADER = "X-Request-ID"
+_request_id: ContextVar[str] = ContextVar("request_id", default="")
+# A mutable holder: sync dependencies run in a thread with a copied context, so a plain
+# ContextVar.set() there would not reach the middleware, but a mutation of this dict does.
+_request_user: ContextVar[dict[str, str] | None] = ContextVar("request_user", default=None)
+
+logger = logging.getLogger("app.request")
+
+
+def new_request_id() -> str:
+    return f"req_{secrets.token_hex(8)}"
+
+
+def current_request_id() -> str:
+    return _request_id.get() or "req_none"
+
+
+def set_user_id(user_id: str) -> None:
+    """Record a short, one-way hash of the verified user id for this request's log line."""
+    holder = _request_user.get()
+    if holder is not None:
+        holder["hash"] = hashlib.sha256(user_id.encode("utf-8")).hexdigest()[:12]
+
+
+class JsonFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        entry: dict[str, Any] = {
+            "ts": datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds"),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+        }
+        request_id = _request_id.get()
+        if request_id:
+            entry["request_id"] = request_id
+        fields = getattr(record, "fields", None)
+        if isinstance(fields, dict):
+            entry.update(fields)
+        if record.exc_info:
+            entry["exc_info"] = self.formatException(record.exc_info)
+        return json.dumps(entry, default=str, sort_keys=True)
+
+
+class _JsonStdoutHandler(logging.StreamHandler):  # type: ignore[type-arg]
+    """Marker type so configure_logging replaces only its own handler."""
+
+
+def configure_logging(level: str) -> None:
+    """Send every log record to stdout as one JSON line. Safe to call more than once."""
+    handler = _JsonStdoutHandler(sys.stdout)
+    handler.setFormatter(JsonFormatter())
+    root = logging.getLogger()
+    for existing in [h for h in root.handlers if isinstance(h, _JsonStdoutHandler)]:
+        root.removeHandler(existing)
+    root.addHandler(handler)
+    root.setLevel(logging.INFO)
+    logging.getLogger("app").setLevel(level)
+    for name in ("uvicorn", "uvicorn.error"):
+        logging.getLogger(name).handlers = []
+        logging.getLogger(name).propagate = True
+    # Our middleware writes the one line per request; uvicorn's access log would duplicate it.
+    logging.getLogger("uvicorn.access").disabled = True
+    # HTTP clients log full URLs at INFO (Storage object keys, query strings): warnings only.
+    for name in ("httpx", "httpx2", "httpcore", "httpcore2"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+
+
+def route_template(scope: Scope) -> str:
+    """The matched route's template (path parameters as {name}), so ids never reach the logs.
+
+    FastAPI's nested routers give the innermost route's template without the router prefix.
+    Prefixes are static, so the leading request-path segments are the prefix and the
+    template supplies the rest. Unmatched paths are logged as "unmatched", never echoed.
+    """
+    template = getattr(scope.get("route"), "path_format", None)
+    if not isinstance(template, str):
+        return "unmatched"
+    if ":path}" in template:
+        return template
+    segments = str(scope.get("path", "")).split("/")
+    parts = template.split("/")
+    prefix = segments[: max(1, len(segments) - len(parts) + 1)]
+    return "/".join(prefix + parts[1:])
+
+
+class RequestContextMiddleware:
+    """Assign a request id, log one line per request and contain unexpected exceptions.
+
+    An exception that escapes the app before a response has started is logged with
+    logger.exception and answered with the Appendix C internal_error shape.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        request_id = new_request_id()
+        rid_token = _request_id.set(request_id)
+        user_holder: dict[str, str] = {}
+        user_token = _request_user.set(user_holder)
+        started = time.perf_counter()
+        status = 500
+        response_started = False
+
+        async def send_wrapper(message: Message) -> None:
+            nonlocal status, response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+                status = message["status"]
+                headers = list(message.get("headers", []))
+                headers.append((REQUEST_ID_HEADER.lower().encode(), request_id.encode()))
+                message["headers"] = headers
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        except Exception:
+            if response_started:
+                raise
+            logger.exception("unhandled error")
+            await self._send_internal_error(send_wrapper)
+        finally:
+            self._log_request(scope, status, started, user_holder.get("hash"))
+            _request_user.reset(user_token)
+            _request_id.reset(rid_token)
+
+    @staticmethod
+    async def _send_internal_error(send: Send) -> None:
+        from app.errors import AppError, error_response  # local import: errors imports us
+
+        response = error_response(500, "internal_error", AppError.message)
+        await send(
+            {
+                "type": "http.response.start",
+                "status": response.status_code,
+                "headers": response.raw_headers,
+            }
+        )
+        await send({"type": "http.response.body", "body": response.body})
+
+    @staticmethod
+    def _log_request(scope: Scope, status: int, started: float, user_hash: str | None) -> None:
+        fields: dict[str, Any] = {
+            "method": scope.get("method"),
+            "route": route_template(scope),
+            "status": status,
+            "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+        }
+        if user_hash:
+            fields["user"] = user_hash
+        logger.info("request", extra={"fields": fields})

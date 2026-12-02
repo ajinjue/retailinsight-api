@@ -11,6 +11,7 @@ npm ci --prefix e2e once), so generating and checking always use the same versio
 the raw URL of src/lib/api/types.ts on the web repository's main branch. Only reads the frontend.
 Exit codes: 0 match; 1 mismatch; 2 could not check. Standard library only.
 """
+
 import argparse
 import os
 import pathlib
@@ -22,8 +23,10 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SPEC = ROOT / "openapi.json"
-HINT = ("The Lovable frontend's src/lib/api/types.ts does not match openapi.json. Run "
-        "/regenerate-api-types in Claude Code and paste build/types.ts into Lovable.")
+HINT = (
+    "The Lovable frontend's src/lib/api/types.ts does not match openapi.json. Run "
+    "/regenerate-api-types in Claude Code and paste build/types.ts into Lovable."
+)
 
 
 def normalise(text: str) -> str:
@@ -43,10 +46,20 @@ def generate(out: pathlib.Path) -> bool:
         print("openapi.json not found: run uv run python scripts/export_openapi.py first.")
         return False
     out.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [npm, "exec", "--prefix", str(ROOT / "e2e"), "--", "openapi-typescript", str(SPEC),
-           "-o", str(out)]
-    result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True,
-                            encoding="utf-8", errors="replace")
+    cmd = [
+        npm,
+        "exec",
+        "--prefix",
+        str(ROOT / "e2e"),
+        "--",
+        "openapi-typescript",
+        str(SPEC),
+        "-o",
+        str(out),
+    ]
+    result = subprocess.run(
+        cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace"
+    )
     if result.returncode != 0:
         print("openapi-typescript failed:", (result.stdout + result.stderr)[-1000:])
         return False
@@ -73,7 +86,7 @@ def frontend_copy(web_path: str | None, web_url: str | None) -> str | None:
 
 def first_difference(a: str, b: str) -> int:
     a_lines, b_lines = a.split("\n"), b.split("\n")
-    for number, (left, right) in enumerate(zip(a_lines, b_lines), start=1):
+    for number, (left, right) in enumerate(zip(a_lines, b_lines, strict=False), start=1):
         if left != right:
             return number
     return min(len(a_lines), len(b_lines)) + 1
