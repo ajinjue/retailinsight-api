@@ -5,6 +5,7 @@ Exit 0 if every available fingerprint is unchanged, 1 otherwise. Checks whose sc
 not exist yet are reported as "not yet" and do not fail. Git compares files after normalising line
 endings (see .gitattributes), so results are the same on Windows, macOS and Linux.
 """
+
 import argparse
 import pathlib
 import subprocess
@@ -14,21 +15,33 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 # (name, files that must not differ from the base, generator check command, file the command needs)
 CHECKS = [
-    ("API contract", ["openapi.json"],
-     ["uv", "run", "python", "scripts/export_openapi.py", "--check"], "scripts/export_openapi.py"),
-    ("Prompts and tool schemas", ["app/ai/prompt_versions.json"],
-     ["uv", "run", "pytest", "-q", "tests/test_prompt_version.py"], "tests/test_prompt_version.py"),
-    ("Analytics results", ["eval/answer_key.json"],
-     ["uv", "run", "python", "scripts/compute_answer_key.py", "--check"],
-     "scripts/compute_answer_key.py"),
+    (
+        "API contract",
+        ["openapi.json"],
+        ["uv", "run", "python", "scripts/export_openapi.py", "--check"],
+        "scripts/export_openapi.py",
+    ),
+    (
+        "Prompts and tool schemas",
+        ["app/ai/prompt_versions.json"],
+        ["uv", "run", "pytest", "-q", "tests/test_prompt_version.py"],
+        "tests/test_prompt_version.py",
+    ),
+    (
+        "Analytics results",
+        ["eval/answer_key.json"],
+        ["uv", "run", "python", "scripts/compute_answer_key.py", "--check"],
+        "scripts/compute_answer_key.py",
+    ),
     ("Profiling and test fixtures", ["tests/fixtures"], None, None),
     ("Database schema", ["db/migrations"], None, None),
 ]
 
 
 def run(cmd: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace")
+    return subprocess.run(
+        cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace"
+    )
 
 
 def changed_files(base: str, paths: list[str]) -> list[str]:

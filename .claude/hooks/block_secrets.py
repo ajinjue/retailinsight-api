@@ -1,4 +1,5 @@
 """PreToolUse hook: stop Claude Code from reading or printing secrets. Fails closed."""
+
 import json
 import re
 import sys
@@ -7,8 +8,7 @@ sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 try:
     data = json.loads(sys.stdin.buffer.read().decode("utf-8"))
 except Exception as exc:  # noqa: BLE001 - unreadable input: block rather than allow silently
-    print(f"block_secrets hook could not read its input ({exc}); action blocked.",
-          file=sys.stderr)
+    print(f"block_secrets hook could not read its input ({exc}); action blocked.", file=sys.stderr)
     sys.exit(2)
 
 tool = data.get("tool_name", "")
@@ -28,7 +28,10 @@ SECRET_PRINT = re.compile(
 
 command = str(args.get("command", ""))
 if SECRET_FILES.search(text) or (tool == "Bash" and SECRET_PRINT.search(command)):
-    print(f"Blocked by block_secrets hook: {tool} would expose a secret. "
-          "Use .env.example or app/config.py instead.", file=sys.stderr)
+    print(
+        f"Blocked by block_secrets hook: {tool} would expose a secret. "
+        "Use .env.example or app/config.py instead.",
+        file=sys.stderr,
+    )
     sys.exit(2)
 sys.exit(0)

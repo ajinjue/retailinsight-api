@@ -7,6 +7,7 @@ one machine (C:\Users\..., /Users/..., /home/...); localhost or 127.0.0.1 outsid
 Deterministic and free: CI runs it on every push.
 Exit codes: 0 clean; 1 findings.
 """
+
 import argparse
 import pathlib
 import re
@@ -16,8 +17,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 RULES = [
     ("unfinished code", re.compile(r"\bNotImplementedError\b")),
     ("debugger left in", re.compile(r"\bbreakpoint\(\)|\bpdb\.set_trace\(")),
-    ("machine-specific path",
-     re.compile(r"[A-Za-z]:\\\\?Users\\\\?|/Users/[A-Za-z]|/home/[A-Za-z]")),
+    (
+        "machine-specific path",
+        re.compile(r"[A-Za-z]:\\\\?Users\\\\?|/Users/[A-Za-z]|/home/[A-Za-z]"),
+    ),
 ]
 MARKER = re.compile(r"#.*\b(TODO|FIXME|XXX|HACK)\b(?P<rest>.*)")
 COMPLEXITY_NOQA = re.compile(r"noqa:\s*(C901|PLR09\d\d)")

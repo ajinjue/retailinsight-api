@@ -3,6 +3,7 @@
 Run after: uv run pytest --cov=app --cov-branch --cov-report=json -q
 Coverage counts lines and branches together. Packages that do not exist yet are skipped.
 """
+
 import json
 import pathlib
 import sys
@@ -26,8 +27,10 @@ def main() -> int:
     report = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "coverage.json")
     data = json.loads(report.read_text(encoding="utf-8"))
     totals = data["totals"]
-    overall = percent(totals["covered_lines"] + totals.get("covered_branches", 0),
-                      totals["num_statements"] + totals.get("num_branches", 0))
+    overall = percent(
+        totals["covered_lines"] + totals.get("covered_branches", 0),
+        totals["num_statements"] + totals.get("num_branches", 0),
+    )
     failures = []
     print(f"overall            {overall:6.1f}%  (target {OVERALL_TARGET:.0f}%)")
     if overall < OVERALL_TARGET:

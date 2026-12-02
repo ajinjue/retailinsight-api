@@ -1,4 +1,5 @@
 """Stop hook: lint, type-check and run fast tests once for each new set of Python changes."""
+
 import hashlib
 import json
 import os
@@ -18,8 +19,9 @@ if not pyproject.exists() or "ruff" not in pyproject.read_text(encoding="utf-8")
 
 
 def run(*cmd: str) -> subprocess.CompletedProcess:
-    return subprocess.run(list(cmd), cwd=ROOT, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace")
+    return subprocess.run(
+        list(cmd), cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace"
+    )
 
 
 status = run("git", "status", "--porcelain", "-uall").stdout
@@ -31,7 +33,8 @@ if not py_changes:
 untracked = [line[3:] for line in py_changes if line.startswith("??")]
 untracked_text = "".join(
     (ROOT / p).read_text(encoding="utf-8", errors="replace")
-    for p in untracked if (ROOT / p).is_file()
+    for p in untracked
+    if (ROOT / p).is_file()
 )
 blob = run("git", "diff", "HEAD").stdout + status + untracked_text
 fingerprint = hashlib.sha256(blob.encode("utf-8")).hexdigest()
