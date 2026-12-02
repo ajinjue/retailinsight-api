@@ -2,13 +2,8 @@
 
 [![ci](https://github.com/ajinjue/retailinsight-api/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ajinjue/retailinsight-api/actions/workflows/ci.yml)
 
-Copy everything in this folder (including the hidden .claude folder and .mcp.json) into the
-root of your
-retailinsight-api repository at Build Guide Step 0.4. Then:
-
-Windows (PowerShell) and macOS/Linux (bash) commands are in Build Guide Step 0.4. Copy
-.gitattributes too: it
-keeps line endings identical on every platform. If the repository already has commits, run
+Windows (PowerShell), macOS/Linux (bash) commands and .gitattributes are to be copied into this repository's root.
+It keeps line endings identical on every platform. If the repository already has commits, run
 git add --renormalize . once after copying.
 
 1. In .mcp.json replace <dev-project-ref> with the reference of your retailinsight-dev
