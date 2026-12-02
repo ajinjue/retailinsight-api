@@ -19,3 +19,5 @@
 - Lovable applies migrations to the development project; afterwards verify with the
   supabase-dev MCP server.
   The same files are applied to the demo project before a release.
+- The supabase-dev MCP role cannot SET ROLE authenticated; verify RLS as a user only through
+  db-marked tests, never through MCP queries.

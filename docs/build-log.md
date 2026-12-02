@@ -136,3 +136,22 @@ what remains (re-tested: a removed import leaves a formatted file; an unfixable 
 reported). Seven kit files outside app/ (for example the other hooks) were already
 unformatted; left as they are. CI checks skipped: no CI exists yet and the GitHub CLI is not
 installed.
+
+## 2026-12-02 - Phase 1 check: frontend shell, auth and schema
+Result: passed. The owner checked sign-up, email confirmation, sign in and out, a session that
+survives a reload, password reset through /reset-password, redirects on protected routes, and
+two accounts that cannot see each other's profile. Through supabase-dev: RLS is on for all 10
+public tables (12 policies) and the advisors match 1.3c. Step 1.4 (business onboarding and an
+editable profile) is in retailinsight-web fc8a1e8; the landing page also got sign-in links.
+Secret search: in retailinsight-web, "service_role" matches only
+src/integrations/supabase/client.server.ts. Lovable generated that file, nothing imports it, and
+the key it would read is not set. The owner confirmed the frontend's committed environment file
+and Lovable Secrets hold no secret key. The file stays, as a known item in STATUS. The backend
+repository has no CI yet (step 2.2), so ruff, mypy, 74 fast tests and check_completeness were
+run locally (all pass). gh is installed in Program Files but is not on the Git Bash PATH.
+Readiness review (advisory): ready, 0 blockers. Added TD-015 (no length limit on each item in
+the profile arrays, which reach the prompts) and TD-016 (a database check for client_message_id
+on user messages only; saved_insights unique per run). Its finding that ops.feedback_archive
+was missing was wrong: migration 002 creates it.
+Consequence: the read-only MCP role cannot SET ROLE authenticated, so RLS can only be checked as
+a user by the db-marked tests (TD-001 to TD-008), not through supabase-dev.
