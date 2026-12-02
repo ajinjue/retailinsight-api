@@ -1,5 +1,7 @@
 # RetailInsight AI - backend starter kit
 
+[![ci](https://github.com/ajinjue/retailinsight-api/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ajinjue/retailinsight-api/actions/workflows/ci.yml)
+
 Copy everything in this folder (including the hidden .claude folder and .mcp.json) into the
 root of your
 retailinsight-api repository at Build Guide Step 0.4. Then:
