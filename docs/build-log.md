@@ -130,5 +130,9 @@ was readable (exit 0). PostToolUse removed an unused import from a probe file au
 The Stop hook blocked once on a deliberately failing test (1 failed, 64 passed); both probe
 files were then deleted. scripts/fingerprints.py runs (API contract and database schema
 unchanged; the other three not yet present).
-Consequence: format_python.py formats before it fixes, so a fix can leave formatting dirty
-(open issue in STATUS). CI checks skipped: no CI exists yet and the GitHub CLI is not installed.
+Consequence: format_python.py formatted before it fixed, so a fix could leave formatting dirty.
+Fixed the same day: it now runs ruff check --fix, then ruff format, then ruff check to report
+what remains (re-tested: a removed import leaves a formatted file; an unfixable T201 is still
+reported). Seven kit files outside app/ (for example the other hooks) were already
+unformatted; left as they are. CI checks skipped: no CI exists yet and the GitHub CLI is not
+installed.
