@@ -1,10 +1,12 @@
 # Status
 Current phase: 1 - Frontend shell, auth and schema
 Last completed step: 1.3 - Database migration 001 reviewed, applied in Lovable and verified (see build log 2026-11-30)
-Next step: 1.4 - Business profile onboarding (Lovable)
-Also done ahead of phase order: 2.1 - Backend skeleton on branch feat/backend-skeleton (pull request to be opened by the owner; see build log 2026-11-30)
+Next step: 2.2 - Continuous integration
+Also done ahead of phase order: 2.1 - Backend skeleton (pull request #4 merged; see build log 2026-11-30); 2.1b - e2e/package-lock.json committed, hooks and fingerprints verified (see build log 2026-12-02)
+Still open in phase 1: 1.4 - Business profile onboarding (Lovable)
 Open issues:
-- Paste the generated TypeScript types into Lovable once the 2.1 pull request is merged (/regenerate-api-types steps 2 and 5; needs npm ci --prefix e2e).
+- Paste the generated TypeScript types into Lovable (/regenerate-api-types steps 2 and 5; npm ci --prefix e2e now works with the committed lockfile).
+- .claude/hooks/format_python.py runs ruff format before ruff check --fix, so a fix (for example a removed import) can leave the file unformatted; swap the order or format again after the fix.
 - Run the db-marked tests against the development database once a TEST_DATABASE_URL is available (tests/test_db.py).
 - Dependabot opened three GitHub Actions update pull requests; review and merge them once CI exists (Phase 2).
 - Anthropic dev key expires about 90 days after 30 Nov 2026: replace it in .env and Render before then.

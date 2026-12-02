@@ -119,3 +119,16 @@ Deferred: exception text in logged tracebacks (TD-014); the user-id hash in logs
 truncated SHA-256 (accepted: a keyed hash needs a new secret variable outside Appendix B, and
 the logs hold no other personal data); unmapped HTTP statuses become 500 until the upload
 routes map 400 and 413 to invalid_file and file_too_large.
+
+## 2026-12-02 - Step 2.1b: lockfile, hook and fingerprint checks
+Decision: commit e2e/package-lock.json (npm install: @playwright/test 1.65.2,
+openapi-typescript 7.13.0, 0 vulnerabilities) so CI and /regenerate-api-types use npm ci with
+pinned versions.
+Hook checks: reading .env was refused (Read by the permissions deny rule, Bash by
+block_secrets.py; a synthetic Read event fed to block_secrets.py exited 2) while .env.example
+was readable (exit 0). PostToolUse removed an unused import from a probe file automatically.
+The Stop hook blocked once on a deliberately failing test (1 failed, 64 passed); both probe
+files were then deleted. scripts/fingerprints.py runs (API contract and database schema
+unchanged; the other three not yet present).
+Consequence: format_python.py formats before it fixes, so a fix can leave formatting dirty
+(open issue in STATUS). CI checks skipped: no CI exists yet and the GitHub CLI is not installed.
