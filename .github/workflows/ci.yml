@@ -1,0 +1,140 @@
+# The real quality gate (Build Guide step 2.2). It repeats every local hook check and adds the ones
+# that are too slow or need full history for a hook. Free and deterministic: no Claude API calls, no
+# deployment, no auto-merge, no schedule.
+name: ci
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HYPOTHESIS_PROFILE: ci
+  PYTHONUTF8: "1"
+
+jobs:
+  checks:
+    name: checks (ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history for the secret scan and the fingerprint base
+
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: uv sync
+        run: uv sync --locked
+
+      - name: ruff check
+        run: uv run ruff check .
+
+      - name: ruff format --check
+        run: uv run ruff format --check .
+
+      - name: mypy
+        run: uv run mypy app
+
+      - name: Tests with coverage (not db)
+        run: uv run pytest -q -m "not db" --cov=app --cov-branch --cov-report=json
+
+      - name: Coverage targets
+        run: |
+          status=0
+          out=$(uv run python scripts/check_coverage.py) || status=$?
+          echo "$out"
+          printf '## Coverage\n\n```\n%s\n```\n' "$out" >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Coverage report (job summary)
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo
+            echo "<details><summary>Coverage by file</summary>"
+            echo
+            uv run coverage report --format=markdown
+            echo
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: openapi.json is current
+        run: uv run python scripts/export_openapi.py --check
+
+      - name: Migration lint
+        run: uv run python scripts/check_migrations.py --lint
+
+      - name: Completeness (TODOs and noqa cite open TD ids)
+        run: uv run python scripts/check_completeness.py
+
+      - name: Secret scan (gitleaks, full history)
+        env:
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          cd "$RUNNER_TEMP"
+          curl -sSfLO "$base/$archive"
+          curl -sSfLO "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep " ${archive}\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum --check --strict
+          tar -xzf "$archive" gitleaks
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/gitleaks" git --redact --verbose --exit-code 1 .
+
+      - name: Behaviour fingerprints (refactor/ branches only)
+        if: ${{ startsWith(github.head_ref || github.ref_name, 'refactor/') }}
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          uv run python scripts/fingerprints.py --base origin/main
+
+      # PLACEHOLDER (Phase 4): answer-key reproducibility check. Enable once
+      # scripts/compute_answer_key.py exists:
+      # - name: Answer key is reproducible
+      #   run: uv run python scripts/compute_answer_key.py --check
+
+      # PLACEHOLDER (Phase 5): prompt-version test. Enable once tests/test_prompt_version.py and
+      # app/ai/prompt_versions.json exist (it also runs inside pytest above; this step makes a
+      # failure visible on its own line):
+      # - name: Prompt versions match prompts and tool schemas
+      #   run: uv run pytest -q tests/test_prompt_version.py
+
+  windows-tests:
+    name: fast tests (windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: uv sync
+        run: uv sync --locked
+
+      - name: Fast tests (not slow, not db)
+        run: uv run pytest -q -m "not slow and not db"
+
+  dependency-review:
+    name: dependency review
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v5.0.1
+        with:
+          fail-on-severity: high

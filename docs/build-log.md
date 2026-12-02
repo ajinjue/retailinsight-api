@@ -136,3 +136,45 @@ what remains (re-tested: a removed import leaves a formatted file; an unfixable 
 reported). Seven kit files outside app/ (for example the other hooks) were already
 unformatted; left as they are. CI checks skipped: no CI exists yet and the GitHub CLI is not
 installed.
+
+## 2026-12-02 - Phase 1 check: frontend shell, auth and schema
+Result: passed. The owner checked sign-up, email confirmation, sign in and out, a session that
+survives a reload, password reset through /reset-password, redirects on protected routes, and
+two accounts that cannot see each other's profile. Through supabase-dev: RLS is on for all 10
+public tables (12 policies) and the advisors match 1.3c. Step 1.4 (business onboarding and an
+editable profile) is in retailinsight-web fc8a1e8; the landing page also got sign-in links.
+Secret search: in retailinsight-web, "service_role" matches only
+src/integrations/supabase/client.server.ts. Lovable generated that file, nothing imports it, and
+the key it would read is not set. The owner confirmed the frontend's committed environment file
+and Lovable Secrets hold no secret key. The file stays, as a known item in STATUS. The backend
+repository has no CI yet (step 2.2), so ruff, mypy, 74 fast tests and check_completeness were
+run locally (all pass). gh is installed in Program Files but is not on the Git Bash PATH.
+Readiness review (advisory): ready, 0 blockers. Added TD-015 (no length limit on each item in
+the profile arrays, which reach the prompts) and TD-016 (a database check for client_message_id
+on user messages only; saved_insights unique per run). Its finding that ops.feedback_archive
+was missing was wrong: migration 002 creates it.
+Consequence: the read-only MCP role cannot SET ROLE authenticated, so RLS can only be checked as
+a user by the db-marked tests (TD-001 to TD-008), not through supabase-dev.
+
+## 2026-12-02 - Step 2.2: continuous integration
+Added .github/workflows/ci.yml (every push and pull request; no schedule, no deployment, no
+auto-merge). The Ubuntu job runs uv sync --locked, ruff check, ruff format --check, mypy, the
+non-db tests with branch coverage, check_coverage.py (output and a per-file report in the job
+summary), export_openapi.py --check, check_migrations.py --lint, check_completeness.py and a
+gitleaks scan of the full history; refactor/ branches also run fingerprints.py --base
+origin/main. A windows-latest job runs uv sync and the fast tests (not slow, not db) with the
+Hypothesis ci profile. Pull requests also run dependency review (fail-on-severity: high).
+Placeholders mark the Phase 4 answer-key check and the Phase 5 prompt-version test.
+Decisions: gitleaks is the pinned release binary, checked against its published checksums,
+instead of gitleaks-action (no licence key or third-party action needed). setup-uv and
+dependency-review-action publish no moving major tag, so they are pinned to full versions
+(v10.4.1, v5.0.1); Dependabot updates them. mutmut (3.9.0, boxed/mutmut, released
+2026-11-28) was added as requested for mutation.yml, in its own "mutation" dependency group so
+neither ci.yml nor local work installs it; config in [tool.mutmut] (copy app/, mutate only
+app/auth and app/db, tests run with -m "not db"). mutation.yml (weekly and manual) reports
+surviving mutants in the job summary and never fails. It could not be tried locally (Windows
+Application Control blocks the native libcst DLL mutmut needs) and can only be dispatched once
+it is on main, so its first run after the merge is its test.
+Result: the run on ci/github-actions is green (run 46926725111). The first Windows attempt
+failed once on test_jwks_slow_times_out_with_503 (10.4 s against a 3 s limit); the re-run
+passed. Recorded as TD-017.

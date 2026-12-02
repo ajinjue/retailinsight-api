@@ -1,5 +1,7 @@
 # RetailInsight AI - backend starter kit
 
+[![ci](https://github.com/ajinjue/retailinsight-api/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ajinjue/retailinsight-api/actions/workflows/ci.yml)
+
 Windows (PowerShell), macOS/Linux (bash) commands and .gitattributes are to be copied into this repository's root.
 It keeps line endings identical on every platform. If the repository already has commits, run
 git add --renormalize . once after copying.

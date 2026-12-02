@@ -31,6 +31,10 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
 ]
+# Mutation testing runs only in .github/workflows/mutation.yml (Linux): uv sync --group mutation
+mutation = [
+    "mutmut>=3.9.0",
+]
 
 [tool.uv]
 package = false
@@ -82,3 +86,10 @@ branch = true
 show_missing = true
 skip_covered = true
 # Coverage targets are enforced by scripts/check_coverage.py (one place for the numbers).
+
+[tool.mutmut]
+# The whole app package is copied so imports work; only the security-critical packages are mutated.
+source_paths = ["app/"]
+only_mutate = ["app/auth/*", "app/db/*"]
+pytest_add_cli_args_test_selection = ["tests/"]
+pytest_add_cli_args = ["-m", "not db"]

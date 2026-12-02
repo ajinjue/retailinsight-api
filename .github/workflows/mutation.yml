@@ -1,0 +1,56 @@
+# Mutation testing (mutmut) for the security-critical packages: app/auth and app/db for now (the
+# packages are set in [tool.mutmut] in pyproject.toml). Slow, so it runs weekly and on demand only.
+# Advisory: surviving mutants are listed in the job summary and never fail the run. Free: no Claude API
+# calls, no deployment.
+name: mutation
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutmut:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      HYPOTHESIS_PROFILE: dev
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: uv sync (with the mutation group)
+        run: uv sync --locked --group mutation
+
+      - name: Run mutmut (advisory)
+        id: run
+        continue-on-error: true
+        run: uv run mutmut run --max-children "$(nproc)"
+
+      - name: Surviving mutants (job summary)
+        if: ${{ always() }}
+        run: |
+          results=$(uv run mutmut results 2>&1 || true)
+          survived=$(grep -c ': survived' <<< "$results" || true)
+          {
+            echo "## Mutation testing (app/auth, app/db)"
+            echo
+            echo "mutmut run outcome: ${{ steps.run.outcome }}"
+            echo
+            echo "Surviving mutants: ${survived}"
+            echo
+            echo "Every mutant that was not killed (inspect one with: uv run mutmut show <name>):"
+            echo
+            echo '```'
+            if [ -n "$results" ]; then echo "$results"; else echo "(none)"; fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
