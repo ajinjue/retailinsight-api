@@ -49,3 +49,40 @@ def test_unexpected_exception_is_internal_error(
     assert logged
     assert logged[-1].exc_info is not None
     assert error["request_id"] == response.headers["X-Request-ID"]
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (400, "invalid_parameters"),
+        (413, "file_too_large"),
+        (429, "daily_limit"),
+        (418, "internal_error"),
+        (502, "internal_error"),
+    ],
+)
+def test_unmapped_http_errors_keep_a_matching_status(app: FastAPI, status: int, code: str) -> None:
+    from starlette.exceptions import HTTPException
+
+    @app.get("/raise")
+    def raise_http() -> None:
+        raise HTTPException(status_code=status, detail="internal detail xyz")
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.get("/raise")
+    expected_status = status if code != "internal_error" else 500
+    assert_error_shape(response, expected_status, code)
+    assert "internal detail xyz" not in response.text
+
+
+def test_mapped_http_error_keeps_its_headers(app: FastAPI) -> None:
+    from starlette.exceptions import HTTPException
+
+    @app.get("/throttled")
+    def throttled() -> None:
+        raise HTTPException(status_code=429, headers={"Retry-After": "7"})
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.get("/throttled")
+    assert_error_shape(response, 429, "daily_limit")
+    assert response.headers["Retry-After"] == "7"

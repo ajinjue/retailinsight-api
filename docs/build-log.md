@@ -178,3 +178,37 @@ it is on main, so its first run after the merge is its test.
 Result: the run on ci/github-actions is green (run 46926725111). The first Windows attempt
 failed once on test_jwks_slow_times_out_with_503 (10.4 s against a 3 s limit); the re-run
 passed. Recorded as TD-017.
+
+## 2026-12-04 - Phase 2 check: backend skeleton
+Result: checked, closes after three items (see STATUS "To close Phase 2"). Verified here: CI
+green in both repositories (Ubuntu and Windows jobs, gitleaks, openapi.json check, web secret
+scan); git ls-files --eol all i/lf apart from the empty tests/__init__.py; check_frontend_types.py
+matches (WEB_TYPES_URL set; retailinsight-web 04f8bb1 uses the generated types for /api/me and
+errors and has the Settings backend card); completeness, coverage (96.4 %, app/auth 98.5 %) and
+fingerprints pass; package installs are in the settings "ask" list; supabase-dev answered a
+list_migrations call. On Render, signed out /api/me returns 401 in the Appendix C shape and a
+preflight from a foreign origin gets no Access-Control-Allow-Origin. The owner turned on
+Dependabot alerts and security updates in both repositories.
+Readiness review (advisory): ready, 0 high, 3 medium, 4 low. Confirmed on Render before the fix:
+a token header with "alg": ["ES256"] gave 500 (M1), and /docs and /openapi.json were public
+because APP_ENV fell back to development (M3; the owner set APP_ENV=production, both now 404).
+Decisions (owner): fix M1, M2 and L1 now on fix/phase2-auth-errors, each with a failing test
+first; record L2 as TD-018; move TD-001 to TD-016 to early Phase 3, with one migration 004
+through /schema-change.
+Changes on the branch: a non-string alg (or kid) is 401. The JWKS cache never holds its lock
+during the network call; a request that needs a running fetch waits at most jwks_timeout_s; when
+refreshing fails (unreachable, reset mid-body, unusable or empty key set, or still hanging after
+the timeout), the last good keys are served for up to JWKS_STALE_GRACE_SECONDS = 3600 after the
+600 s cache lifetime, and only then; a successful fetch always replaces the set, so revocation
+still applies within 600 s while Supabase works. An unknown kid is 401 only while keys are fresh
+and fetching works, otherwise 503. JWKS 503s carry retry_after and a Retry-After header (time to
+the next allowed attempt). Starlette 400, 413 and 429 keep their status as invalid_parameters,
+file_too_large and daily_limit (headers kept, detail never echoed); anything else stays 500.
+Security review: first pass 0 high, 1 medium (an unknown kid during an outage with a fresh cache
+gave 401, a regression in the first version), 5 low; all fixed with tests except LOW-5, which is
+TD-014. Re-review 0 high, 0 medium; its new low (a waiter could get a needless 503 when the fetch
+finished just after its wait timed out) is fixed. 101 fast tests pass.
+Consequence: the db-marked tests still have not run. TEST_DATABASE_URL is in the local env file,
+pytest reads it only from the process environment, and Claude Code may not read that file, so
+the owner runs them with uv's --env-file option. The security-reviewer refers to tests/security,
+which does not exist yet.

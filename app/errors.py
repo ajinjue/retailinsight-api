@@ -90,12 +90,24 @@ def _validation_error(_: Request, exc: Exception) -> JSONResponse:
     return error_response(422, "invalid_parameters", message)
 
 
+# Client errors raised by Starlette or FastAPI themselves (for example a malformed multipart
+# body); the exception's detail is never echoed.
+_CLIENT_ERRORS: dict[int, tuple[ErrorCode, str]] = {
+    400: ("invalid_parameters", "Invalid request."),
+    413: ("file_too_large", "The file is too large."),
+    429: ("daily_limit", "Too many requests. Please try again later."),
+}
+
+
 def _http_error(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, StarletteHTTPException)  # noqa: S101 - registered only for this type
     if exc.status_code in (404, 405):
         return error_response(404, "not_found", "Not found.")
     if exc.status_code == 401:
         return error_response(401, "unauthorized", UnauthorizedError.message)
+    if exc.status_code in _CLIENT_ERRORS:
+        code, message = _CLIENT_ERRORS[exc.status_code]
+        return error_response(exc.status_code, code, message, headers=dict(exc.headers or {}))
     logger.warning("unmapped HTTP error status %s", exc.status_code)
     return error_response(500, "internal_error", AppError.message)
 

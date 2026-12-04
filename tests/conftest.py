@@ -108,12 +108,18 @@ class FakeJwksEndpoint:
         self.calls = 0
         self.error: Exception | None = None
         self.raw_body: bytes | None = None
+        # Set gate to hold every fetch until the test releases it; entered fires when one waits.
+        self.gate: threading.Event | None = None
+        self.entered = threading.Event()
 
     def build_opener(self, *_: Any) -> FakeJwksEndpoint:
         return self
 
     def open(self, request: Any, timeout: float) -> io.BytesIO:
         self.calls += 1
+        if self.gate is not None:
+            self.entered.set()
+            self.gate.wait(timeout=10)
         if self.error is not None:
             raise self.error
         if self.raw_body is not None:
