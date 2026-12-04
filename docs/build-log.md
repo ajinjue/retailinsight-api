@@ -222,3 +222,11 @@ refused (preflight 400, checked outside the browser); the published bundle holds
 Supabase publishable key (web CI secret scan and server-key check green). The db-marked tests
 ran against the development database: 3 passed. Added to tests/CLAUDE.md: how the owner runs
 them. Next: step 3.1.
+
+## 2026-12-04 - Retry-After rounding (Windows CI flake)
+The Windows job of run 47364107044 failed test_jwks_unreachable_returns_503 with retry_after 61
+instead of 60. Windows' monotonic clock often does not move within one request, and
+(attempted_at + 60) - now is then a hair above 60 for some clock values, which math.ceil rounds
+to 61. The cooldown left is now computed as 60 - (now - attempted_at), which is exactly 60 when
+no time has passed. A FakeClock test at 254.83787681536361 reproduced it deterministically
+before the fix.
