@@ -212,3 +212,13 @@ Consequence: the db-marked tests still have not run. TEST_DATABASE_URL is in the
 pytest reads it only from the process environment, and Claude Code may not read that file, so
 the owner runs them with uv's --env-file option. The security-reviewer refers to tests/security,
 which does not exist yet.
+
+## 2026-12-04 - Phase 2 passed
+Pull request #7 (fix/phase2-auth-errors) is merged and deployed; CI on main is green (run
+47358829966) and a token header with "alg": ["ES256"] now gets 401 on Render (checked from here
+and by the owner). Owner checks: the Settings page shows the user id from the Render backend; a
+package add asked for approval (seen with mutmut in step 2.2); a non-allowlisted origin is
+refused (preflight 400, checked outside the browser); the published bundle holds only the
+Supabase publishable key (web CI secret scan and server-key check green). The db-marked tests
+ran against the development database: 3 passed. Added to tests/CLAUDE.md: how the owner runs
+them. Next: step 3.1.
