@@ -4,6 +4,7 @@ Last completed step: Phase 2 check passed (fix pull request #7 merged and deploy
 Next step: 3.1; the early Phase 3 work in docs/tech-debt.md is also due (migration 004 via /schema-change for TD-010/011/012/015/016, db-marked tests TD-001 to TD-009, TD-013, TD-014, TD-018)
 Already done in Phase 3: none
 Open issues:
+- Migrations 002_guest_cleanup and 003_ops_views are not applied to the development database (only 001 is recorded in ops.applied_migrations; no ops.feedback_archive, ops views or purge-guest-users cron job). They are applied in step 7.2 (guest clean-up and ops views), as the build guide plans; until then scripts/check_migrations.py reports them missing, which is expected.
 - Dependabot pull requests #1-#3 (checkout, setup-node, upload-artifact v4 to v7) are open and CI now exists: review and merge them (owner).
 - The frontend-contract workflow has not run since WEB_TYPES_URL was set (2026-12-04); a local check_frontend_types.py run matches. It runs on the next openapi.json change on main, on Mondays at 08:00 UTC, or by hand.
 - Anthropic dev key expires about 90 days after 30 Nov 2026: replace it in .env and Render before then.
