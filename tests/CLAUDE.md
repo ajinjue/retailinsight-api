@@ -25,6 +25,8 @@
 - Hypothesis profiles live in tests/conftest.py: "dev" (50 examples) by default, "ci" (200) in
   CI.
 - Markers: slow; db (needs the development database). Real API calls never run under pytest.
+- db-marked tests read TEST_DATABASE_URL from the environment only; Claude Code cannot read
+  .env, so the owner runs `uv run --env-file .env pytest -q -m db`.
 - Platform-independent tests: use tmp_path, pathlib and explicit encoding="utf-8"; never
   hard-code separators or
   absolute paths. CI runs the fast suite on Ubuntu (like production) and Windows (like the

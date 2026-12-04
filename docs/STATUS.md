@@ -1,12 +1,8 @@
 # Status
-Current phase: 2 - Backend skeleton (phase check run 2026-12-04; closes when the items under "To close Phase 2" are done)
-Last completed step: Phase 2 check (see build log 2026-12-04): 2.2 CI merged (pull request #6); Lovable API client, Settings backend card and generated types in retailinsight-web 04f8bb1; fixes for the readiness review on branch fix/phase2-auth-errors
-Next step: owner opens and merges the fix/phase2-auth-errors pull request; then Phase 3 starts with the early Phase 3 work in docs/tech-debt.md (migration 004 via /schema-change for TD-010/011/012/015/016, db-marked tests TD-001 to TD-009, TD-018)
-Already done in Phase 2: 2.1 backend skeleton (pull request #4); 2.1b lockfile, hooks and fingerprints; 2.2 CI (pull request #6, run 46933890272); frontend types contract (check_frontend_types.py matches); APP_ENV=production on Render (/docs and /openapi.json return 404); Dependabot alerts and security updates on in both repositories
-To close Phase 2:
-- Merge fix/phase2-auth-errors (malformed token header 500 to 401, JWKS grace period and Retry-After, HTTP 400/413/429 mapping) once CI is green, then confirm the malformed-token probe returns 401 on Render.
-- Owner checks not yet reported: a package add asks for approval; the Settings page shows your user id from Render; the CORS error appears in the browser console for a non-allowlisted origin; no secret in the published Lovable bundle.
-- Run the db-marked tests: TEST_DATABASE_URL is in .env, but pytest reads it only from the process environment and Claude Code may not read .env, so the owner runs `uv run --env-file .env pytest -q -m db` and reports the result.
+Current phase: 3
+Last completed step: Phase 2 check passed (fix pull request #7 merged and deployed; see build log 2026-12-04)
+Next step: 3.1; the early Phase 3 work in docs/tech-debt.md is also due (migration 004 via /schema-change for TD-010/011/012/015/016, db-marked tests TD-001 to TD-009, TD-013, TD-014, TD-018)
+Already done in Phase 3: none
 Open issues:
 - Dependabot pull requests #1-#3 (checkout, setup-node, upload-artifact v4 to v7) are open and CI now exists: review and merge them (owner).
 - The frontend-contract workflow has not run since WEB_TYPES_URL was set (2026-12-04); a local check_frontend_types.py run matches. It runs on the next openapi.json change on main, on Mondays at 08:00 UTC, or by hand.
@@ -23,4 +19,4 @@ Open issues:
 |---|---|---|---|
 | 0 - Accounts and setup | 2026-11-30 | 0.5 checklist passed: accounts, Supabase settings, budgets, kit committed, session context and supabase-dev MCP working | See build log 2026-11-30 |
 | 1 - Frontend shell, auth and schema | 2026-12-02 | Phase 1 checklist passed: auth flows, password reset, protected routes and two-account isolation (owner); RLS on all 10 tables, advisors unchanged (MCP); frontend secret search clean (owner) | Readiness review: ready, 0 blockers; TD-015 and TD-016 added. See build log 2026-12-02 |
-| 2 - Backend skeleton | pending | Phase 2 check 2026-12-04: CI green in both repositories (gitleaks, openapi.json, Ubuntu and Windows jobs, web secret scan); LF endings; frontend types match; Dependabot on; hooks, agents, skills and supabase-dev verified; on Render /api/me is 401 signed out, a foreign-origin preflight is refused and /docs is 404 | Readiness review: ready, 0 high (3 medium, 4 low). M1, M2 and L1 fixed on fix/phase2-auth-errors (security review 0 high); M3 fixed on Render; L2 is TD-018; TD-001 to TD-016 moved to early Phase 3. Closes after "To close Phase 2". See build log 2026-12-04 |
+| 2 - Backend skeleton | 2026-12-04 | Phase 2 checklist passed: CI green in both repositories (gitleaks, openapi.json, Ubuntu and Windows jobs, web secret scan); LF endings; frontend types match; Dependabot on; hooks, agents, skills and supabase-dev verified; Render /api/me 401 signed out, foreign-origin preflight refused, /docs 404, malformed token header 401; Settings shows the user id, package add asks for approval, bundle holds only the publishable key (owner); db-marked tests 3 passed (owner) | Readiness review: ready, 0 high; M1, M2, L1 fixed in pull request #7 (security review 0 high), M3 fixed on Render, L2 is TD-018; TD-001 to TD-016 moved to early Phase 3. See build log 2026-12-04 |
