@@ -222,3 +222,11 @@ refused (preflight 400, checked outside the browser); the published bundle holds
 Supabase publishable key (web CI secret scan and server-key check green). The db-marked tests
 ran against the development database: 3 passed. Added to tests/CLAUDE.md: how the owner runs
 them. Next: step 3.1.
+
+## 2026-12-04 - Migrations 002 and 003 not yet applied
+Found while preparing migration 004: the development database records only 001_initial in
+ops.applied_migrations, and ops.feedback_archive, the ops views and the purge-guest-users cron
+job do not exist. The Phase 1 entry's "migration 002 creates it" is true of the file, not of the
+database. Decision (owner): leave 002 and 003 for step 7.2 (guest clean-up and ops views), as the
+build guide plans; check_migrations.py reports them missing until then. 004 does not depend on
+either.
