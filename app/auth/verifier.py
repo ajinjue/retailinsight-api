@@ -45,6 +45,10 @@ class TokenVerifier:
         except jwt.InvalidTokenError as exc:
             raise UnauthorizedError from exc
         algorithm = header.get("alg")
+        if not isinstance(algorithm, str):
+            # PyJWT checks the types of kid and crit but not alg; a list or object here would
+            # otherwise fail the set lookup below with a 500.
+            raise UnauthorizedError
         if algorithm in ASYMMETRIC_ALGORITHMS:
             claims = self._decode_asymmetric(token, algorithm, header.get("kid"))
         elif algorithm == "HS256" and self._hs256_secret is not None:

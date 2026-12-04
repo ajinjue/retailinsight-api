@@ -22,6 +22,9 @@ LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1"})
 # request call Supabase).
 JWKS_CACHE_SECONDS = 600
 JWKS_UNKNOWN_KID_COOLDOWN_SECONDS = 60
+# While refreshing keeps failing, the last good set is still used for up to this long after its
+# cache lifetime ends (a Supabase blip must not sign everyone out).
+JWKS_STALE_GRACE_SECONDS = 3600
 
 
 def _split_csv(value: object) -> object:

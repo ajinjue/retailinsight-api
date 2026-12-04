@@ -169,10 +169,11 @@ def test_jwks_unreachable_returns_503(
     client: TestClient, make_token: TokenFactory, jwks_endpoint: FakeJwksEndpoint
 ) -> None:
     jwks_endpoint.fail_with_unreachable()
-    error = assert_error_shape(
-        client.get("/api/me", headers=bearer(make_token())), 503, "service_unavailable"
-    )
-    assert error["retry_after"] is None
+    response = client.get("/api/me", headers=bearer(make_token()))
+    error = assert_error_shape(response, 503, "service_unavailable")
+    # The next attempt is allowed after the 60 s cooldown, so clients are told when to retry.
+    assert error["retry_after"] == 60
+    assert response.headers["Retry-After"] == "60"
 
 
 def test_jwks_slow_times_out_with_503(
@@ -254,3 +255,27 @@ def test_hs256_signed_with_public_jwk_rejected(
     token = f"{header}.{body}.{b64(signature)}"
     with TestClient(app) as client:
         assert_error_shape(client.get("/api/me", headers=bearer(token)), 401, "unauthorized")
+
+
+def _token_with_header(header: dict[str, object]) -> str:
+    """A token with an arbitrary (possibly malformed) header; the signature is never checked."""
+    import base64
+    import json
+
+    def b64(data: bytes) -> str:
+        return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+    claims = {"sub": str(uuid.uuid4()), "aud": "authenticated", "exp": int(time.time()) + 60}
+    return f"{b64(json.dumps(header).encode())}.{b64(json.dumps(claims).encode())}.c2ln"
+
+
+@pytest.mark.parametrize("alg", [["ES256"], {"a": 1}, 256, None, True])
+def test_non_string_alg_is_unauthorized(client: TestClient, alg: object) -> None:
+    token = _token_with_header({"alg": alg, "kid": "test-key-1", "typ": "JWT"})
+    assert_error_shape(client.get("/api/me", headers=bearer(token)), 401, "unauthorized")
+
+
+@pytest.mark.parametrize("kid", [["test-key-1"], {"a": 1}, 1, None, True, ""])
+def test_non_string_kid_is_unauthorized(client: TestClient, kid: object) -> None:
+    token = _token_with_header({"alg": "ES256", "kid": kid, "typ": "JWT"})
+    assert_error_shape(client.get("/api/me", headers=bearer(token)), 401, "unauthorized")
