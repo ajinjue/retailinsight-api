@@ -238,3 +238,33 @@ instead of 60. Windows' monotonic clock often does not move within one request, 
 to 61. The cooldown left is now computed as 60 - (now - attempted_at), which is exactly 60 when
 no time has passed. A FakeClock test at 254.83787681536361 reproduced it deterministically
 before the fix.
+
+## 2026-12-05 - Step 3.1: synthetic data generator
+Added scripts/generate_data.py (seed 20250601). It writes sample-data/demo_retail_clean.csv
+(19,883 order lines, 2025-06-01 to 2026-11-30, Appendix A columns without profit_amount: 120
+products in 8 categories, 3 channels, 4 locations, weekday seasonality, a 1-24 December peak,
+Black Friday and Boxing Day spikes, a 15 % trend and 3 outlier days with bulk lines),
+demo_retail_messy.csv and .xlsx (20,282 rows: missing cells, 399 exact duplicates, four date
+formats, "$1,234.50" strings, category variants, negative quantities), sample-data/manifest.json
+with the deliberate patterns, the platform variants in tests/fixtures/uploads/, edge cases in
+tests/fixtures/edge/, the expected profiles and tests/fixtures/data_checksums.json.
+Decisions:
+- sales_amount is gross (quantity x unit_price), so add_net_sales has something to do.
+- Money is generated in integer cents and every value is formatted by hand; expected profiles
+  use exact fractions (std is ddof=1). Output is identical on Windows and Linux.
+- An .xlsx checksum covers each zip member's contents, not the file bytes, because zlib versions
+  compress differently; zip timestamps and document dates are fixed so a rerun on the same
+  machine gives identical bytes.
+- Platform variants use the first 1,000 clean lines (about 110 KB each instead of 2.2 MB) and
+  share expected_profile_clean_sample.json; changing SAMPLE_LINES gives full-size variants.
+  There are two semicolon files: French-Canadian (UTF-8 with BOM, ISO dates) and European
+  (Windows-1252, day/month/year).
+- XlsxWriter 3.3.5 joined the dev group (owner-approved); the production image does not need it.
+- sample-data/** and tests/fixtures/** are -text in .gitattributes, so CRLF, BOM and
+  Windows-1252 bytes are committed exactly (git ls-files --eol shows i/crlf for the CRLF files).
+Tests (tests/test_generate_data.py): committed files match their checksums and every data file
+is covered; the expected profiles are rechecked independently with pandas; each platform variant
+reads back to the same 1,000 lines; the documented patterns hold; the edge files contain their
+traps. Two slow tests regenerate everything from the seed (about 20 s, openpyxl's write of the
+20,000-row .xlsx dominates) and read the messy .xlsx. The Retry-After fix branch was merged into
+this branch because main did not have it yet.
