@@ -1,0 +1,282 @@
+"""Datasets, versions and columns (public.datasets, dataset_versions, dataset_columns).
+
+Reads allow the owner or a demo dataset; writes require the owner and never touch a demo
+dataset. A missing dataset and one the user may not use look the same to the caller (None),
+so the API answers 404 in both cases. is_demo is never written here.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import datetime
+from functools import partial
+from typing import Any
+from uuid import UUID
+
+import psycopg
+from psycopg.types.json import Jsonb
+
+from app.schemas.datasets import ColumnUpdate, DatasetColumn, DatasetProfile
+
+_strict_dumps = partial(json.dumps, allow_nan=False, ensure_ascii=False)
+
+_INSERT_DATASET_SQL = (
+    "insert into public.datasets"
+    " (id, user_id, business_profile_id, name, original_filename, file_type, status)"
+    " values (%s, %s, (select bp.id from public.business_profiles bp where bp.user_id = %s),"
+    " %s, %s, %s, 'processing')"
+)
+_INSERT_VERSION_SQL = (
+    "insert into public.dataset_versions"
+    " (id, dataset_id, version_no, kind, original_path, parquet_path, row_count, column_count,"
+    " file_size_bytes, profile_json, status)"
+    " values (%s, %s, 1, 'original', %s, %s, %s, %s, %s, %s, 'processing')"
+)
+_INSERT_COLUMN_SQL = (
+    "insert into public.dataset_columns"
+    " (dataset_version_id, position, column_name, source_name, inferred_type, suggested_role,"
+    " role_confidence, null_count, distinct_count, sample_values_json)"
+    " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+)
+_VERSION_READY_SQL = (
+    "update public.dataset_versions set status = 'ready' where id = %s and dataset_id = %s"
+)
+_DATASET_READY_SQL = (
+    "update public.datasets set current_version_id = %s, status = 'ready', updated_at = now()"
+    " where id = %s and user_id = %s and not is_demo returning created_at"
+)
+_READABLE_SQL = (
+    "select d.id, d.name, d.is_demo, v.id, v.version_no, v.parquet_path, v.row_count,"
+    " v.profile_json"
+    " from public.datasets d"
+    " join public.dataset_versions v on v.id = d.current_version_id and v.dataset_id = d.id"
+    " where d.id = %s and (d.user_id = %s or d.is_demo)"
+    " and d.status = 'ready' and v.status = 'ready'"
+)
+_OWNED_SQL = (
+    "select d.id, d.name, d.is_demo, v.id, v.version_no, v.parquet_path, v.row_count,"
+    " v.profile_json"
+    " from public.datasets d"
+    " join public.dataset_versions v on v.id = d.current_version_id and v.dataset_id = d.id"
+    " where d.id = %s and d.user_id = %s and not d.is_demo"
+    " and d.status = 'ready' and v.status = 'ready'"
+    " for update of d"
+)
+_COLUMNS_SQL = (
+    "select c.position, c.column_name, c.source_name, c.inferred_type, c.suggested_role,"
+    " c.role_confidence, c.confirmed_role, c.description, c.unit"
+    " from public.dataset_columns c"
+    " join public.dataset_versions v on v.id = c.dataset_version_id"
+    " join public.datasets d on d.id = v.dataset_id"
+    " where c.dataset_version_id = %s and (d.user_id = %s or d.is_demo)"
+    " order by c.position"
+)
+_UPDATE_COLUMN_SQL = (
+    "update public.dataset_columns set"
+    " confirmed_role = case when %s::boolean then %s::text else confirmed_role end,"
+    " description = case when %s::boolean then %s::text else description end,"
+    " unit = case when %s::boolean then %s::text else unit end"
+    " where dataset_version_id = %s and column_name = %s"
+    " and exists (select 1 from public.dataset_versions v"
+    " join public.datasets d on d.id = v.dataset_id"
+    " where v.id = public.dataset_columns.dataset_version_id"
+    " and d.user_id = %s and not d.is_demo)"
+    " returning id"
+)
+_LOCK_OWNED_SQL = (
+    "select id from public.datasets where id = %s and user_id = %s and not is_demo for update"
+)
+_VERSION_PATHS_SQL = (
+    "select original_path, parquet_path from public.dataset_versions where dataset_id = %s"
+)
+_DELETE_DATASET_SQL = (
+    "delete from public.datasets where id = %s and user_id = %s and not is_demo returning id"
+)
+
+CONFIRM_BELOW = 0.8
+
+
+@dataclass(frozen=True)
+class NewDataset:
+    dataset_id: UUID
+    version_id: UUID
+    name: str
+    original_filename: str
+    file_type: str
+    original_path: str
+    parquet_path: str
+    file_size_bytes: int
+    profile: DatasetProfile
+
+
+@dataclass(frozen=True)
+class DatasetVersionRef:
+    dataset_id: UUID
+    name: str
+    is_demo: bool
+    version_id: UUID
+    version_no: int
+    parquet_path: str | None
+    row_count: int | None
+    profile_json: dict[str, Any] | None
+
+
+class UnknownColumnError(LookupError):
+    """A column update named a column the version does not have."""
+
+
+def create_dataset_with_version(
+    conn: psycopg.Connection, *, user_id: UUID, new: NewDataset
+) -> datetime:
+    """Insert the dataset, version 1 and its columns, then mark them ready; returns created_at.
+
+    Runs in the caller's transaction (one Database.connection() block), so either everything
+    is written or nothing is.
+    """
+    profile = new.profile
+    conn.execute(
+        _INSERT_DATASET_SQL,
+        (new.dataset_id, user_id, user_id, new.name, new.original_filename, new.file_type),
+    )
+    conn.execute(
+        _INSERT_VERSION_SQL,
+        (
+            new.version_id,
+            new.dataset_id,
+            new.original_path,
+            new.parquet_path,
+            profile.row_count,
+            profile.column_count,
+            new.file_size_bytes,
+            Jsonb(profile.model_dump(mode="json"), dumps=_strict_dumps),
+        ),
+    )
+    rows = [
+        (
+            new.version_id,
+            c.position,
+            c.name,
+            c.source_name,
+            c.inferred_type,
+            c.suggested_role,
+            c.role_confidence,
+            c.null_count,
+            c.distinct_count,
+            Jsonb(c.sample_values, dumps=_strict_dumps),
+        )
+        for c in profile.columns
+    ]
+    with conn.cursor() as cursor:
+        cursor.executemany(_INSERT_COLUMN_SQL, rows)
+    conn.execute(_VERSION_READY_SQL, (new.version_id, new.dataset_id))
+    row = conn.execute(_DATASET_READY_SQL, (new.version_id, new.dataset_id, user_id)).fetchone()
+    if row is None:  # the row was inserted above in this transaction
+        raise RuntimeError("dataset row missing after insert")
+    created_at: datetime = row[0]
+    return created_at
+
+
+def _version_ref(row: tuple[Any, ...] | None) -> DatasetVersionRef | None:
+    if row is None:
+        return None
+    return DatasetVersionRef(
+        dataset_id=row[0],
+        name=row[1],
+        is_demo=row[2],
+        version_id=row[3],
+        version_no=row[4],
+        parquet_path=row[5],
+        row_count=row[6],
+        profile_json=row[7],
+    )
+
+
+def get_readable_dataset(
+    conn: psycopg.Connection, *, user_id: UUID, dataset_id: UUID
+) -> DatasetVersionRef | None:
+    """The ready current version of the user's own dataset or of a demo dataset."""
+    return _version_ref(conn.execute(_READABLE_SQL, (dataset_id, user_id)).fetchone())
+
+
+def get_owned_dataset(
+    conn: psycopg.Connection, *, user_id: UUID, dataset_id: UUID
+) -> DatasetVersionRef | None:
+    """The user's own (non-demo) dataset, locked for this transaction."""
+    return _version_ref(conn.execute(_OWNED_SQL, (dataset_id, user_id)).fetchone())
+
+
+def list_columns(
+    conn: psycopg.Connection, *, user_id: UUID, version: DatasetVersionRef
+) -> list[DatasetColumn]:
+    """Columns of a version of the user's own dataset or of a demo dataset."""
+    rows = conn.execute(_COLUMNS_SQL, (version.version_id, user_id)).fetchall()
+    return [
+        DatasetColumn(
+            position=r[0],
+            column_name=r[1],
+            source_name=r[2],
+            inferred_type=r[3],
+            suggested_role=r[4],
+            role_confidence=float(r[5]) if r[5] is not None else None,
+            needs_confirmation=r[5] is None or float(r[5]) < CONFIRM_BELOW,
+            confirmed_role=r[6],
+            description=r[7],
+            unit=r[8],
+        )
+        for r in rows
+    ]
+
+
+def update_columns(
+    conn: psycopg.Connection,
+    *,
+    user_id: UUID,
+    version: DatasetVersionRef,
+    updates: list[ColumnUpdate],
+) -> None:
+    """Apply the updates to a version of the user's own non-demo dataset.
+
+    Raises UnknownColumnError when a column is not in the version (or the version is not the
+    user's); the caller's transaction then rolls back every update of the request.
+    """
+    for update in updates:
+        fields = update.model_fields_set
+        row = conn.execute(
+            _UPDATE_COLUMN_SQL,
+            (
+                "confirmed_role" in fields,
+                update.confirmed_role,
+                "description" in fields,
+                update.description,
+                "unit" in fields,
+                update.unit,
+                version.version_id,
+                update.column_name,
+                user_id,
+            ),
+        ).fetchone()
+        if row is None:
+            raise UnknownColumnError(update.column_name)
+
+
+def delete_dataset(
+    conn: psycopg.Connection, *, user_id: UUID, dataset_id: UUID
+) -> list[str] | None:
+    """Delete the user's own non-demo dataset (versions and columns cascade).
+
+    Returns the storage keys of every version, or None when there is no such dataset. The
+    caller removes the files before the transaction commits, so a Storage failure rolls the
+    delete back.
+    """
+    if conn.execute(_LOCK_OWNED_SQL, (dataset_id, user_id)).fetchone() is None:
+        return None
+    paths = [
+        path
+        for row in conn.execute(_VERSION_PATHS_SQL, (dataset_id,)).fetchall()
+        for path in row
+        if path
+    ]
+    if conn.execute(_DELETE_DATASET_SQL, (dataset_id, user_id)).fetchone() is None:
+        return None  # pragma: no cover - locked above in this transaction
+    return paths

@@ -75,6 +75,8 @@ class Settings(BaseSettings):
     max_xlsx_mb: int = Field(default=5, gt=0)
     max_rows: int = Field(default=50000, gt=0)
     max_columns: int = Field(default=100, gt=0)
+    # Rows x columns: bounds the memory of one upload (Render free tier: 512 MB).
+    max_cells: int = Field(default=2_000_000, gt=0)
 
     daily_questions_registered: int = Field(default=30, ge=0)
     daily_questions_guest: int = Field(default=15, ge=0)

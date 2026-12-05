@@ -13,13 +13,16 @@ import anyio
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import ERROR_RESPONSES, health, me
+from app.api import ERROR_RESPONSES, datasets, health, me
 from app.auth import TokenVerifier, get_current_user
 from app.config import Settings, get_settings
 from app.db import Database
 from app.db.probe import DatabaseProbe
 from app.errors import register_error_handlers
+from app.ingestion.validate import MB
 from app.observability import REQUEST_ID_HEADER, RequestContextMiddleware, configure_logging
+from app.storage import StorageClient
+from app.upload_limit import MULTIPART_OVERHEAD, UploadSizeLimitMiddleware
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -46,9 +49,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.database = database
     app.state.database_probe = DatabaseProbe(settings)
     app.state.token_verifier = TokenVerifier(settings)
+    app.state.storage = StorageClient(settings)  # no connection until the first call
 
     register_error_handlers(app)
     # Added first = innermost. CORS is outermost so error responses carry CORS headers too.
+    # The upload cap sits inside RequestContextMiddleware so its 413 carries the request id.
+    app.add_middleware(
+        UploadSizeLimitMiddleware,
+        path="/api/datasets",
+        max_bytes=max(settings.max_csv_mb, settings.max_xlsx_mb) * MB + MULTIPART_OVERHEAD,
+    )
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         CORSMiddleware,
@@ -65,5 +75,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         prefix="/api", dependencies=[Depends(get_current_user)], responses=ERROR_RESPONSES
     )
     api.include_router(me.router)
+    api.include_router(datasets.router)
     app.include_router(api)
     return app

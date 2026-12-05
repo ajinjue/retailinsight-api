@@ -56,6 +56,48 @@ class ServiceUnavailableError(AppError):
     message = "The service is temporarily unavailable. Please try again shortly."
 
 
+class InvalidFileError(AppError):
+    """Wrong type, corrupted, empty, macro-enabled or too many columns or cells."""
+
+    status_code = 400
+    code = "invalid_file"
+    message = "We couldn't read this file."
+
+
+class FileTooLargeError(AppError):
+    """Size or row limit exceeded."""
+
+    status_code = 413
+    code = "file_too_large"
+    message = "The file is too large."
+
+
+class GuestNotAllowedError(AppError):
+    status_code = 403
+    code = "guest_not_allowed"
+    message = "Guests can explore the sample dataset. Create a free account to use this feature."
+
+
+class NotFoundError(AppError):
+    """Missing or not owned: the response never reveals which."""
+
+    status_code = 404
+    code = "not_found"
+    message = "Not found."
+
+
+class InvalidParametersError(AppError):
+    status_code = 422
+    code = "invalid_parameters"
+    message = "Invalid request."
+
+
+class DailyLimitError(AppError):
+    status_code = 429
+    code = "daily_limit"
+    message = "You've reached today's limit. It resets at midnight UTC."
+
+
 def error_response(
     status_code: int,
     code: ErrorCode,

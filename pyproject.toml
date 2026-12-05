@@ -18,6 +18,7 @@ dependencies = [
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",
     "pyjwt[crypto]>=2.15.1",
+    "python-multipart>=0.0.18",
     "scipy>=1.18.1",
     "tzdata>=2026.6",
     "uvicorn>=0.55.0",
@@ -70,6 +71,12 @@ max-statements = 50
 python_version = "3.12"
 strict = true
 warn_unreachable = true
+
+# pandas, PyArrow and openpyxl ship without type information; their stub packages would be new
+# dependencies (not added yet, see docs/build-log.md 2026-12-05). Calls into them are untyped.
+[[tool.mypy.overrides]]
+module = ["pandas", "pandas.*", "pyarrow", "pyarrow.*", "openpyxl", "openpyxl.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 addopts = "-ra --strict-markers"

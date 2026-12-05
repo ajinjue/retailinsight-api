@@ -1,0 +1,242 @@
+"""app/db/repositories/datasets.py and app/usage against the development database (marker db).
+
+Every test runs in one transaction that is always rolled back: the users, datasets and files
+paths it creates are never committed. Covers the SQL behind the fast tests' FakeDatasetDb:
+ownership and demo filters, the one-transaction registration, column updates, delete and
+TD-020's purged-user mapping.
+"""
+
+from __future__ import annotations
+
+import os
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+import psycopg
+import pytest
+from psycopg import errors as pg_errors
+
+from app.db import Database
+from app.db.repositories.datasets import (
+    NewDataset,
+    UnknownColumnError,
+    create_dataset_with_version,
+    delete_dataset,
+    get_owned_dataset,
+    get_readable_dataset,
+    list_columns,
+    update_columns,
+)
+from app.errors import UnauthorizedError
+from app.ingestion.csv_reader import read_csv
+from app.profiling import profile_table
+from app.schemas.datasets import ColumnUpdate, DatasetProfile
+from app.usage import record_upload
+from tests.conftest import make_settings
+
+pytestmark = pytest.mark.db
+
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
+
+
+@pytest.fixture
+def conn() -> Iterator[psycopg.Connection]:
+    if not TEST_DATABASE_URL:
+        pytest.skip("TEST_DATABASE_URL is not set")
+    connection = psycopg.connect(
+        TEST_DATABASE_URL, prepare_threshold=None, connect_timeout=5, autocommit=False
+    )
+    try:
+        connection.execute("select set_config('statement_timeout', '10000', true)")
+        yield connection
+    finally:
+        connection.rollback()  # nothing a test creates is ever committed
+        connection.close()
+
+
+@contextmanager
+def savepoint(conn: psycopg.Connection) -> Iterator[None]:
+    conn.execute("savepoint step")
+    try:
+        yield
+    finally:
+        conn.execute("rollback to savepoint step")
+        conn.execute("release savepoint step")
+
+
+def new_user(conn: psycopg.Connection) -> uuid.UUID:
+    user_id = uuid.uuid4()
+    conn.execute("insert into auth.users (id) values (%s)", (user_id,))
+    return user_id
+
+
+def small_profile() -> DatasetProfile:
+    data = (
+        b"order_id,order_date,sales_amount,category\n"
+        b"A1,2025-06-01,10.50,Home\nA2,2025-06-02,,Toys\n"
+    )
+    return profile_table(read_csv(data, make_settings())).profile
+
+
+def register(
+    conn: psycopg.Connection, user_id: uuid.UUID, profile: DatasetProfile | None = None
+) -> NewDataset:
+    dataset_id = uuid.uuid4()
+    new = NewDataset(
+        dataset_id=dataset_id,
+        version_id=uuid.uuid4(),
+        name="sales",
+        original_filename="sales.csv",
+        file_type="csv",
+        original_path=f"datasets/{user_id}/{dataset_id}/original.csv",
+        parquet_path=f"datasets/{user_id}/{dataset_id}/v1.parquet",
+        file_size_bytes=123,
+        profile=profile or small_profile(),
+    )
+    create_dataset_with_version(conn, user_id=user_id, new=new)
+    return new
+
+
+def test_registration_writes_ready_rows_and_links_the_profile(conn: psycopg.Connection) -> None:
+    owner = new_user(conn)
+    profile_id = uuid.uuid4()
+    conn.execute(
+        "insert into public.business_profiles (id, user_id, business_name) values (%s, %s, 'S')",
+        (profile_id, owner),
+    )
+    new = register(conn, owner)
+    row = conn.execute(
+        "select d.status, d.is_demo, d.business_profile_id, d.current_version_id, v.status,"
+        " v.version_no, v.kind, v.row_count, v.profile_json->>'row_count'"
+        " from public.datasets d join public.dataset_versions v on v.dataset_id = d.id"
+        " where d.id = %s",
+        (new.dataset_id,),
+    ).fetchone()
+    assert row == ("ready", False, profile_id, new.version_id, "ready", 1, "original", 2, "2")
+    names = conn.execute(
+        "select column_name, source_name, suggested_role from public.dataset_columns"
+        " where dataset_version_id = %s order by position",
+        (new.version_id,),
+    ).fetchall()
+    assert [n[0] for n in names] == ["order_id", "order_date", "sales_amount", "category"]
+    assert names[2][2] == "revenue"
+
+
+def test_failed_registration_leaves_nothing() -> None:
+    """Through Database.connection(): a failure mid-registration commits nothing."""
+    if not TEST_DATABASE_URL:
+        pytest.skip("TEST_DATABASE_URL is not set")
+    database = Database(make_settings(database_url=TEST_DATABASE_URL))
+    owner = uuid.uuid4()
+    profile = small_profile()
+    # The same column name twice: the unique constraint fails after the dataset row is written.
+    duplicate = profile.model_copy(update={"columns": [profile.columns[0], profile.columns[0]]})
+    try:
+        with database.connection() as setup:
+            setup.execute("insert into auth.users (id) values (%s)", (owner,))
+        with pytest.raises(pg_errors.UniqueViolation), database.connection() as failing:
+            register(failing, owner, duplicate)
+        with database.connection() as check:
+            count = check.execute(
+                "select count(*) from public.datasets where user_id = %s", (owner,)
+            ).fetchone()
+        assert count == (0,)
+    finally:
+        with database.connection() as cleanup:
+            cleanup.execute("delete from auth.users where id = %s", (owner,))
+        database.close()
+
+
+def test_reads_allow_the_owner_and_the_demo_only(conn: psycopg.Connection) -> None:
+    owner, stranger = new_user(conn), new_user(conn)
+    own = register(conn, owner)
+    demo = register(conn, stranger)
+    conn.execute("update public.datasets set is_demo = true where id = %s", (demo.dataset_id,))
+
+    mine = get_readable_dataset(conn, user_id=owner, dataset_id=own.dataset_id)
+    assert mine is not None and mine.version_id == own.version_id
+    assert get_readable_dataset(conn, user_id=stranger, dataset_id=own.dataset_id) is None
+    assert get_readable_dataset(conn, user_id=owner, dataset_id=demo.dataset_id) is not None
+    assert get_readable_dataset(conn, user_id=owner, dataset_id=uuid.uuid4()) is None
+    assert len(list_columns(conn, user_id=owner, version=mine)) == 4
+    assert list_columns(conn, user_id=stranger, version=mine) == []
+
+    assert get_owned_dataset(conn, user_id=owner, dataset_id=own.dataset_id) is not None
+    assert get_owned_dataset(conn, user_id=stranger, dataset_id=own.dataset_id) is None
+    # Not even the demo owner may change the demo.
+    assert get_owned_dataset(conn, user_id=stranger, dataset_id=demo.dataset_id) is None
+
+
+def test_column_updates_are_owner_only(conn: psycopg.Connection) -> None:
+    owner, stranger = new_user(conn), new_user(conn)
+    new = register(conn, owner)
+    version = get_owned_dataset(conn, user_id=owner, dataset_id=new.dataset_id)
+    assert version is not None
+    update_columns(
+        conn,
+        user_id=owner,
+        version=version,
+        updates=[ColumnUpdate(column_name="category", confirmed_role="category", unit="n/a")],
+    )
+    update_columns(
+        conn,
+        user_id=owner,
+        version=version,
+        updates=[ColumnUpdate(column_name="category", description="Product group")],
+    )
+    columns = {c.column_name: c for c in list_columns(conn, user_id=owner, version=version)}
+    assert columns["category"].confirmed_role == "category"
+    assert columns["category"].unit == "n/a"  # not sent the second time: unchanged
+    assert columns["category"].description == "Product group"
+
+    with pytest.raises(UnknownColumnError):
+        update_columns(
+            conn,
+            user_id=stranger,
+            version=version,
+            updates=[ColumnUpdate(column_name="category", confirmed_role="other")],
+        )
+    with pytest.raises(UnknownColumnError):
+        update_columns(
+            conn,
+            user_id=owner,
+            version=version,
+            updates=[ColumnUpdate(column_name="missing", confirmed_role="other")],
+        )
+
+
+def test_invalid_role_is_refused_by_the_schema_too(conn: psycopg.Connection) -> None:
+    owner = new_user(conn)
+    new = register(conn, owner)
+    with savepoint(conn), pytest.raises(pg_errors.CheckViolation):
+        conn.execute(
+            "update public.dataset_columns set confirmed_role = 'boss'"
+            " where dataset_version_id = %s",
+            (new.version_id,),
+        )
+
+
+def test_delete_is_owner_only_and_never_the_demo(conn: psycopg.Connection) -> None:
+    owner, stranger = new_user(conn), new_user(conn)
+    own = register(conn, owner)
+    demo = register(conn, owner)
+    conn.execute("update public.datasets set is_demo = true where id = %s", (demo.dataset_id,))
+
+    assert delete_dataset(conn, user_id=stranger, dataset_id=own.dataset_id) is None
+    assert delete_dataset(conn, user_id=owner, dataset_id=demo.dataset_id) is None
+    paths = delete_dataset(conn, user_id=owner, dataset_id=own.dataset_id)
+    assert sorted(paths or []) == sorted([own.original_path, own.parquet_path])
+    left = conn.execute(
+        "select count(*) from public.dataset_versions where dataset_id = %s", (own.dataset_id,)
+    ).fetchone()
+    assert left == (0,)
+    still = conn.execute(
+        "select is_demo from public.datasets where id = %s", (demo.dataset_id,)
+    ).fetchone()
+    assert still == (True,)
+
+
+def test_purged_user_upload_count_is_unauthorized(conn: psycopg.Connection) -> None:
+    with savepoint(conn), pytest.raises(UnauthorizedError):
+        record_upload(conn, user_id=uuid.uuid4())  # no such auth.users row

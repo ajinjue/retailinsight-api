@@ -1,0 +1,394 @@
+"""Stand-ins for the external services the dataset routes use: Supabase Storage and PostgreSQL.
+
+FakeStorage answers the Storage REST calls through httpx.MockTransport, so app/storage's real
+client code runs. FakeDatasetDb stands in at the psycopg connection level and answers the SQL
+statements of app/db/repositories (dispatching on their exact text), applying the same filters
+in Python. Each pool checkout is one transaction: an exception rolls every change back, like
+psycopg_pool does. tests/test_db_datasets.py runs the real SQL against the development
+database (marker db).
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import uuid
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+import httpx
+import psycopg
+from psycopg import errors as pg_errors
+
+from app.db.repositories import datasets as repo
+from app.db.repositories import usage as usage_repo
+
+STORAGE_PREFIX = "/storage/v1/object/"
+# app/db/repositories/usage.py writes this query inline.
+USAGE_SELECT_SQL = (
+    "select questions, uploads from public.usage_counters where user_id = %s and usage_date = %s"
+)
+
+
+class FakeStorage:
+    """The private bucket: objects by key, with switchable failures."""
+
+    def __init__(self, bucket: str = "datasets") -> None:
+        self.bucket = bucket
+        self.objects: dict[str, bytes] = {}
+        self.calls: list[tuple[str, str]] = []
+        self.headers: list[httpx.Headers] = []
+        self.upload_calls = 0
+        self.fail_upload_on: int | None = None  # 1-based upload call that answers 500
+        self.timeout_upload_on: int | None = None  # 1-based upload call that times out
+        self.store_before_timeout = False  # the timed-out upload still lands
+        self.fail_delete = False
+        self.fail_download = False
+
+    def transport(self) -> httpx.MockTransport:
+        return httpx.MockTransport(self.handle)
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        self.headers.append(request.headers)
+        path = request.url.path
+        assert path.startswith(STORAGE_PREFIX + self.bucket), path
+        key = path[len(STORAGE_PREFIX + self.bucket) + 1 :]
+        self.calls.append((request.method, key))
+        if request.method == "POST":
+            return self._upload(request, key)
+        if request.method == "GET":
+            return self._download(key)
+        if request.method == "DELETE":
+            return self._delete(request)
+        return httpx.Response(405)
+
+    def _download(self, key: str) -> httpx.Response:
+        if self.fail_download:
+            return httpx.Response(500)
+        if key not in self.objects:
+            return httpx.Response(404)
+        return httpx.Response(200, content=self.objects[key])
+
+    def _delete(self, request: httpx.Request) -> httpx.Response:
+        if self.fail_delete:
+            return httpx.Response(503)
+        for prefix in json.loads(request.content)["prefixes"]:
+            self.objects.pop(prefix, None)
+        return httpx.Response(200, json=[])
+
+    def _upload(self, request: httpx.Request, key: str) -> httpx.Response:
+        self.upload_calls += 1
+        if self.upload_calls == self.timeout_upload_on:
+            if self.store_before_timeout:
+                self.objects[key] = request.content
+            raise httpx.ReadTimeout("timed out", request=request)
+        if self.upload_calls == self.fail_upload_on:
+            return httpx.Response(500)
+        if key in self.objects:
+            return httpx.Response(409)
+        self.objects[key] = request.content
+        return httpx.Response(200, json={"Key": key})
+
+
+@dataclass
+class _Result:
+    rows: list[tuple[Any, ...]] = field(default_factory=list)
+
+    def fetchone(self) -> tuple[Any, ...] | None:
+        return self.rows[0] if self.rows else None
+
+    def fetchall(self) -> list[tuple[Any, ...]]:
+        return list(self.rows)
+
+
+@dataclass
+class DbState:
+    datasets: dict[uuid.UUID, dict[str, Any]] = field(default_factory=dict)
+    versions: dict[uuid.UUID, dict[str, Any]] = field(default_factory=dict)
+    columns: list[dict[str, Any]] = field(default_factory=list)
+    profiles: dict[uuid.UUID, uuid.UUID] = field(default_factory=dict)  # user id -> profile id
+    usage: dict[uuid.UUID, tuple[int, int]] = field(default_factory=dict)
+
+
+def _json(value: Any) -> Any:
+    obj = getattr(value, "obj", value)
+    return json.loads(json.dumps(obj, allow_nan=False))  # what jsonb would store
+
+
+class FakeDatasetConnection:
+    def __init__(self, db: FakeDatasetDb) -> None:
+        self.db = db
+
+    @property
+    def state(self) -> DbState:
+        return self.db.state
+
+    @contextmanager
+    def cursor(self) -> Iterator[FakeDatasetConnection]:
+        yield self
+
+    def executemany(self, query: str, rows: list[tuple[Any, ...]]) -> None:
+        for row in rows:
+            self.execute(query, row)
+
+    def execute(self, query: str, params: tuple[Any, ...] = ()) -> _Result:
+        self.db.statements.append(query)
+        if query in self.db.fail_on:
+            raise self.db.fail_on[query]()
+        if query.startswith("select set_config"):
+            return _Result([("",)])
+        handler = self.db.handlers.get(query)
+        if handler is None:
+            raise AssertionError(f"unexpected SQL: {query[:80]}")
+        return handler(self, *params)
+
+    # ----- usage -----
+
+    def usage_select(self, user_id: uuid.UUID, _day: Any) -> _Result:
+        row = self.state.usage.get(user_id)
+        return _Result([row] if row else [])
+
+    def usage_increment(
+        self, user_id: uuid.UUID, _day: Any, questions: int, uploads: int
+    ) -> _Result:
+        if user_id in self.db.deleted_users:
+            raise pg_errors.ForeignKeyViolation("usage_counters_user_id_fkey")
+        q, u = self.state.usage.get(user_id, (0, 0))
+        self.state.usage[user_id] = (q + questions, u + uploads)
+        return _Result([self.state.usage[user_id]])
+
+    # ----- datasets -----
+
+    def insert_dataset(self, *p: Any) -> _Result:
+        dataset_id, user_id, profile_user, name, filename, file_type = p
+        self.state.datasets[dataset_id] = {
+            "id": dataset_id,
+            "user_id": user_id,
+            "business_profile_id": self.state.profiles.get(profile_user),
+            "name": name,
+            "original_filename": filename,
+            "file_type": file_type,
+            "is_demo": False,
+            "status": "processing",
+            "current_version_id": None,
+            "created_at": datetime.now(UTC),
+        }
+        return _Result()
+
+    def insert_version(self, *p: Any) -> _Result:
+        vid, did, original, parquet, rows, cols, size, profile = p
+        assert did in self.state.datasets
+        self.state.versions[vid] = {
+            "id": vid,
+            "dataset_id": did,
+            "version_no": 1,
+            "kind": "original",
+            "original_path": original,
+            "parquet_path": parquet,
+            "row_count": rows,
+            "column_count": cols,
+            "file_size_bytes": size,
+            "profile_json": _json(profile),
+            "status": "processing",
+        }
+        return _Result()
+
+    def insert_column(self, *p: Any) -> _Result:
+        keys = (
+            "dataset_version_id",
+            "position",
+            "column_name",
+            "source_name",
+            "inferred_type",
+            "suggested_role",
+            "role_confidence",
+            "null_count",
+            "distinct_count",
+            "sample_values_json",
+        )
+        row = dict(zip(keys, p, strict=True))
+        assert row["dataset_version_id"] in self.state.versions
+        clash = any(
+            c["dataset_version_id"] == row["dataset_version_id"]
+            and c["column_name"] == row["column_name"]
+            for c in self.state.columns
+        )
+        if clash:
+            raise pg_errors.UniqueViolation("dataset_columns unique")
+        row["sample_values_json"] = _json(row["sample_values_json"])
+        row.update(confirmed_role=None, description=None, unit=None)
+        self.state.columns.append(row)
+        return _Result()
+
+    def version_ready(self, vid: uuid.UUID, did: uuid.UUID) -> _Result:
+        version = self.state.versions[vid]
+        assert version["dataset_id"] == did
+        version["status"] = "ready"
+        return _Result()
+
+    def dataset_ready(self, vid: uuid.UUID, did: uuid.UUID, uid: uuid.UUID) -> _Result:
+        d = self.state.datasets.get(did)
+        if d is None or d["user_id"] != uid or d["is_demo"]:
+            return _Result()
+        d.update(current_version_id=vid, status="ready")
+        return _Result([(d["created_at"],)])
+
+    def _ref(self, did: uuid.UUID, allowed: Callable[[dict[str, Any]], bool]) -> _Result:
+        d = self.state.datasets.get(did)
+        if d is None or not allowed(d) or d["status"] != "ready":
+            return _Result()
+        v = self.state.versions.get(d["current_version_id"])
+        if v is None or v["dataset_id"] != did or v["status"] != "ready":
+            return _Result()
+        return _Result(
+            [
+                (
+                    d["id"],
+                    d["name"],
+                    d["is_demo"],
+                    v["id"],
+                    v["version_no"],
+                    v["parquet_path"],
+                    v["row_count"],
+                    copy.deepcopy(v["profile_json"]),
+                )
+            ]
+        )
+
+    def readable(self, did: uuid.UUID, uid: uuid.UUID) -> _Result:
+        return self._ref(did, lambda d: d["user_id"] == uid or d["is_demo"])
+
+    def owned(self, did: uuid.UUID, uid: uuid.UUID) -> _Result:
+        return self._ref(did, lambda d: d["user_id"] == uid and not d["is_demo"])
+
+    def _dataset_of_version(self, vid: uuid.UUID) -> dict[str, Any] | None:
+        v = self.state.versions.get(vid)
+        return self.state.datasets.get(v["dataset_id"]) if v else None
+
+    def list_columns(self, vid: uuid.UUID, uid: uuid.UUID) -> _Result:
+        d = self._dataset_of_version(vid)
+        if d is None or not (d["user_id"] == uid or d["is_demo"]):
+            return _Result()
+        rows = sorted(
+            (c for c in self.state.columns if c["dataset_version_id"] == vid),
+            key=lambda c: c["position"],
+        )
+        return _Result(
+            [
+                (
+                    c["position"],
+                    c["column_name"],
+                    c["source_name"],
+                    c["inferred_type"],
+                    c["suggested_role"],
+                    c["role_confidence"],
+                    c["confirmed_role"],
+                    c["description"],
+                    c["unit"],
+                )
+                for c in rows
+            ]
+        )
+
+    def update_column(self, *p: Any) -> _Result:
+        set_role, role, set_desc, desc, set_unit, unit, vid, name, uid = p
+        d = self._dataset_of_version(vid)
+        if d is None or d["user_id"] != uid or d["is_demo"]:
+            return _Result()
+        for c in self.state.columns:
+            if c["dataset_version_id"] == vid and c["column_name"] == name:
+                if set_role:
+                    c["confirmed_role"] = role
+                if set_desc:
+                    c["description"] = desc
+                if set_unit:
+                    c["unit"] = unit
+                return _Result([(uuid.uuid4(),)])
+        return _Result()
+
+    def lock_owned(self, did: uuid.UUID, uid: uuid.UUID) -> _Result:
+        d = self.state.datasets.get(did)
+        if d is None or d["user_id"] != uid or d["is_demo"]:
+            return _Result()
+        return _Result([(did,)])
+
+    def version_paths(self, did: uuid.UUID) -> _Result:
+        return _Result(
+            [
+                (v["original_path"], v["parquet_path"])
+                for v in self.state.versions.values()
+                if v["dataset_id"] == did
+            ]
+        )
+
+    def delete_dataset(self, did: uuid.UUID, uid: uuid.UUID) -> _Result:
+        d = self.state.datasets.get(did)
+        if d is None or d["user_id"] != uid or d["is_demo"]:
+            return _Result()
+        del self.state.datasets[did]
+        gone = {vid for vid, v in self.state.versions.items() if v["dataset_id"] == did}
+        for vid in gone:
+            del self.state.versions[vid]
+        self.state.columns = [c for c in self.state.columns if c["dataset_version_id"] not in gone]
+        return _Result([(did,)])
+
+
+class FakeDatasetDb:
+    """Stands in for psycopg_pool.ConnectionPool (its constructor and checkouts)."""
+
+    handlers: dict[str, Callable[..., _Result]] = {
+        usage_repo._INCREMENT_SQL: FakeDatasetConnection.usage_increment,
+        USAGE_SELECT_SQL: FakeDatasetConnection.usage_select,
+        repo._INSERT_DATASET_SQL: FakeDatasetConnection.insert_dataset,
+        repo._INSERT_VERSION_SQL: FakeDatasetConnection.insert_version,
+        repo._INSERT_COLUMN_SQL: FakeDatasetConnection.insert_column,
+        repo._VERSION_READY_SQL: FakeDatasetConnection.version_ready,
+        repo._DATASET_READY_SQL: FakeDatasetConnection.dataset_ready,
+        repo._READABLE_SQL: FakeDatasetConnection.readable,
+        repo._OWNED_SQL: FakeDatasetConnection.owned,
+        repo._COLUMNS_SQL: FakeDatasetConnection.list_columns,
+        repo._UPDATE_COLUMN_SQL: FakeDatasetConnection.update_column,
+        repo._LOCK_OWNED_SQL: FakeDatasetConnection.lock_owned,
+        repo._VERSION_PATHS_SQL: FakeDatasetConnection.version_paths,
+        repo._DELETE_DATASET_SQL: FakeDatasetConnection.delete_dataset,
+    }
+
+    def __init__(self) -> None:
+        self.state = DbState()
+        self.statements: list[str] = []
+        self.fail_on: dict[str, Callable[[], Exception]] = {}
+        self.deleted_users: set[uuid.UUID] = set()
+        self.checkouts = 0
+
+    def __call__(self, *_: Any, **__: Any) -> FakeDatasetDb:  # the pool constructor
+        return self
+
+    def open(self, wait: bool = True) -> None:
+        pass
+
+    def close(self, timeout: float = 0) -> None:
+        pass
+
+    @contextmanager
+    def connection(self) -> Iterator[FakeDatasetConnection]:
+        self.checkouts += 1
+        snapshot = copy.deepcopy(self.state)
+        try:
+            yield FakeDatasetConnection(self)
+        except BaseException:
+            self.state = snapshot  # rollback
+            raise
+
+    def fail_with_operational_error(self, query: str) -> None:
+        self.fail_on[query] = lambda: psycopg.OperationalError("connection lost")
+
+    # ----- helpers for tests -----
+
+    def mark_demo(self, dataset_id: uuid.UUID) -> None:
+        self.state.datasets[dataset_id]["is_demo"] = True
+
+    def dataset_count(self) -> int:
+        return len(self.state.datasets)
