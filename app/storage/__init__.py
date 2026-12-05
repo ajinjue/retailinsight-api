@@ -1,0 +1,6 @@
+"""Private Supabase Storage bucket: server-side reads and writes with the secret key."""
+
+from app.storage.client import StorageClient, StorageError
+from app.storage.paths import dataset_prefix, original_key, parquet_key
+
+__all__ = ["StorageClient", "StorageError", "dataset_prefix", "original_key", "parquet_key"]

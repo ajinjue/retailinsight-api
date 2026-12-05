@@ -1,0 +1,296 @@
+"""Type inference: turn each parsed column into typed values for Parquet and the profile.
+
+Every cell is first seen as text (XLSX numbers and dates as their plain text form), so CSV and
+XLSX files holding the same values get the same types. A column gets a typed representation
+only when every non-empty value parses; partial matches stay text and raise a quality warning
+with the cleaning step that fixes them (PRD 10.8).
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass, field
+from datetime import date, datetime, time
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from app.schemas.datasets import InferredType, QualityWarning
+
+# pandas' standard missing-value spellings (plus the empty string).
+NA_TOKENS = frozenset(
+    {
+        "",
+        "#N/A",
+        "#N/A N/A",
+        "#NA",
+        "-1.#IND",
+        "-1.#QNAN",
+        "-NaN",
+        "-nan",
+        "1.#IND",
+        "1.#QNAN",
+        "<NA>",
+        "N/A",
+        "NA",
+        "NULL",
+        "NaN",
+        "None",
+        "n/a",
+        "nan",
+        "null",
+    }
+)
+PARTIAL_SHARE = 0.8
+CATEGORY_MAX_UNIQUE = 50
+CATEGORY_MAX_SHARE = 0.5
+_MAX_SAFE_INTEGER = 2**53
+
+_INTEGER = r"[+-]?\d+"
+_DECIMAL_COMMA = r"[+-]?(?:\d{1,3}(?:[. \u00a0\u202f]\d{3})+|\d+),\d+"
+_AMBIGUOUS_COMMA = r"[+-]?\d{1,3},\d{3}"
+_LEADING_ZERO = r"[+-]?0\d+"
+_DAY_MONTH = re.compile(r"\s*(\d{1,2})/(\d{1,2})/\d{4}")
+_DATE_SAMPLE = 200
+
+_DATE_FORMATS = ("%Y-%m-%d", "%Y/%m/%d", "%b %d, %Y", "%d-%b-%Y", "%d %b %Y", "%B %d, %Y")
+_DATETIME_FORMATS = (
+    "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%dT%H:%M:%S",
+    "%Y-%m-%d %H:%M",
+    "%Y-%m-%dT%H:%M",
+)
+
+
+@dataclass
+class TypedColumn:
+    inferred_type: InferredType
+    values: pd.Series  # typed values; missing cells are None/NaN/NaT
+    warnings: list[QualityWarning] = field(default_factory=list)
+    numeric_text: bool = False  # text column whose values are mostly numbers
+
+
+def _datetime_text(value: datetime) -> str:
+    if value.time() == time(0, 0) and value.tzinfo is None:
+        return value.date().isoformat()
+    return value.isoformat(sep=" ")
+
+
+def _as_text(value: Any) -> str | None:
+    if value is None or isinstance(value, str):
+        return value
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float):
+        return None if math.isnan(value) else repr(value)
+    if isinstance(value, datetime):
+        return _datetime_text(value)
+    return value.isoformat() if isinstance(value, date | time) else str(value)
+
+
+def as_text(raw: pd.Series) -> pd.Series:
+    """Each cell as text, with every missing spelling as None (values are not trimmed)."""
+    if pd.api.types.infer_dtype(raw, skipna=True) in ("string", "empty"):
+        text = raw.astype(object)  # CSV cells are text already
+    else:
+        text = raw.map(_as_text, na_action="ignore").astype(object)
+    present = text.notna()
+    is_null = ~present | text.where(present, "").str.strip().isin(NA_TOKENS)
+    return text.where(~is_null, None)
+
+
+def _numbers(values: pd.Series) -> pd.Series:
+    return pd.to_numeric(values, errors="coerce")
+
+
+def _numeric_column(name: str, text: pd.Series, stripped: pd.Series) -> TypedColumn:
+    numbers = _numbers(stripped).astype(float)
+    finite = np.isfinite(numbers)
+    warnings: list[QualityWarning] = []
+    non_finite = int((~finite).sum())
+    if non_finite:
+        numbers = numbers.where(finite)
+        warnings.append(
+            QualityWarning(
+                code="non_finite_values",
+                severity="warning",
+                column=name,
+                count=non_finite,
+                message=f"{non_finite} infinite or out-of-range values were treated as missing.",
+            )
+        )
+    whole = bool(((numbers.dropna() % 1) == 0).all()) and bool(
+        (numbers.dropna().abs() < _MAX_SAFE_INTEGER).all()
+    )
+    written_as_integers = not bool(stripped.str.contains(r"[.eE,]", regex=True).any())
+    full = pd.Series(np.nan, index=text.index, dtype=float)
+    full.loc[numbers.index] = numbers
+    if whole and written_as_integers:
+        return TypedColumn("integer", full.astype("Int64"), warnings)
+    return TypedColumn("decimal", full, warnings)
+
+
+def _decimal_comma(
+    name: str, text: pd.Series, stripped: pd.Series, delimiter: str | None
+) -> TypedColumn | None:
+    if not bool(stripped.str.contains(",", regex=False).any()):
+        return None
+    comma = stripped.str.fullmatch(_DECIMAL_COMMA)
+    integer = stripped.str.fullmatch(_INTEGER)
+    if not bool(comma.any()) or not bool((comma | integer).all()):
+        return None
+    with_comma = stripped[comma]
+    if delimiter == "," and bool(with_comma.str.fullmatch(_AMBIGUOUS_COMMA).all()):
+        return None  # "1,234" could be a thousands separator: left as text, flagged by caller
+    converted = stripped.str.replace(r"[. \u00a0\u202f]", "", regex=True).str.replace(",", ".")
+    column = _numeric_column(name, text, converted)
+    column.inferred_type = "decimal"
+    column.values = column.values.astype(float)
+    column.warnings.append(
+        QualityWarning(
+            code="decimal_comma",
+            severity="info",
+            column=name,
+            count=int(comma.sum()),
+            message="Values with a decimal comma were read as numbers. Check that they look right.",
+        )
+    )
+    return column
+
+
+def _slash_format(values: pd.Series, delimiter: str | None) -> str | None:
+    parts = values.str.extract(_DAY_MONTH).dropna()
+    if parts.empty:
+        return None
+    first, second = parts[0].astype(int), parts[1].astype(int)
+    if bool((first > 12).any()):
+        return "%d/%m/%Y"
+    if bool((second > 12).any()):
+        return "%m/%d/%Y"
+    return "%d/%m/%Y" if delimiter == ";" else "%m/%d/%Y"
+
+
+def parse_dates(values: pd.Series, delimiter: str | None) -> tuple[pd.Series, set[str]]:
+    """Timestamps for the values that match one of the accepted formats, and the formats used."""
+    result = pd.Series(pd.NaT, index=values.index, dtype="datetime64[us]")
+    used: set[str] = set()
+    formats = list(_DATE_FORMATS)
+    slash = _slash_format(values, delimiter)
+    if slash:
+        formats.append(slash)
+    formats.extend(_DATETIME_FORMATS)
+    for fmt in formats:
+        pending = result.isna()
+        if not bool(pending.any()):
+            break
+        parsed = pd.to_datetime(values[pending], format=fmt, errors="coerce")
+        hits = parsed.notna()
+        if bool(hits.any()):
+            used.add(fmt)
+            result.loc[parsed.index[hits]] = parsed[hits].astype("datetime64[us]")
+    return result, used
+
+
+def looks_like_dates(values: pd.Series, delimiter: str | None) -> bool:
+    """A cheap first look: do most of the first values parse as dates?"""
+    sample = values.head(_DATE_SAMPLE)
+    parsed, _ = parse_dates(sample, delimiter)
+    return bool(parsed.notna().mean() >= PARTIAL_SHARE)
+
+
+def _date_column(name: str, text: pd.Series, parsed: pd.Series, formats: set[str]) -> TypedColumn:
+    full = pd.Series(pd.NaT, index=text.index, dtype="datetime64[us]")
+    full.loc[parsed.index] = parsed
+    warnings: list[QualityWarning] = []
+    if len(formats) > 1:
+        warnings.append(
+            QualityWarning(
+                code="mixed_date_formats",
+                severity="info",
+                column=name,
+                count=len(formats),
+                message=f"Dates were written in {len(formats)} different formats; all were read.",
+            )
+        )
+    has_time = bool((full.dropna().dt.normalize() != full.dropna()).any())
+    if has_time or formats & set(_DATETIME_FORMATS):
+        return TypedColumn("datetime", full, warnings)
+    dates = full.map(lambda v: v.date(), na_action="ignore").astype(object)
+    return TypedColumn("date", dates.where(full.notna(), None), warnings)
+
+
+def _text_column(
+    name: str, text: pd.Series, warning: QualityWarning | None, numeric_text: bool = False
+) -> TypedColumn:
+    present = text.dropna()
+    unique = present.nunique()
+    is_category = unique <= CATEGORY_MAX_UNIQUE and unique <= CATEGORY_MAX_SHARE * len(present)
+    kind: InferredType = "category" if is_category else "string"
+    return TypedColumn(kind, text, [warning] if warning else [], numeric_text)
+
+
+def _partial_warning(
+    name: str, stripped: pd.Series, delimiter: str | None
+) -> tuple[QualityWarning | None, bool]:
+    total = len(stripped)
+    numeric = int(_numbers(stripped).notna().sum())
+    if numeric < total and numeric >= PARTIAL_SHARE * total:
+        bad = total - numeric
+        return QualityWarning(
+            code="mixed_types",
+            severity="warning",
+            column=name,
+            count=bad,
+            message=f"{bad} values are not plain numbers (for example currency symbols).",
+            suggestion="convert_to_numeric",
+        ), True
+    if bool(stripped.str.fullmatch(_DECIMAL_COMMA).any()):
+        return QualityWarning(
+            code="decimal_comma",
+            severity="warning",
+            column=name,
+            count=int(stripped.str.fullmatch(_DECIMAL_COMMA).sum()),
+            message="Some values may use a decimal comma or a thousands separator.",
+            suggestion="convert_to_numeric",
+        ), True
+    if looks_like_dates(stripped, delimiter):
+        parsed, _ = parse_dates(stripped, delimiter)
+        dated = int(parsed.notna().sum())
+        if dated < total and dated >= PARTIAL_SHARE * total:
+            bad = total - dated
+            return QualityWarning(
+                code="unparseable_dates",
+                severity="warning",
+                column=name,
+                count=bad,
+                message=f"{bad} values could not be read as dates.",
+                suggestion="parse_dates",
+            ), False
+    return None, False
+
+
+def infer_column(name: str, raw: pd.Series, delimiter: str | None = None) -> TypedColumn:
+    text = as_text(raw)
+    stripped = text.dropna().str.strip()
+    if stripped.empty:
+        return TypedColumn("string", text)
+    lowered = stripped.str.lower()
+    if bool(lowered.isin(("true", "false")).all()):
+        flags = lowered.map({"true": True, "false": False})
+        full = pd.Series(pd.NA, index=text.index, dtype="boolean")
+        full.loc[flags.index] = flags.astype("boolean")
+        return TypedColumn("boolean", full)
+    numbers = _numbers(stripped)
+    if bool(numbers.notna().all()) and not bool(stripped.str.fullmatch(_LEADING_ZERO).any()):
+        return _numeric_column(name, text, stripped)
+    converted = _decimal_comma(name, text, stripped, delimiter)
+    if converted is not None:
+        return converted
+    if looks_like_dates(stripped, delimiter):
+        parsed, formats = parse_dates(stripped, delimiter)
+        if bool(parsed.notna().all()):
+            return _date_column(name, text, parsed, formats)
+    warning, numeric_text = _partial_warning(name, stripped, delimiter)
+    return _text_column(name, text, warning, numeric_text)
