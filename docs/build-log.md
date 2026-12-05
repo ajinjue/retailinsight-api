@@ -340,3 +340,20 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   decide then whether a failed call refunds it. The reviewer's tests/security directory does
   not exist; the security tests are test_auth, test_cors, test_errors and test_logging.
 - openapi.json and the behaviour fingerprints are unchanged.
+
+## 2026-12-05 - Early Phase 3: db-marked security tests (branch test/db-security)
+- tests/test_db_security.py (67 db-marked tests) covers TD-001 to TD-005, TD-007, TD-008, TD-010,
+  TD-015 and TD-016. Each test runs in one transaction that is always rolled back: it creates its
+  own auth.users rows (owner, stranger, guest, a registered demo account and a user without a
+  profile) and their data, and never commits, so no clean-up can be missed and the demo-delete
+  trigger never has to be bypassed. Assertions filter by the test's own ids, so other users' rows
+  and the real demo are neither part of the verdict nor changed. Browser roles are simulated as
+  PostgREST does (SET LOCAL ROLE plus request.jwt.claims), each request in a rolled-back
+  savepoint.
+- Not covered, still open: TD-006 (migration 002 is not applied on dev, and
+  ops.purge_guest_users() deletes every guest older than 48 hours, so it cannot run without
+  touching rows the test did not create; it needs an isolated test database or a purge that
+  takes a user filter) and TD-009 (no conversation or dataset repository functions exist yet;
+  its tests are written with them).
+- The TD statuses stay open until the owner's db-marked run (tests/CLAUDE.md) passes; then mark
+  them fixed.
