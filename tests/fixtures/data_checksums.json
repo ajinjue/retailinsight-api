@@ -17,5 +17,5 @@
   "tests/fixtures/uploads/clean_semicolon_fr_ca.csv": "sha256:8ff1239e3e4cce2f958019738dd35cc6bcee1f451d317dae09ce65fd0290bc47",
   "tests/fixtures/uploads/clean_tab.tsv": "sha256:0eccf35dc831679ddcc4ec6effe806852d2a8b7339f1847ad9c920d7045df97d",
   "tests/fixtures/uploads/clean_utf8_bom.csv": "sha256:876aa00086341930024cd13a15ee077a461272c5b279660df509e9f2f8573516",
-  "tests/fixtures/uploads/clean_xlsxwriter.xlsx": "zip-content:07d8d7e9e23633bed9fc5c15dc76fb6258ee548a199bfc80cbfd4d7263d6db75"
+  "tests/fixtures/uploads/clean_xlsxwriter.xlsx": "zip-content:e80937dc13e310ebc336a1951ae988796086178626a2b90f42de0eddf0fbc7a0"
 }

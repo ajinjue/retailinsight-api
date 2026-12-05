@@ -92,6 +92,17 @@ def test_xlsx_checksum_ignores_compression_but_not_content(
     assert generator.file_checksum(stored) != generator.file_checksum(source)
 
 
+@pytest.mark.parametrize(
+    "path", sorted([*UPLOADS.glob("*.xlsx"), MESSY_XLSX]), ids=lambda p: p.name
+)
+def test_xlsx_members_have_no_platform_newlines(path: pathlib.Path) -> None:
+    # A writer that goes through text files on Windows would store CRLF and change the checksum.
+    import zipfile
+
+    with zipfile.ZipFile(path) as archive:
+        assert [n for n in archive.namelist() if b"\r\n" in archive.read(n)] == []
+
+
 # ----- expected profiles, checked independently with pandas -----
 
 

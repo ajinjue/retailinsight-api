@@ -268,3 +268,8 @@ reads back to the same 1,000 lines; the documented patterns hold; the edge files
 traps. Two slow tests regenerate everything from the seed (about 20 s, openpyxl's write of the
 20,000-row .xlsx dominates) and read the messy .xlsx. The Retry-After fix branch was merged into
 this branch because main did not have it yet.
+Follow-up the same day: the first Ubuntu CI run failed the slow regeneration test on
+clean_xlsxwriter.xlsx only. XlsxWriter writes its XML parts through temporary text files, and on
+Windows their newlines became CRLF, so the member contents differed from Linux. It now uses
+in_memory mode (no temporary files), the fixture was regenerated, and a fast test checks that no
+.xlsx member contains CRLF, so the Windows job catches this too.

@@ -568,7 +568,8 @@ def write_openpyxl(path: pathlib.Path, rows: Sequence[Sequence[Any]]) -> None:
 def write_xlsxwriter(path: pathlib.Path, rows: Sequence[Sequence[Any]]) -> None:
     import xlsxwriter
 
-    workbook = xlsxwriter.Workbook(str(path))
+    # in_memory: no temporary text files, whose newlines Windows would turn into CRLF.
+    workbook = xlsxwriter.Workbook(str(path), {"in_memory": True})
     workbook.set_properties({"author": "RetailInsight AI generator", "created": FIXED_XLSX_TIME})
     sheet = workbook.add_worksheet("Sales")
     date_format = workbook.add_format({"num_format": "yyyy-mm-dd"})
