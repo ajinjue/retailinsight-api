@@ -375,3 +375,9 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   it), and an API bug that clears is_demo before a delete would pass the guard (a BEFORE UPDATE
   trigger refusing is_demo true to false would close it). 005 must be applied by the function's
   owner (postgres), as 001-004 were.
+- 005 applied through Lovable on dev and verified with supabase-dev: recorded in
+  ops.applied_migrations (2026-12-05 16:44 UTC, after 001 and 004); the function has the nested
+  IFs, is owned by postgres, SECURITY INVOKER, search_path="", not executable by anon or
+  authenticated, and still backs trg_ds_no_demo_delete and trg_dv_no_demo_delete (both enabled).
+  Security advisors: only the accepted set (anonymous-access policies, which are expected for
+  guests, and leaked password protection); nothing new.
