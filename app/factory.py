@@ -17,6 +17,7 @@ from app.api import ERROR_RESPONSES, health, me
 from app.auth import TokenVerifier, get_current_user
 from app.config import Settings, get_settings
 from app.db import Database
+from app.db.probe import DatabaseProbe
 from app.errors import register_error_handlers
 from app.observability import REQUEST_ID_HEADER, RequestContextMiddleware, configure_logging
 
@@ -43,6 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.database = database
+    app.state.database_probe = DatabaseProbe(settings)
     app.state.token_verifier = TokenVerifier(settings)
 
     register_error_handlers(app)

@@ -1,7 +1,8 @@
-"""Shared fixtures: dummy settings, a local signing key pair and a mocked JWKS endpoint.
+"""Shared fixtures: dummy settings, a local signing key pair and mocked external services.
 
 Only external services are mocked: the JWKS HTTP call is replaced at urllib's opener, so
-PyJWT's real caching and refetch logic runs. No test contacts the network.
+PyJWT's real caching and refetch logic runs, and psycopg_pool's ConnectionPool is replaced by a
+stand-in, so app.db.Database's real code runs. No test contacts the network.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import time
 import urllib.error
 import uuid
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import jwt
@@ -159,8 +161,59 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> FakeClock:
     return fake
 
 
+class FakeDbConnection:
+    """Stands in for a psycopg connection: records queries and answers the usage query."""
+
+    def __init__(self, usage_row: tuple[int, int] | None) -> None:
+        self.usage_row = usage_row
+        self.queries: list[tuple[str, tuple[Any, ...]]] = []
+
+    def execute(self, query: str, params: tuple[Any, ...] = ()) -> FakeDbConnection:
+        self.queries.append((query, params))
+        return self
+
+    def fetchone(self) -> tuple[Any, ...] | None:
+        last_query = self.queries[-1][0]
+        if "public.usage_counters" in last_query:  # the select and the upsert
+            return self.usage_row
+        return ("",)
+
+
+class FakeConnectionPool:
+    """Stands in for psycopg_pool.ConnectionPool; every checkout shares one FakeDbConnection."""
+
+    def __init__(self) -> None:
+        self.connection_obj = FakeDbConnection(usage_row=None)
+        self.checkouts = 0
+
+    def __call__(self, *_: Any, **__: Any) -> FakeConnectionPool:  # the constructor
+        return self
+
+    def open(self, wait: bool = True) -> None:
+        pass
+
+    @contextmanager
+    def connection(self) -> Iterator[FakeDbConnection]:
+        self.checkouts += 1
+        yield self.connection_obj
+
+    def close(self, timeout: float = 0) -> None:
+        pass
+
+
 @pytest.fixture
-def app(settings: Settings, jwks_endpoint: FakeJwksEndpoint) -> FastAPI:
+def fake_pool(monkeypatch: pytest.MonkeyPatch) -> FakeConnectionPool:
+    import app.db.pool
+
+    pool = FakeConnectionPool()
+    monkeypatch.setattr(app.db.pool, "ConnectionPool", pool)
+    return pool
+
+
+@pytest.fixture
+def app(
+    settings: Settings, jwks_endpoint: FakeJwksEndpoint, fake_pool: FakeConnectionPool
+) -> FastAPI:
     return create_app(settings)
 
 
@@ -206,6 +259,11 @@ class SilentServer:
             except OSError:
                 return
             self._conns.append(conn)
+
+    @property
+    def connections(self) -> int:
+        """How many connections the server has accepted so far."""
+        return len(self._conns)
 
     def __enter__(self) -> SilentServer:
         self._thread.start()

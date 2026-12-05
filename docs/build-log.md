@@ -298,3 +298,45 @@ clean_xlsxwriter.xlsx only. XlsxWriter writes its XML parts through temporary te
 Windows their newlines became CRLF, so the member contents differed from Linux. It now uses
 in_memory mode (no temporary files), the fixture was regenerated, and a fast test checks that no
 .xlsx member contains CRLF, so the Windows job catches this too.
+
+## 2026-12-05 - Early Phase 3: TD-013, TD-014, TD-018 (branch feat/phase-3-prep)
+- TD-014: JsonFormatter.formatException now writes a scrubbed traceback: each exception in the
+  cause/context chain appears as module.Type, "[message removed]", the SQLSTATE and constraint
+  name when present (schema identifiers, kept for diagnosis), and its frames. Messages, notes and
+  exception-group members are never written, because psycopg's DETAIL and pandas errors quote
+  data values. Frames still show source lines; those are code, so nothing may put data in a
+  literal on a raise line (tests keep their data in constants for this reason).
+- TD-013: app/db/repositories/usage.py increment_usage is one statement (insert ... on conflict
+  (user_id, usage_date) do update ... returning), so concurrent requests neither lose an
+  increment nor race on the first row of the day. app/usage counts per UTC calendar day for
+  every user (record_question, record_upload, usage_today). GET /api/me reads today's counts;
+  a database failure there is the usual 503. The caps themselves are enforced when the question
+  and upload endpoints are built (a conditional increment can then return no row at the cap).
+  Fast tests use a stand-in for psycopg_pool.ConnectionPool (tests/conftest.py fake_pool, opt-in,
+  used by the app fixture), so Database's real code runs; db-marked tests insert a throwaway
+  auth.users row and check insert-then-add, user isolation and 8 concurrent increments.
+- TD-018: /health/db is now async and uses app/db/probe.py DatabaseProbe instead of the pool: its
+  own psycopg connection (connect timeout max(2, DB_HEALTH_TIMEOUT_S), transaction-local
+  statement timeout), single flight, and a 5 s cache of the last result. The request waits at
+  most DB_HEALTH_TIMEOUT_S (new setting, default 2 s); a check still connecting after that is
+  abandoned to finish in the background and still counts as the one in flight. A flood therefore
+  makes at most one connection per 5 s, holds no pool connection and at most one worker thread.
+  While the first check of a cold instance runs, concurrent callers get 503 at once (the
+  keep-alive job calls once every 3 days, so this only affects floods). Chosen over a
+  shared-secret header because Cloud Scheduler and the weekly live check can keep calling it
+  unchanged.
+- Security review (security-reviewer, 1 high, 1 medium, 6 low). Fixed: HIGH, a request
+  cancelled before the probe's worker thread started left the in-flight flag set for good, so
+  /health/db served a stale answer until restart (the flag is now cleared when the thread never
+  ran, expires after 3 x connect timeout + health timeout, and the probe has its own thread
+  limiter); MEDIUM, a connection hanging after connect made callers get an old "healthy" (in
+  flight, only a result younger than cache + timeout is served; libpq keepalives and
+  tcp_user_timeout end a hung socket); LOW 1, exception-group members are now shown scrubbed
+  (3 levels, 10 members); LOW 2, exceptions passed as log arguments are reduced to their type.
+  Deferred: LOW 3 (cold-start 503 for concurrent callers, accepted above); LOW 4 is TD-020;
+  LOW 6 is TD-019. LOW 5 is a design rule for the question endpoint: reserve the question in its
+  own short transaction before the LLM call with a conditional upsert (no returned row = cap
+  reached), never check-then-increment and never hold the connection across the LLM call;
+  decide then whether a failed call refunds it. The reviewer's tests/security directory does
+  not exist; the security tests are test_auth, test_cors, test_errors and test_logging.
+- openapi.json and the behaviour fingerprints are unchanged.

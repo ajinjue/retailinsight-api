@@ -89,6 +89,8 @@ class Settings(BaseSettings):
     db_connect_timeout_s: float = Field(default=5.0, gt=0)
     db_pool_timeout_s: float = Field(default=5.0, gt=0)
     db_statement_timeout_s: float = Field(default=15.0, gt=0)
+    # /health/db: its own connection, so a short limit (TD-018).
+    db_health_timeout_s: float = Field(default=2.0, gt=0)
     http_timeout_s: float = Field(default=10.0, gt=0)
     anthropic_timeout_s: float = Field(default=60.0, gt=0)
 

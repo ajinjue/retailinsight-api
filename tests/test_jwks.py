@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from app.factory import create_app
 from tests.conftest import (
     FakeClock,
+    FakeConnectionPool,
     FakeJwksEndpoint,
     TokenFactory,
     assert_error_shape,
@@ -179,7 +180,7 @@ def test_slow_refresh_does_not_block_cached_keys(
 
 
 def test_waiting_for_a_refresh_is_bounded_by_the_jwks_timeout(
-    jwks_endpoint: FakeJwksEndpoint, make_token: TokenFactory
+    jwks_endpoint: FakeJwksEndpoint, fake_pool: FakeConnectionPool, make_token: TokenFactory
 ) -> None:
     client = TestClient(create_app(make_settings(jwks_timeout_s=0.3)))
     jwks_endpoint.gate = threading.Event()
@@ -284,7 +285,10 @@ def test_key_set_without_usable_keys_keeps_the_last_good_set(
 
 
 def test_hanging_refresh_serves_stale_keys_after_the_jwks_timeout(
-    jwks_endpoint: FakeJwksEndpoint, make_token: TokenFactory, clock: FakeClock
+    jwks_endpoint: FakeJwksEndpoint,
+    fake_pool: FakeConnectionPool,
+    make_token: TokenFactory,
+    clock: FakeClock,
 ) -> None:
     client = TestClient(create_app(make_settings(jwks_timeout_s=0.3)))
     with client, ThreadPoolExecutor(max_workers=1) as pool:

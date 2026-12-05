@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from app.factory import create_app
 from tests.conftest import (
     FakeClock,
+    FakeConnectionPool,
     FakeJwksEndpoint,
     SilentServer,
     TokenFactory,
@@ -116,7 +117,7 @@ def test_hs256_rejected_without_secret(client: TestClient, make_token: TokenFact
 
 
 def test_hs256_accepted_with_secret(
-    jwks_endpoint: FakeJwksEndpoint, make_token: TokenFactory
+    jwks_endpoint: FakeJwksEndpoint, fake_pool: FakeConnectionPool, make_token: TokenFactory
 ) -> None:
     secret = "legacy-test-secret-at-least-32-bytes!"
     app = create_app(make_settings(supabase_jwt_secret=secret))
