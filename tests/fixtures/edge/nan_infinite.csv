@@ -1,0 +1,9 @@
+transaction_id,sales_amount,quantity,cost_amount
+e1,10.00,1,4.00
+e2,NaN,2,nan
+e3,inf,3,5.00
+e4,-inf,1,-Infinity
+e5,,2,
+e6,1e309,1,3.00
+e7,12.50,#N/A,6.00
+e8,7.25,1,NULL

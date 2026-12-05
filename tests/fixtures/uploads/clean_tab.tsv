@@ -1,0 +1,1001 @@
+transaction_id	transaction_date	product_id	product_name	category	quantity	unit_price	discount_amount	sales_amount	cost_amount	sales_channel	store_location	payment_method
+TX000001	2025-06-01	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	Online	Ottawa	Credit card
+TX000002	2025-06-01	P1106	Cahier ligné A5	Books & Stationery	1	11.99	0.00	11.99	5.33	In-store	Toronto Downtown	Credit card
+TX000003	2025-06-01	P1023	Electric Kettle	Home & Kitchen	3	102.49	0.00	307.47	172.65	Online	Montréal	Gift card
+TX000004	2025-06-01	P1014	Adaptateur de voyage € (EU)	Electronics	1	354.99	0.00	354.99	201.10	In-store	Montréal	Cash
+TX000005	2025-06-01	P1020	Mélangeur 5 vitesses	Home & Kitchen	3	153.49	0.00	460.47	284.67	In-store	Montréal	Debit card
+TX000006	2025-06-01	P1012	Smart Plug (2-pack)	Electronics	2	359.99	0.00	719.98	460.26	In-store	Toronto Downtown	Debit card
+TX000007	2025-06-01	P1014	Adaptateur de voyage € (EU)	Electronics	1	354.99	17.74	354.99	201.10	Online	Mississauga	Gift card
+TX000008	2025-06-01	P1075	Marble Run	Toys & Games	1	97.49	29.24	97.49	58.39	In-store	Toronto Downtown	Credit card
+TX000009	2025-06-01	P1060	Sérum vitamine C	Beauty	1	34.99	5.24	34.99	12.69	Marketplace	Mississauga	Credit card
+TX000010	2025-06-01	P1075	Marble Run	Toys & Games	1	97.49	0.00	97.49	58.39	Online	Montréal	PayPal
+TX000011	2025-06-01	P1035	Classic Hoodie	Apparel	1	60.99	0.00	60.99	28.59	In-store	Toronto Downtown	Cash
+TX000012	2025-06-01	P1116	Sketchbook	Books & Stationery	2	38.99	0.00	77.98	46.12	Marketplace	Montréal	Credit card
+TX000013	2025-06-01	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	Online	Toronto Downtown	Credit card
+TX000014	2025-06-01	P1094	Dark Roast Coffee 1 kg	Grocery	1	19.99	0.00	19.99	12.39	In-store	Ottawa	Credit card
+TX000015	2025-06-01	P1033	Tuque en laine	Apparel	1	73.49	3.67	73.49	35.95	Online	Ottawa	Gift card
+TX000016	2025-06-01	P1087	Fitness Tracker Band	Sports & Outdoors	4	106.49	0.00	425.96	221.00	In-store	Toronto Downtown	Credit card
+TX000017	2025-06-01	P1060	Sérum vitamine C	Beauty	4	34.99	0.00	139.96	50.76	Online	Mississauga	Credit card
+TX000018	2025-06-01	P1066	Card Game Classic	Toys & Games	1	49.99	0.00	49.99	27.28	In-store	Mississauga	Debit card
+TX000019	2025-06-01	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Online	Toronto Downtown	PayPal
+TX000020	2025-06-01	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	In-store	Toronto Downtown	Credit card
+TX000021	2025-06-01	P1036	Slim Fit Jeans	Apparel	2	117.49	0.00	234.98	125.56	Online	Toronto Downtown	PayPal
+TX000022	2025-06-01	P1051	Body Lotion	Beauty	4	40.99	40.99	163.96	86.84	In-store	Toronto Downtown	Debit card
+TX000023	2025-06-01	P1021	Cast Iron Skillet	Home & Kitchen	2	27.49	0.00	54.98	32.28	In-store	Toronto Downtown	Debit card
+TX000024	2025-06-01	P1066	Card Game Classic	Toys & Games	1	49.99	0.00	49.99	27.28	Online	Toronto Downtown	Credit card
+TX000025	2025-06-01	P1002	Bluetooth Speaker	Electronics	1	388.99	0.00	388.99	261.03	In-store	Toronto Downtown	Credit card
+TX000026	2025-06-01	P1094	Dark Roast Coffee 1 kg	Grocery	4	19.99	0.00	79.96	49.56	Online	Montréal	Credit card
+TX000027	2025-06-01	P1069	Art Supplies Kit	Toys & Games	1	36.99	3.69	36.99	21.38	Online	Toronto Downtown	Credit card
+TX000028	2025-06-01	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	Online	Mississauga	PayPal
+TX000029	2025-06-01	P1035	Classic Hoodie	Apparel	7	60.99	0.00	426.93	200.13	Online	Toronto Downtown	Credit card
+TX000030	2025-06-01	P1098	Almond Butter	Grocery	1	19.99	0.00	19.99	13.89	Online	Mississauga	Credit card
+TX000031	2025-06-01	P1011	Webcam 1080p	Electronics	1	82.49	0.00	82.49	53.25	In-store	Mississauga	Credit card
+TX000032	2025-06-01	P1091	Sirop d'érable 500 ml	Grocery	2	20.49	0.00	40.98	23.32	In-store	Mississauga	Debit card
+TX000033	2025-06-01	P1026	Bath Towel Set	Home & Kitchen	1	120.49	0.00	120.49	63.57	Online	Mississauga	Credit card
+TX000034	2025-06-01	P1058	Beard Oil	Beauty	1	63.99	0.00	63.99	33.15	In-store	Ottawa	Credit card
+TX000035	2025-06-01	P1051	Body Lotion	Beauty	5	40.99	0.00	204.95	108.55	Online	Montréal	PayPal
+TX000036	2025-06-01	P1077	Water Bottle 1 L	Sports & Outdoors	1	188.99	0.00	188.99	117.55	In-store	Mississauga	Credit card
+TX000037	2025-06-01	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	In-store	Mississauga	Gift card
+TX000038	2025-06-01	P1086	Raquettes à neige	Sports & Outdoors	1	216.49	0.00	216.49	138.83	Online	Toronto Downtown	Credit card
+TX000039	2025-06-01	P1075	Marble Run	Toys & Games	1	97.49	0.00	97.49	58.39	Online	Toronto Downtown	Credit card
+TX000040	2025-06-01	P1033	Tuque en laine	Apparel	1	73.49	0.00	73.49	35.95	Online	Montréal	Credit card
+TX000041	2025-06-01	P1004	Smart Watch	Electronics	1	40.99	0.00	40.99	24.68	In-store	Ottawa	Debit card
+TX000042	2025-06-02	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Online	Ottawa	Credit card
+TX000043	2025-06-02	P1050	Sunscreen SPF 50	Beauty	2	61.99	0.00	123.98	60.64	Online	Mississauga	PayPal
+TX000044	2025-06-02	P1047	Lip Balm Trio	Beauty	1	15.99	2.39	15.99	7.37	Marketplace	Toronto Downtown	PayPal
+TX000045	2025-06-02	P1009	Wireless Mouse	Electronics	2	303.99	0.00	607.98	440.84	Marketplace	Ottawa	Gift card
+TX000046	2025-06-02	P1023	Electric Kettle	Home & Kitchen	1	102.49	10.24	102.49	57.55	Online	Montréal	Credit card
+TX000047	2025-06-02	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	Marketplace	Mississauga	Credit card
+TX000048	2025-06-02	P1003	USB-C Charger 65W	Electronics	2	282.99	0.00	565.98	355.98	In-store	Mississauga	Credit card
+TX000049	2025-06-02	P1058	Beard Oil	Beauty	1	63.99	0.00	63.99	33.15	In-store	Ottawa	Credit card
+TX000050	2025-06-02	P1094	Dark Roast Coffee 1 kg	Grocery	1	19.99	1.99	19.99	12.39	In-store	Montréal	Credit card
+TX000051	2025-06-02	P1033	Tuque en laine	Apparel	1	73.49	0.00	73.49	35.95	Online	Toronto Downtown	Credit card
+TX000052	2025-06-02	P1094	Dark Roast Coffee 1 kg	Grocery	1	19.99	5.99	19.99	12.39	In-store	Montréal	Cash
+TX000053	2025-06-02	P1043	Linen Shirt	Apparel	1	102.99	0.00	102.99	60.98	In-store	Mississauga	Debit card
+TX000054	2025-06-02	P1118	Agenda français	Books & Stationery	1	14.49	0.00	14.49	7.61	Marketplace	Toronto Downtown	PayPal
+TX000055	2025-06-02	P1045	Puffer Jacket	Apparel	2	70.49	0.00	140.98	71.66	In-store	Toronto Downtown	Cash
+TX000056	2025-06-02	P1119	Gel Pens (10)	Books & Stationery	1	22.49	0.00	22.49	12.00	Online	Mississauga	PayPal
+TX000057	2025-06-02	P1052	Crème mains karité	Beauty	2	60.99	0.00	121.98	59.06	Online	Toronto Downtown	Credit card
+TX000058	2025-06-02	P1067	Science Kit	Toys & Games	5	112.99	0.00	564.95	255.00	Marketplace	Mississauga	PayPal
+TX000059	2025-06-02	P1040	Running Shorts	Apparel	2	64.49	38.69	128.98	55.54	Marketplace	Toronto Downtown	PayPal
+TX000060	2025-06-03	P1053	Eau de toilette 50 ml	Beauty	1	76.49	0.00	76.49	37.96	Marketplace	Mississauga	Credit card
+TX000061	2025-06-03	P1020	Mélangeur 5 vitesses	Home & Kitchen	2	153.49	0.00	306.98	189.78	In-store	Montréal	Credit card
+TX000062	2025-06-03	P1055	Nail Polish	Beauty	5	34.99	0.00	174.95	93.85	Marketplace	Mississauga	Credit card
+TX000063	2025-06-03	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	In-store	Ottawa	Credit card
+TX000064	2025-06-03	P1001	Wireless Earbuds	Electronics	2	354.49	0.00	708.98	502.24	Online	Toronto Downtown	Gift card
+TX000065	2025-06-03	P1063	Board Game: Trade Routes	Toys & Games	7	116.99	0.00	818.93	435.12	In-store	Mississauga	Debit card
+TX000066	2025-06-03	P1075	Marble Run	Toys & Games	1	97.49	0.00	97.49	58.39	Online	Mississauga	Credit card
+TX000067	2025-06-03	P1103	Trail Mix	Grocery	1	3.99	0.59	3.99	2.93	Marketplace	Mississauga	Credit card
+TX000068	2025-06-03	P1036	Slim Fit Jeans	Apparel	3	117.49	105.74	352.47	188.34	Online	Mississauga	Gift card
+TX000069	2025-06-03	P1058	Beard Oil	Beauty	2	63.99	0.00	127.98	66.30	In-store	Montréal	Debit card
+TX000070	2025-06-03	P1023	Electric Kettle	Home & Kitchen	4	102.49	0.00	409.96	230.20	Marketplace	Mississauga	Credit card
+TX000071	2025-06-03	P1044	Chino Pants	Apparel	7	51.49	0.00	360.43	155.47	Marketplace	Mississauga	Credit card
+TX000072	2025-06-03	P1004	Smart Watch	Electronics	2	40.99	0.00	81.98	49.36	Online	Mississauga	Credit card
+TX000073	2025-06-03	P1060	Sérum vitamine C	Beauty	4	34.99	0.00	139.96	50.76	In-store	Toronto Downtown	Credit card
+TX000074	2025-06-03	P1102	Chocolat noir 70 %	Grocery	2	15.99	6.39	31.98	22.96	In-store	Toronto Downtown	Credit card
+TX000075	2025-06-03	P1075	Marble Run	Toys & Games	2	97.49	0.00	194.98	116.78	In-store	Mississauga	Credit card
+TX000076	2025-06-03	P1058	Beard Oil	Beauty	1	63.99	0.00	63.99	33.15	Online	Ottawa	Gift card
+TX000077	2025-06-03	P1075	Marble Run	Toys & Games	1	97.49	9.74	97.49	58.39	In-store	Toronto Downtown	Cash
+TX000078	2025-06-03	P1062	Jigsaw Puzzle 1000 pc	Toys & Games	1	73.99	0.00	73.99	47.51	Online	Ottawa	Credit card
+TX000079	2025-06-03	P1009	Wireless Mouse	Electronics	2	303.99	151.99	607.98	440.84	In-store	Toronto Downtown	Credit card
+TX000080	2025-06-03	P1047	Lip Balm Trio	Beauty	1	15.99	0.00	15.99	7.37	Marketplace	Toronto Downtown	Credit card
+TX000081	2025-06-03	P1103	Trail Mix	Grocery	1	3.99	0.00	3.99	2.93	Online	Toronto Downtown	Credit card
+TX000082	2025-06-03	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	Online	Ottawa	Credit card
+TX000083	2025-06-03	P1091	Sirop d'érable 500 ml	Grocery	1	20.49	0.00	20.49	11.66	Online	Toronto Downtown	PayPal
+TX000084	2025-06-03	P1040	Running Shorts	Apparel	1	64.49	0.00	64.49	27.77	Online	Toronto Downtown	PayPal
+TX000085	2025-06-03	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.64	6.49	3.70	In-store	Toronto Downtown	Debit card
+TX000086	2025-06-03	P1092	Pâte à crêpes mix	Grocery	1	21.99	5.49	21.99	14.50	In-store	Mississauga	Cash
+TX000087	2025-06-03	P1007	4K Streaming Stick	Electronics	1	64.49	0.00	64.49	38.06	Online	Toronto Downtown	Credit card
+TX000088	2025-06-03	P1085	Sleeping Bag	Sports & Outdoors	2	299.49	0.00	598.98	328.64	In-store	Ottawa	Debit card
+TX000089	2025-06-03	P1087	Fitness Tracker Band	Sports & Outdoors	8	106.49	0.00	851.92	442.00	In-store	Mississauga	Gift card
+TX000090	2025-06-03	P1045	Puffer Jacket	Apparel	5	70.49	0.00	352.45	179.15	Online	Toronto Downtown	Credit card
+TX000091	2025-06-03	P1075	Marble Run	Toys & Games	4	97.49	0.00	389.96	233.56	In-store	Mississauga	Debit card
+TX000092	2025-06-03	P1002	Bluetooth Speaker	Electronics	1	388.99	0.00	388.99	261.03	In-store	Montréal	Debit card
+TX000093	2025-06-04	P1067	Science Kit	Toys & Games	2	112.99	0.00	225.98	102.00	In-store	Ottawa	Debit card
+TX000094	2025-06-04	P1067	Science Kit	Toys & Games	3	112.99	0.00	338.97	153.00	Online	Mississauga	Credit card
+TX000095	2025-06-04	P1064	Plush Bear	Toys & Games	1	35.99	0.00	35.99	17.35	In-store	Ottawa	Credit card
+TX000096	2025-06-04	P1099	Green Tea (20 bags)	Grocery	2	6.49	0.00	12.98	7.40	In-store	Ottawa	Debit card
+TX000097	2025-06-04	P1020	Mélangeur 5 vitesses	Home & Kitchen	4	153.49	0.00	613.96	379.56	In-store	Mississauga	Debit card
+TX000098	2025-06-04	P1016	Chef's Knife 8 in	Home & Kitchen	6	84.99	0.00	509.94	281.40	Online	Toronto Downtown	Credit card
+TX000099	2025-06-04	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	In-store	Mississauga	Credit card
+TX000100	2025-06-04	P1040	Running Shorts	Apparel	1	64.49	16.12	64.49	27.77	In-store	Toronto Downtown	Credit card
+TX000101	2025-06-04	P1109	Desk Planner 2026	Books & Stationery	1	13.99	0.00	13.99	7.87	Online	Mississauga	Credit card
+TX000102	2025-06-04	P1009	Wireless Mouse	Electronics	1	303.99	0.00	303.99	220.42	Online	Ottawa	Credit card
+TX000103	2025-06-04	P1102	Chocolat noir 70 %	Grocery	2	15.99	0.00	31.98	22.96	In-store	Mississauga	Credit card
+TX000104	2025-06-04	P1050	Sunscreen SPF 50	Beauty	1	61.99	0.00	61.99	30.32	In-store	Toronto Downtown	Credit card
+TX000105	2025-06-04	P1060	Sérum vitamine C	Beauty	1	34.99	1.74	34.99	12.69	Marketplace	Mississauga	Credit card
+TX000106	2025-06-04	P1041	Winter Parka	Apparel	2	93.49	37.39	186.98	84.82	Online	Ottawa	Credit card
+TX000107	2025-06-04	P1023	Electric Kettle	Home & Kitchen	2	102.49	0.00	204.98	115.10	In-store	Mississauga	Gift card
+TX000108	2025-06-04	P1103	Trail Mix	Grocery	2	3.99	1.99	7.98	5.86	Marketplace	Toronto Downtown	Credit card
+TX000109	2025-06-04	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	In-store	Ottawa	Credit card
+TX000110	2025-06-04	P1021	Cast Iron Skillet	Home & Kitchen	2	27.49	0.00	54.98	32.28	In-store	Toronto Downtown	Debit card
+TX000111	2025-06-04	P1060	Sérum vitamine C	Beauty	1	34.99	8.74	34.99	12.69	Online	Toronto Downtown	Credit card
+TX000112	2025-06-05	P1087	Fitness Tracker Band	Sports & Outdoors	1	106.49	26.62	106.49	55.25	In-store	Mississauga	Credit card
+TX000113	2025-06-05	P1099	Green Tea (20 bags)	Grocery	2	6.49	0.00	12.98	7.40	In-store	Toronto Downtown	Credit card
+TX000114	2025-06-05	P1033	Tuque en laine	Apparel	1	73.49	0.00	73.49	35.95	In-store	Ottawa	Credit card
+TX000115	2025-06-05	P1052	Crème mains karité	Beauty	2	60.99	0.00	121.98	59.06	In-store	Montréal	Credit card
+TX000116	2025-06-05	P1061	Building Blocks Set	Toys & Games	1	87.99	0.00	87.99	54.56	In-store	Ottawa	Credit card
+TX000117	2025-06-05	P1111	Fountain Pen	Books & Stationery	2	37.49	0.00	74.98	42.36	Marketplace	Toronto Downtown	Credit card
+TX000118	2025-06-05	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Mississauga	Credit card
+TX000119	2025-06-05	P1103	Trail Mix	Grocery	1	3.99	0.59	3.99	2.93	In-store	Toronto Downtown	Credit card
+TX000120	2025-06-05	P1090	Hockey Stick	Sports & Outdoors	2	80.99	8.09	161.98	89.80	In-store	Toronto Downtown	Credit card
+TX000121	2025-06-05	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	In-store	Montréal	Cash
+TX000122	2025-06-05	P1067	Science Kit	Toys & Games	1	112.99	5.64	112.99	51.00	Online	Mississauga	Credit card
+TX000123	2025-06-05	P1060	Sérum vitamine C	Beauty	1	34.99	3.49	34.99	12.69	Online	Mississauga	Credit card
+TX000124	2025-06-05	P1075	Marble Run	Toys & Games	2	97.49	0.00	194.98	116.78	Online	Mississauga	Credit card
+TX000125	2025-06-05	P1037	Cotton T-Shirt	Apparel	3	28.99	0.00	86.97	42.72	Marketplace	Ottawa	Credit card
+TX000126	2025-06-05	P1072	Puzzle Cube	Toys & Games	1	42.99	0.00	42.99	21.42	In-store	Toronto Downtown	Credit card
+TX000127	2025-06-05	P1015	Écouteurs sport	Electronics	3	334.99	0.00	1004.97	560.52	Online	Mississauga	Credit card
+TX000128	2025-06-05	P1113	Bestseller Novel	Books & Stationery	2	38.99	0.00	77.98	38.90	Online	Toronto Downtown	Credit card
+TX000129	2025-06-05	P1034	Écharpe tricotée	Apparel	3	82.99	0.00	248.97	129.15	Marketplace	Mississauga	Credit card
+TX000130	2025-06-05	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	In-store	Montréal	Credit card
+TX000131	2025-06-05	P1102	Chocolat noir 70 %	Grocery	1	15.99	0.00	15.99	11.48	In-store	Mississauga	Debit card
+TX000132	2025-06-05	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	Marketplace	Mississauga	PayPal
+TX000133	2025-06-05	P1034	Écharpe tricotée	Apparel	3	82.99	0.00	248.97	129.15	Online	Mississauga	PayPal
+TX000134	2025-06-05	P1044	Chino Pants	Apparel	1	51.49	0.00	51.49	22.21	Online	Mississauga	Credit card
+TX000135	2025-06-05	P1102	Chocolat noir 70 %	Grocery	2	15.99	9.59	31.98	22.96	In-store	Ottawa	Debit card
+TX000136	2025-06-05	P1040	Running Shorts	Apparel	2	64.49	0.00	128.98	55.54	Online	Mississauga	PayPal
+TX000137	2025-06-05	P1005	Noise-Cancelling Headphones	Electronics	1	380.49	0.00	380.49	228.33	Online	Toronto Downtown	Credit card
+TX000138	2025-06-05	P1073	Jeu de société Québec	Toys & Games	2	84.49	0.00	168.98	107.12	In-store	Toronto Downtown	Cash
+TX000139	2025-06-05	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	In-store	Montréal	Cash
+TX000140	2025-06-05	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Toronto Downtown	Cash
+TX000141	2025-06-05	P1086	Raquettes à neige	Sports & Outdoors	4	216.49	216.49	865.96	555.32	Online	Mississauga	Credit card
+TX000142	2025-06-05	P1001	Wireless Earbuds	Electronics	2	354.49	0.00	708.98	502.24	In-store	Toronto Downtown	Cash
+TX000143	2025-06-05	P1094	Dark Roast Coffee 1 kg	Grocery	1	19.99	1.99	19.99	12.39	Online	Mississauga	Credit card
+TX000144	2025-06-05	P1075	Marble Run	Toys & Games	1	97.49	0.00	97.49	58.39	Online	Ottawa	Credit card
+TX000145	2025-06-05	P1094	Dark Roast Coffee 1 kg	Grocery	1	19.99	1.99	19.99	12.39	Online	Ottawa	Credit card
+TX000146	2025-06-05	P1073	Jeu de société Québec	Toys & Games	1	84.49	0.00	84.49	53.56	In-store	Ottawa	Credit card
+TX000147	2025-06-05	P1112	Highlighters (6)	Books & Stationery	1	52.49	7.87	52.49	24.93	Online	Toronto Downtown	Credit card
+TX000148	2025-06-05	P1062	Jigsaw Puzzle 1000 pc	Toys & Games	1	73.99	0.00	73.99	47.51	In-store	Montréal	Debit card
+TX000149	2025-06-05	P1038	Fleece Vest	Apparel	1	28.49	1.42	28.49	12.18	In-store	Toronto Downtown	Credit card
+TX000150	2025-06-05	P1036	Slim Fit Jeans	Apparel	1	117.49	0.00	117.49	62.78	In-store	Montréal	Debit card
+TX000151	2025-06-06	P1035	Classic Hoodie	Apparel	2	60.99	0.00	121.98	57.18	In-store	Mississauga	Debit card
+TX000152	2025-06-06	P1023	Electric Kettle	Home & Kitchen	3	102.49	0.00	307.47	172.65	Online	Toronto Downtown	Credit card
+TX000153	2025-06-06	P1042	Baseball Cap	Apparel	1	58.99	0.00	58.99	33.71	In-store	Ottawa	Credit card
+TX000154	2025-06-06	P1012	Smart Plug (2-pack)	Electronics	1	359.99	0.00	359.99	230.13	In-store	Mississauga	Debit card
+TX000155	2025-06-06	P1019	Café au lait mug	Home & Kitchen	2	223.99	0.00	447.98	223.66	In-store	Ottawa	Debit card
+TX000156	2025-06-06	P1099	Green Tea (20 bags)	Grocery	5	6.49	4.86	32.45	18.50	In-store	Ottawa	Credit card
+TX000157	2025-06-06	P1062	Jigsaw Puzzle 1000 pc	Toys & Games	1	73.99	0.00	73.99	47.51	In-store	Mississauga	Cash
+TX000158	2025-06-06	P1007	4K Streaming Stick	Electronics	3	64.49	9.67	193.47	114.18	Marketplace	Mississauga	Credit card
+TX000159	2025-06-06	P1111	Fountain Pen	Books & Stationery	1	37.49	0.00	37.49	21.18	Online	Toronto Downtown	Credit card
+TX000160	2025-06-06	P1072	Puzzle Cube	Toys & Games	1	42.99	0.00	42.99	21.42	In-store	Montréal	Cash
+TX000161	2025-06-06	P1059	Bath Bombs (4-pack)	Beauty	1	74.49	0.00	74.49	39.50	Marketplace	Montréal	Credit card
+TX000162	2025-06-06	P1060	Sérum vitamine C	Beauty	3	34.99	0.00	104.97	38.07	In-store	Montréal	Credit card
+TX000163	2025-06-06	P1084	Insulated Tumbler	Sports & Outdoors	1	52.49	0.00	52.49	34.08	In-store	Montréal	Credit card
+TX000164	2025-06-06	P1075	Marble Run	Toys & Games	1	97.49	0.00	97.49	58.39	In-store	Toronto Downtown	Debit card
+TX000165	2025-06-06	P1032	Rain Jacket	Apparel	4	116.99	0.00	467.96	228.36	In-store	Mississauga	Debit card
+TX000166	2025-06-06	P1104	Honey 500 g	Grocery	1	29.49	0.00	29.49	16.36	Marketplace	Ottawa	Gift card
+TX000167	2025-06-06	P1096	Extra Virgin Olive Oil	Grocery	1	3.99	0.00	3.99	2.76	Online	Mississauga	Credit card
+TX000168	2025-06-06	P1044	Chino Pants	Apparel	5	51.49	0.00	257.45	111.05	Online	Ottawa	Credit card
+TX000169	2025-06-06	P1078	Hiking Backpack 30 L	Sports & Outdoors	2	52.49	5.24	104.98	61.98	In-store	Montréal	Debit card
+TX000170	2025-06-06	P1095	Organic Granola	Grocery	3	13.99	0.00	41.97	27.03	Online	Mississauga	PayPal
+TX000171	2025-06-06	P1007	4K Streaming Stick	Electronics	1	64.49	0.00	64.49	38.06	In-store	Toronto Downtown	Cash
+TX000172	2025-06-06	P1099	Green Tea (20 bags)	Grocery	3	6.49	0.00	19.47	11.10	Online	Toronto Downtown	PayPal
+TX000173	2025-06-06	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	Online	Mississauga	Credit card
+TX000174	2025-06-06	P1007	4K Streaming Stick	Electronics	2	64.49	38.69	128.98	76.12	In-store	Mississauga	Credit card
+TX000175	2025-06-06	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	In-store	Mississauga	Credit card
+TX000176	2025-06-06	P1055	Nail Polish	Beauty	1	34.99	0.00	34.99	18.77	In-store	Mississauga	Credit card
+TX000177	2025-06-06	P1114	Cookbook: Weeknight Meals	Books & Stationery	2	36.99	0.00	73.98	39.82	Online	Toronto Downtown	Credit card
+TX000178	2025-06-06	P1008	Mechanical Keyboard	Electronics	1	362.49	0.00	362.49	226.48	In-store	Montréal	Gift card
+TX000179	2025-06-06	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Online	Toronto Downtown	Credit card
+TX000180	2025-06-06	P1058	Beard Oil	Beauty	1	63.99	0.00	63.99	33.15	In-store	Toronto Downtown	Credit card
+TX000181	2025-06-06	P1086	Raquettes à neige	Sports & Outdoors	3	216.49	0.00	649.47	416.49	In-store	Toronto Downtown	Credit card
+TX000182	2025-06-06	P1061	Building Blocks Set	Toys & Games	1	87.99	0.00	87.99	54.56	Online	Toronto Downtown	PayPal
+TX000183	2025-06-06	P1012	Smart Plug (2-pack)	Electronics	3	359.99	0.00	1079.97	690.39	In-store	Toronto Downtown	Debit card
+TX000184	2025-06-06	P1015	Écouteurs sport	Electronics	2	334.99	0.00	669.98	373.68	In-store	Toronto Downtown	Debit card
+TX000185	2025-06-06	P1035	Classic Hoodie	Apparel	5	60.99	0.00	304.95	142.95	Online	Mississauga	Credit card
+TX000186	2025-06-06	P1114	Cookbook: Weeknight Meals	Books & Stationery	1	36.99	3.69	36.99	19.91	Online	Toronto Downtown	Credit card
+TX000187	2025-06-06	P1086	Raquettes à neige	Sports & Outdoors	1	216.49	0.00	216.49	138.83	In-store	Montréal	Debit card
+TX000188	2025-06-06	P1091	Sirop d'érable 500 ml	Grocery	3	20.49	0.00	61.47	34.98	Online	Ottawa	Gift card
+TX000189	2025-06-07	P1033	Tuque en laine	Apparel	1	73.49	0.00	73.49	35.95	In-store	Toronto Downtown	Cash
+TX000190	2025-06-07	P1100	Sparkling Water 12-pack	Grocery	3	12.49	0.00	37.47	21.27	In-store	Montréal	Credit card
+TX000191	2025-06-07	P1084	Insulated Tumbler	Sports & Outdoors	3	52.49	0.00	157.47	102.24	In-store	Mississauga	Credit card
+TX000192	2025-06-07	P1028	Throw Blanket	Home & Kitchen	3	33.49	30.14	100.47	49.77	In-store	Mississauga	Gift card
+TX000193	2025-06-07	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	In-store	Mississauga	Credit card
+TX000194	2025-06-07	P1099	Green Tea (20 bags)	Grocery	2	6.49	0.00	12.98	7.40	Online	Toronto Downtown	Credit card
+TX000195	2025-06-07	P1054	Makeup Brush Set	Beauty	1	65.49	0.00	65.49	33.12	In-store	Toronto Downtown	Credit card
+TX000196	2025-06-07	P1060	Sérum vitamine C	Beauty	2	34.99	20.99	69.98	25.38	In-store	Toronto Downtown	Cash
+TX000197	2025-06-07	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	In-store	Toronto Downtown	Gift card
+TX000198	2025-06-07	P1017	Non-Stick Frying Pan	Home & Kitchen	1	109.99	0.00	109.99	59.64	Marketplace	Mississauga	Credit card
+TX000199	2025-06-07	P1033	Tuque en laine	Apparel	2	73.49	0.00	146.98	71.90	In-store	Mississauga	Cash
+TX000200	2025-06-07	P1085	Sleeping Bag	Sports & Outdoors	1	299.49	0.00	299.49	164.32	Online	Montréal	Credit card
+TX000201	2025-06-07	P1015	Écouteurs sport	Electronics	1	334.99	0.00	334.99	186.84	In-store	Mississauga	Credit card
+TX000202	2025-06-07	P1024	Crème brûlée torch	Home & Kitchen	1	94.49	0.00	94.49	56.42	Marketplace	Mississauga	Credit card
+TX000203	2025-06-07	P1087	Fitness Tracker Band	Sports & Outdoors	1	106.49	0.00	106.49	55.25	In-store	Ottawa	Debit card
+TX000204	2025-06-07	P1020	Mélangeur 5 vitesses	Home & Kitchen	1	153.49	0.00	153.49	94.89	Online	Mississauga	Credit card
+TX000205	2025-06-07	P1023	Electric Kettle	Home & Kitchen	2	102.49	0.00	204.98	115.10	Online	Ottawa	Gift card
+TX000206	2025-06-07	P1038	Fleece Vest	Apparel	1	28.49	0.00	28.49	12.18	In-store	Toronto Downtown	Credit card
+TX000207	2025-06-07	P1040	Running Shorts	Apparel	2	64.49	0.00	128.98	55.54	In-store	Mississauga	Credit card
+TX000208	2025-06-07	P1103	Trail Mix	Grocery	1	3.99	0.79	3.99	2.93	Online	Toronto Downtown	Credit card
+TX000209	2025-06-07	P1019	Café au lait mug	Home & Kitchen	1	223.99	0.00	223.99	111.83	Marketplace	Mississauga	PayPal
+TX000210	2025-06-07	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Ottawa	Cash
+TX000211	2025-06-07	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	Online	Toronto Downtown	Gift card
+TX000212	2025-06-07	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Montréal	Debit card
+TX000213	2025-06-07	P1018	French Press 1 L	Home & Kitchen	2	209.49	0.00	418.98	233.20	In-store	Montréal	Debit card
+TX000214	2025-06-07	P1070	Doll House	Toys & Games	2	94.49	0.00	188.98	117.48	Online	Toronto Downtown	PayPal
+TX000215	2025-06-07	P1055	Nail Polish	Beauty	3	34.99	20.99	104.97	56.31	Online	Mississauga	Credit card
+TX000216	2025-06-07	P1106	Cahier ligné A5	Books & Stationery	1	11.99	3.59	11.99	5.33	Marketplace	Ottawa	Credit card
+TX000217	2025-06-07	P1093	Thé glacé pêche	Grocery	1	19.99	1.99	19.99	14.12	In-store	Toronto Downtown	Debit card
+TX000218	2025-06-07	P1027	Scented Candle	Home & Kitchen	3	17.99	0.00	53.97	26.76	Online	Montréal	Credit card
+TX000219	2025-06-07	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	Online	Mississauga	PayPal
+TX000220	2025-06-07	P1092	Pâte à crêpes mix	Grocery	1	21.99	0.00	21.99	14.50	Online	Mississauga	PayPal
+TX000221	2025-06-07	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	In-store	Ottawa	Cash
+TX000222	2025-06-07	P1039	Leather Gloves	Apparel	2	54.49	32.69	108.98	57.50	Marketplace	Toronto Downtown	Credit card
+TX000223	2025-06-07	P1108	Hardcover Notebook	Books & Stationery	2	6.49	0.00	12.98	6.90	In-store	Montréal	Debit card
+TX000224	2025-06-07	P1116	Sketchbook	Books & Stationery	1	38.99	5.84	38.99	23.06	In-store	Toronto Downtown	Cash
+TX000225	2025-06-07	P1060	Sérum vitamine C	Beauty	3	34.99	0.00	104.97	38.07	Online	Montréal	Gift card
+TX000226	2025-06-07	P1047	Lip Balm Trio	Beauty	1	15.99	0.00	15.99	7.37	In-store	Montréal	Cash
+TX000227	2025-06-07	P1078	Hiking Backpack 30 L	Sports & Outdoors	1	52.49	10.49	52.49	30.99	Online	Mississauga	PayPal
+TX000228	2025-06-08	P1033	Tuque en laine	Apparel	2	73.49	22.04	146.98	71.90	In-store	Ottawa	Credit card
+TX000229	2025-06-08	P1021	Cast Iron Skillet	Home & Kitchen	1	27.49	0.00	27.49	16.14	In-store	Ottawa	Gift card
+TX000230	2025-06-08	P1110	Sticky Notes	Books & Stationery	1	21.99	0.00	21.99	10.80	In-store	Ottawa	Credit card
+TX000231	2025-06-08	P1103	Trail Mix	Grocery	1	3.99	0.00	3.99	2.93	Online	Toronto Downtown	Credit card
+TX000232	2025-06-08	P1036	Slim Fit Jeans	Apparel	1	117.49	0.00	117.49	62.78	Marketplace	Mississauga	Credit card
+TX000233	2025-06-08	P1018	French Press 1 L	Home & Kitchen	2	209.49	0.00	418.98	233.20	In-store	Ottawa	Credit card
+TX000234	2025-06-08	P1079	Resistance Bands	Sports & Outdoors	5	20.49	10.24	102.45	62.55	In-store	Montréal	Credit card
+TX000235	2025-06-08	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	Online	Toronto Downtown	Credit card
+TX000236	2025-06-08	P1036	Slim Fit Jeans	Apparel	1	117.49	0.00	117.49	62.78	In-store	Toronto Downtown	Credit card
+TX000237	2025-06-08	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	Online	Toronto Downtown	Gift card
+TX000238	2025-06-08	P1114	Cookbook: Weeknight Meals	Books & Stationery	2	36.99	0.00	73.98	39.82	Marketplace	Montréal	PayPal
+TX000239	2025-06-08	P1032	Rain Jacket	Apparel	1	116.99	0.00	116.99	57.09	In-store	Ottawa	Credit card
+TX000240	2025-06-08	P1060	Sérum vitamine C	Beauty	1	34.99	1.74	34.99	12.69	In-store	Toronto Downtown	Credit card
+TX000241	2025-06-08	P1009	Wireless Mouse	Electronics	1	303.99	45.59	303.99	220.42	In-store	Ottawa	Debit card
+TX000242	2025-06-08	P1021	Cast Iron Skillet	Home & Kitchen	3	27.49	0.00	82.47	48.42	Online	Toronto Downtown	Credit card
+TX000243	2025-06-08	P1003	USB-C Charger 65W	Electronics	2	282.99	0.00	565.98	355.98	Online	Mississauga	Credit card
+TX000244	2025-06-08	P1047	Lip Balm Trio	Beauty	1	15.99	0.00	15.99	7.37	Marketplace	Mississauga	Credit card
+TX000245	2025-06-08	P1061	Building Blocks Set	Toys & Games	1	87.99	0.00	87.99	54.56	Online	Ottawa	PayPal
+TX000246	2025-06-08	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Ottawa	Credit card
+TX000247	2025-06-08	P1032	Rain Jacket	Apparel	3	116.99	0.00	350.97	171.27	Marketplace	Mississauga	Credit card
+TX000248	2025-06-08	P1020	Mélangeur 5 vitesses	Home & Kitchen	1	153.49	0.00	153.49	94.89	In-store	Ottawa	Debit card
+TX000249	2025-06-08	P1028	Throw Blanket	Home & Kitchen	2	33.49	0.00	66.98	33.18	In-store	Toronto Downtown	Credit card
+TX000250	2025-06-08	P1061	Building Blocks Set	Toys & Games	1	87.99	0.00	87.99	54.56	Online	Mississauga	Credit card
+TX000251	2025-06-08	P1008	Mechanical Keyboard	Electronics	1	362.49	108.74	362.49	226.48	Online	Toronto Downtown	Credit card
+TX000252	2025-06-08	P1052	Crème mains karité	Beauty	1	60.99	18.29	60.99	29.53	Online	Montréal	Gift card
+TX000253	2025-06-08	P1090	Hockey Stick	Sports & Outdoors	1	80.99	0.00	80.99	44.90	In-store	Ottawa	Debit card
+TX000254	2025-06-08	P1086	Raquettes à neige	Sports & Outdoors	2	216.49	0.00	432.98	277.66	In-store	Montréal	Credit card
+TX000255	2025-06-08	P1111	Fountain Pen	Books & Stationery	2	37.49	0.00	74.98	42.36	Marketplace	Toronto Downtown	PayPal
+TX000256	2025-06-08	P1011	Webcam 1080p	Electronics	2	82.49	0.00	164.98	106.50	Online	Montréal	Credit card
+TX000257	2025-06-08	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	Marketplace	Mississauga	Credit card
+TX000258	2025-06-08	P1071	Yo-yo Pro	Toys & Games	2	76.49	0.00	152.98	95.48	In-store	Toronto Downtown	Credit card
+TX000259	2025-06-08	P1090	Hockey Stick	Sports & Outdoors	2	80.99	0.00	161.98	89.80	Marketplace	Mississauga	Gift card
+TX000260	2025-06-08	P1102	Chocolat noir 70 %	Grocery	1	15.99	4.79	15.99	11.48	In-store	Toronto Downtown	Credit card
+TX000261	2025-06-08	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Toronto Downtown	Debit card
+TX000262	2025-06-08	P1062	Jigsaw Puzzle 1000 pc	Toys & Games	1	73.99	0.00	73.99	47.51	In-store	Montréal	Credit card
+TX000263	2025-06-08	P1075	Marble Run	Toys & Games	1	97.49	0.00	97.49	58.39	Online	Mississauga	Credit card
+TX000264	2025-06-08	P1073	Jeu de société Québec	Toys & Games	4	84.49	0.00	337.96	214.24	Online	Toronto Downtown	Credit card
+TX000265	2025-06-08	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Toronto Downtown	Credit card
+TX000266	2025-06-08	P1021	Cast Iron Skillet	Home & Kitchen	2	27.49	8.24	54.98	32.28	In-store	Ottawa	Debit card
+TX000267	2025-06-09	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	In-store	Montréal	Credit card
+TX000268	2025-06-09	P1011	Webcam 1080p	Electronics	2	82.49	0.00	164.98	106.50	Marketplace	Mississauga	Credit card
+TX000269	2025-06-09	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	In-store	Mississauga	Cash
+TX000270	2025-06-09	P1033	Tuque en laine	Apparel	1	73.49	18.37	73.49	35.95	Marketplace	Mississauga	PayPal
+TX000271	2025-06-09	P1091	Sirop d'érable 500 ml	Grocery	3	20.49	0.00	61.47	34.98	Online	Mississauga	Credit card
+TX000272	2025-06-09	P1047	Lip Balm Trio	Beauty	1	15.99	0.00	15.99	7.37	Online	Toronto Downtown	Credit card
+TX000273	2025-06-09	P1058	Beard Oil	Beauty	1	63.99	9.59	63.99	33.15	In-store	Toronto Downtown	Debit card
+TX000274	2025-06-09	P1047	Lip Balm Trio	Beauty	2	15.99	7.99	31.98	14.74	Marketplace	Ottawa	Credit card
+TX000275	2025-06-09	P1067	Science Kit	Toys & Games	2	112.99	0.00	225.98	102.00	In-store	Toronto Downtown	Credit card
+TX000276	2025-06-09	P1095	Organic Granola	Grocery	1	13.99	0.00	13.99	9.01	Online	Toronto Downtown	Credit card
+TX000277	2025-06-09	P1020	Mélangeur 5 vitesses	Home & Kitchen	4	153.49	184.18	613.96	379.56	In-store	Ottawa	Credit card
+TX000278	2025-06-09	P1098	Almond Butter	Grocery	4	19.99	7.99	79.96	55.56	In-store	Ottawa	Debit card
+TX000279	2025-06-09	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	In-store	Toronto Downtown	Debit card
+TX000280	2025-06-09	P1052	Crème mains karité	Beauty	5	60.99	0.00	304.95	147.65	In-store	Montréal	Credit card
+TX000281	2025-06-09	P1118	Agenda français	Books & Stationery	1	14.49	0.00	14.49	7.61	In-store	Mississauga	Debit card
+TX000282	2025-06-09	P1103	Trail Mix	Grocery	1	3.99	0.19	3.99	2.93	In-store	Toronto Downtown	Debit card
+TX000283	2025-06-09	P1056	Face Mask (5-pack)	Beauty	2	58.99	0.00	117.98	56.66	Online	Toronto Downtown	Credit card
+TX000284	2025-06-09	P1067	Science Kit	Toys & Games	2	112.99	33.89	225.98	102.00	In-store	Toronto Downtown	Credit card
+TX000285	2025-06-09	P1038	Fleece Vest	Apparel	1	28.49	0.00	28.49	12.18	Online	Mississauga	PayPal
+TX000286	2025-06-09	P1094	Dark Roast Coffee 1 kg	Grocery	1	19.99	0.00	19.99	12.39	Online	Toronto Downtown	Credit card
+TX000287	2025-06-09	P1050	Sunscreen SPF 50	Beauty	1	61.99	6.19	61.99	30.32	Marketplace	Toronto Downtown	Credit card
+TX000288	2025-06-09	P1059	Bath Bombs (4-pack)	Beauty	1	74.49	0.00	74.49	39.50	In-store	Toronto Downtown	Gift card
+TX000289	2025-06-09	P1102	Chocolat noir 70 %	Grocery	1	15.99	0.00	15.99	11.48	In-store	Mississauga	Credit card
+TX000290	2025-06-09	P1075	Marble Run	Toys & Games	1	97.49	0.00	97.49	58.39	Online	Mississauga	Credit card
+TX000291	2025-06-09	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Montréal	Cash
+TX000292	2025-06-09	P1001	Wireless Earbuds	Electronics	1	354.49	17.72	354.49	251.12	Online	Mississauga	Credit card
+TX000293	2025-06-09	P1053	Eau de toilette 50 ml	Beauty	1	76.49	0.00	76.49	37.96	In-store	Toronto Downtown	Debit card
+TX000294	2025-06-09	P1067	Science Kit	Toys & Games	1	112.99	22.59	112.99	51.00	In-store	Toronto Downtown	Credit card
+TX000295	2025-06-10	P1033	Tuque en laine	Apparel	2	73.49	0.00	146.98	71.90	Marketplace	Mississauga	Credit card
+TX000296	2025-06-10	P1094	Dark Roast Coffee 1 kg	Grocery	2	19.99	0.00	39.98	24.78	In-store	Montréal	Gift card
+TX000297	2025-06-10	P1010	HDMI Cable 2 m	Electronics	1	248.99	49.79	248.99	138.71	Online	Mississauga	Credit card
+TX000298	2025-06-10	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Marketplace	Mississauga	Credit card
+TX000299	2025-06-10	P1077	Water Bottle 1 L	Sports & Outdoors	4	188.99	0.00	755.96	470.20	Online	Toronto Downtown	PayPal
+TX000300	2025-06-10	P1075	Marble Run	Toys & Games	4	97.49	0.00	389.96	233.56	In-store	Toronto Downtown	Credit card
+TX000301	2025-06-10	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	In-store	Toronto Downtown	Cash
+TX000302	2025-06-10	P1099	Green Tea (20 bags)	Grocery	1	6.49	1.94	6.49	3.70	In-store	Toronto Downtown	Credit card
+TX000303	2025-06-10	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	In-store	Montréal	Cash
+TX000304	2025-06-10	P1060	Sérum vitamine C	Beauty	1	34.99	1.74	34.99	12.69	In-store	Ottawa	Cash
+TX000305	2025-06-10	P1098	Almond Butter	Grocery	1	19.99	0.00	19.99	13.89	Online	Mississauga	Credit card
+TX000306	2025-06-10	P1027	Scented Candle	Home & Kitchen	1	17.99	0.00	17.99	8.92	In-store	Ottawa	Credit card
+TX000307	2025-06-10	P1037	Cotton T-Shirt	Apparel	3	28.99	0.00	86.97	42.72	In-store	Mississauga	Credit card
+TX000308	2025-06-10	P1087	Fitness Tracker Band	Sports & Outdoors	1	106.49	31.94	106.49	55.25	Online	Toronto Downtown	Credit card
+TX000309	2025-06-10	P1030	Spice Rack	Home & Kitchen	1	81.49	4.07	81.49	50.69	Marketplace	Montréal	PayPal
+TX000310	2025-06-10	P1062	Jigsaw Puzzle 1000 pc	Toys & Games	1	73.99	7.39	73.99	47.51	In-store	Ottawa	Debit card
+TX000311	2025-06-10	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Toronto Downtown	Cash
+TX000312	2025-06-10	P1102	Chocolat noir 70 %	Grocery	1	15.99	0.00	15.99	11.48	In-store	Mississauga	Credit card
+TX000313	2025-06-10	P1060	Sérum vitamine C	Beauty	2	34.99	6.99	69.98	25.38	In-store	Mississauga	Debit card
+TX000314	2025-06-10	P1095	Organic Granola	Grocery	2	13.99	5.59	27.98	18.02	In-store	Montréal	Credit card
+TX000315	2025-06-10	P1023	Electric Kettle	Home & Kitchen	3	102.49	0.00	307.47	172.65	Online	Mississauga	PayPal
+TX000316	2025-06-10	P1076	Yoga Mat	Sports & Outdoors	2	198.49	0.00	396.98	232.12	In-store	Toronto Downtown	Gift card
+TX000317	2025-06-10	P1040	Running Shorts	Apparel	1	64.49	3.22	64.49	27.77	In-store	Ottawa	Cash
+TX000318	2025-06-10	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	In-store	Montréal	Debit card
+TX000319	2025-06-10	P1060	Sérum vitamine C	Beauty	3	34.99	0.00	104.97	38.07	Marketplace	Toronto Downtown	Credit card
+TX000320	2025-06-10	P1007	4K Streaming Stick	Electronics	1	64.49	0.00	64.49	38.06	Online	Toronto Downtown	PayPal
+TX000321	2025-06-10	P1026	Bath Towel Set	Home & Kitchen	1	120.49	0.00	120.49	63.57	Online	Toronto Downtown	PayPal
+TX000322	2025-06-10	P1031	Merino Wool Socks	Apparel	2	84.49	0.00	168.98	72.96	In-store	Mississauga	Debit card
+TX000323	2025-06-10	P1067	Science Kit	Toys & Games	3	112.99	0.00	338.97	153.00	In-store	Mississauga	Cash
+TX000324	2025-06-10	P1099	Green Tea (20 bags)	Grocery	2	6.49	0.00	12.98	7.40	Online	Ottawa	Credit card
+TX000325	2025-06-10	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Montréal	Cash
+TX000326	2025-06-10	P1036	Slim Fit Jeans	Apparel	1	117.49	0.00	117.49	62.78	Online	Toronto Downtown	Credit card
+TX000327	2025-06-11	P1047	Lip Balm Trio	Beauty	1	15.99	0.00	15.99	7.37	Online	Ottawa	PayPal
+TX000328	2025-06-11	P1009	Wireless Mouse	Electronics	3	303.99	0.00	911.97	661.26	In-store	Ottawa	Debit card
+TX000329	2025-06-11	P1120	Colouring Book	Books & Stationery	2	33.49	0.00	66.98	37.90	Marketplace	Mississauga	Credit card
+TX000330	2025-06-11	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Marketplace	Mississauga	Credit card
+TX000331	2025-06-11	P1105	Oat Milk 1 L	Grocery	3	12.99	0.00	38.97	23.91	Marketplace	Mississauga	PayPal
+TX000332	2025-06-11	P1017	Non-Stick Frying Pan	Home & Kitchen	1	109.99	0.00	109.99	59.64	In-store	Toronto Downtown	Credit card
+TX000333	2025-06-11	P1028	Throw Blanket	Home & Kitchen	2	33.49	0.00	66.98	33.18	In-store	Montréal	Cash
+TX000334	2025-06-11	P1062	Jigsaw Puzzle 1000 pc	Toys & Games	1	73.99	0.00	73.99	47.51	Online	Mississauga	Credit card
+TX000335	2025-06-11	P1102	Chocolat noir 70 %	Grocery	1	15.99	0.00	15.99	11.48	Online	Ottawa	Credit card
+TX000336	2025-06-11	P1099	Green Tea (20 bags)	Grocery	1	6.49	1.62	6.49	3.70	Online	Montréal	Credit card
+TX000337	2025-06-11	P1085	Sleeping Bag	Sports & Outdoors	1	299.49	0.00	299.49	164.32	In-store	Toronto Downtown	Credit card
+TX000338	2025-06-11	P1018	French Press 1 L	Home & Kitchen	1	209.49	31.42	209.49	116.60	Online	Montréal	Credit card
+TX000339	2025-06-11	P1116	Sketchbook	Books & Stationery	1	38.99	0.00	38.99	23.06	In-store	Toronto Downtown	Debit card
+TX000340	2025-06-11	P1035	Classic Hoodie	Apparel	1	60.99	0.00	60.99	28.59	Online	Toronto Downtown	Credit card
+TX000341	2025-06-11	P1044	Chino Pants	Apparel	3	51.49	23.17	154.47	66.63	In-store	Mississauga	Credit card
+TX000342	2025-06-11	P1015	Écouteurs sport	Electronics	2	334.99	0.00	669.98	373.68	In-store	Mississauga	Gift card
+TX000343	2025-06-11	P1075	Marble Run	Toys & Games	1	97.49	4.87	97.49	58.39	Online	Toronto Downtown	Gift card
+TX000344	2025-06-11	P1104	Honey 500 g	Grocery	2	29.49	0.00	58.98	32.72	In-store	Toronto Downtown	Credit card
+TX000345	2025-06-11	P1080	Camping Lantern	Sports & Outdoors	1	91.49	9.14	91.49	54.24	Online	Mississauga	Credit card
+TX000346	2025-06-11	P1017	Non-Stick Frying Pan	Home & Kitchen	1	109.99	32.99	109.99	59.64	In-store	Mississauga	Debit card
+TX000347	2025-06-11	P1089	Tent 2-Person	Sports & Outdoors	1	285.49	0.00	285.49	187.95	Online	Mississauga	Credit card
+TX000348	2025-06-11	P1034	Écharpe tricotée	Apparel	1	82.99	0.00	82.99	43.05	In-store	Montréal	Credit card
+TX000349	2025-06-11	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	In-store	Ottawa	Cash
+TX000350	2025-06-11	P1060	Sérum vitamine C	Beauty	1	34.99	1.74	34.99	12.69	In-store	Toronto Downtown	Debit card
+TX000351	2025-06-11	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Toronto Downtown	Debit card
+TX000352	2025-06-11	P1042	Baseball Cap	Apparel	8	58.99	0.00	471.92	269.68	Marketplace	Mississauga	PayPal
+TX000353	2025-06-11	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Online	Mississauga	Credit card
+TX000354	2025-06-11	P1047	Lip Balm Trio	Beauty	3	15.99	7.19	47.97	22.11	Marketplace	Mississauga	Credit card
+TX000355	2025-06-11	P1081	Trekking Poles	Sports & Outdoors	4	260.49	0.00	1041.96	646.12	In-store	Ottawa	Debit card
+TX000356	2025-06-11	P1037	Cotton T-Shirt	Apparel	1	28.99	0.00	28.99	14.24	In-store	Ottawa	Cash
+TX000357	2025-06-11	P1075	Marble Run	Toys & Games	1	97.49	4.87	97.49	58.39	In-store	Montréal	Debit card
+TX000358	2025-06-12	P1010	HDMI Cable 2 m	Electronics	1	248.99	0.00	248.99	138.71	Online	Mississauga	Credit card
+TX000359	2025-06-12	P1021	Cast Iron Skillet	Home & Kitchen	1	27.49	0.00	27.49	16.14	In-store	Toronto Downtown	Credit card
+TX000360	2025-06-12	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Mississauga	Credit card
+TX000361	2025-06-12	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	In-store	Toronto Downtown	Credit card
+TX000362	2025-06-12	P1021	Cast Iron Skillet	Home & Kitchen	1	27.49	0.00	27.49	16.14	Online	Toronto Downtown	Credit card
+TX000363	2025-06-12	P1007	4K Streaming Stick	Electronics	1	64.49	0.00	64.49	38.06	In-store	Montréal	Cash
+TX000364	2025-06-12	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	Online	Toronto Downtown	Credit card
+TX000365	2025-06-12	P1107	Pens, 12-pack	Books & Stationery	2	7.99	0.00	15.98	8.84	Marketplace	Toronto Downtown	Credit card
+TX000366	2025-06-12	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Online	Toronto Downtown	Credit card
+TX000367	2025-06-12	P1094	Dark Roast Coffee 1 kg	Grocery	2	19.99	0.00	39.98	24.78	In-store	Mississauga	Credit card
+TX000368	2025-06-12	P1070	Doll House	Toys & Games	1	94.49	18.89	94.49	58.74	Marketplace	Mississauga	PayPal
+TX000369	2025-06-12	P1020	Mélangeur 5 vitesses	Home & Kitchen	4	153.49	0.00	613.96	379.56	In-store	Mississauga	Debit card
+TX000370	2025-06-12	P1111	Fountain Pen	Books & Stationery	2	37.49	0.00	74.98	42.36	In-store	Toronto Downtown	Debit card
+TX000371	2025-06-12	P1103	Trail Mix	Grocery	1	3.99	0.00	3.99	2.93	Marketplace	Mississauga	PayPal
+TX000372	2025-06-12	P1060	Sérum vitamine C	Beauty	2	34.99	3.49	69.98	25.38	In-store	Mississauga	Credit card
+TX000373	2025-06-12	P1085	Sleeping Bag	Sports & Outdoors	1	299.49	59.89	299.49	164.32	In-store	Mississauga	Debit card
+TX000374	2025-06-12	P1011	Webcam 1080p	Electronics	1	82.49	0.00	82.49	53.25	In-store	Toronto Downtown	Credit card
+TX000375	2025-06-12	P1034	Écharpe tricotée	Apparel	1	82.99	12.44	82.99	43.05	In-store	Montréal	Debit card
+TX000376	2025-06-12	P1040	Running Shorts	Apparel	2	64.49	0.00	128.98	55.54	In-store	Toronto Downtown	Credit card
+TX000377	2025-06-12	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	In-store	Montréal	Debit card
+TX000378	2025-06-12	P1056	Face Mask (5-pack)	Beauty	3	58.99	17.69	176.97	84.99	In-store	Mississauga	Credit card
+TX000379	2025-06-12	P1009	Wireless Mouse	Electronics	1	303.99	0.00	303.99	220.42	Marketplace	Mississauga	Credit card
+TX000380	2025-06-12	P1108	Hardcover Notebook	Books & Stationery	2	6.49	0.64	12.98	6.90	In-store	Montréal	Credit card
+TX000381	2025-06-12	P1075	Marble Run	Toys & Games	2	97.49	0.00	194.98	116.78	Marketplace	Mississauga	Gift card
+TX000382	2025-06-12	P1023	Electric Kettle	Home & Kitchen	4	102.49	0.00	409.96	230.20	Marketplace	Mississauga	Credit card
+TX000383	2025-06-12	P1044	Chino Pants	Apparel	1	51.49	0.00	51.49	22.21	In-store	Toronto Downtown	Debit card
+TX000384	2025-06-12	P1084	Insulated Tumbler	Sports & Outdoors	2	52.49	0.00	104.98	68.16	Marketplace	Mississauga	Gift card
+TX000385	2025-06-12	P1065	Remote Control Car	Toys & Games	2	74.49	0.00	148.98	83.04	Online	Mississauga	Credit card
+TX000386	2025-06-12	P1068	Wooden Train Set	Toys & Games	1	100.49	15.07	100.49	49.53	Online	Mississauga	Gift card
+TX000387	2025-06-12	P1060	Sérum vitamine C	Beauty	1	34.99	5.24	34.99	12.69	Online	Montréal	Credit card
+TX000388	2025-06-12	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	Marketplace	Mississauga	Credit card
+TX000389	2025-06-12	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Marketplace	Mississauga	Credit card
+TX000390	2025-06-12	P1087	Fitness Tracker Band	Sports & Outdoors	1	106.49	0.00	106.49	55.25	In-store	Montréal	Cash
+TX000391	2025-06-12	P1118	Agenda français	Books & Stationery	1	14.49	0.00	14.49	7.61	Online	Mississauga	Credit card
+TX000392	2025-06-12	P1102	Chocolat noir 70 %	Grocery	1	15.99	2.39	15.99	11.48	In-store	Toronto Downtown	Cash
+TX000393	2025-06-12	P1103	Trail Mix	Grocery	1	3.99	0.99	3.99	2.93	In-store	Ottawa	Credit card
+TX000394	2025-06-12	P1103	Trail Mix	Grocery	1	3.99	0.59	3.99	2.93	In-store	Toronto Downtown	Credit card
+TX000395	2025-06-12	P1068	Wooden Train Set	Toys & Games	1	100.49	0.00	100.49	49.53	Online	Toronto Downtown	Credit card
+TX000396	2025-06-12	P1095	Organic Granola	Grocery	1	13.99	0.00	13.99	9.01	Online	Mississauga	Credit card
+TX000397	2025-06-12	P1107	Pens, 12-pack	Books & Stationery	3	7.99	3.59	23.97	13.26	In-store	Toronto Downtown	Credit card
+TX000398	2025-06-12	P1036	Slim Fit Jeans	Apparel	5	117.49	0.00	587.45	313.90	Online	Mississauga	PayPal
+TX000399	2025-06-12	P1098	Almond Butter	Grocery	1	19.99	0.00	19.99	13.89	In-store	Toronto Downtown	Credit card
+TX000400	2025-06-13	P1030	Spice Rack	Home & Kitchen	2	81.49	0.00	162.98	101.38	Marketplace	Ottawa	Gift card
+TX000401	2025-06-13	P1108	Hardcover Notebook	Books & Stationery	1	6.49	0.00	6.49	3.45	Online	Toronto Downtown	PayPal
+TX000402	2025-06-13	P1103	Trail Mix	Grocery	1	3.99	0.99	3.99	2.93	In-store	Ottawa	Credit card
+TX000403	2025-06-13	P1011	Webcam 1080p	Electronics	1	82.49	24.74	82.49	53.25	Online	Toronto Downtown	Gift card
+TX000404	2025-06-13	P1017	Non-Stick Frying Pan	Home & Kitchen	1	109.99	0.00	109.99	59.64	Online	Mississauga	Credit card
+TX000405	2025-06-13	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Marketplace	Ottawa	Credit card
+TX000406	2025-06-13	P1057	Hair Dryer	Beauty	1	73.49	0.00	73.49	27.51	Marketplace	Mississauga	Credit card
+TX000407	2025-06-13	P1037	Cotton T-Shirt	Apparel	2	28.99	0.00	57.98	28.48	Marketplace	Mississauga	Credit card
+TX000408	2025-06-13	P1075	Marble Run	Toys & Games	1	97.49	0.00	97.49	58.39	Online	Ottawa	Credit card
+TX000409	2025-06-13	P1002	Bluetooth Speaker	Electronics	1	388.99	0.00	388.99	261.03	Online	Toronto Downtown	Credit card
+TX000410	2025-06-13	P1005	Noise-Cancelling Headphones	Electronics	3	380.49	0.00	1141.47	684.99	In-store	Ottawa	Debit card
+TX000411	2025-06-13	P1006	Portable Power Bank	Electronics	1	356.49	35.64	356.49	229.67	In-store	Ottawa	Debit card
+TX000412	2025-06-13	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	Online	Mississauga	PayPal
+TX000413	2025-06-13	P1106	Cahier ligné A5	Books & Stationery	2	11.99	0.00	23.98	10.66	In-store	Ottawa	Credit card
+TX000414	2025-06-13	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	In-store	Montréal	Credit card
+TX000415	2025-06-13	P1045	Puffer Jacket	Apparel	4	70.49	0.00	281.96	143.32	Online	Toronto Downtown	Credit card
+TX000416	2025-06-13	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Ottawa	Gift card
+TX000417	2025-06-13	P1087	Fitness Tracker Band	Sports & Outdoors	1	106.49	10.64	106.49	55.25	In-store	Ottawa	Debit card
+TX000418	2025-06-13	P1110	Sticky Notes	Books & Stationery	1	21.99	0.00	21.99	10.80	Online	Toronto Downtown	PayPal
+TX000419	2025-06-13	P1023	Electric Kettle	Home & Kitchen	2	102.49	51.24	204.98	115.10	Marketplace	Mississauga	Gift card
+TX000420	2025-06-13	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	In-store	Toronto Downtown	Debit card
+TX000421	2025-06-13	P1098	Almond Butter	Grocery	1	19.99	0.00	19.99	13.89	In-store	Mississauga	Cash
+TX000422	2025-06-13	P1074	Kite	Toys & Games	1	90.99	0.00	90.99	45.57	In-store	Montréal	Cash
+TX000423	2025-06-13	P1060	Sérum vitamine C	Beauty	3	34.99	0.00	104.97	38.07	In-store	Montréal	Credit card
+TX000424	2025-06-13	P1052	Crème mains karité	Beauty	2	60.99	0.00	121.98	59.06	In-store	Montréal	Credit card
+TX000425	2025-06-13	P1092	Pâte à crêpes mix	Grocery	1	21.99	0.00	21.99	14.50	In-store	Toronto Downtown	Credit card
+TX000426	2025-06-13	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	In-store	Mississauga	Credit card
+TX000427	2025-06-13	P1099	Green Tea (20 bags)	Grocery	1	6.49	1.29	6.49	3.70	In-store	Toronto Downtown	Cash
+TX000428	2025-06-13	P1103	Trail Mix	Grocery	1	3.99	0.00	3.99	2.93	In-store	Montréal	Credit card
+TX000429	2025-06-13	P1061	Building Blocks Set	Toys & Games	2	87.99	0.00	175.98	109.12	Online	Mississauga	Credit card
+TX000430	2025-06-13	P1069	Art Supplies Kit	Toys & Games	4	36.99	22.19	147.96	85.52	Marketplace	Toronto Downtown	PayPal
+TX000431	2025-06-13	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	Online	Mississauga	PayPal
+TX000432	2025-06-13	P1044	Chino Pants	Apparel	1	51.49	0.00	51.49	22.21	In-store	Ottawa	Credit card
+TX000433	2025-06-13	P1067	Science Kit	Toys & Games	2	112.99	0.00	225.98	102.00	Online	Ottawa	PayPal
+TX000434	2025-06-13	P1120	Colouring Book	Books & Stationery	1	33.49	6.69	33.49	18.95	In-store	Mississauga	Credit card
+TX000435	2025-06-13	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	In-store	Montréal	Debit card
+TX000436	2025-06-13	P1075	Marble Run	Toys & Games	3	97.49	0.00	292.47	175.17	Online	Montréal	Credit card
+TX000437	2025-06-13	P1034	Écharpe tricotée	Apparel	1	82.99	0.00	82.99	43.05	In-store	Ottawa	Debit card
+TX000438	2025-06-14	P1012	Smart Plug (2-pack)	Electronics	2	359.99	0.00	719.98	460.26	In-store	Ottawa	Debit card
+TX000439	2025-06-14	P1060	Sérum vitamine C	Beauty	4	34.99	20.99	139.96	50.76	Online	Mississauga	PayPal
+TX000440	2025-06-14	P1041	Winter Parka	Apparel	2	93.49	0.00	186.98	84.82	In-store	Mississauga	Cash
+TX000441	2025-06-14	P1038	Fleece Vest	Apparel	2	28.49	11.39	56.98	24.36	Online	Toronto Downtown	PayPal
+TX000442	2025-06-14	P1018	French Press 1 L	Home & Kitchen	1	209.49	0.00	209.49	116.60	In-store	Toronto Downtown	Credit card
+TX000443	2025-06-14	P1062	Jigsaw Puzzle 1000 pc	Toys & Games	1	73.99	3.69	73.99	47.51	In-store	Toronto Downtown	Credit card
+TX000444	2025-06-14	P1023	Electric Kettle	Home & Kitchen	1	102.49	25.62	102.49	57.55	In-store	Ottawa	Gift card
+TX000445	2025-06-14	P1035	Classic Hoodie	Apparel	1	60.99	6.09	60.99	28.59	In-store	Ottawa	Credit card
+TX000446	2025-06-14	P1053	Eau de toilette 50 ml	Beauty	2	76.49	0.00	152.98	75.92	In-store	Toronto Downtown	Debit card
+TX000447	2025-06-14	P1067	Science Kit	Toys & Games	3	112.99	101.69	338.97	153.00	In-store	Ottawa	Cash
+TX000448	2025-06-14	P1034	Écharpe tricotée	Apparel	2	82.99	0.00	165.98	86.10	Online	Mississauga	PayPal
+TX000449	2025-06-14	P1001	Wireless Earbuds	Electronics	5	354.49	354.49	1772.45	1255.60	Online	Mississauga	Credit card
+TX000450	2025-06-14	P1007	4K Streaming Stick	Electronics	1	64.49	0.00	64.49	38.06	In-store	Mississauga	Credit card
+TX000451	2025-06-14	P1103	Trail Mix	Grocery	1	3.99	0.00	3.99	2.93	In-store	Montréal	Credit card
+TX000452	2025-06-14	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	In-store	Montréal	Credit card
+TX000453	2025-06-14	P1059	Bath Bombs (4-pack)	Beauty	2	74.49	0.00	148.98	79.00	In-store	Montréal	Credit card
+TX000454	2025-06-14	P1068	Wooden Train Set	Toys & Games	2	100.49	10.04	200.98	99.06	Marketplace	Ottawa	Credit card
+TX000455	2025-06-14	P1075	Marble Run	Toys & Games	5	97.49	0.00	487.45	291.95	In-store	Ottawa	Debit card
+TX000456	2025-06-14	P1064	Plush Bear	Toys & Games	2	35.99	0.00	71.98	34.70	Online	Toronto Downtown	PayPal
+TX000457	2025-06-14	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	Marketplace	Ottawa	Credit card
+TX000458	2025-06-14	P1023	Electric Kettle	Home & Kitchen	2	102.49	0.00	204.98	115.10	In-store	Toronto Downtown	Credit card
+TX000459	2025-06-14	P1006	Portable Power Bank	Electronics	4	356.49	0.00	1425.96	918.68	Marketplace	Mississauga	Credit card
+TX000460	2025-06-14	P1007	4K Streaming Stick	Electronics	1	64.49	0.00	64.49	38.06	In-store	Montréal	Cash
+TX000461	2025-06-14	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Online	Mississauga	Credit card
+TX000462	2025-06-14	P1100	Sparkling Water 12-pack	Grocery	1	12.49	0.00	12.49	7.09	Online	Toronto Downtown	Credit card
+TX000463	2025-06-14	P1033	Tuque en laine	Apparel	1	73.49	0.00	73.49	35.95	In-store	Toronto Downtown	Credit card
+TX000464	2025-06-14	P1080	Camping Lantern	Sports & Outdoors	1	91.49	0.00	91.49	54.24	Marketplace	Toronto Downtown	Credit card
+TX000465	2025-06-14	P1013	Tablet Stand	Electronics	1	216.99	21.69	216.99	150.34	Online	Montréal	Credit card
+TX000466	2025-06-14	P1007	4K Streaming Stick	Electronics	3	64.49	0.00	193.47	114.18	Marketplace	Mississauga	PayPal
+TX000467	2025-06-14	P1009	Wireless Mouse	Electronics	2	303.99	0.00	607.98	440.84	In-store	Toronto Downtown	Debit card
+TX000468	2025-06-14	P1020	Mélangeur 5 vitesses	Home & Kitchen	1	153.49	0.00	153.49	94.89	Online	Mississauga	Credit card
+TX000469	2025-06-14	P1072	Puzzle Cube	Toys & Games	1	42.99	0.00	42.99	21.42	Online	Toronto Downtown	Credit card
+TX000470	2025-06-14	P1102	Chocolat noir 70 %	Grocery	2	15.99	0.00	31.98	22.96	In-store	Montréal	Credit card
+TX000471	2025-06-14	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	Marketplace	Ottawa	Credit card
+TX000472	2025-06-14	P1009	Wireless Mouse	Electronics	1	303.99	60.79	303.99	220.42	In-store	Toronto Downtown	Credit card
+TX000473	2025-06-14	P1003	USB-C Charger 65W	Electronics	2	282.99	84.89	565.98	355.98	Marketplace	Mississauga	PayPal
+TX000474	2025-06-14	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Online	Ottawa	Credit card
+TX000475	2025-06-14	P1053	Eau de toilette 50 ml	Beauty	3	76.49	22.94	229.47	113.88	Online	Ottawa	Credit card
+TX000476	2025-06-14	P1038	Fleece Vest	Apparel	2	28.49	0.00	56.98	24.36	Marketplace	Toronto Downtown	Gift card
+TX000477	2025-06-14	P1013	Tablet Stand	Electronics	2	216.99	0.00	433.98	300.68	In-store	Toronto Downtown	Credit card
+TX000478	2025-06-14	P1075	Marble Run	Toys & Games	1	97.49	24.37	97.49	58.39	Online	Mississauga	Credit card
+TX000479	2025-06-14	P1100	Sparkling Water 12-pack	Grocery	1	12.49	0.62	12.49	7.09	In-store	Ottawa	Cash
+TX000480	2025-06-14	P1062	Jigsaw Puzzle 1000 pc	Toys & Games	2	73.99	0.00	147.98	95.02	In-store	Montréal	Credit card
+TX000481	2025-06-14	P1105	Oat Milk 1 L	Grocery	2	12.99	0.00	25.98	15.94	Online	Mississauga	Credit card
+TX000482	2025-06-14	P1053	Eau de toilette 50 ml	Beauty	4	76.49	0.00	305.96	151.84	In-store	Mississauga	Debit card
+TX000483	2025-06-14	P1071	Yo-yo Pro	Toys & Games	3	76.49	0.00	229.47	143.22	In-store	Montréal	Credit card
+TX000484	2025-06-14	P1006	Portable Power Bank	Electronics	1	356.49	0.00	356.49	229.67	In-store	Ottawa	Debit card
+TX000485	2025-06-15	P1015	Écouteurs sport	Electronics	1	334.99	0.00	334.99	186.84	In-store	Mississauga	Debit card
+TX000486	2025-06-15	P1037	Cotton T-Shirt	Apparel	1	28.99	4.34	28.99	14.24	In-store	Toronto Downtown	Debit card
+TX000487	2025-06-15	P1058	Beard Oil	Beauty	2	63.99	0.00	127.98	66.30	In-store	Montréal	Debit card
+TX000488	2025-06-15	P1094	Dark Roast Coffee 1 kg	Grocery	4	19.99	19.99	79.96	49.56	Online	Toronto Downtown	Credit card
+TX000489	2025-06-15	P1011	Webcam 1080p	Electronics	2	82.49	0.00	164.98	106.50	In-store	Mississauga	Credit card
+TX000490	2025-06-15	P1091	Sirop d'érable 500 ml	Grocery	1	20.49	0.00	20.49	11.66	Marketplace	Montréal	Credit card
+TX000491	2025-06-15	P1092	Pâte à crêpes mix	Grocery	1	21.99	0.00	21.99	14.50	Online	Mississauga	Credit card
+TX000492	2025-06-15	P1024	Crème brûlée torch	Home & Kitchen	1	94.49	14.17	94.49	56.42	Online	Mississauga	Credit card
+TX000493	2025-06-15	P1029	Desk Lamp	Home & Kitchen	1	98.99	0.00	98.99	52.60	In-store	Toronto Downtown	Credit card
+TX000494	2025-06-15	P1036	Slim Fit Jeans	Apparel	2	117.49	0.00	234.98	125.56	In-store	Mississauga	Debit card
+TX000495	2025-06-15	P1111	Fountain Pen	Books & Stationery	1	37.49	7.49	37.49	21.18	In-store	Toronto Downtown	Credit card
+TX000496	2025-06-15	P1080	Camping Lantern	Sports & Outdoors	1	91.49	0.00	91.49	54.24	In-store	Mississauga	Debit card
+TX000497	2025-06-15	P1016	Chef's Knife 8 in	Home & Kitchen	1	84.99	0.00	84.99	46.90	Online	Toronto Downtown	Credit card
+TX000498	2025-06-15	P1079	Resistance Bands	Sports & Outdoors	2	20.49	0.00	40.98	25.02	In-store	Toronto Downtown	Credit card
+TX000499	2025-06-15	P1057	Hair Dryer	Beauty	1	73.49	0.00	73.49	27.51	In-store	Toronto Downtown	Debit card
+TX000500	2025-06-15	P1094	Dark Roast Coffee 1 kg	Grocery	2	19.99	0.00	39.98	24.78	In-store	Mississauga	Debit card
+TX000501	2025-06-15	P1062	Jigsaw Puzzle 1000 pc	Toys & Games	1	73.99	7.39	73.99	47.51	Online	Mississauga	PayPal
+TX000502	2025-06-15	P1007	4K Streaming Stick	Electronics	1	64.49	0.00	64.49	38.06	In-store	Ottawa	Debit card
+TX000503	2025-06-15	P1094	Dark Roast Coffee 1 kg	Grocery	2	19.99	0.00	39.98	24.78	In-store	Mississauga	Debit card
+TX000504	2025-06-15	P1099	Green Tea (20 bags)	Grocery	3	6.49	0.00	19.47	11.10	In-store	Mississauga	Cash
+TX000505	2025-06-15	P1097	Sea Salt Chips	Grocery	1	3.49	0.00	3.49	2.39	In-store	Mississauga	Credit card
+TX000506	2025-06-15	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	Marketplace	Ottawa	PayPal
+TX000507	2025-06-15	P1018	French Press 1 L	Home & Kitchen	8	209.49	0.00	1675.92	932.80	Online	Mississauga	PayPal
+TX000508	2025-06-15	P1023	Electric Kettle	Home & Kitchen	5	102.49	102.49	512.45	287.75	Online	Toronto Downtown	PayPal
+TX000509	2025-06-15	P1120	Colouring Book	Books & Stationery	1	33.49	10.04	33.49	18.95	In-store	Ottawa	Cash
+TX000510	2025-06-15	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	In-store	Montréal	Debit card
+TX000511	2025-06-15	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	Marketplace	Toronto Downtown	Credit card
+TX000512	2025-06-15	P1098	Almond Butter	Grocery	2	19.99	0.00	39.98	27.78	Marketplace	Montréal	PayPal
+TX000513	2025-06-15	P1060	Sérum vitamine C	Beauty	3	34.99	0.00	104.97	38.07	In-store	Ottawa	Credit card
+TX000514	2025-06-15	P1024	Crème brûlée torch	Home & Kitchen	2	94.49	0.00	188.98	112.84	Online	Toronto Downtown	Gift card
+TX000515	2025-06-15	P1114	Cookbook: Weeknight Meals	Books & Stationery	2	36.99	22.19	73.98	39.82	Online	Mississauga	Credit card
+TX000516	2025-06-15	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	In-store	Toronto Downtown	Cash
+TX000517	2025-06-15	P1106	Cahier ligné A5	Books & Stationery	3	11.99	0.00	35.97	15.99	In-store	Mississauga	Credit card
+TX000518	2025-06-15	P1014	Adaptateur de voyage € (EU)	Electronics	1	354.99	70.99	354.99	201.10	In-store	Ottawa	Cash
+TX000519	2025-06-15	P1047	Lip Balm Trio	Beauty	5	15.99	0.00	79.95	36.85	Online	Mississauga	PayPal
+TX000520	2025-06-15	P1060	Sérum vitamine C	Beauty	2	34.99	17.49	69.98	25.38	In-store	Montréal	Credit card
+TX000521	2025-06-15	P1067	Science Kit	Toys & Games	3	112.99	0.00	338.97	153.00	Marketplace	Mississauga	Credit card
+TX000522	2025-06-15	P1099	Green Tea (20 bags)	Grocery	3	6.49	0.00	19.47	11.10	Marketplace	Mississauga	PayPal
+TX000523	2025-06-15	P1021	Cast Iron Skillet	Home & Kitchen	2	27.49	0.00	54.98	32.28	Marketplace	Montréal	PayPal
+TX000524	2025-06-16	P1085	Sleeping Bag	Sports & Outdoors	1	299.49	0.00	299.49	164.32	Marketplace	Mississauga	PayPal
+TX000525	2025-06-16	P1060	Sérum vitamine C	Beauty	4	34.99	0.00	139.96	50.76	Marketplace	Mississauga	PayPal
+TX000526	2025-06-16	P1073	Jeu de société Québec	Toys & Games	2	84.49	0.00	168.98	107.12	In-store	Toronto Downtown	Debit card
+TX000527	2025-06-16	P1009	Wireless Mouse	Electronics	1	303.99	0.00	303.99	220.42	Online	Mississauga	PayPal
+TX000528	2025-06-16	P1113	Bestseller Novel	Books & Stationery	1	38.99	0.00	38.99	19.45	Online	Mississauga	PayPal
+TX000529	2025-06-16	P1005	Noise-Cancelling Headphones	Electronics	1	380.49	0.00	380.49	228.33	In-store	Montréal	Credit card
+TX000530	2025-06-16	P1071	Yo-yo Pro	Toys & Games	2	76.49	0.00	152.98	95.48	In-store	Mississauga	Debit card
+TX000531	2025-06-16	P1091	Sirop d'érable 500 ml	Grocery	1	20.49	0.00	20.49	11.66	In-store	Toronto Downtown	Debit card
+TX000532	2025-06-16	P1031	Merino Wool Socks	Apparel	1	84.49	0.00	84.49	36.48	Online	Ottawa	Credit card
+TX000533	2025-06-16	P1060	Sérum vitamine C	Beauty	5	34.99	0.00	174.95	63.45	In-store	Toronto Downtown	Cash
+TX000534	2025-06-16	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	In-store	Ottawa	Debit card
+TX000535	2025-06-16	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Online	Mississauga	Credit card
+TX000536	2025-06-16	P1094	Dark Roast Coffee 1 kg	Grocery	1	19.99	1.99	19.99	12.39	In-store	Montréal	Debit card
+TX000537	2025-06-16	P1004	Smart Watch	Electronics	2	40.99	0.00	81.98	49.36	In-store	Mississauga	Credit card
+TX000538	2025-06-16	P1075	Marble Run	Toys & Games	1	97.49	14.62	97.49	58.39	In-store	Toronto Downtown	Debit card
+TX000539	2025-06-16	P1116	Sketchbook	Books & Stationery	1	38.99	0.00	38.99	23.06	Online	Mississauga	Credit card
+TX000540	2025-06-17	P1082	Bike Helmet	Sports & Outdoors	1	57.49	0.00	57.49	32.70	In-store	Toronto Downtown	Credit card
+TX000541	2025-06-17	P1090	Hockey Stick	Sports & Outdoors	2	80.99	32.39	161.98	89.80	Online	Toronto Downtown	Credit card
+TX000542	2025-06-17	P1095	Organic Granola	Grocery	1	13.99	0.00	13.99	9.01	Marketplace	Toronto Downtown	Credit card
+TX000543	2025-06-17	P1117	Bookmarks (3)	Books & Stationery	2	3.49	0.00	6.98	4.06	Online	Toronto Downtown	PayPal
+TX000544	2025-06-17	P1007	4K Streaming Stick	Electronics	2	64.49	0.00	128.98	76.12	In-store	Toronto Downtown	Debit card
+TX000545	2025-06-17	P1023	Electric Kettle	Home & Kitchen	4	102.49	0.00	409.96	230.20	In-store	Montréal	Credit card
+TX000546	2025-06-17	P1106	Cahier ligné A5	Books & Stationery	1	11.99	0.00	11.99	5.33	Marketplace	Mississauga	PayPal
+TX000547	2025-06-17	P1087	Fitness Tracker Band	Sports & Outdoors	5	106.49	0.00	532.45	276.25	In-store	Montréal	Cash
+TX000548	2025-06-17	P1102	Chocolat noir 70 %	Grocery	3	15.99	0.00	47.97	34.44	Marketplace	Ottawa	Credit card
+TX000549	2025-06-17	P1113	Bestseller Novel	Books & Stationery	1	38.99	7.79	38.99	19.45	In-store	Ottawa	Debit card
+TX000550	2025-06-17	P1023	Electric Kettle	Home & Kitchen	1	102.49	25.62	102.49	57.55	In-store	Ottawa	Credit card
+TX000551	2025-06-17	P1012	Smart Plug (2-pack)	Electronics	1	359.99	17.99	359.99	230.13	Online	Toronto Downtown	Credit card
+TX000552	2025-06-17	P1048	Shampoo 500 ml	Beauty	1	15.49	0.00	15.49	7.41	In-store	Mississauga	Debit card
+TX000553	2025-06-17	P1060	Sérum vitamine C	Beauty	4	34.99	20.99	139.96	50.76	Marketplace	Mississauga	PayPal
+TX000554	2025-06-17	P1035	Classic Hoodie	Apparel	1	60.99	0.00	60.99	28.59	Online	Toronto Downtown	Credit card
+TX000555	2025-06-17	P1011	Webcam 1080p	Electronics	1	82.49	0.00	82.49	53.25	Online	Mississauga	PayPal
+TX000556	2025-06-17	P1023	Electric Kettle	Home & Kitchen	3	102.49	0.00	307.47	172.65	Marketplace	Mississauga	PayPal
+TX000557	2025-06-17	P1072	Puzzle Cube	Toys & Games	1	42.99	2.14	42.99	21.42	Online	Toronto Downtown	PayPal
+TX000558	2025-06-17	P1035	Classic Hoodie	Apparel	1	60.99	0.00	60.99	28.59	In-store	Montréal	Credit card
+TX000559	2025-06-17	P1018	French Press 1 L	Home & Kitchen	1	209.49	0.00	209.49	116.60	In-store	Toronto Downtown	Credit card
+TX000560	2025-06-17	P1114	Cookbook: Weeknight Meals	Books & Stationery	1	36.99	0.00	36.99	19.91	In-store	Mississauga	Gift card
+TX000561	2025-06-17	P1018	French Press 1 L	Home & Kitchen	1	209.49	0.00	209.49	116.60	Marketplace	Toronto Downtown	PayPal
+TX000562	2025-06-17	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Montréal	Gift card
+TX000563	2025-06-17	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Ottawa	Credit card
+TX000564	2025-06-17	P1075	Marble Run	Toys & Games	2	97.49	0.00	194.98	116.78	In-store	Mississauga	Credit card
+TX000565	2025-06-17	P1065	Remote Control Car	Toys & Games	3	74.49	0.00	223.47	124.56	In-store	Mississauga	Credit card
+TX000566	2025-06-17	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	In-store	Montréal	Cash
+TX000567	2025-06-17	P1010	HDMI Cable 2 m	Electronics	1	248.99	62.24	248.99	138.71	In-store	Montréal	Debit card
+TX000568	2025-06-17	P1035	Classic Hoodie	Apparel	2	60.99	24.39	121.98	57.18	In-store	Montréal	Gift card
+TX000569	2025-06-17	P1073	Jeu de société Québec	Toys & Games	1	84.49	21.12	84.49	53.56	In-store	Mississauga	Debit card
+TX000570	2025-06-17	P1058	Beard Oil	Beauty	5	63.99	0.00	319.95	165.75	Marketplace	Mississauga	PayPal
+TX000571	2025-06-17	P1024	Crème brûlée torch	Home & Kitchen	1	94.49	0.00	94.49	56.42	In-store	Toronto Downtown	Debit card
+TX000572	2025-06-18	P1060	Sérum vitamine C	Beauty	1	34.99	6.99	34.99	12.69	In-store	Mississauga	Credit card
+TX000573	2025-06-18	P1060	Sérum vitamine C	Beauty	1	34.99	6.99	34.99	12.69	Online	Toronto Downtown	Credit card
+TX000574	2025-06-18	P1097	Sea Salt Chips	Grocery	2	3.49	0.00	6.98	4.78	Marketplace	Mississauga	PayPal
+TX000575	2025-06-18	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	In-store	Toronto Downtown	Credit card
+TX000576	2025-06-18	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	Marketplace	Ottawa	Credit card
+TX000577	2025-06-18	P1049	Conditioner 500 ml	Beauty	1	14.49	0.00	14.49	6.00	Online	Mississauga	PayPal
+TX000578	2025-06-18	P1027	Scented Candle	Home & Kitchen	1	17.99	0.00	17.99	8.92	Online	Mississauga	Credit card
+TX000579	2025-06-18	P1001	Wireless Earbuds	Electronics	1	354.49	0.00	354.49	251.12	Online	Mississauga	PayPal
+TX000580	2025-06-18	P1020	Mélangeur 5 vitesses	Home & Kitchen	1	153.49	7.67	153.49	94.89	In-store	Toronto Downtown	Debit card
+TX000581	2025-06-18	P1001	Wireless Earbuds	Electronics	2	354.49	0.00	708.98	502.24	Marketplace	Toronto Downtown	Gift card
+TX000582	2025-06-18	P1020	Mélangeur 5 vitesses	Home & Kitchen	1	153.49	0.00	153.49	94.89	In-store	Mississauga	Gift card
+TX000583	2025-06-18	P1094	Dark Roast Coffee 1 kg	Grocery	1	19.99	0.00	19.99	12.39	Online	Toronto Downtown	PayPal
+TX000584	2025-06-18	P1040	Running Shorts	Apparel	1	64.49	0.00	64.49	27.77	In-store	Mississauga	Debit card
+TX000585	2025-06-18	P1080	Camping Lantern	Sports & Outdoors	3	91.49	0.00	274.47	162.72	Online	Montréal	Credit card
+TX000586	2025-06-18	P1058	Beard Oil	Beauty	3	63.99	0.00	191.97	99.45	Marketplace	Mississauga	Credit card
+TX000587	2025-06-18	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Online	Toronto Downtown	Credit card
+TX000588	2025-06-18	P1065	Remote Control Car	Toys & Games	3	74.49	55.86	223.47	124.56	In-store	Mississauga	Cash
+TX000589	2025-06-18	P1044	Chino Pants	Apparel	3	51.49	0.00	154.47	66.63	In-store	Montréal	Credit card
+TX000590	2025-06-18	P1102	Chocolat noir 70 %	Grocery	3	15.99	14.39	47.97	34.44	Online	Toronto Downtown	Credit card
+TX000591	2025-06-18	P1075	Marble Run	Toys & Games	2	97.49	0.00	194.98	116.78	Marketplace	Mississauga	PayPal
+TX000592	2025-06-18	P1089	Tent 2-Person	Sports & Outdoors	2	285.49	0.00	570.98	375.90	In-store	Toronto Downtown	Credit card
+TX000593	2025-06-18	P1091	Sirop d'érable 500 ml	Grocery	1	20.49	6.14	20.49	11.66	Online	Toronto Downtown	PayPal
+TX000594	2025-06-18	P1009	Wireless Mouse	Electronics	2	303.99	0.00	607.98	440.84	In-store	Mississauga	Debit card
+TX000595	2025-06-18	P1075	Marble Run	Toys & Games	2	97.49	0.00	194.98	116.78	Online	Toronto Downtown	Credit card
+TX000596	2025-06-18	P1087	Fitness Tracker Band	Sports & Outdoors	1	106.49	0.00	106.49	55.25	Online	Toronto Downtown	PayPal
+TX000597	2025-06-18	P1041	Winter Parka	Apparel	2	93.49	0.00	186.98	84.82	Online	Mississauga	Gift card
+TX000598	2025-06-18	P1063	Board Game: Trade Routes	Toys & Games	1	116.99	0.00	116.99	62.16	In-store	Toronto Downtown	Debit card
+TX000599	2025-06-18	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	In-store	Mississauga	Debit card
+TX000600	2025-06-18	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.64	6.49	3.70	In-store	Ottawa	Credit card
+TX000601	2025-06-18	P1087	Fitness Tracker Band	Sports & Outdoors	2	106.49	0.00	212.98	110.50	In-store	Ottawa	Debit card
+TX000602	2025-06-18	P1065	Remote Control Car	Toys & Games	1	74.49	0.00	74.49	41.52	Online	Toronto Downtown	Credit card
+TX000603	2025-06-18	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Marketplace	Mississauga	Credit card
+TX000604	2025-06-19	P1062	Jigsaw Puzzle 1000 pc	Toys & Games	1	73.99	0.00	73.99	47.51	Online	Mississauga	Credit card
+TX000605	2025-06-19	P1047	Lip Balm Trio	Beauty	2	15.99	0.00	31.98	14.74	Online	Mississauga	PayPal
+TX000606	2025-06-19	P1031	Merino Wool Socks	Apparel	2	84.49	0.00	168.98	72.96	In-store	Mississauga	Cash
+TX000607	2025-06-19	P1023	Electric Kettle	Home & Kitchen	1	102.49	30.74	102.49	57.55	In-store	Mississauga	Credit card
+TX000608	2025-06-19	P1105	Oat Milk 1 L	Grocery	2	12.99	0.00	25.98	15.94	Online	Ottawa	Gift card
+TX000609	2025-06-19	P1053	Eau de toilette 50 ml	Beauty	3	76.49	0.00	229.47	113.88	Online	Mississauga	PayPal
+TX000610	2025-06-19	P1047	Lip Balm Trio	Beauty	1	15.99	2.39	15.99	7.37	Online	Toronto Downtown	Credit card
+TX000611	2025-06-19	P1020	Mélangeur 5 vitesses	Home & Kitchen	1	153.49	0.00	153.49	94.89	Marketplace	Mississauga	PayPal
+TX000612	2025-06-19	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	Online	Toronto Downtown	Credit card
+TX000613	2025-06-19	P1040	Running Shorts	Apparel	5	64.49	16.12	322.45	138.85	Marketplace	Mississauga	PayPal
+TX000614	2025-06-19	P1060	Sérum vitamine C	Beauty	2	34.99	17.49	69.98	25.38	Marketplace	Ottawa	Credit card
+TX000615	2025-06-19	P1071	Yo-yo Pro	Toys & Games	3	76.49	57.36	229.47	143.22	In-store	Montréal	Credit card
+TX000616	2025-06-19	P1038	Fleece Vest	Apparel	1	28.49	4.27	28.49	12.18	Online	Mississauga	Gift card
+TX000617	2025-06-19	P1013	Tablet Stand	Electronics	1	216.99	0.00	216.99	150.34	In-store	Montréal	Debit card
+TX000618	2025-06-19	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	In-store	Ottawa	Credit card
+TX000619	2025-06-19	P1085	Sleeping Bag	Sports & Outdoors	1	299.49	44.92	299.49	164.32	In-store	Mississauga	Credit card
+TX000620	2025-06-19	P1017	Non-Stick Frying Pan	Home & Kitchen	1	109.99	0.00	109.99	59.64	Marketplace	Ottawa	Gift card
+TX000621	2025-06-19	P1007	4K Streaming Stick	Electronics	1	64.49	0.00	64.49	38.06	In-store	Ottawa	Credit card
+TX000622	2025-06-19	P1013	Tablet Stand	Electronics	2	216.99	86.79	433.98	300.68	In-store	Ottawa	Credit card
+TX000623	2025-06-19	P1014	Adaptateur de voyage € (EU)	Electronics	1	354.99	70.99	354.99	201.10	Online	Ottawa	PayPal
+TX000624	2025-06-19	P1023	Electric Kettle	Home & Kitchen	2	102.49	10.24	204.98	115.10	Online	Mississauga	Gift card
+TX000625	2025-06-19	P1058	Beard Oil	Beauty	3	63.99	0.00	191.97	99.45	In-store	Ottawa	Debit card
+TX000626	2025-06-19	P1075	Marble Run	Toys & Games	1	97.49	19.49	97.49	58.39	In-store	Toronto Downtown	Credit card
+TX000627	2025-06-19	P1036	Slim Fit Jeans	Apparel	1	117.49	0.00	117.49	62.78	In-store	Toronto Downtown	Credit card
+TX000628	2025-06-19	P1035	Classic Hoodie	Apparel	1	60.99	15.24	60.99	28.59	Online	Toronto Downtown	Credit card
+TX000629	2025-06-19	P1095	Organic Granola	Grocery	1	13.99	0.00	13.99	9.01	Marketplace	Montréal	PayPal
+TX000630	2025-06-19	P1028	Throw Blanket	Home & Kitchen	1	33.49	0.00	33.49	16.59	In-store	Mississauga	Credit card
+TX000631	2025-06-19	P1053	Eau de toilette 50 ml	Beauty	4	76.49	0.00	305.96	151.84	Online	Mississauga	Credit card
+TX000632	2025-06-19	P1087	Fitness Tracker Band	Sports & Outdoors	1	106.49	0.00	106.49	55.25	Online	Toronto Downtown	Credit card
+TX000633	2025-06-19	P1049	Conditioner 500 ml	Beauty	1	14.49	0.72	14.49	6.00	In-store	Mississauga	Credit card
+TX000634	2025-06-19	P1075	Marble Run	Toys & Games	1	97.49	0.00	97.49	58.39	Online	Ottawa	Credit card
+TX000635	2025-06-19	P1102	Chocolat noir 70 %	Grocery	1	15.99	2.39	15.99	11.48	In-store	Montréal	Gift card
+TX000636	2025-06-19	P1094	Dark Roast Coffee 1 kg	Grocery	1	19.99	1.99	19.99	12.39	Online	Mississauga	Credit card
+TX000637	2025-06-19	P1087	Fitness Tracker Band	Sports & Outdoors	1	106.49	21.29	106.49	55.25	Online	Ottawa	Gift card
+TX000638	2025-06-19	P1094	Dark Roast Coffee 1 kg	Grocery	2	19.99	0.00	39.98	24.78	In-store	Toronto Downtown	Debit card
+TX000639	2025-06-20	P1007	4K Streaming Stick	Electronics	1	64.49	0.00	64.49	38.06	Marketplace	Mississauga	PayPal
+TX000640	2025-06-20	P1102	Chocolat noir 70 %	Grocery	1	15.99	0.00	15.99	11.48	In-store	Toronto Downtown	Cash
+TX000641	2025-06-20	P1107	Pens, 12-pack	Books & Stationery	1	7.99	0.00	7.99	4.42	Marketplace	Mississauga	Credit card
+TX000642	2025-06-20	P1034	Écharpe tricotée	Apparel	2	82.99	41.49	165.98	86.10	Online	Toronto Downtown	Credit card
+TX000643	2025-06-20	P1103	Trail Mix	Grocery	1	3.99	0.00	3.99	2.93	In-store	Ottawa	Debit card
+TX000644	2025-06-20	P1053	Eau de toilette 50 ml	Beauty	2	76.49	0.00	152.98	75.92	Online	Toronto Downtown	Gift card
+TX000645	2025-06-20	P1097	Sea Salt Chips	Grocery	1	3.49	0.00	3.49	2.39	Marketplace	Toronto Downtown	PayPal
+TX000646	2025-06-20	P1094	Dark Roast Coffee 1 kg	Grocery	1	19.99	0.00	19.99	12.39	In-store	Toronto Downtown	Credit card
+TX000647	2025-06-20	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	Marketplace	Mississauga	PayPal
+TX000648	2025-06-20	P1115	Watercolour Set	Books & Stationery	2	21.49	0.00	42.98	22.76	In-store	Mississauga	Credit card
+TX000649	2025-06-20	P1102	Chocolat noir 70 %	Grocery	1	15.99	1.59	15.99	11.48	In-store	Ottawa	Cash
+TX000650	2025-06-20	P1105	Oat Milk 1 L	Grocery	1	12.99	0.00	12.99	7.97	Online	Mississauga	PayPal
+TX000651	2025-06-20	P1020	Mélangeur 5 vitesses	Home & Kitchen	2	153.49	0.00	306.98	189.78	In-store	Mississauga	Credit card
+TX000652	2025-06-20	P1060	Sérum vitamine C	Beauty	1	34.99	3.49	34.99	12.69	In-store	Mississauga	Cash
+TX000653	2025-06-20	P1103	Trail Mix	Grocery	1	3.99	0.00	3.99	2.93	In-store	Toronto Downtown	Debit card
+TX000654	2025-06-20	P1114	Cookbook: Weeknight Meals	Books & Stationery	2	36.99	0.00	73.98	39.82	Marketplace	Mississauga	Credit card
+TX000655	2025-06-20	P1015	Écouteurs sport	Electronics	1	334.99	66.99	334.99	186.84	Marketplace	Mississauga	Credit card
+TX000656	2025-06-20	P1065	Remote Control Car	Toys & Games	2	74.49	7.44	148.98	83.04	Marketplace	Montréal	Gift card
+TX000657	2025-06-20	P1065	Remote Control Car	Toys & Games	2	74.49	0.00	148.98	83.04	In-store	Ottawa	Credit card
+TX000658	2025-06-20	P1102	Chocolat noir 70 %	Grocery	1	15.99	1.59	15.99	11.48	Marketplace	Ottawa	PayPal
+TX000659	2025-06-20	P1094	Dark Roast Coffee 1 kg	Grocery	1	19.99	0.00	19.99	12.39	In-store	Ottawa	Credit card
+TX000660	2025-06-20	P1059	Bath Bombs (4-pack)	Beauty	2	74.49	29.79	148.98	79.00	Marketplace	Toronto Downtown	Credit card
+TX000661	2025-06-20	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.97	6.49	3.70	Marketplace	Mississauga	Credit card
+TX000662	2025-06-20	P1035	Classic Hoodie	Apparel	1	60.99	0.00	60.99	28.59	In-store	Ottawa	Debit card
+TX000663	2025-06-20	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	In-store	Montréal	Debit card
+TX000664	2025-06-20	P1032	Rain Jacket	Apparel	1	116.99	23.39	116.99	57.09	In-store	Ottawa	Cash
+TX000665	2025-06-20	P1105	Oat Milk 1 L	Grocery	2	12.99	7.79	25.98	15.94	In-store	Toronto Downtown	Credit card
+TX000666	2025-06-21	P1021	Cast Iron Skillet	Home & Kitchen	1	27.49	0.00	27.49	16.14	In-store	Ottawa	Credit card
+TX000667	2025-06-21	P1020	Mélangeur 5 vitesses	Home & Kitchen	1	153.49	0.00	153.49	94.89	In-store	Mississauga	Debit card
+TX000668	2025-06-21	P1023	Electric Kettle	Home & Kitchen	1	102.49	10.24	102.49	57.55	In-store	Ottawa	Credit card
+TX000669	2025-06-21	P1075	Marble Run	Toys & Games	1	97.49	0.00	97.49	58.39	In-store	Toronto Downtown	Debit card
+TX000670	2025-06-21	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	In-store	Montréal	Debit card
+TX000671	2025-06-21	P1044	Chino Pants	Apparel	2	51.49	0.00	102.98	44.42	In-store	Toronto Downtown	Debit card
+TX000672	2025-06-21	P1030	Spice Rack	Home & Kitchen	2	81.49	0.00	162.98	101.38	Online	Montréal	Credit card
+TX000673	2025-06-21	P1103	Trail Mix	Grocery	1	3.99	0.00	3.99	2.93	Online	Mississauga	Credit card
+TX000674	2025-06-21	P1096	Extra Virgin Olive Oil	Grocery	1	3.99	0.00	3.99	2.76	In-store	Toronto Downtown	Cash
+TX000675	2025-06-21	P1083	Foam Roller	Sports & Outdoors	4	133.49	80.09	533.96	342.84	Online	Mississauga	Gift card
+TX000676	2025-06-21	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Online	Ottawa	Credit card
+TX000677	2025-06-21	P1033	Tuque en laine	Apparel	1	73.49	0.00	73.49	35.95	Online	Mississauga	Credit card
+TX000678	2025-06-21	P1010	HDMI Cable 2 m	Electronics	1	248.99	0.00	248.99	138.71	In-store	Montréal	Debit card
+TX000679	2025-06-21	P1087	Fitness Tracker Band	Sports & Outdoors	1	106.49	0.00	106.49	55.25	Online	Mississauga	Gift card
+TX000680	2025-06-21	P1033	Tuque en laine	Apparel	1	73.49	0.00	73.49	35.95	In-store	Toronto Downtown	Debit card
+TX000681	2025-06-21	P1060	Sérum vitamine C	Beauty	1	34.99	1.74	34.99	12.69	In-store	Mississauga	Cash
+TX000682	2025-06-21	P1003	USB-C Charger 65W	Electronics	1	282.99	0.00	282.99	177.99	Online	Toronto Downtown	PayPal
+TX000683	2025-06-21	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	In-store	Montréal	Credit card
+TX000684	2025-06-21	P1013	Tablet Stand	Electronics	4	216.99	0.00	867.96	601.36	Online	Mississauga	PayPal
+TX000685	2025-06-21	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	In-store	Ottawa	Credit card
+TX000686	2025-06-21	P1024	Crème brûlée torch	Home & Kitchen	1	94.49	0.00	94.49	56.42	Online	Ottawa	Credit card
+TX000687	2025-06-21	P1033	Tuque en laine	Apparel	1	73.49	18.37	73.49	35.95	Online	Toronto Downtown	PayPal
+TX000688	2025-06-21	P1033	Tuque en laine	Apparel	5	73.49	0.00	367.45	179.75	Online	Mississauga	PayPal
+TX000689	2025-06-21	P1009	Wireless Mouse	Electronics	2	303.99	0.00	607.98	440.84	Marketplace	Ottawa	PayPal
+TX000690	2025-06-21	P1001	Wireless Earbuds	Electronics	1	354.49	0.00	354.49	251.12	In-store	Toronto Downtown	Credit card
+TX000691	2025-06-21	P1076	Yoga Mat	Sports & Outdoors	3	198.49	0.00	595.47	348.18	In-store	Toronto Downtown	Credit card
+TX000692	2025-06-21	P1043	Linen Shirt	Apparel	2	102.99	51.49	205.98	121.96	Marketplace	Montréal	Gift card
+TX000693	2025-06-21	P1023	Electric Kettle	Home & Kitchen	1	102.49	15.37	102.49	57.55	Marketplace	Ottawa	PayPal
+TX000694	2025-06-21	P1104	Honey 500 g	Grocery	1	29.49	0.00	29.49	16.36	Online	Mississauga	Credit card
+TX000695	2025-06-21	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	In-store	Toronto Downtown	Credit card
+TX000696	2025-06-21	P1119	Gel Pens (10)	Books & Stationery	1	22.49	0.00	22.49	12.00	Online	Ottawa	Credit card
+TX000697	2025-06-21	P1062	Jigsaw Puzzle 1000 pc	Toys & Games	1	73.99	0.00	73.99	47.51	In-store	Montréal	Credit card
+TX000698	2025-06-21	P1060	Sérum vitamine C	Beauty	7	34.99	0.00	244.93	88.83	Online	Toronto Downtown	Credit card
+TX000699	2025-06-21	P1094	Dark Roast Coffee 1 kg	Grocery	1	19.99	2.99	19.99	12.39	Online	Toronto Downtown	Credit card
+TX000700	2025-06-21	P1060	Sérum vitamine C	Beauty	1	34.99	3.49	34.99	12.69	In-store	Toronto Downtown	Debit card
+TX000701	2025-06-21	P1055	Nail Polish	Beauty	4	34.99	41.98	139.96	75.08	In-store	Toronto Downtown	Credit card
+TX000702	2025-06-21	P1053	Eau de toilette 50 ml	Beauty	1	76.49	3.82	76.49	37.96	In-store	Montréal	Debit card
+TX000703	2025-06-21	P1033	Tuque en laine	Apparel	2	73.49	36.74	146.98	71.90	In-store	Toronto Downtown	Credit card
+TX000704	2025-06-21	P1105	Oat Milk 1 L	Grocery	1	12.99	0.64	12.99	7.97	In-store	Ottawa	Debit card
+TX000705	2025-06-21	P1018	French Press 1 L	Home & Kitchen	2	209.49	0.00	418.98	233.20	Online	Mississauga	PayPal
+TX000706	2025-06-21	P1092	Pâte à crêpes mix	Grocery	1	21.99	0.00	21.99	14.50	Marketplace	Ottawa	PayPal
+TX000707	2025-06-21	P1047	Lip Balm Trio	Beauty	1	15.99	0.00	15.99	7.37	Online	Toronto Downtown	Credit card
+TX000708	2025-06-21	P1001	Wireless Earbuds	Electronics	3	354.49	0.00	1063.47	753.36	In-store	Toronto Downtown	Credit card
+TX000709	2025-06-21	P1075	Marble Run	Toys & Games	1	97.49	24.37	97.49	58.39	In-store	Toronto Downtown	Debit card
+TX000710	2025-06-21	P1047	Lip Balm Trio	Beauty	3	15.99	11.99	47.97	22.11	In-store	Montréal	Credit card
+TX000711	2025-06-21	P1107	Pens, 12-pack	Books & Stationery	3	7.99	5.99	23.97	13.26	Online	Mississauga	PayPal
+TX000712	2025-06-21	P1002	Bluetooth Speaker	Electronics	2	388.99	0.00	777.98	522.06	In-store	Toronto Downtown	Credit card
+TX000713	2025-06-21	P1014	Adaptateur de voyage € (EU)	Electronics	4	354.99	0.00	1419.96	804.40	Online	Montréal	Credit card
+TX000714	2025-06-21	P1099	Green Tea (20 bags)	Grocery	2	6.49	0.00	12.98	7.40	Online	Montréal	Credit card
+TX000715	2025-06-21	P1082	Bike Helmet	Sports & Outdoors	1	57.49	0.00	57.49	32.70	In-store	Ottawa	Credit card
+TX000716	2025-06-21	P1111	Fountain Pen	Books & Stationery	2	37.49	0.00	74.98	42.36	Online	Mississauga	PayPal
+TX000717	2025-06-21	P1014	Adaptateur de voyage € (EU)	Electronics	1	354.99	0.00	354.99	201.10	In-store	Toronto Downtown	Debit card
+TX000718	2025-06-21	P1009	Wireless Mouse	Electronics	1	303.99	60.79	303.99	220.42	Online	Montréal	Credit card
+TX000719	2025-06-21	P1105	Oat Milk 1 L	Grocery	1	12.99	0.00	12.99	7.97	In-store	Ottawa	Credit card
+TX000720	2025-06-22	P1094	Dark Roast Coffee 1 kg	Grocery	1	19.99	0.00	19.99	12.39	Online	Mississauga	Credit card
+TX000721	2025-06-22	P1085	Sleeping Bag	Sports & Outdoors	2	299.49	29.94	598.98	328.64	Online	Ottawa	Credit card
+TX000722	2025-06-22	P1027	Scented Candle	Home & Kitchen	5	17.99	0.00	89.95	44.60	Online	Mississauga	Credit card
+TX000723	2025-06-22	P1102	Chocolat noir 70 %	Grocery	4	15.99	0.00	63.96	45.92	In-store	Toronto Downtown	Credit card
+TX000724	2025-06-22	P1009	Wireless Mouse	Electronics	6	303.99	0.00	1823.94	1322.52	In-store	Toronto Downtown	Credit card
+TX000725	2025-06-22	P1065	Remote Control Car	Toys & Games	3	74.49	0.00	223.47	124.56	Marketplace	Mississauga	Credit card
+TX000726	2025-06-22	P1017	Non-Stick Frying Pan	Home & Kitchen	1	109.99	32.99	109.99	59.64	In-store	Toronto Downtown	Debit card
+TX000727	2025-06-22	P1053	Eau de toilette 50 ml	Beauty	2	76.49	0.00	152.98	75.92	Online	Toronto Downtown	Credit card
+TX000728	2025-06-22	P1055	Nail Polish	Beauty	1	34.99	0.00	34.99	18.77	Marketplace	Mississauga	PayPal
+TX000729	2025-06-22	P1095	Organic Granola	Grocery	2	13.99	0.00	27.98	18.02	Online	Ottawa	Gift card
+TX000730	2025-06-22	P1009	Wireless Mouse	Electronics	2	303.99	0.00	607.98	440.84	In-store	Ottawa	Debit card
+TX000731	2025-06-22	P1061	Building Blocks Set	Toys & Games	1	87.99	0.00	87.99	54.56	In-store	Toronto Downtown	Credit card
+TX000732	2025-06-22	P1028	Throw Blanket	Home & Kitchen	1	33.49	0.00	33.49	16.59	In-store	Ottawa	Debit card
+TX000733	2025-06-22	P1053	Eau de toilette 50 ml	Beauty	5	76.49	0.00	382.45	189.80	Online	Mississauga	Credit card
+TX000734	2025-06-22	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	Online	Mississauga	Credit card
+TX000735	2025-06-22	P1009	Wireless Mouse	Electronics	1	303.99	0.00	303.99	220.42	Online	Ottawa	Credit card
+TX000736	2025-06-23	P1116	Sketchbook	Books & Stationery	1	38.99	11.69	38.99	23.06	In-store	Montréal	Debit card
+TX000737	2025-06-23	P1011	Webcam 1080p	Electronics	1	82.49	0.00	82.49	53.25	Online	Toronto Downtown	PayPal
+TX000738	2025-06-23	P1003	USB-C Charger 65W	Electronics	1	282.99	0.00	282.99	177.99	In-store	Toronto Downtown	Debit card
+TX000739	2025-06-23	P1062	Jigsaw Puzzle 1000 pc	Toys & Games	1	73.99	0.00	73.99	47.51	Online	Toronto Downtown	Credit card
+TX000740	2025-06-23	P1082	Bike Helmet	Sports & Outdoors	2	57.49	0.00	114.98	65.40	Marketplace	Montréal	Credit card
+TX000741	2025-06-23	P1018	French Press 1 L	Home & Kitchen	1	209.49	31.42	209.49	116.60	In-store	Toronto Downtown	Debit card
+TX000742	2025-06-23	P1023	Electric Kettle	Home & Kitchen	3	102.49	0.00	307.47	172.65	In-store	Toronto Downtown	Credit card
+TX000743	2025-06-23	P1106	Cahier ligné A5	Books & Stationery	4	11.99	0.00	47.96	21.32	In-store	Ottawa	Debit card
+TX000744	2025-06-23	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	In-store	Toronto Downtown	Debit card
+TX000745	2025-06-23	P1087	Fitness Tracker Band	Sports & Outdoors	1	106.49	26.62	106.49	55.25	In-store	Montréal	Credit card
+TX000746	2025-06-23	P1103	Trail Mix	Grocery	1	3.99	0.00	3.99	2.93	In-store	Mississauga	Gift card
+TX000747	2025-06-23	P1060	Sérum vitamine C	Beauty	4	34.99	0.00	139.96	50.76	In-store	Montréal	Credit card
+TX000748	2025-06-23	P1014	Adaptateur de voyage € (EU)	Electronics	1	354.99	53.24	354.99	201.10	Marketplace	Mississauga	Credit card
+TX000749	2025-06-23	P1067	Science Kit	Toys & Games	1	112.99	5.64	112.99	51.00	In-store	Mississauga	Debit card
+TX000750	2025-06-23	P1055	Nail Polish	Beauty	2	34.99	0.00	69.98	37.54	In-store	Ottawa	Credit card
+TX000751	2025-06-23	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	In-store	Ottawa	Credit card
+TX000752	2025-06-23	P1060	Sérum vitamine C	Beauty	1	34.99	3.49	34.99	12.69	Online	Toronto Downtown	Credit card
+TX000753	2025-06-23	P1079	Resistance Bands	Sports & Outdoors	1	20.49	0.00	20.49	12.51	Marketplace	Toronto Downtown	PayPal
+TX000754	2025-06-23	P1053	Eau de toilette 50 ml	Beauty	2	76.49	38.24	152.98	75.92	In-store	Ottawa	Credit card
+TX000755	2025-06-23	P1105	Oat Milk 1 L	Grocery	4	12.99	0.00	51.96	31.88	Online	Ottawa	Credit card
+TX000756	2025-06-23	P1069	Art Supplies Kit	Toys & Games	2	36.99	0.00	73.98	42.76	Online	Toronto Downtown	PayPal
+TX000757	2025-06-23	P1001	Wireless Earbuds	Electronics	1	354.49	0.00	354.49	251.12	In-store	Montréal	Credit card
+TX000758	2025-06-23	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	Marketplace	Mississauga	Credit card
+TX000759	2025-06-23	P1060	Sérum vitamine C	Beauty	2	34.99	3.49	69.98	25.38	Online	Ottawa	PayPal
+TX000760	2025-06-23	P1067	Science Kit	Toys & Games	3	112.99	0.00	338.97	153.00	In-store	Ottawa	Credit card
+TX000761	2025-06-23	P1035	Classic Hoodie	Apparel	1	60.99	0.00	60.99	28.59	Online	Ottawa	Credit card
+TX000762	2025-06-23	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	Marketplace	Mississauga	Gift card
+TX000763	2025-06-24	P1075	Marble Run	Toys & Games	1	97.49	0.00	97.49	58.39	Online	Mississauga	Credit card
+TX000764	2025-06-24	P1091	Sirop d'érable 500 ml	Grocery	2	20.49	10.24	40.98	23.32	Online	Mississauga	Credit card
+TX000765	2025-06-24	P1013	Tablet Stand	Electronics	2	216.99	65.09	433.98	300.68	Marketplace	Mississauga	Credit card
+TX000766	2025-06-24	P1060	Sérum vitamine C	Beauty	3	34.99	10.49	104.97	38.07	In-store	Toronto Downtown	Credit card
+TX000767	2025-06-24	P1096	Extra Virgin Olive Oil	Grocery	2	3.99	0.00	7.98	5.52	In-store	Ottawa	Credit card
+TX000768	2025-06-24	P1018	French Press 1 L	Home & Kitchen	3	209.49	62.84	628.47	349.80	Online	Toronto Downtown	Credit card
+TX000769	2025-06-24	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	Online	Toronto Downtown	Credit card
+TX000770	2025-06-24	P1060	Sérum vitamine C	Beauty	3	34.99	26.24	104.97	38.07	Online	Toronto Downtown	Credit card
+TX000771	2025-06-24	P1011	Webcam 1080p	Electronics	3	82.49	0.00	247.47	159.75	In-store	Toronto Downtown	Cash
+TX000772	2025-06-24	P1051	Body Lotion	Beauty	1	40.99	0.00	40.99	21.71	In-store	Mississauga	Credit card
+TX000773	2025-06-24	P1027	Scented Candle	Home & Kitchen	1	17.99	0.00	17.99	8.92	In-store	Toronto Downtown	Credit card
+TX000774	2025-06-24	P1099	Green Tea (20 bags)	Grocery	2	6.49	0.00	12.98	7.40	Online	Ottawa	Credit card
+TX000775	2025-06-24	P1084	Insulated Tumbler	Sports & Outdoors	5	52.49	0.00	262.45	170.40	In-store	Mississauga	Cash
+TX000776	2025-06-24	P1065	Remote Control Car	Toys & Games	1	74.49	0.00	74.49	41.52	In-store	Mississauga	Credit card
+TX000777	2025-06-24	P1094	Dark Roast Coffee 1 kg	Grocery	1	19.99	0.00	19.99	12.39	Online	Toronto Downtown	Credit card
+TX000778	2025-06-24	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	In-store	Mississauga	Credit card
+TX000779	2025-06-24	P1029	Desk Lamp	Home & Kitchen	3	98.99	0.00	296.97	157.80	Online	Ottawa	Credit card
+TX000780	2025-06-24	P1056	Face Mask (5-pack)	Beauty	1	58.99	0.00	58.99	28.33	In-store	Toronto Downtown	Cash
+TX000781	2025-06-24	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Marketplace	Mississauga	Credit card
+TX000782	2025-06-24	P1063	Board Game: Trade Routes	Toys & Games	5	116.99	0.00	584.95	310.80	Marketplace	Ottawa	Gift card
+TX000783	2025-06-24	P1103	Trail Mix	Grocery	1	3.99	0.00	3.99	2.93	Online	Mississauga	Credit card
+TX000784	2025-06-24	P1099	Green Tea (20 bags)	Grocery	8	6.49	0.00	51.92	29.60	Online	Ottawa	Credit card
+TX000785	2025-06-24	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	Marketplace	Mississauga	Credit card
+TX000786	2025-06-24	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.64	6.49	3.70	In-store	Ottawa	Credit card
+TX000787	2025-06-24	P1060	Sérum vitamine C	Beauty	3	34.99	0.00	104.97	38.07	In-store	Mississauga	Cash
+TX000788	2025-06-24	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	Online	Mississauga	Credit card
+TX000789	2025-06-25	P1040	Running Shorts	Apparel	2	64.49	32.24	128.98	55.54	Online	Mississauga	PayPal
+TX000790	2025-06-25	P1064	Plush Bear	Toys & Games	1	35.99	0.00	35.99	17.35	In-store	Montréal	Credit card
+TX000791	2025-06-25	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	In-store	Toronto Downtown	Credit card
+TX000792	2025-06-25	P1023	Electric Kettle	Home & Kitchen	1	102.49	30.74	102.49	57.55	In-store	Mississauga	Credit card
+TX000793	2025-06-25	P1020	Mélangeur 5 vitesses	Home & Kitchen	3	153.49	0.00	460.47	284.67	Online	Toronto Downtown	Credit card
+TX000794	2025-06-25	P1064	Plush Bear	Toys & Games	4	35.99	0.00	143.96	69.40	In-store	Toronto Downtown	Credit card
+TX000795	2025-06-25	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Mississauga	Credit card
+TX000796	2025-06-25	P1023	Electric Kettle	Home & Kitchen	2	102.49	0.00	204.98	115.10	Online	Toronto Downtown	PayPal
+TX000797	2025-06-25	P1015	Écouteurs sport	Electronics	1	334.99	0.00	334.99	186.84	In-store	Montréal	Debit card
+TX000798	2025-06-25	P1040	Running Shorts	Apparel	1	64.49	0.00	64.49	27.77	Online	Toronto Downtown	PayPal
+TX000799	2025-06-25	P1074	Kite	Toys & Games	1	90.99	0.00	90.99	45.57	In-store	Mississauga	Debit card
+TX000800	2025-06-25	P1011	Webcam 1080p	Electronics	2	82.49	32.99	164.98	106.50	In-store	Toronto Downtown	Credit card
+TX000801	2025-06-25	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Mississauga	Cash
+TX000802	2025-06-25	P1045	Puffer Jacket	Apparel	1	70.49	7.04	70.49	35.83	Online	Ottawa	Credit card
+TX000803	2025-06-25	P1062	Jigsaw Puzzle 1000 pc	Toys & Games	2	73.99	7.39	147.98	95.02	Marketplace	Mississauga	PayPal
+TX000804	2025-06-25	P1076	Yoga Mat	Sports & Outdoors	8	198.49	0.00	1587.92	928.48	Marketplace	Mississauga	PayPal
+TX000805	2025-06-25	P1087	Fitness Tracker Band	Sports & Outdoors	1	106.49	26.62	106.49	55.25	In-store	Mississauga	Credit card
+TX000806	2025-06-25	P1037	Cotton T-Shirt	Apparel	1	28.99	0.00	28.99	14.24	Online	Mississauga	PayPal
+TX000807	2025-06-25	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Ottawa	Debit card
+TX000808	2025-06-25	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	In-store	Toronto Downtown	Credit card
+TX000809	2025-06-25	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	Online	Mississauga	Credit card
+TX000810	2025-06-25	P1060	Sérum vitamine C	Beauty	1	34.99	10.49	34.99	12.69	Online	Toronto Downtown	PayPal
+TX000811	2025-06-25	P1060	Sérum vitamine C	Beauty	2	34.99	10.49	69.98	25.38	Online	Toronto Downtown	Credit card
+TX000812	2025-06-25	P1023	Electric Kettle	Home & Kitchen	5	102.49	25.62	512.45	287.75	Online	Ottawa	PayPal
+TX000813	2025-06-25	P1033	Tuque en laine	Apparel	1	73.49	0.00	73.49	35.95	In-store	Toronto Downtown	Debit card
+TX000814	2025-06-25	P1089	Tent 2-Person	Sports & Outdoors	1	285.49	0.00	285.49	187.95	In-store	Mississauga	Credit card
+TX000815	2025-06-25	P1041	Winter Parka	Apparel	1	93.49	4.67	93.49	42.41	Online	Montréal	Credit card
+TX000816	2025-06-26	P1031	Merino Wool Socks	Apparel	2	84.49	16.89	168.98	72.96	Online	Toronto Downtown	PayPal
+TX000817	2025-06-26	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Ottawa	Debit card
+TX000818	2025-06-26	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Marketplace	Ottawa	Credit card
+TX000819	2025-06-26	P1047	Lip Balm Trio	Beauty	2	15.99	9.59	31.98	14.74	Marketplace	Mississauga	Credit card
+TX000820	2025-06-26	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	In-store	Toronto Downtown	Debit card
+TX000821	2025-06-26	P1098	Almond Butter	Grocery	4	19.99	0.00	79.96	55.56	In-store	Ottawa	Credit card
+TX000822	2025-06-26	P1007	4K Streaming Stick	Electronics	1	64.49	0.00	64.49	38.06	In-store	Ottawa	Credit card
+TX000823	2025-06-26	P1018	French Press 1 L	Home & Kitchen	2	209.49	0.00	418.98	233.20	In-store	Toronto Downtown	Cash
+TX000824	2025-06-26	P1077	Water Bottle 1 L	Sports & Outdoors	5	188.99	94.49	944.95	587.75	In-store	Montréal	Debit card
+TX000825	2025-06-26	P1075	Marble Run	Toys & Games	1	97.49	0.00	97.49	58.39	In-store	Ottawa	Debit card
+TX000826	2025-06-26	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	In-store	Mississauga	Credit card
+TX000827	2025-06-26	P1100	Sparkling Water 12-pack	Grocery	1	12.49	2.49	12.49	7.09	In-store	Mississauga	Cash
+TX000828	2025-06-26	P1044	Chino Pants	Apparel	5	51.49	0.00	257.45	111.05	Marketplace	Ottawa	Credit card
+TX000829	2025-06-26	P1061	Building Blocks Set	Toys & Games	2	87.99	0.00	175.98	109.12	In-store	Toronto Downtown	Debit card
+TX000830	2025-06-26	P1055	Nail Polish	Beauty	1	34.99	8.74	34.99	18.77	In-store	Mississauga	Credit card
+TX000831	2025-06-26	P1009	Wireless Mouse	Electronics	1	303.99	0.00	303.99	220.42	In-store	Ottawa	Debit card
+TX000832	2025-06-26	P1054	Makeup Brush Set	Beauty	1	65.49	0.00	65.49	33.12	In-store	Ottawa	Credit card
+TX000833	2025-06-26	P1102	Chocolat noir 70 %	Grocery	1	15.99	0.00	15.99	11.48	In-store	Ottawa	Credit card
+TX000834	2025-06-26	P1011	Webcam 1080p	Electronics	2	82.49	32.99	164.98	106.50	In-store	Toronto Downtown	Credit card
+TX000835	2025-06-26	P1027	Scented Candle	Home & Kitchen	1	17.99	2.69	17.99	8.92	In-store	Toronto Downtown	Debit card
+TX000836	2025-06-26	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Ottawa	Debit card
+TX000837	2025-06-26	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	Online	Toronto Downtown	PayPal
+TX000838	2025-06-26	P1117	Bookmarks (3)	Books & Stationery	5	3.49	0.00	17.45	10.15	Online	Toronto Downtown	Gift card
+TX000839	2025-06-26	P1094	Dark Roast Coffee 1 kg	Grocery	2	19.99	0.00	39.98	24.78	In-store	Ottawa	Debit card
+TX000840	2025-06-26	P1105	Oat Milk 1 L	Grocery	2	12.99	1.29	25.98	15.94	Online	Toronto Downtown	Credit card
+TX000841	2025-06-26	P1023	Electric Kettle	Home & Kitchen	3	102.49	0.00	307.47	172.65	In-store	Mississauga	Credit card
+TX000842	2025-06-26	P1017	Non-Stick Frying Pan	Home & Kitchen	4	109.99	43.99	439.96	238.56	In-store	Mississauga	Debit card
+TX000843	2025-06-26	P1004	Smart Watch	Electronics	3	40.99	0.00	122.97	74.04	In-store	Montréal	Debit card
+TX000844	2025-06-26	P1099	Green Tea (20 bags)	Grocery	4	6.49	0.00	25.96	14.80	Marketplace	Mississauga	Credit card
+TX000845	2025-06-26	P1100	Sparkling Water 12-pack	Grocery	1	12.49	0.00	12.49	7.09	Online	Ottawa	Credit card
+TX000846	2025-06-26	P1023	Electric Kettle	Home & Kitchen	4	102.49	0.00	409.96	230.20	Online	Toronto Downtown	PayPal
+TX000847	2025-06-26	P1105	Oat Milk 1 L	Grocery	1	12.99	0.00	12.99	7.97	In-store	Ottawa	Credit card
+TX000848	2025-06-26	P1003	USB-C Charger 65W	Electronics	1	282.99	0.00	282.99	177.99	In-store	Toronto Downtown	Debit card
+TX000849	2025-06-27	P1102	Chocolat noir 70 %	Grocery	2	15.99	0.00	31.98	22.96	In-store	Mississauga	Cash
+TX000850	2025-06-27	P1049	Conditioner 500 ml	Beauty	1	14.49	0.00	14.49	6.00	Online	Toronto Downtown	Credit card
+TX000851	2025-06-27	P1103	Trail Mix	Grocery	2	3.99	1.99	7.98	5.86	Online	Ottawa	Credit card
+TX000852	2025-06-27	P1060	Sérum vitamine C	Beauty	2	34.99	17.49	69.98	25.38	Online	Toronto Downtown	Credit card
+TX000853	2025-06-27	P1072	Puzzle Cube	Toys & Games	1	42.99	0.00	42.99	21.42	Marketplace	Montréal	Credit card
+TX000854	2025-06-27	P1116	Sketchbook	Books & Stationery	1	38.99	0.00	38.99	23.06	Online	Mississauga	PayPal
+TX000855	2025-06-27	P1092	Pâte à crêpes mix	Grocery	1	21.99	0.00	21.99	14.50	Online	Mississauga	Credit card
+TX000856	2025-06-27	P1021	Cast Iron Skillet	Home & Kitchen	3	27.49	0.00	82.47	48.42	In-store	Toronto Downtown	Cash
+TX000857	2025-06-27	P1067	Science Kit	Toys & Games	4	112.99	22.59	451.96	204.00	Online	Mississauga	Credit card
+TX000858	2025-06-27	P1015	Écouteurs sport	Electronics	1	334.99	100.49	334.99	186.84	Online	Toronto Downtown	Credit card
+TX000859	2025-06-27	P1018	French Press 1 L	Home & Kitchen	2	209.49	104.74	418.98	233.20	In-store	Mississauga	Cash
+TX000860	2025-06-27	P1033	Tuque en laine	Apparel	1	73.49	0.00	73.49	35.95	Online	Toronto Downtown	Credit card
+TX000861	2025-06-27	P1021	Cast Iron Skillet	Home & Kitchen	1	27.49	0.00	27.49	16.14	Marketplace	Mississauga	PayPal
+TX000862	2025-06-27	P1065	Remote Control Car	Toys & Games	1	74.49	0.00	74.49	41.52	In-store	Ottawa	Credit card
+TX000863	2025-06-27	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	In-store	Toronto Downtown	Debit card
+TX000864	2025-06-27	P1018	French Press 1 L	Home & Kitchen	2	209.49	0.00	418.98	233.20	In-store	Toronto Downtown	Cash
+TX000865	2025-06-27	P1060	Sérum vitamine C	Beauty	1	34.99	1.74	34.99	12.69	In-store	Toronto Downtown	Credit card
+TX000866	2025-06-27	P1023	Electric Kettle	Home & Kitchen	1	102.49	10.24	102.49	57.55	Online	Toronto Downtown	Credit card
+TX000867	2025-06-27	P1023	Electric Kettle	Home & Kitchen	1	102.49	20.49	102.49	57.55	Marketplace	Mississauga	PayPal
+TX000868	2025-06-27	P1049	Conditioner 500 ml	Beauty	3	14.49	0.00	43.47	18.00	In-store	Montréal	Credit card
+TX000869	2025-06-27	P1042	Baseball Cap	Apparel	2	58.99	0.00	117.98	67.42	In-store	Mississauga	Credit card
+TX000870	2025-06-27	P1051	Body Lotion	Beauty	2	40.99	0.00	81.98	43.42	In-store	Montréal	Cash
+TX000871	2025-06-27	P1023	Electric Kettle	Home & Kitchen	2	102.49	0.00	204.98	115.10	Online	Toronto Downtown	PayPal
+TX000872	2025-06-27	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	Marketplace	Mississauga	Credit card
+TX000873	2025-06-27	P1023	Electric Kettle	Home & Kitchen	2	102.49	20.49	204.98	115.10	In-store	Toronto Downtown	Credit card
+TX000874	2025-06-27	P1055	Nail Polish	Beauty	1	34.99	0.00	34.99	18.77	Online	Mississauga	Credit card
+TX000875	2025-06-27	P1107	Pens, 12-pack	Books & Stationery	5	7.99	0.00	39.95	22.10	In-store	Mississauga	Credit card
+TX000876	2025-06-27	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	Online	Mississauga	Gift card
+TX000877	2025-06-27	P1102	Chocolat noir 70 %	Grocery	1	15.99	0.00	15.99	11.48	In-store	Ottawa	Debit card
+TX000878	2025-06-27	P1076	Yoga Mat	Sports & Outdoors	3	198.49	0.00	595.47	348.18	In-store	Mississauga	Credit card
+TX000879	2025-06-27	P1097	Sea Salt Chips	Grocery	1	3.49	0.00	3.49	2.39	In-store	Toronto Downtown	Cash
+TX000880	2025-06-27	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	In-store	Ottawa	Cash
+TX000881	2025-06-27	P1067	Science Kit	Toys & Games	3	112.99	0.00	338.97	153.00	Online	Toronto Downtown	Credit card
+TX000882	2025-06-27	P1103	Trail Mix	Grocery	2	3.99	0.00	7.98	5.86	Online	Mississauga	Credit card
+TX000883	2025-06-27	P1102	Chocolat noir 70 %	Grocery	1	15.99	0.00	15.99	11.48	In-store	Ottawa	Credit card
+TX000884	2025-06-27	P1034	Écharpe tricotée	Apparel	1	82.99	20.74	82.99	43.05	In-store	Mississauga	Credit card
+TX000885	2025-06-27	P1083	Foam Roller	Sports & Outdoors	3	133.49	0.00	400.47	257.13	In-store	Mississauga	Credit card
+TX000886	2025-06-28	P1016	Chef's Knife 8 in	Home & Kitchen	1	84.99	0.00	84.99	46.90	Online	Toronto Downtown	Credit card
+TX000887	2025-06-28	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	Marketplace	Toronto Downtown	Credit card
+TX000888	2025-06-28	P1036	Slim Fit Jeans	Apparel	3	117.49	0.00	352.47	188.34	In-store	Ottawa	Cash
+TX000889	2025-06-28	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Online	Toronto Downtown	PayPal
+TX000890	2025-06-28	P1053	Eau de toilette 50 ml	Beauty	1	76.49	0.00	76.49	37.96	Marketplace	Mississauga	Credit card
+TX000891	2025-06-28	P1023	Electric Kettle	Home & Kitchen	2	102.49	0.00	204.98	115.10	Online	Mississauga	Gift card
+TX000892	2025-06-28	P1006	Portable Power Bank	Electronics	2	356.49	0.00	712.98	459.34	In-store	Toronto Downtown	Debit card
+TX000893	2025-06-28	P1023	Electric Kettle	Home & Kitchen	1	102.49	25.62	102.49	57.55	Online	Mississauga	Credit card
+TX000894	2025-06-28	P1099	Green Tea (20 bags)	Grocery	2	6.49	0.00	12.98	7.40	Marketplace	Ottawa	Credit card
+TX000895	2025-06-28	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	Online	Mississauga	PayPal
+TX000896	2025-06-28	P1036	Slim Fit Jeans	Apparel	1	117.49	0.00	117.49	62.78	Online	Montréal	Credit card
+TX000897	2025-06-28	P1068	Wooden Train Set	Toys & Games	2	100.49	0.00	200.98	99.06	Online	Montréal	PayPal
+TX000898	2025-06-28	P1103	Trail Mix	Grocery	1	3.99	1.19	3.99	2.93	Marketplace	Toronto Downtown	PayPal
+TX000899	2025-06-28	P1017	Non-Stick Frying Pan	Home & Kitchen	1	109.99	0.00	109.99	59.64	Online	Montréal	Credit card
+TX000900	2025-06-28	P1023	Electric Kettle	Home & Kitchen	2	102.49	0.00	204.98	115.10	Online	Toronto Downtown	Credit card
+TX000901	2025-06-28	P1105	Oat Milk 1 L	Grocery	1	12.99	0.00	12.99	7.97	Online	Ottawa	Credit card
+TX000902	2025-06-28	P1058	Beard Oil	Beauty	3	63.99	47.99	191.97	99.45	Online	Toronto Downtown	Credit card
+TX000903	2025-06-28	P1099	Green Tea (20 bags)	Grocery	2	6.49	0.00	12.98	7.40	Marketplace	Mississauga	PayPal
+TX000904	2025-06-28	P1035	Classic Hoodie	Apparel	1	60.99	0.00	60.99	28.59	Online	Toronto Downtown	Credit card
+TX000905	2025-06-28	P1098	Almond Butter	Grocery	1	19.99	0.00	19.99	13.89	Marketplace	Toronto Downtown	PayPal
+TX000906	2025-06-28	P1037	Cotton T-Shirt	Apparel	1	28.99	0.00	28.99	14.24	Online	Mississauga	PayPal
+TX000907	2025-06-28	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	Marketplace	Mississauga	Credit card
+TX000908	2025-06-28	P1047	Lip Balm Trio	Beauty	1	15.99	0.00	15.99	7.37	In-store	Ottawa	Gift card
+TX000909	2025-06-28	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	Online	Toronto Downtown	Credit card
+TX000910	2025-06-28	P1047	Lip Balm Trio	Beauty	2	15.99	0.00	31.98	14.74	Marketplace	Mississauga	PayPal
+TX000911	2025-06-28	P1090	Hockey Stick	Sports & Outdoors	2	80.99	0.00	161.98	89.80	Online	Toronto Downtown	Credit card
+TX000912	2025-06-28	P1100	Sparkling Water 12-pack	Grocery	1	12.49	0.00	12.49	7.09	Online	Toronto Downtown	PayPal
+TX000913	2025-06-28	P1061	Building Blocks Set	Toys & Games	1	87.99	0.00	87.99	54.56	In-store	Toronto Downtown	Credit card
+TX000914	2025-06-28	P1040	Running Shorts	Apparel	2	64.49	0.00	128.98	55.54	In-store	Toronto Downtown	Credit card
+TX000915	2025-06-28	P1102	Chocolat noir 70 %	Grocery	1	15.99	0.00	15.99	11.48	Online	Toronto Downtown	Gift card
+TX000916	2025-06-28	P1060	Sérum vitamine C	Beauty	3	34.99	26.24	104.97	38.07	In-store	Ottawa	Credit card
+TX000917	2025-06-28	P1020	Mélangeur 5 vitesses	Home & Kitchen	5	153.49	0.00	767.45	474.45	In-store	Mississauga	Cash
+TX000918	2025-06-28	P1094	Dark Roast Coffee 1 kg	Grocery	2	19.99	0.00	39.98	24.78	Online	Toronto Downtown	Credit card
+TX000919	2025-06-28	P1073	Jeu de société Québec	Toys & Games	1	84.49	0.00	84.49	53.56	Online	Mississauga	Gift card
+TX000920	2025-06-28	P1063	Board Game: Trade Routes	Toys & Games	2	116.99	0.00	233.98	124.32	In-store	Ottawa	Credit card
+TX000921	2025-06-28	P1034	Écharpe tricotée	Apparel	1	82.99	12.44	82.99	43.05	In-store	Ottawa	Credit card
+TX000922	2025-06-28	P1044	Chino Pants	Apparel	1	51.49	0.00	51.49	22.21	In-store	Ottawa	Credit card
+TX000923	2025-06-28	P1040	Running Shorts	Apparel	1	64.49	0.00	64.49	27.77	In-store	Mississauga	Credit card
+TX000924	2025-06-28	P1087	Fitness Tracker Band	Sports & Outdoors	2	106.49	53.24	212.98	110.50	In-store	Mississauga	Debit card
+TX000925	2025-06-28	P1062	Jigsaw Puzzle 1000 pc	Toys & Games	2	73.99	0.00	147.98	95.02	In-store	Mississauga	Cash
+TX000926	2025-06-28	P1099	Green Tea (20 bags)	Grocery	1	6.49	1.29	6.49	3.70	In-store	Mississauga	Gift card
+TX000927	2025-06-28	P1060	Sérum vitamine C	Beauty	1	34.99	8.74	34.99	12.69	Online	Mississauga	PayPal
+TX000928	2025-06-28	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Online	Mississauga	PayPal
+TX000929	2025-06-29	P1099	Green Tea (20 bags)	Grocery	2	6.49	1.29	12.98	7.40	Marketplace	Mississauga	Credit card
+TX000930	2025-06-29	P1009	Wireless Mouse	Electronics	2	303.99	0.00	607.98	440.84	Marketplace	Toronto Downtown	Credit card
+TX000931	2025-06-29	P1046	Hydrating Face Cream	Beauty	1	65.99	0.00	65.99	34.86	In-store	Toronto Downtown	Debit card
+TX000932	2025-06-29	P1060	Sérum vitamine C	Beauty	1	34.99	0.00	34.99	12.69	Marketplace	Mississauga	Credit card
+TX000933	2025-06-29	P1023	Electric Kettle	Home & Kitchen	2	102.49	0.00	204.98	115.10	In-store	Ottawa	Debit card
+TX000934	2025-06-29	P1113	Bestseller Novel	Books & Stationery	1	38.99	0.00	38.99	19.45	In-store	Toronto Downtown	Credit card
+TX000935	2025-06-29	P1091	Sirop d'érable 500 ml	Grocery	2	20.49	0.00	40.98	23.32	In-store	Montréal	Credit card
+TX000936	2025-06-29	P1023	Electric Kettle	Home & Kitchen	5	102.49	25.62	512.45	287.75	In-store	Ottawa	Credit card
+TX000937	2025-06-29	P1099	Green Tea (20 bags)	Grocery	1	6.49	0.00	6.49	3.70	Marketplace	Toronto Downtown	Credit card
+TX000938	2025-06-29	P1008	Mechanical Keyboard	Electronics	1	362.49	0.00	362.49	226.48	Online	Toronto Downtown	Credit card
+TX000939	2025-06-29	P1041	Winter Parka	Apparel	1	93.49	28.04	93.49	42.41	In-store	Ottawa	Cash
+TX000940	2025-06-29	P1060	Sérum vitamine C	Beauty	2	34.99	3.49	69.98	25.38	In-store	Montréal	Debit card
+TX000941	2025-06-29	P1018	French Press 1 L	Home & Kitchen	1	209.49	0.00	209.49	116.60	Online	Mississauga	Credit card
+TX000942	2025-06-29	P1113	Bestseller Novel	Books & Stationery	3	38.99	0.00	116.97	58.35	Marketplace	Mississauga	Credit card
+TX000943	2025-06-29	P1009	Wireless Mouse	Electronics	1	303.99	0.00	303.99	220.42	Online	Mississauga	Credit card
+TX000944	2025-06-29	P1094	Dark Roast Coffee 1 kg	Grocery	1	19.99	0.00	19.99	12.39	In-store	Montréal	Cash
+TX000945	2025-06-29	P1102	Chocolat noir 70 %	Grocery	3	15.99	0.00	47.97	34.44	Marketplace	Mississauga	PayPal
+TX000946	2025-06-29	P1020	Mélangeur 5 vitesses	Home & Kitchen	3	153.49	0.00	460.47	284.67	In-store	Toronto Downtown	Debit card
+TX000947	2025-06-29	P1014	Adaptateur de voyage € (EU)	Electronics	3	354.99	0.00	1064.97	603.30	In-store	Toronto Downtown	Debit card
+TX000948	2025-06-29	P1087	Fitness Tracker Band	Sports & Outdoors	2	106.49	0.00	212.98	110.50	In-store	Toronto Downtown	Credit card
+TX000949	2025-06-29	P1018	French Press 1 L	Home & Kitchen	1	209.49	0.00	209.49	116.60	Online	Toronto Downtown	PayPal
+TX000950	2025-06-29	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	Online	Montréal	Credit card
+TX000951	2025-06-29	P1020	Mélangeur 5 vitesses	Home & Kitchen	1	153.49	7.67	153.49	94.89	Online	Mississauga	PayPal
+TX000952	2025-06-29	P1015	Écouteurs sport	Electronics	2	334.99	0.00	669.98	373.68	Marketplace	Mississauga	PayPal
+TX000953	2025-06-29	P1065	Remote Control Car	Toys & Games	5	74.49	74.49	372.45	207.60	Online	Mississauga	PayPal
+TX000954	2025-06-29	P1023	Electric Kettle	Home & Kitchen	2	102.49	20.49	204.98	115.10	Online	Mississauga	Credit card
+TX000955	2025-06-29	P1080	Camping Lantern	Sports & Outdoors	1	91.49	0.00	91.49	54.24	In-store	Toronto Downtown	Credit card
+TX000956	2025-06-29	P1009	Wireless Mouse	Electronics	1	303.99	45.59	303.99	220.42	Online	Toronto Downtown	PayPal
+TX000957	2025-06-29	P1096	Extra Virgin Olive Oil	Grocery	1	3.99	0.00	3.99	2.76	Marketplace	Montréal	Credit card
+TX000958	2025-06-29	P1095	Organic Granola	Grocery	2	13.99	6.99	27.98	18.02	Online	Toronto Downtown	PayPal
+TX000959	2025-06-29	P1033	Tuque en laine	Apparel	1	73.49	0.00	73.49	35.95	In-store	Montréal	Credit card
+TX000960	2025-06-29	P1044	Chino Pants	Apparel	1	51.49	0.00	51.49	22.21	In-store	Toronto Downtown	Cash
+TX000961	2025-06-29	P1103	Trail Mix	Grocery	1	3.99	0.00	3.99	2.93	In-store	Mississauga	Credit card
+TX000962	2025-06-29	P1058	Beard Oil	Beauty	3	63.99	0.00	191.97	99.45	In-store	Toronto Downtown	Cash
+TX000963	2025-06-29	P1043	Linen Shirt	Apparel	2	102.99	0.00	205.98	121.96	Online	Mississauga	Credit card
+TX000964	2025-06-29	P1055	Nail Polish	Beauty	2	34.99	0.00	69.98	37.54	Online	Montréal	Gift card
+TX000965	2025-06-29	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	In-store	Ottawa	Credit card
+TX000966	2025-06-29	P1024	Crème brûlée torch	Home & Kitchen	1	94.49	0.00	94.49	56.42	Online	Mississauga	Gift card
+TX000967	2025-06-30	P1027	Scented Candle	Home & Kitchen	1	17.99	0.00	17.99	8.92	In-store	Toronto Downtown	Credit card
+TX000968	2025-06-30	P1097	Sea Salt Chips	Grocery	1	3.49	0.00	3.49	2.39	In-store	Montréal	Debit card
+TX000969	2025-06-30	P1060	Sérum vitamine C	Beauty	5	34.99	0.00	174.95	63.45	Online	Toronto Downtown	PayPal
+TX000970	2025-06-30	P1060	Sérum vitamine C	Beauty	1	34.99	5.24	34.99	12.69	Online	Toronto Downtown	Credit card
+TX000971	2025-06-30	P1061	Building Blocks Set	Toys & Games	4	87.99	0.00	351.96	218.24	Online	Ottawa	PayPal
+TX000972	2025-06-30	P1056	Face Mask (5-pack)	Beauty	3	58.99	0.00	176.97	84.99	Online	Toronto Downtown	PayPal
+TX000973	2025-06-30	P1070	Doll House	Toys & Games	1	94.49	0.00	94.49	58.74	In-store	Ottawa	Credit card
+TX000974	2025-06-30	P1060	Sérum vitamine C	Beauty	2	34.99	0.00	69.98	25.38	Online	Montréal	Credit card
+TX000975	2025-06-30	P1107	Pens, 12-pack	Books & Stationery	1	7.99	0.00	7.99	4.42	Online	Mississauga	Credit card
+TX000976	2025-06-30	P1100	Sparkling Water 12-pack	Grocery	1	12.49	0.00	12.49	7.09	In-store	Montréal	Credit card
+TX000977	2025-06-30	P1098	Almond Butter	Grocery	3	19.99	0.00	59.97	41.67	Online	Mississauga	PayPal
+TX000978	2025-06-30	P1044	Chino Pants	Apparel	2	51.49	0.00	102.98	44.42	In-store	Mississauga	Credit card
+TX000979	2025-06-30	P1097	Sea Salt Chips	Grocery	1	3.49	0.87	3.49	2.39	Online	Toronto Downtown	Credit card
+TX000980	2025-06-30	P1040	Running Shorts	Apparel	1	64.49	0.00	64.49	27.77	In-store	Montréal	Credit card
+TX000981	2025-06-30	P1029	Desk Lamp	Home & Kitchen	1	98.99	0.00	98.99	52.60	Online	Montréal	PayPal
+TX000982	2025-06-30	P1053	Eau de toilette 50 ml	Beauty	1	76.49	0.00	76.49	37.96	Marketplace	Mississauga	Credit card
+TX000983	2025-06-30	P1002	Bluetooth Speaker	Electronics	1	388.99	0.00	388.99	261.03	Online	Mississauga	Credit card
+TX000984	2025-06-30	P1058	Beard Oil	Beauty	2	63.99	12.79	127.98	66.30	In-store	Toronto Downtown	Debit card
+TX000985	2025-06-30	P1060	Sérum vitamine C	Beauty	4	34.99	20.99	139.96	50.76	In-store	Mississauga	Credit card
+TX000986	2025-06-30	P1023	Electric Kettle	Home & Kitchen	1	102.49	10.24	102.49	57.55	Online	Mississauga	Credit card
+TX000987	2025-06-30	P1048	Shampoo 500 ml	Beauty	1	15.49	2.32	15.49	7.41	In-store	Toronto Downtown	Debit card
+TX000988	2025-06-30	P1023	Electric Kettle	Home & Kitchen	1	102.49	0.00	102.49	57.55	Online	Ottawa	Credit card
+TX000989	2025-06-30	P1082	Bike Helmet	Sports & Outdoors	1	57.49	11.49	57.49	32.70	In-store	Mississauga	Debit card
+TX000990	2025-06-30	P1058	Beard Oil	Beauty	2	63.99	0.00	127.98	66.30	Marketplace	Mississauga	PayPal
+TX000991	2025-07-01	P1053	Eau de toilette 50 ml	Beauty	2	76.49	0.00	152.98	75.92	In-store	Toronto Downtown	Debit card
+TX000992	2025-07-01	P1099	Green Tea (20 bags)	Grocery	3	6.49	0.00	19.47	11.10	In-store	Ottawa	Cash
+TX000993	2025-07-01	P1003	USB-C Charger 65W	Electronics	1	282.99	0.00	282.99	177.99	Online	Mississauga	PayPal
+TX000994	2025-07-01	P1096	Extra Virgin Olive Oil	Grocery	2	3.99	0.00	7.98	5.52	In-store	Toronto Downtown	Debit card
+TX000995	2025-07-01	P1067	Science Kit	Toys & Games	1	112.99	0.00	112.99	51.00	In-store	Toronto Downtown	Debit card
+TX000996	2025-07-01	P1075	Marble Run	Toys & Games	5	97.49	0.00	487.45	291.95	In-store	Toronto Downtown	Debit card
+TX000997	2025-07-01	P1033	Tuque en laine	Apparel	1	73.49	18.37	73.49	35.95	Marketplace	Toronto Downtown	Credit card
+TX000998	2025-07-01	P1023	Electric Kettle	Home & Kitchen	2	102.49	0.00	204.98	115.10	Online	Ottawa	PayPal
+TX000999	2025-07-01	P1061	Building Blocks Set	Toys & Games	2	87.99	0.00	175.98	109.12	In-store	Montréal	Cash
+TX001000	2025-07-01	P1078	Hiking Backpack 30 L	Sports & Outdoors	2	52.49	0.00	104.98	61.98	Online	Toronto Downtown	PayPal

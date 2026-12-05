@@ -1,0 +1,60 @@
+{
+  "column_names": [
+    "transaction_id",
+    "transaction_date",
+    "product_id",
+    "product_name",
+    "category",
+    "quantity",
+    "unit_price",
+    "discount_amount",
+    "sales_amount",
+    "cost_amount",
+    "sales_channel",
+    "store_location",
+    "payment_method"
+  ],
+  "columns": 13,
+  "duplicate_rows": 398,
+  "injected": {
+    "category_variants": {
+      "Books and Stationery": 130,
+      "Elec.": 102,
+      "Home and Kitchen": 216,
+      "Toys and Games": 337,
+      "apparel": 284,
+      "electronics ": 116,
+      "home & kitchen": 186
+    },
+    "currency_strings": {
+      "sales_amount": 1614,
+      "unit_price": 1012
+    },
+    "date_formats": {
+      "d_mon_y": 2017,
+      "iso": 14129,
+      "missing": 61,
+      "mon_d_y": 2043,
+      "ymd_slash": 2031
+    },
+    "negative_quantities": 15
+  },
+  "missing": {
+    "category": 203,
+    "cost_amount": 605,
+    "discount_amount": 200,
+    "payment_method": 405,
+    "product_id": 0,
+    "product_name": 101,
+    "quantity": 60,
+    "sales_amount": 0,
+    "sales_channel": 0,
+    "store_location": 306,
+    "transaction_date": 61,
+    "transaction_id": 0,
+    "unit_price": 0
+  },
+  "notes": "counts are of raw cells in the CSV; an exact duplicate is a row identical to an earlier row in every column; the .xlsx holds the same values (plain numbers and ISO dates as typed cells, everything else as text), so these counts hold for it too",
+  "rows": 20281,
+  "source": "sample-data/demo_retail_messy.csv and .xlsx"
+}

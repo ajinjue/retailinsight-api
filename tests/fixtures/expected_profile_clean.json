@@ -1,0 +1,215 @@
+{
+  "column_names": [
+    "transaction_id",
+    "transaction_date",
+    "product_id",
+    "product_name",
+    "category",
+    "quantity",
+    "unit_price",
+    "discount_amount",
+    "sales_amount",
+    "cost_amount",
+    "sales_channel",
+    "store_location",
+    "payment_method"
+  ],
+  "column_profiles": {
+    "category": {
+      "missing": 0,
+      "missing_pct": 0.0,
+      "top_values": [
+        [
+          "Beauty",
+          4043
+        ],
+        [
+          "Grocery",
+          3484
+        ],
+        [
+          "Home & Kitchen",
+          3081
+        ],
+        [
+          "Toys & Games",
+          2664
+        ],
+        [
+          "Apparel",
+          2308
+        ]
+      ],
+      "type": "category",
+      "unique": 8
+    },
+    "cost_amount": {
+      "count": 19883,
+      "max": 6171.76,
+      "mean": 85.554097,
+      "median": 44.42,
+      "min": 2.03,
+      "missing": 0,
+      "missing_pct": 0.0,
+      "std": 142.652454,
+      "sum": 1701072.12,
+      "type": "decimal",
+      "unique": 750
+    },
+    "discount_amount": {
+      "count": 19883,
+      "max": 1988.08,
+      "mean": 7.532629,
+      "median": 0.0,
+      "min": 0.0,
+      "missing": 0,
+      "missing_pct": 0.0,
+      "std": 29.332809,
+      "sum": 149771.27,
+      "type": "decimal",
+      "unique": 836
+    },
+    "payment_method": {
+      "missing": 0,
+      "missing_pct": 0.0,
+      "top_values": [
+        [
+          "Credit card",
+          10361
+        ],
+        [
+          "Debit card",
+          3472
+        ],
+        [
+          "PayPal",
+          3002
+        ],
+        [
+          "Cash",
+          1545
+        ],
+        [
+          "Gift card",
+          1503
+        ]
+      ],
+      "type": "category",
+      "unique": 5
+    },
+    "product_id": {
+      "missing": 0,
+      "missing_pct": 0.0,
+      "type": "string",
+      "unique": 120
+    },
+    "product_name": {
+      "missing": 0,
+      "missing_pct": 0.0,
+      "type": "string",
+      "unique": 120
+    },
+    "quantity": {
+      "count": 19883,
+      "max": 59.0,
+      "mean": 1.840064,
+      "median": 1.0,
+      "min": 1.0,
+      "missing": 0,
+      "missing_pct": 0.0,
+      "std": 1.65567,
+      "sum": 36586.0,
+      "type": "integer",
+      "unique": 22
+    },
+    "sales_amount": {
+      "count": 19883,
+      "max": 8511.72,
+      "mean": 150.875277,
+      "median": 82.99,
+      "min": 3.49,
+      "missing": 0,
+      "missing_pct": 0.0,
+      "std": 229.929054,
+      "sum": 2999853.14,
+      "type": "decimal",
+      "unique": 612
+    },
+    "sales_channel": {
+      "missing": 0,
+      "missing_pct": 0.0,
+      "top_values": [
+        [
+          "In-store",
+          9966
+        ],
+        [
+          "Online",
+          7023
+        ],
+        [
+          "Marketplace",
+          2894
+        ]
+      ],
+      "type": "category",
+      "unique": 3
+    },
+    "store_location": {
+      "missing": 0,
+      "missing_pct": 0.0,
+      "top_values": [
+        [
+          "Mississauga",
+          7033
+        ],
+        [
+          "Toronto Downtown",
+          6816
+        ],
+        [
+          "Ottawa",
+          3025
+        ],
+        [
+          "Montréal",
+          3009
+        ]
+      ],
+      "type": "category",
+      "unique": 4
+    },
+    "transaction_date": {
+      "max": "2026-11-30",
+      "min": "2025-06-01",
+      "missing": 0,
+      "missing_pct": 0.0,
+      "type": "date",
+      "unique": 548
+    },
+    "transaction_id": {
+      "missing": 0,
+      "missing_pct": 0.0,
+      "type": "string",
+      "unique": 19883
+    },
+    "unit_price": {
+      "count": 19883,
+      "max": 388.99,
+      "mean": 81.967569,
+      "median": 61.99,
+      "min": 3.49,
+      "missing": 0,
+      "missing_pct": 0.0,
+      "std": 82.555504,
+      "sum": 1629761.17,
+      "type": "decimal",
+      "unique": 93
+    }
+  },
+  "columns": 13,
+  "duplicate_rows": 0,
+  "notes": "numeric std is the sample standard deviation (ddof=1); median of an even count is the mean of the two middle values; top_values ties break alphabetically",
+  "rows": 19883,
+  "source": "sample-data/demo_retail_clean.csv"
+}

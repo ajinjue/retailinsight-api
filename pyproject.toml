@@ -30,6 +30,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
+    "xlsxwriter>=3.3.5",
 ]
 # Mutation testing runs only in .github/workflows/mutation.yml (Linux): uv sync --group mutation
 mutation = [
