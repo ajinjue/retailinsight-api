@@ -2,7 +2,8 @@
 
 from fastapi import APIRouter, Request
 
-from app.db import Database
+from app.db.probe import DatabaseProbe
+from app.errors import ServiceUnavailableError
 from app.schemas.errors import ErrorResponse
 from app.schemas.health import DatabaseHealthResponse, HealthResponse
 
@@ -18,8 +19,10 @@ async def health() -> HealthResponse:
     "/health/db",
     responses={503: {"model": ErrorResponse, "description": "Database unavailable or slow"}},
 )
-def health_db(request: Request) -> DatabaseHealthResponse:
-    database: Database = request.app.state.database
-    with database.connection() as conn:
-        conn.execute("select 1").fetchone()
+async def health_db(request: Request) -> DatabaseHealthResponse:
+    # Async: cached and in-flight answers never wait for a thread; the probe runs its own
+    # short-lived connection in a worker thread, never through the shared pool (TD-018).
+    probe: DatabaseProbe = request.app.state.database_probe
+    if not await probe.is_healthy():
+        raise ServiceUnavailableError
     return DatabaseHealthResponse()

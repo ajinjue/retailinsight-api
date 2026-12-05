@@ -1,7 +1,8 @@
 """Request IDs, structured JSON logging and the per-request middleware.
 
 Logs carry the request id, route template, status, duration and a hashed user id; never
-question text, comments, file contents, tokens or keys.
+question text, comments, file contents, tokens or keys. Logged exceptions keep their type, SQLSTATE
+and traceback frames but never their message text, which can carry data values (TD-014).
 """
 
 from __future__ import annotations
@@ -12,8 +13,10 @@ import logging
 import secrets
 import sys
 import time
+import traceback
 from contextvars import ContextVar
 from datetime import UTC, datetime
+from types import TracebackType
 from typing import Any
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -42,13 +45,112 @@ def set_user_id(user_id: str) -> None:
         holder["hash"] = hashlib.sha256(user_id.encode("utf-8")).hexdigest()[:12]
 
 
+_CAUSE_SEPARATOR = "\n\nThe above exception was the direct cause of the following exception:\n\n"
+_CONTEXT_SEPARATOR = "\n\nDuring handling of the above exception, another exception occurred:\n\n"
+
+
+def _describe_exception(exc: BaseException) -> str:
+    """The exception's type plus schema-level database diagnostics, never its message.
+
+    Messages and psycopg's DETAIL can quote data (for example "Key (email)=(...) already
+    exists"; later pandas errors quote cell values). The SQLSTATE and constraint name are
+    schema identifiers, so they are kept for diagnosis.
+    """
+    exc_type = type(exc)
+    parts = [f"{exc_type.__module__}.{exc_type.__qualname__}: [message removed]"]
+    sqlstate = getattr(exc, "sqlstate", None)
+    if isinstance(sqlstate, str):
+        parts.append(f"sqlstate={sqlstate}")
+    constraint = getattr(getattr(exc, "diag", None), "constraint_name", None)
+    if isinstance(constraint, str):
+        parts.append(f"constraint={constraint}")
+    return " ".join(parts)
+
+
+_GROUP_MAX_DEPTH = 3
+_GROUP_MAX_MEMBERS = 10
+
+
+def _group_members(group: BaseExceptionGroup[BaseException], depth: int) -> str:
+    """The members of an exception group, scrubbed and indented (bounded depth and count)."""
+    if depth >= _GROUP_MAX_DEPTH:
+        return "\n  (nested exception groups omitted)"
+    lines: list[str] = []
+    members = group.exceptions
+    for index, member in enumerate(members[:_GROUP_MAX_MEMBERS], start=1):
+        body = scrubbed_traceback(member, _depth=depth + 1).replace("\n", "\n    ")
+        lines.append(f"\n  +-- member {index}:\n    {body}")
+    if len(members) > _GROUP_MAX_MEMBERS:
+        lines.append(f"\n  (+{len(members) - _GROUP_MAX_MEMBERS} more members)")
+    return "".join(lines)
+
+
+def scrubbed_traceback(exc: BaseException, *, _depth: int = 0) -> str:
+    """A traceback like the standard one, with every exception message in the chain removed.
+
+    Frames show file, line, function and source line (code, not data); exception notes are
+    left out because they can carry data too. Exception-group members are shown the same way.
+    """
+    chain: list[tuple[BaseException, str]] = []
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    separator = ""
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        chain.append((current, separator))
+        if current.__cause__ is not None:
+            current, separator = current.__cause__, _CAUSE_SEPARATOR
+        elif current.__context__ is not None and not current.__suppress_context__:
+            current, separator = current.__context__, _CONTEXT_SEPARATOR
+        else:
+            current = None
+    text = ""
+    for item, separator in reversed(chain):
+        frames = "".join(traceback.format_tb(item.__traceback__))
+        block = _describe_exception(item)
+        if frames:
+            block = f"Traceback (most recent call last):\n{frames}{block}"
+        if isinstance(item, BaseExceptionGroup):
+            block += _group_members(item, _depth)
+        # Each separator was recorded with the earlier exception, so it follows that block.
+        text = f"{text}{block}{separator}"
+    return text
+
+
+def _scrubbed_message(record: logging.LogRecord) -> str:
+    """The record's message, with any exception passed as an argument reduced to its type.
+
+    Covers calls like logger.warning("failed: %s", exc), including third-party loggers
+    (psycopg_pool logs connection errors this way). stack_info is never written.
+    """
+    args = record.args
+    if isinstance(args, tuple) and any(isinstance(a, BaseException) for a in args):
+        safe = tuple(_describe_exception(a) if isinstance(a, BaseException) else a for a in args)
+        return str(record.msg) % safe
+    if isinstance(args, dict) and any(isinstance(a, BaseException) for a in args.values()):
+        safe_map = {
+            k: _describe_exception(v) if isinstance(v, BaseException) else v
+            for k, v in args.items()
+        }
+        return str(record.msg) % safe_map
+    return record.getMessage()
+
+
 class JsonFormatter(logging.Formatter):
+    def formatException(  # noqa: N802 - overrides logging.Formatter
+        self,
+        ei: tuple[type[BaseException], BaseException, TracebackType | None]
+        | tuple[None, None, None],
+    ) -> str:
+        exc = ei[1]
+        return scrubbed_traceback(exc) if exc is not None else ""
+
     def format(self, record: logging.LogRecord) -> str:
         entry: dict[str, Any] = {
             "ts": datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds"),
             "level": record.levelname,
             "logger": record.name,
-            "message": record.getMessage(),
+            "message": _scrubbed_message(record),
         }
         request_id = _request_id.get()
         if request_id:
