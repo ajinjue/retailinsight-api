@@ -319,3 +319,19 @@ def test_waiter_is_woken_when_the_fetch_raises_unexpectedly(
         assert first.result(timeout=5).status_code == 500
     assert_error_shape(response, 503, "service_unavailable")
     assert elapsed < 2  # woken by the failed fetch, not by the 5 s JWKS timeout
+
+
+def test_retry_after_is_exactly_the_cooldown_when_the_clock_has_not_moved(
+    client: TestClient,
+    make_token: TokenFactory,
+    jwks_endpoint: FakeJwksEndpoint,
+    clock: FakeClock,
+) -> None:
+    # Windows' monotonic clock often does not advance within one request. At this value
+    # (a + 60) - a is a hair above 60 in floating point, which used to round up to 61.
+    clock.now = 254.83787681536361
+    jwks_endpoint.fail_with_unreachable()
+    response = client.get("/api/me", headers=bearer(make_token()))
+    error = assert_error_shape(response, 503, "service_unavailable")
+    assert error["retry_after"] == 60
+    assert response.headers["Retry-After"] == "60"
