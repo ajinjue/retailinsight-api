@@ -238,3 +238,28 @@ instead of 60. Windows' monotonic clock often does not move within one request, 
 to 61. The cooldown left is now computed as 60 - (now - attempted_at), which is exactly 60 when
 no time has passed. A FakeClock test at 254.83787681536361 reproduced it deterministically
 before the fix.
+
+## 2026-12-04 - Migration 004 applied and verified on the development database
+Context: pull request #9 merged 004_tightenings.sql; Lovable applied it (retailinsight-web
+d7cc5e8, supabase/migrations/20261204215638_...sql, identical to ours apart from the missing
+final newline) and regenerated the Supabase types. In 1d4d356 Lovable also made the profile form
+validate category tags before saving, to match the new item check.
+Verified read-only through supabase-dev: ops.applied_migrations holds 001_initial and
+004_tightenings; check_migrations.py (--env TEST_DATABASE_URL) reports only 002 and 003 missing,
+as expected until step 7.2. All 7 new constraints and 6 new indexes exist as written and the 6
+replaced indexes are gone; messages_conversation_id_created_at_idx stays. anon and authenticated
+hold no MAINTAIN on any public table, and the postgres default privileges now give them only r
+on new tables. rls_auto_enable() is executable only by postgres and service_role; the ensure_rls
+event trigger is still enabled and RLS is on for all 10 tables (12 policies). text_items_ok is
+immutable, SECURITY INVOKER, search_path '', executable by authenticated but not anon, and its
+body matches the file. The business_profiles column grants are unchanged (insert: user_id and
+the profile fields; update: the profile fields only).
+Advisors: the two SECURITY DEFINER warnings on rls_auto_enable are gone (TD-012), and so are the
+five unindexed composite foreign key notices (TD-011). What remains matches 1.3c: the expected
+anonymous-access warnings, leaked password protection (open in STATUS), and unused-index notices
+on empty tables.
+Consequence: supabase_admin's default privileges still grant anon and authenticated all
+privileges on tables it creates. That is Supabase's own default and does not apply to tables
+created by postgres; the planned TD-008 catalogue test (every public table, RLS on, no browser
+write or MAINTAIN privilege) is the guard. The db-marked tests for 004 are part of the TD-001 to
+TD-009 work.
