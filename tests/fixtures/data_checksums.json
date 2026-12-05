@@ -1,0 +1,21 @@
+{
+  "sample-data/demo_retail_clean.csv": "sha256:16811990f73aedc1e30a29fb974c3909acddbc72931c93668d31d87e4070c8d6",
+  "sample-data/demo_retail_messy.csv": "sha256:906ad8b82d6fd9e58b20c1a0b893963f8cd9c1682dad1d862ae39001c2ec2ecd",
+  "sample-data/demo_retail_messy.xlsx": "zip-content:595ae5373f9a2eb1c04e35648b5f03ad3d6f60819aa716919870a49f731eda0a",
+  "sample-data/manifest.json": "sha256:61abf90844b0e57667e7c292e1ae57de35ab29e1c1280ce8e0489c79729d306f",
+  "tests/fixtures/edge/dst_toronto.csv": "sha256:b02889375876b4cc1ec8deec96ef5237337b031ba4a54bc4729034f039cd9ff5",
+  "tests/fixtures/edge/headers_blank_duplicate_emoji.csv": "sha256:12022bef3818808c605935f2b406f45fa546c62055c1d25d875194866a61fded",
+  "tests/fixtures/edge/long_text.csv": "sha256:f7e7b4029fc708baea3fd44796d2770baec873a4da70312e53c959244e0a32cb",
+  "tests/fixtures/edge/nan_infinite.csv": "sha256:64bb036afec99259fe39128b3e3563626eb38741ba48d6e8c5c7f73a66b3a201",
+  "tests/fixtures/expected_profile_clean.json": "sha256:f5a85bf73bbc051e075d71a1e3867866d9a9468c00612640bf31ff9028ab36ec",
+  "tests/fixtures/expected_profile_clean_sample.json": "sha256:65647f71981450077f3027f3ed97eac9ce81090a0c54baca4fb832f9a574c5c1",
+  "tests/fixtures/expected_profile_messy.json": "sha256:dc18ca63ad179ffd3b12b9bfb897c8dbfc2dad834a50f363248714199f93b419",
+  "tests/fixtures/uploads/clean_cp1252.csv": "sha256:4f11d47f77c0994e9dcaaa18cf5693acf329d774ce832670c7a1175533d9155a",
+  "tests/fixtures/uploads/clean_crlf.csv": "sha256:7af880d2688677a6e32ca79c9f6b3f7d120712e49135ad19522c46f1cd571677",
+  "tests/fixtures/uploads/clean_openpyxl.xlsx": "zip-content:776d7e5131636f646366020030619bcde69a1d4dc2ac72187b3f81398f1f086c",
+  "tests/fixtures/uploads/clean_semicolon_eu.csv": "sha256:abeb5425665e66ee856427adc4489fbf6ebec612e277391331db54bc09826775",
+  "tests/fixtures/uploads/clean_semicolon_fr_ca.csv": "sha256:8ff1239e3e4cce2f958019738dd35cc6bcee1f451d317dae09ce65fd0290bc47",
+  "tests/fixtures/uploads/clean_tab.tsv": "sha256:0eccf35dc831679ddcc4ec6effe806852d2a8b7339f1847ad9c920d7045df97d",
+  "tests/fixtures/uploads/clean_utf8_bom.csv": "sha256:876aa00086341930024cd13a15ee077a461272c5b279660df509e9f2f8573516",
+  "tests/fixtures/uploads/clean_xlsxwriter.xlsx": "zip-content:07d8d7e9e23633bed9fc5c15dc76fb6258ee548a199bfc80cbfd4d7263d6db75"
+}
