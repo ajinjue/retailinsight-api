@@ -134,7 +134,9 @@ class JwksKeyCache:
     def _cooldown_left(self, now: float) -> float:
         if self._attempted_at is None:
             return 0.0
-        return max(0.0, self._attempted_at + JWKS_UNKNOWN_KID_COOLDOWN_SECONDS - now)
+        # Subtract the elapsed time from the cooldown: (attempted_at + 60) - now can come out a
+        # hair above 60 when the clock has not moved, and Retry-After would round up to 61.
+        return max(0.0, JWKS_UNKNOWN_KID_COOLDOWN_SECONDS - (now - self._attempted_at))
 
     def _fetch(self) -> dict[str, PyJWK]:
         try:

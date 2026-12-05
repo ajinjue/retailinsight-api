@@ -231,6 +231,14 @@ database. Decision (owner): leave 002 and 003 for step 7.2 (guest clean-up and o
 build guide plans; check_migrations.py reports them missing until then. 004 does not depend on
 either.
 
+## 2026-12-04 - Retry-After rounding (Windows CI flake)
+The Windows job of run 47364107044 failed test_jwks_unreachable_returns_503 with retry_after 61
+instead of 60. Windows' monotonic clock often does not move within one request, and
+(attempted_at + 60) - now is then a hair above 60 for some clock values, which math.ceil rounds
+to 61. The cooldown left is now computed as 60 - (now - attempted_at), which is exactly 60 when
+no time has passed. A FakeClock test at 254.83787681536361 reproduced it deterministically
+before the fix.
+
 ## 2026-12-04 - Migration 004 applied and verified on the development database
 Context: pull request #9 merged 004_tightenings.sql; Lovable applied it (retailinsight-web
 d7cc5e8, supabase/migrations/20261204215638_...sql, identical to ours apart from the missing
