@@ -340,3 +340,44 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   decide then whether a failed call refunds it. The reviewer's tests/security directory does
   not exist; the security tests are test_auth, test_cors, test_errors and test_logging.
 - openapi.json and the behaviour fingerprints are unchanged.
+
+## 2026-12-05 - Early Phase 3: db-marked security tests (branch test/db-security)
+- tests/test_db_security.py (67 db-marked tests) covers TD-001 to TD-005, TD-007, TD-008, TD-010,
+  TD-015 and TD-016. Each test runs in one transaction that is always rolled back: it creates its
+  own auth.users rows (owner, stranger, guest, a registered demo account and a user without a
+  profile) and their data, and never commits, so no clean-up can be missed and the demo-delete
+  trigger never has to be bypassed. Assertions filter by the test's own ids, so other users' rows
+  and the real demo are neither part of the verdict nor changed. Browser roles are simulated as
+  PostgREST does (SET LOCAL ROLE plus request.jwt.claims), each request in a rolled-back
+  savepoint.
+- Not covered, still open: TD-006 (migration 002 is not applied on dev, and
+  ops.purge_guest_users() deletes every guest older than 48 hours, so it cannot run without
+  touching rows the test did not create; it needs an isolated test database or a purge that
+  takes a user filter) and TD-009 (no conversation or dataset repository functions exist yet;
+  its tests are written with them).
+- The TD statuses stay open until the owner's db-marked run (tests/CLAUDE.md) passes; then mark
+  them fixed.
+- The owner's first db-marked run found a real bug: 001's prevent_demo_delete() read
+  old.is_demo and old.dataset_id in one IF/ELSIF chain, and PL/pgSQL evaluated the field the
+  firing table lacks, so every delete from datasets or dataset_versions (and every user delete,
+  which cascades into datasets) failed with UndefinedColumn. Migration 005
+  (005_fix_demo_delete_trigger) recreates the function with an outer IF on tg_table_name and the
+  table's own check inside; same rules, messages, language plpgsql and search_path = '', and the
+  execute revoke is repeated. New db-marked tests: deleting a registered or guest user with a
+  non-demo dataset succeeds and removes their data (usage counters included); a non-demo version
+  can be deleted; deleting a guest with runs on the demo version keeps the demo; the function
+  stays SECURITY INVOKER with a fixed search_path and no browser EXECUTE. To apply through
+  Lovable on dev now, and to the demo project before the next release.
+- Security review of 005 (security-reviewer): 0 high, 0 medium, 4 low. Acted on: test naming and
+  assertions, usage-counter clean-up, function hardening and guest-purge-path tests. Not
+  introduced by 005 and left for the owner to decide: TRUNCATE skips the row-level demo guard
+  (only the API or service role can truncate; a BEFORE TRUNCATE statement trigger would close
+  it), and an API bug that clears is_demo before a delete would pass the guard (a BEFORE UPDATE
+  trigger refusing is_demo true to false would close it). 005 must be applied by the function's
+  owner (postgres), as 001-004 were.
+- 005 applied through Lovable on dev and verified with supabase-dev: recorded in
+  ops.applied_migrations (2026-12-05 16:44 UTC, after 001 and 004); the function has the nested
+  IFs, is owned by postgres, SECURITY INVOKER, search_path="", not executable by anon or
+  authenticated, and still backs trg_ds_no_demo_delete and trg_dv_no_demo_delete (both enabled).
+  Security advisors: only the accepted set (anonymous-access policies, which are expected for
+  guests, and leaked password protection); nothing new.
