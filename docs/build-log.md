@@ -483,3 +483,6 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   - The review noted that the API ownership tests run against tests/fakes.py. The real SQL is
     covered by tests/test_db_datasets.py, so the owner's db-marked run (tests/CLAUDE.md) is due
     before merging.
+- Owner: the db-marked tests passed on dev (including tests/test_db_datasets.py), and
+  Lovable applied the generated types. check_frontend_types.py against WEB_TYPES_URL:
+  frontend types match openapi.json.
