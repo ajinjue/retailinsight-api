@@ -244,7 +244,7 @@ Added scripts/generate_data.py (seed 20250601). It writes sample-data/demo_retai
 (19,883 order lines, 2025-06-01 to 2026-11-30, Appendix A columns without profit_amount: 120
 products in 8 categories, 3 channels, 4 locations, weekday seasonality, a 1-24 December peak,
 Black Friday and Boxing Day spikes, a 15 % trend and 3 outlier days with bulk lines),
-demo_retail_messy.csv and .xlsx (20,282 rows: missing cells, 399 exact duplicates, four date
+demo_retail_messy.csv and .xlsx (20,281 rows: missing cells, 398 exact duplicates, four date
 formats, "$1,234.50" strings, category variants, negative quantities), sample-data/manifest.json
 with the deliberate patterns, the platform variants in tests/fixtures/uploads/, edge cases in
 tests/fixtures/edge/, the expected profiles and tests/fixtures/data_checksums.json.
