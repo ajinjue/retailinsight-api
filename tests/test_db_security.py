@@ -734,3 +734,81 @@ def test_users_own_datasets_and_versions_can_be_deleted(
         "select count(*) from public.dataset_versions where id = %s", (world.owner.version_id,)
     ).fetchone()
     assert left == (0,)
+
+
+def test_non_demo_version_delete_passes_the_demo_trigger(
+    conn: psycopg.Connection, world: World
+) -> None:
+    # Migration 005: the trigger on dataset_versions no longer reads a datasets-only field.
+    version_id = world.stranger.version_id
+    assert version_id is not None
+    deleted = conn.execute(
+        "delete from public.dataset_versions where id = %s", (version_id,)
+    ).rowcount
+    assert deleted == 1
+    assert ids_visible(conn, "dataset_versions", {version_id}) == set()
+    assert world.stranger.column_id is not None
+    assert ids_visible(conn, "dataset_columns", {world.stranger.column_id}) == set()
+
+
+def assert_user_data_gone(conn: psycopg.Connection, user: Account) -> None:
+    for table, row_id in dataset_ids(user).items():
+        assert ids_visible(conn, table, {row_id}) == set(), table
+    for table in USER_HISTORY_TABLES:
+        assert ids_visible(conn, table, user.history_ids(table)) == set(), table
+    usage = conn.execute(
+        "select count(*) from public.usage_counters where user_id = %s", (user.user_id,)
+    ).fetchone()
+    assert usage == (0,)
+
+
+@pytest.mark.parametrize("anonymous", [False, True], ids=["registered", "guest"])
+def test_deleting_a_user_with_a_non_demo_dataset_succeeds(
+    conn: psycopg.Connection, anonymous: bool
+) -> None:
+    # Migration 005: the delete cascades into datasets and versions through the demo trigger.
+    user = seed_account(conn, anonymous=anonymous)
+    deleted = conn.execute("delete from auth.users where id = %s", (user.user_id,)).rowcount
+    assert deleted == 1
+    assert_user_data_gone(conn, user)
+
+
+def test_deleting_a_guest_with_demo_history_keeps_the_demo(
+    conn: psycopg.Connection, world: World
+) -> None:
+    # The 48-hour purge path: a guest's runs on the demo version go, the demo stays.
+    guest_id = new_user(conn, anonymous=True)
+    conversation_id, run_id = uuid.uuid4(), uuid.uuid4()
+    conn.execute(
+        "insert into public.conversations (id, user_id, dataset_id) values (%s, %s, %s)",
+        (conversation_id, guest_id, world.demo.dataset_id),
+    )
+    conn.execute(
+        "insert into public.analysis_runs (id, conversation_id, user_id, dataset_version_id,"
+        " tool_name, status) values (%s, %s, %s, %s, 'kpi_summary', 'success')",
+        (run_id, conversation_id, guest_id, world.demo.version_id),
+    )
+    conn.execute(
+        "insert into public.answer_feedback (analysis_run_id, user_id, rating) values (%s, %s, 1)",
+        (run_id, guest_id),
+    )
+    deleted = conn.execute("delete from auth.users where id = %s", (guest_id,)).rowcount
+    assert deleted == 1
+    assert ids_visible(conn, "conversations", {conversation_id}) == set()
+    assert ids_visible(conn, "analysis_runs", {run_id}) == set()
+    for table, row_id in dataset_ids(world.demo).items():
+        assert ids_visible(conn, table, {row_id}) == {row_id}, table
+
+
+def test_demo_delete_function_stays_hardened(conn: psycopg.Connection) -> None:
+    row = conn.execute(
+        "select p.prosecdef, p.proconfig,"
+        " has_function_privilege('anon', p.oid, 'execute'),"
+        " has_function_privilege('authenticated', p.oid, 'execute')"
+        " from pg_catalog.pg_proc p where p.oid = 'public.prevent_demo_delete()'::regprocedure"
+    ).fetchone()
+    assert row is not None
+    security_definer, config, anon_can_execute, authenticated_can_execute = row
+    assert security_definer is False
+    assert config is not None and any(c.startswith("search_path=") for c in config)
+    assert (anon_can_execute, authenticated_can_execute) == (False, False)

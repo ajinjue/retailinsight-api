@@ -357,3 +357,21 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   its tests are written with them).
 - The TD statuses stay open until the owner's db-marked run (tests/CLAUDE.md) passes; then mark
   them fixed.
+- The owner's first db-marked run found a real bug: 001's prevent_demo_delete() read
+  old.is_demo and old.dataset_id in one IF/ELSIF chain, and PL/pgSQL evaluated the field the
+  firing table lacks, so every delete from datasets or dataset_versions (and every user delete,
+  which cascades into datasets) failed with UndefinedColumn. Migration 005
+  (005_fix_demo_delete_trigger) recreates the function with an outer IF on tg_table_name and the
+  table's own check inside; same rules, messages, language plpgsql and search_path = '', and the
+  execute revoke is repeated. New db-marked tests: deleting a registered or guest user with a
+  non-demo dataset succeeds and removes their data (usage counters included); a non-demo version
+  can be deleted; deleting a guest with runs on the demo version keeps the demo; the function
+  stays SECURITY INVOKER with a fixed search_path and no browser EXECUTE. To apply through
+  Lovable on dev now, and to the demo project before the next release.
+- Security review of 005 (security-reviewer): 0 high, 0 medium, 4 low. Acted on: test naming and
+  assertions, usage-counter clean-up, function hardening and guest-purge-path tests. Not
+  introduced by 005 and left for the owner to decide: TRUNCATE skips the row-level demo guard
+  (only the API or service role can truncate; a BEFORE TRUNCATE statement trigger would close
+  it), and an API bug that clears is_demo before a delete would pass the guard (a BEFORE UPDATE
+  trigger refusing is_demo true to false would close it). 005 must be applied by the function's
+  owner (postgres), as 001-004 were.
