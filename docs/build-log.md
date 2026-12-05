@@ -381,3 +381,105 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   authenticated, and still backs trg_ds_no_demo_delete and trg_dv_no_demo_delete (both enabled).
   Security advisors: only the accepted set (anonymous-access policies, which are expected for
   guests, and leaked password protection); nothing new.
+
+## 2026-12-05 - Step 3.2: upload pipeline (branch feat/upload-pipeline)
+- TD-001 to TD-005, TD-007, TD-008, TD-010, TD-015 and TD-016 marked fixed: the owner's run of
+  tests/test_db_security.py passed 78 db-marked tests on dev (pull request #14). TD-006 and
+  TD-009 stay open.
+- PRD FR-05 to FR-11 and 11.4: POST /api/datasets, GET /api/datasets/{id}/preview and /profile,
+  PATCH /api/datasets/{id}/columns, DELETE /api/datasets/{id}. New packages: app/storage
+  (Supabase Storage REST over httpx; no Supabase SDK dependency), app/ingestion (validation,
+  CSV and XLSX readers, header and file names, the pipeline), app/profiling (types, summaries,
+  quality warnings, role suggestions) and app/db/repositories/datasets.py.
+- Dependency: python-multipart>=0.0.18, approved by the owner (FastAPI needs it for UploadFile;
+  the minimum excludes versions with a known denial-of-service bug).
+- Owner decisions:
+  - Storage first, then one transaction. The original and v1.parquet are uploaded before any
+    row exists; one transaction then inserts the dataset, version 1 (kind original) and its
+    columns and sets them ready. Any failure deletes every key that may have been written
+    (including one whose upload timed out) and rolls back, so a failed upload leaves no rows
+    and no files. A row therefore never exists in the failed state.
+  - Blank headers become column_{position}; duplicates (case-insensitive) become name_2,
+    name_3. Real headers are named first, so a generated name never displaces a real one.
+    source_name keeps the original header, and each renamed column gets a warning.
+  - Decimal-comma columns that are unambiguous are read as numbers, with an info warning
+    decimal_comma. Ambiguous ones (for example "1,234" in a comma-delimited file) stay text,
+    with a convert_to_numeric suggestion. With this, every file in tests/fixtures/uploads/
+    gives the same profile as the clean file once the source block and decimal_comma warnings
+    are set aside.
+  - Rejected attempts count against the daily upload cap: the upload is reserved with
+    record_upload before parsing. Bodies over the request limit are refused by
+    app/upload_limit.py before the reservation. Over-cap counting is TD-022.
+  - Memory (Render free tier, 512 MB): MAX_CELLS = 2,000,000 (rows x columns) is checked while
+    reading, and only one upload is parsed and profiled per process at a time
+    (BoundedSemaphore). A second upload waits up to 10 s, then gets a 503 with Retry-After: 10.
+  - File names: original_filename is the base name with control characters and separators
+    removed, cut to 255 characters. The dataset name is its stem, cut to 200. The storage-key
+    extension comes from the allowlist (csv, tsv, xlsx).
+- Other decisions:
+  - .tsv is accepted as file_type csv; the original is stored as original.tsv.
+  - Encodings are tried in the order utf-8-sig, utf-8, cp1252, latin-1. The profile reports
+    "utf-8" when there is no BOM.
+  - A column gets a typed representation only when every non-empty value parses. Columns with
+    at least 80% numbers or dates stay text, with mixed_types (convert_to_numeric) or
+    unparseable_dates (parse_dates). The original file is never altered, and cleaning (PRD
+    10.8) does the conversion. Numbers with leading zeros stay text.
+  - Mixed date formats that all parse (the messy file has 4) become a date column with an info
+    warning. Values with UTC offsets (tests/fixtures/edge/dst_toronto.csv) are not merged with
+    naive local times and stay text, for the analytics layer to handle with the business time
+    zone.
+  - Duplicate rows are counted on the raw cells, so two date spellings of one day do not create
+    duplicates.
+  - Category vs string: unique <= 50 and unique <= 50% of non-empty values. Top 10 values,
+    with ties broken alphabetically.
+  - Preview and profile return raw data values (numbers, ISO dates), not display strings:
+    format.py does not exist yet, and the AI path will format values through it. NaN and
+    infinite values are null everywhere; profiles are stored with
+    json.dumps(allow_nan=False).
+  - Delete commits the row delete first and removes the files afterwards. A Storage failure
+    then leaves only orphaned files, which are logged for clean-up (TD-021), and the user gets
+    204. A ready dataset without its files can never be left behind. This order was changed
+    after the security review.
+  - mypy ignores missing imports for pandas, pyarrow and openpyxl (pyproject.toml), so calls
+    into them are untyped. pandas-stubs and types-openpyxl would be new dev dependencies and
+    were not added; they are the owner's call.
+  - The datasets routes declare 422 with ErrorResponse, so openapi.json shows the real
+    validation-error shape (Appendix C) instead of FastAPI's default.
+- Known answers: all 8 upload variants match tests/fixtures/expected_profile_clean_sample.json
+  exactly (types, missing, unique, numeric stats within 1e-6, date range, top values).
+  sample-data/demo_retail_clean.csv matches expected_profile_clean.json. The messy CSV and XLSX
+  match expected_profile_messy.json: 20,281 rows, 398 duplicates, every missing count, 7
+  category variants in 1,371 rows, 15 negative quantities, 1,614 and 1,012 currency strings, and
+  4 date formats. Suggested roles for the demo columns: payment_method (attribute) is the only
+  one that needs confirmation.
+- Measurements on the development PC:
+  - Worst-case memory (tests/test_upload_memory.py, 50,000 x 40 = 2,000,000 cells, 8.7 MB CSV):
+    tracemalloc peak 135 MB for validate, parse, profile and Parquet. PyArrow's own pool is not
+    included.
+  - Timing without tracemalloc: read 0.7 s, profile 8.3 s, Parquet 0.2 s, inside the 15 s NFR.
+    Render's CPU is slower, so check it on Render at the Phase 3 checklist.
+  - The messy CSV (20,281 x 13): profile 1.3 s. The messy XLSX read with openpyxl: 3.7 s.
+- Tests: tests/test_datasets_api.py (67, TestClient with FakeStorage through
+  httpx.MockTransport and FakeDatasetDb at the pool level), tests/test_ingestion.py (known
+  answers, edge fixtures, Hypothesis properties), tests/test_storage.py, tests/test_upload_memory.py
+  (slow) and tests/test_db_datasets.py (db-marked, to be run by the owner). Totals: 281 passed;
+  coverage 96.9% overall and 96.9% for app/profiling.
+- Tech debt: TD-020 fixed (a purged user's counter write gives 401). New: TD-021 (orphaned files
+  when clean-up fails), TD-022 (over-cap attempts counted) and TD-023 (multipart spooling to
+  disk above 1 MB).
+- Security review (security-reviewer): 0 high, 1 medium, 5 low. All were fixed, with tests:
+  - M1: xl/sharedStrings.xml is capped at 20 MB and xl/styles.xml at 5 MB uncompressed, both
+    checked before openpyxl opens the file (it loads these parts whole even in read-only mode).
+  - L2: POST /api/datasets without a bearer token is refused with 401 by app/upload_limit.py
+    before any of the body is read. The token itself is still verified by the route.
+  - L3: delete commits the rows before removing the files (see above).
+  - L4: zero-width and bidi format characters (Unicode Cf) are stripped from headers and file
+    names, and source_name is cut to 200 characters.
+  - L5: the expat amplification limits stop a DOCTYPE entity bomb (test). A test asserts expat
+    is 2.4.1 or later (2.7.1 locally). defusedxml would be a new dependency and was not added.
+  - L6: in XLSX, a run of 10,000 empty rows ends the data, and more than 50,000 empty rows in
+    total are refused, so formatted empty rows cannot hold the parse slot.
+  - Not a security issue, also fixed: an overflowing sum is now null instead of 0.0.
+  - The review noted that the API ownership tests run against tests/fakes.py. The real SQL is
+    covered by tests/test_db_datasets.py, so the owner's db-marked run (tests/CLAUDE.md) is due
+    before merging.

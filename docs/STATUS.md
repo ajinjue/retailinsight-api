@@ -1,8 +1,8 @@
 # Status
 Current phase: 3
-Last completed step: 3.1 synthetic data generator (pull request #12; see build log 2026-12-05)
-Next step: 3.2; the remaining early Phase 3 work in docs/tech-debt.md is also due (db-marked tests TD-001 to TD-010, TD-015, TD-016)
-Already done in Phase 3: migration 004 (TD-010/011/012/015/016 schema tightenings) applied and verified on dev (pull request #9; see build log 2026-12-04); TD-013 usage counters and real /api/me counts, TD-014 scrubbed exception messages in logs, TD-018 /health/db off the shared pool (branch feat/phase-3-prep; its db-marked tests are run by the owner; see build log 2026-12-05)
+Last completed step: 3.2 upload pipeline, profiling and column roles (branch feat/upload-pipeline, awaiting review; see build log 2026-12-05)
+Next step: owner runs the db-marked tests (tests/test_db_datasets.py) and the Phase 3 upload checks on Render; paste build/types.ts into Lovable; then the next Phase 3 step
+Already done in Phase 3: db-marked security tests TD-001 to TD-005, TD-007, TD-008, TD-010, TD-015, TD-016 passed on dev (pull request #14); migration 004 (TD-010/011/012/015/016 schema tightenings) applied and verified on dev (pull request #9; see build log 2026-12-04); TD-013 usage counters and real /api/me counts, TD-014 scrubbed exception messages in logs, TD-018 /health/db off the shared pool (branch feat/phase-3-prep; its db-marked tests are run by the owner; see build log 2026-12-05)
 Open issues:
 - Migrations 002_guest_cleanup and 003_ops_views are not applied to the development database (only 001 is recorded in ops.applied_migrations; no ops.feedback_archive, ops views or purge-guest-users cron job). They are applied in step 7.2 (guest clean-up and ops views), as the build guide plans; until then scripts/check_migrations.py reports them missing, which is expected.
 - Dependabot pull requests #1-#3 (checkout, setup-node, upload-artifact v4 to v7) are open and CI now exists: review and merge them (owner).
