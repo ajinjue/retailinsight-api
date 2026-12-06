@@ -219,7 +219,8 @@ def list_columns(
             inferred_type=r[3],
             suggested_role=r[4],
             role_confidence=float(r[5]) if r[5] is not None else None,
-            needs_confirmation=r[5] is None or float(r[5]) < CONFIRM_BELOW,
+            # A confirmed role settles the column, whatever the suggestion's confidence.
+            needs_confirmation=r[6] is None and (r[5] is None or float(r[5]) < CONFIRM_BELOW),
             confirmed_role=r[6],
             description=r[7],
             unit=r[8],
@@ -266,8 +267,9 @@ def delete_dataset(
     """Delete the user's own non-demo dataset (versions and columns cascade).
 
     Returns the storage keys of every version, or None when there is no such dataset. The
-    caller removes the files before the transaction commits, so a Storage failure rolls the
-    delete back.
+    caller commits the row delete first and removes the files afterwards: a Storage failure
+    then leaves only orphaned files, which are logged for clean-up (TD-021), never a ready
+    dataset without its files.
     """
     if conn.execute(_LOCK_OWNED_SQL, (dataset_id, user_id)).fetchone() is None:
         return None
