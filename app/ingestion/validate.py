@@ -74,9 +74,13 @@ def _check_text(data: bytes) -> None:
         raise InvalidFileError("This file is not a text CSV file.")
 
 
-def _check_xlsx(data: bytes) -> None:
+_NOT_XLSX = "This file is not a valid .xlsx workbook."
+
+
+def _read_archive(data: bytes) -> tuple[list[zipfile.ZipInfo], bytes]:
+    """The archive's members and the first MB of [Content_Types].xml (empty if absent)."""
     if not data.startswith(_ZIP_MAGIC) or not zipfile.is_zipfile(io.BytesIO(data)):
-        raise InvalidFileError("This file is not a valid .xlsx workbook.")
+        raise InvalidFileError(_NOT_XLSX)
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             members = archive.infolist()
@@ -85,7 +89,11 @@ def _check_xlsx(data: bytes) -> None:
                 archive.read("[Content_Types].xml")[:MB] if "[Content_Types].xml" in names else b""
             )
     except (zipfile.BadZipFile, zipfile.LargeZipFile, OSError, KeyError) as exc:
-        raise InvalidFileError("This file is not a valid .xlsx workbook.") from exc
+        raise InvalidFileError(_NOT_XLSX) from exc
+    return members, content_types
+
+
+def _check_expansion(members: list[zipfile.ZipInfo]) -> None:
     if len(members) > MAX_XLSX_MEMBERS:
         raise InvalidFileError("This workbook has too many parts to be read safely.")
     if sum(info.file_size for info in members) > MAX_XLSX_UNCOMPRESSED:
@@ -94,10 +102,15 @@ def _check_xlsx(data: bytes) -> None:
         limit = MAX_XLSX_PART.get(info.filename.lower())
         if limit is not None and info.file_size > limit:
             raise InvalidFileError("This workbook has too much text to be read safely.")
+
+
+def _check_xlsx(data: bytes) -> None:
+    members, content_types = _read_archive(data)
+    _check_expansion(members)
+    names = {info.filename for info in members}
     if not content_types or "xl/workbook.xml" not in names:
-        raise InvalidFileError("This file is not a valid .xlsx workbook.")
-    lowered = {name.lower() for name in names}
-    if any(name.endswith("vbaproject.bin") for name in lowered) or (
+        raise InvalidFileError(_NOT_XLSX)
+    if any(name.lower().endswith("vbaproject.bin") for name in names) or (
         b"macroenabled" in content_types.lower()
     ):
         raise InvalidFileError("Macro-enabled spreadsheets are not accepted.")

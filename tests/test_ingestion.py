@@ -473,3 +473,68 @@ def test_too_many_blank_rows_in_total_are_refused(settings: Settings) -> None:
 def test_overflowing_sum_is_null_not_zero(settings: Settings) -> None:
     profile = csv_profile("v\n1e308\n1e308\n", settings)
     assert column(profile, "v").numeric.sum is None
+
+
+# ----- upload checks: pinned before the step 3.4 refactor of _check_xlsx -----
+
+
+def _zip_of(members: dict[str, bytes]) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in members.items():
+            archive.writestr(name, data)
+    return out.getvalue()
+
+
+_VALID_PARTS = {"[Content_Types].xml": b"<Types/>", "xl/workbook.xml": b"<workbook/>"}
+
+
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [
+        (b"not a zip at all", "not a valid .xlsx"),
+        (_zip_of({"xl/workbook.xml": b"<workbook/>"}), "not a valid .xlsx"),
+        (_zip_of({"[Content_Types].xml": b"<Types/>"}), "not a valid .xlsx"),
+        (_zip_of({"[Content_Types].xml": b"", "xl/workbook.xml": b"x"}), "not a valid .xlsx"),
+        (_zip_of({**_VALID_PARTS, "xl/VBAProject.bin": b"\x00"}), "Macro-enabled"),
+        (
+            _zip_of({"[Content_Types].xml": b"<x MacroEnabled/>", "xl/workbook.xml": b"x"}),
+            "Macro-enabled",
+        ),
+        (
+            _zip_of({**{f"p{i}": b"" for i in range(10_001)}, **_VALID_PARTS}),
+            "too many parts",
+        ),
+        (  # size limits are checked before the workbook part and macros
+            _zip_of({"xl/styles.xml": b" " * (5 * 1024 * 1024 + 1), "xl/vbaProject.bin": b""}),
+            "too much text",
+        ),
+    ],
+)
+def test_xlsx_archive_checks(data: bytes, message: str, settings: Settings) -> None:
+    with pytest.raises(InvalidFileError, match=message):
+        check_upload("book.xlsx", data, settings)
+
+
+def test_minimal_valid_archive_passes_the_upload_check(settings: Settings) -> None:
+    kind = check_upload("Book.XLSX", _zip_of(_VALID_PARTS), settings)
+    assert (kind.file_type, kind.extension) == ("xlsx", "xlsx")
+
+
+def test_csv_with_many_control_characters_is_not_text(settings: Settings) -> None:
+    with pytest.raises(InvalidFileError, match="not a text CSV"):
+        check_upload("data.csv", b"a,b\n" + b"\x01" * 50 + b"x" * 100, settings)
+
+
+# ----- type inference: pinned before the step 3.4 refactor of infer_column -----
+
+
+def test_boolean_column_keeps_missing_values_as_na() -> None:
+    from app.profiling.types import infer_column
+
+    column = infer_column("flag", pd.Series([" TRUE", None, "false", ""], dtype=object))
+    assert column.inferred_type == "boolean"
+    assert str(column.values.dtype) == "boolean"
+    assert column.values.tolist()[0] is True
+    assert column.values.tolist()[2] is False
+    assert column.values.isna().tolist() == [False, True, False, True]

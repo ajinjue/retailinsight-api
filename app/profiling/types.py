@@ -271,26 +271,45 @@ def _partial_warning(
     return None, False
 
 
+def _boolean_column(text: pd.Series, stripped: pd.Series) -> TypedColumn | None:
+    """A nullable boolean column if every present value is true or false (any case)."""
+    lowered = stripped.str.lower()
+    if not bool(lowered.isin(("true", "false")).all()):
+        return None
+    flags = lowered.map({"true": True, "false": False})
+    full = pd.Series(pd.NA, index=text.index, dtype="boolean")
+    full.loc[flags.index] = flags.astype("boolean")
+    return TypedColumn("boolean", full)
+
+
+def _full_date_column(
+    name: str, text: pd.Series, stripped: pd.Series, delimiter: str | None
+) -> TypedColumn | None:
+    """A date column if the values look like dates and every one of them parses."""
+    if not looks_like_dates(stripped, delimiter):
+        return None
+    parsed, formats = parse_dates(stripped, delimiter)
+    if not bool(parsed.notna().all()):
+        return None
+    return _date_column(name, text, parsed, formats)
+
+
 def infer_column(name: str, raw: pd.Series, delimiter: str | None = None) -> TypedColumn:
     text = as_text(raw)
     stripped = text.dropna().str.strip()
     if stripped.empty:
         return TypedColumn("string", text)
-    lowered = stripped.str.lower()
-    if bool(lowered.isin(("true", "false")).all()):
-        flags = lowered.map({"true": True, "false": False})
-        full = pd.Series(pd.NA, index=text.index, dtype="boolean")
-        full.loc[flags.index] = flags.astype("boolean")
-        return TypedColumn("boolean", full)
+    boolean = _boolean_column(text, stripped)
+    if boolean is not None:
+        return boolean
     numbers = _numbers(stripped)
     if bool(numbers.notna().all()) and not bool(stripped.str.fullmatch(_LEADING_ZERO).any()):
         return _numeric_column(name, text, stripped)
     converted = _decimal_comma(name, text, stripped, delimiter)
     if converted is not None:
         return converted
-    if looks_like_dates(stripped, delimiter):
-        parsed, formats = parse_dates(stripped, delimiter)
-        if bool(parsed.notna().all()):
-            return _date_column(name, text, parsed, formats)
+    dates = _full_date_column(name, text, stripped, delimiter)
+    if dates is not None:
+        return dates
     warning, numeric_text = _partial_warning(name, stripped, delimiter)
     return _text_column(name, text, warning, numeric_text)

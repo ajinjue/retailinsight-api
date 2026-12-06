@@ -486,3 +486,33 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
 - Owner: the db-marked tests passed on dev (including tests/test_db_datasets.py), and
   Lovable applied the generated types. check_frontend_types.py against WEB_TYPES_URL:
   frontend types match openapi.json.
+
+## 2026-12-06 - Step 3.3 done, Phase 3 manual checks, step 3.4 refactoring checkpoint
+- Step 3.3 (Lovable data pages) is done. Step 3.2 was merged in pull request #15.
+- The owner's Phase 3 manual checks passed on 2026-12-06:
+  - Uploading demo_retail_messy.xlsx shows 20,281 rows, 398 duplicates and the quality
+    warnings.
+  - A wrongly named file is rejected and nothing is stored.
+  - Storage holds original.xlsx and v1.parquet under the user's folder, and the bucket is
+    private: the public object endpoint answers "Bucket not found".
+  - Deleting a dataset removes its files.
+  - Account B gets "Dataset not found" for account A's dataset.
+  - Column roles persist after a reload.
+  - The guest demo cannot be tested until Phase 7.
+- The Lovable editor preview origin (*.lovableproject.com) is not in CORS_ORIGINS, so uploads
+  are tested on the published site.
+- Step 3.4 refactoring checkpoint (branch refactor/phase-3-checkpoint). Candidates: no
+  complexity warnings at the configured thresholds. At stricter ones (mccabe 6), the top
+  candidates were app/ingestion/validate.py _check_xlsx (9) and app/profiling/types.py
+  infer_column (7). Both were fixed:
+  - _check_xlsx is split into _read_archive, _check_expansion and the content and macro
+    checks, in the same order.
+  - infer_column's boolean and full-date branches are now _boolean_column and
+    _full_date_column (complexity 7 to at most 6).
+  - Characterisation tests were added first: every XLSX archive rejection message and the
+    order of the size checks, the CSV control-character check and boolean NA handling.
+  - Behaviour fingerprints are unchanged against main.
+  - Left as they are: xlsx_reader._data_rows (7), roles._text_role (7) and
+    upload_limit._limited (10, security middleware, not worth the risk at a checkpoint).
+- CLAUDE.md (Change rules): run git branch --show-current before every commit; main is
+  protected and changes go through pull requests with CI passing.
