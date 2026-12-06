@@ -271,17 +271,25 @@ def _partial_warning(
     return None, False
 
 
+def _boolean_column(text: pd.Series, stripped: pd.Series) -> TypedColumn | None:
+    """A nullable boolean column if every present value is true or false (any case)."""
+    lowered = stripped.str.lower()
+    if not bool(lowered.isin(("true", "false")).all()):
+        return None
+    flags = lowered.map({"true": True, "false": False})
+    full = pd.Series(pd.NA, index=text.index, dtype="boolean")
+    full.loc[flags.index] = flags.astype("boolean")
+    return TypedColumn("boolean", full)
+
+
 def infer_column(name: str, raw: pd.Series, delimiter: str | None = None) -> TypedColumn:
     text = as_text(raw)
     stripped = text.dropna().str.strip()
     if stripped.empty:
         return TypedColumn("string", text)
-    lowered = stripped.str.lower()
-    if bool(lowered.isin(("true", "false")).all()):
-        flags = lowered.map({"true": True, "false": False})
-        full = pd.Series(pd.NA, index=text.index, dtype="boolean")
-        full.loc[flags.index] = flags.astype("boolean")
-        return TypedColumn("boolean", full)
+    boolean = _boolean_column(text, stripped)
+    if boolean is not None:
+        return boolean
     numbers = _numbers(stripped)
     if bool(numbers.notna().all()) and not bool(stripped.str.fullmatch(_LEADING_ZERO).any()):
         return _numeric_column(name, text, stripped)
