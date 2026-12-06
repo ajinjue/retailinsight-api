@@ -507,7 +507,8 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   infer_column (7). Both were fixed:
   - _check_xlsx is split into _read_archive, _check_expansion and the content and macro
     checks, in the same order.
-  - infer_column's boolean branch is now _boolean_column.
+  - infer_column's boolean and full-date branches are now _boolean_column and
+    _full_date_column (complexity 7 to at most 6).
   - Characterisation tests were added first: every XLSX archive rejection message and the
     order of the size checks, the CSV control-character check and boolean NA handling.
   - Behaviour fingerprints are unchanged against main.

@@ -282,6 +282,18 @@ def _boolean_column(text: pd.Series, stripped: pd.Series) -> TypedColumn | None:
     return TypedColumn("boolean", full)
 
 
+def _full_date_column(
+    name: str, text: pd.Series, stripped: pd.Series, delimiter: str | None
+) -> TypedColumn | None:
+    """A date column if the values look like dates and every one of them parses."""
+    if not looks_like_dates(stripped, delimiter):
+        return None
+    parsed, formats = parse_dates(stripped, delimiter)
+    if not bool(parsed.notna().all()):
+        return None
+    return _date_column(name, text, parsed, formats)
+
+
 def infer_column(name: str, raw: pd.Series, delimiter: str | None = None) -> TypedColumn:
     text = as_text(raw)
     stripped = text.dropna().str.strip()
@@ -296,9 +308,8 @@ def infer_column(name: str, raw: pd.Series, delimiter: str | None = None) -> Typ
     converted = _decimal_comma(name, text, stripped, delimiter)
     if converted is not None:
         return converted
-    if looks_like_dates(stripped, delimiter):
-        parsed, formats = parse_dates(stripped, delimiter)
-        if bool(parsed.notna().all()):
-            return _date_column(name, text, parsed, formats)
+    dates = _full_date_column(name, text, stripped, delimiter)
+    if dates is not None:
+        return dates
     warning, numeric_text = _partial_warning(name, stripped, delimiter)
     return _text_column(name, text, warning, numeric_text)
