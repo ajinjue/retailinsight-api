@@ -57,6 +57,8 @@ app/schemas (they define openapi.json).
 - Dependencies: ask before adding one. Justify it, prefer the standard library, and confirm
   the package exists, is maintained and is widely used (AI tools can invent package names).
   Add it on a branch with a pull request so dependency review runs.
+- Run git branch --show-current before every commit; never commit on main (branch first).
+  main is protected on GitHub: every change goes through a pull request with CI passing.
 
 ## Automation policy
 Deterministic, free checks run automatically. Anything that costs money (real Claude API
