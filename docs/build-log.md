@@ -516,3 +516,70 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
     upload_limit._limited (10, security middleware, not worth the risk at a checkpoint).
 - CLAUDE.md (Change rules): run git branch --show-current before every commit; main is
   protected and changes go through pull requests with CI passing.
+
+## 2026-12-06 - Phase 3 check: readiness review, XLSX zip-bomb fix (branch fix/xlsx-content-types-bomb)
+- Readiness review of 830f5c1..main (PRs #9-#16): not ready, 1 high, 5 medium, 10 low.
+  The step 3.4 refactors were confirmed behaviour-preserving.
+- H1 (high): validate.py read [Content_Types].xml in full (ZipFile.read) before the expansion
+  caps ran, so a 5 MB .xlsx could inflate to GBs on the 512 MB host. The first fix (caps first,
+  bounded read) was reviewed by security-reviewer: it closed only that path. Two variants
+  remained:
+  - a member whose declared size lies, with a CRC matching the shortened text, passes zipfile
+    and is inflated whole later by openpyxl;
+  - bzip2 and LZMA members inflate without any limit inside zipfile itself.
+- Final fix: a new module, app/ingestion/xlsx_archive.py, which validate.py calls.
+  - The central-directory caps are checked first.
+  - Only stored or deflated, unencrypted parts are accepted (flag bits 0x01, 0x20 and 0x40 are
+    refused).
+  - No two parts may share compressed bytes. Otherwise thousands of directory entries could
+    point at the same 5 MB and multiply the inflate work. This was found by the second
+    security review.
+  - [Content_Types].xml and xl/_rels/workbook.xml.rels are capped at 1 MB. The sharedStrings,
+    styles and workbook parts must have their standard names, because openpyxl finds them by
+    content type and a renamed part would escape its cap.
+  - Every other part is capped at 5 MB, except plain worksheets, which openpyxl streams. A
+    plain worksheet is xl/worksheets/<name>.xml, named by an internal relationship whose type is
+    exactly a worksheet URI (transitional or strict), and named by no other relationship. A
+    workbook with any chartsheet exempts nothing, because openpyxl parses chartsheets and their
+    drawings whole. Before this, docProps/core.xml or a chartsheet was limited only by the
+    100 MB total. The third security review found four bypasses of a looser first rule.
+  - Every part is inflated in 64 KiB steps from its local header and must give exactly its
+    declared size and CRC. With that, the sizes the caps rely on are true when openpyxl reads
+    the parts. zipfile's own open and read are not used.
+  - An empty deflated part with no data is accepted, as zipfile does.
+  - xlsx_reader also maps zlib and EOF errors to 400 invalid_file. RuntimeError is not caught,
+    so real bugs are not hidden.
+  - Cost: check_upload on the 1.4 MB demo XLSX takes 0.03 s.
+- Parsing [Content_Types].xml and the workbook rels uses xml.etree with a justified noqa S314. openpyxl parses the
+  same part with the same parser, the part is at most 1 MB, and the expat amplification limits
+  are pinned by a test. defusedxml was not added (it would be a new dependency).
+- Tests: 34 new archive tests in tests/test_ingestion.py, covering bombs, lying sizes, other
+  compression methods, flags, corrupt data, renamed parts, shared bytes, part caps, worksheet
+  exemption bypasses and empty parts. Fast suite: 327 passed.
+- Security review (security-reviewer), four rounds on this branch:
+  - Round 1: the first fix left the lying-size and bzip2/LZMA variants open.
+  - Round 2: those were closed. New: shared compressed bytes (high), whole-read parts
+    capped only by the total (high), empty deflated parts refused (low), and RuntimeError
+    caught too broadly (low).
+  - Round 3: worksheet-exemption bypasses (4 high).
+  - Final round: 0 high, 0 medium, 2 low. One low is TD-035 (chartsheet refusal message, no
+    log line for part-name refusals). The other is accepted: check_upload stays outside the
+    parse slot, because inflate input is bounded by the upload size and output by 100 MB.
+- M5 fixed: needs_confirmation is false once a column has a confirmed_role (repository
+  DatasetColumn). Test: tests/test_datasets_api.py.
+- L1 fixed: the delete_dataset docstring now matches the commit-then-delete-files order.
+- Recorded in docs/tech-debt.md, due before the Phase 4 tools:
+  - TD-009 narrowed (readiness review M3: version-level reads and ownership-checked
+    conversation and run inserts);
+  - new TD-024 (M1, thousands separators read as decimal commas in TSV and XLSX text);
+  - new TD-025 (M2, integer IDs of 2^53 or more lose precision);
+  - new TD-026 to TD-034 (L2 to L10).
+- Owner's manual checks on the published site (2026-12-06):
+  - A 12.7 MB CSV was rejected with "The file is too large." (413) and no dataset was created.
+    The development database still holds 1 dataset and 2 Storage objects, with no orphans
+    (supabase-dev).
+  - demo_retail_messy.xlsx (20,281 x 13) took about 12 s end to end on Render, with the
+    server already awake. This is inside the 15 s NFR. M4 is closed. The 2,000,000-cell
+    worst case (8.3 s to profile on the development PC) was not measured on Render.
+- Phase 3 checklist: all 7 items passed (see docs/STATUS.md). The readiness review's H1 is
+  fixed on this branch; Phase 3 is complete once it is merged.

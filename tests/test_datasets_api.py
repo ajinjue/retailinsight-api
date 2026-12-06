@@ -631,6 +631,36 @@ def test_patch_columns_sets_clears_and_keeps_fields(api: Api) -> None:
     assert persisted["payment_method"]["confirmed_role"] == "attribute"
 
 
+def test_a_confirmed_role_no_longer_needs_confirmation(api: Api) -> None:
+    dataset_id = api.uploaded()
+    url = f"/api/datasets/{dataset_id}/columns"
+    headers = api.auth(api.owner)
+
+    def payment_method(response: Any) -> dict[str, Any]:
+        assert response.status_code == 200, response.text
+        return next(c for c in response.json()["columns"] if c["column_name"] == "payment_method")
+
+    profile_url = f"/api/datasets/{dataset_id}/profile"
+    before = payment_method(api.client.get(profile_url, headers=headers))
+    assert before["role_confidence"] < 0.8
+    assert before["needs_confirmation"] is True
+
+    body = {"columns": [{"column_name": "payment_method", "confirmed_role": "attribute"}]}
+    assert (
+        payment_method(api.client.patch(url, json=body, headers=headers))["needs_confirmation"]
+        is False
+    )
+    assert (
+        payment_method(api.client.get(profile_url, headers=headers))["needs_confirmation"] is False
+    )
+
+    body = {"columns": [{"column_name": "payment_method", "confirmed_role": None}]}
+    assert (
+        payment_method(api.client.patch(url, json=body, headers=headers))["needs_confirmation"]
+        is True
+    )
+
+
 @pytest.mark.parametrize(
     "body",
     [

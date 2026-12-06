@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import zipfile
+import zlib
 from collections.abc import Iterator
 from typing import Any
 from xml.etree.ElementTree import ParseError
@@ -26,7 +27,19 @@ from app.ingestion.table import RawTable, ReadLimits, SourceInfo
 # and no sheet may make the reader walk more than this many empty rows in total.
 END_AFTER_BLANK_ROWS = 10_000
 MAX_BLANK_ROWS = 50_000
-_READ_ERRORS = (InvalidFileException, zipfile.BadZipFile, KeyError, ParseError, OSError, ValueError)
+# validate.check_upload refuses encrypted, non-deflate (unknown-method) and corrupt members
+# first; the zlib and EOF errors are kept so anything it misses is still a 400. RuntimeError is
+# not caught: it would hide real bugs (encrypted parts are refused up front).
+_READ_ERRORS = (
+    InvalidFileException,
+    zipfile.BadZipFile,
+    KeyError,
+    ParseError,
+    OSError,
+    ValueError,
+    zlib.error,
+    EOFError,
+)
 
 
 def _blank(value: Any) -> bool:

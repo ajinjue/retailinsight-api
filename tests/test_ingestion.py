@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import io
 import json
+import struct
+import warnings
 import zipfile
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +27,7 @@ from app.ingestion.csv_reader import decode, detect_delimiter, read_csv
 from app.ingestion.filenames import dataset_name, extension_of, safe_filename
 from app.ingestion.headers import column_names
 from app.ingestion.table import RawTable, SourceInfo
-from app.ingestion.validate import check_upload
+from app.ingestion.validate import MB, check_upload
 from app.ingestion.xlsx_reader import read_xlsx
 from app.profiling import profile_table
 from app.schemas.datasets import DatasetProfile
@@ -514,6 +517,329 @@ _VALID_PARTS = {"[Content_Types].xml": b"<Types/>", "xl/workbook.xml": b"<workbo
 def test_xlsx_archive_checks(data: bytes, message: str, settings: Settings) -> None:
     with pytest.raises(InvalidFileError, match=message):
         check_upload("book.xlsx", data, settings)
+
+
+# ----- zip bombs and lying archives (Phase 3 readiness review H1 and its security review) -----
+
+_LOCAL_FIELDS = {
+    "flags": (6, "<H"),
+    "method": (8, "<H"),
+    "crc": (14, "<I"),
+    "csize": (18, "<I"),
+    "size": (22, "<I"),
+}
+_CENTRAL_FIELDS = {
+    "flags": (8, "<H"),
+    "method": (10, "<H"),
+    "crc": (16, "<I"),
+    "csize": (20, "<I"),
+    "size": (24, "<I"),
+    "offset": (42, "<I"),
+}
+
+
+def _patch_member(data: bytes, name: str, **fields: int) -> bytes:
+    """Rewrite header fields of member `name` in both its local and central records."""
+    patched = bytearray(data)
+    for signature, name_at, layout in (
+        (b"PK\x03\x04", 26, _LOCAL_FIELDS),
+        (b"PK\x01\x02", 28, _CENTRAL_FIELDS),
+    ):
+        at = patched.find(signature)
+        while at != -1:
+            name_len = struct.unpack_from("<H", patched, at + name_at)[0]
+            start = at + name_at + (4 if signature == b"PK\x03\x04" else 18)
+            if patched[start : start + name_len] == name.encode():
+                for field, value in fields.items():
+                    offset, fmt = layout[field]
+                    struct.pack_into(fmt, patched, at + offset, value)
+            at = patched.find(signature, at + 4)
+    return bytes(patched)
+
+
+def _no_decompression(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*args: object, **kwargs: object) -> None:
+        raise AssertionError("zipfile decompressed a member")
+
+    monkeypatch.setattr(zipfile.ZipFile, "open", fail)
+    monkeypatch.setattr(zipfile.ZipFile, "read", fail)
+
+
+_BIG_TYPES = b"<Types>" + b" " * 2 * MB + b"</Types>"
+
+
+def test_content_types_bomb_is_refused_before_any_member_is_decompressed(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bomb = _zip_of({**_VALID_PARTS, "[Content_Types].xml": _BIG_TYPES})
+    assert len(bomb) < 64 * 1024  # 2 MB of XML deflates to a few kB
+    _no_decompression(monkeypatch)
+    with pytest.raises(InvalidFileError, match="too much text"):
+        check_upload("book.xlsx", bomb, settings)
+
+
+@pytest.mark.parametrize("name", ["[Content_Types].xml", "xl/workbook.xml", "docProps/core.xml"])
+def test_member_that_lies_about_its_size_with_a_matching_crc_is_refused(
+    name: str, settings: Settings
+) -> None:
+    # The declared size and CRC describe only the first bytes; the stream inflates to 2 MB.
+    # zipfile would accept it (it truncates to the declared size), and openpyxl would then
+    # inflate the whole stream when it reads the part.
+    head = b"<Types/>" if name == "[Content_Types].xml" else b"<x/>"
+    parts = {**_VALID_PARTS, "docProps/core.xml": b"<x/>", name: head + b" " * 2 * MB}
+    liar = _patch_member(_zip_of(parts), name, size=len(head), crc=zlib.crc32(head))
+    with zipfile.ZipFile(io.BytesIO(liar)) as archive:
+        assert archive.getinfo(name).file_size == len(head)
+        with archive.open(name) as part:
+            assert part.read() == head  # zipfile alone does not notice
+    with pytest.raises(InvalidFileError, match="not a valid .xlsx"):
+        check_upload("book.xlsx", liar, settings)
+
+
+def test_member_that_claims_more_than_it_holds_is_refused(settings: Settings) -> None:
+    data = _zip_of(_VALID_PARTS)
+    liar = _patch_member(data, "xl/workbook.xml", size=len(b"<workbook/>") + 1)
+    with pytest.raises(InvalidFileError, match="not a valid .xlsx"):
+        check_upload("book.xlsx", liar, settings)
+
+
+@pytest.mark.parametrize("method", [zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA])
+def test_members_compressed_other_than_deflate_are_refused_unopened(
+    method: int, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml", b"<Types/>", compress_type=method)
+        archive.writestr("xl/workbook.xml", b"<workbook/>")
+    _no_decompression(monkeypatch)
+    with pytest.raises(InvalidFileError, match="not a valid .xlsx"):
+        check_upload("book.xlsx", out.getvalue(), settings)
+
+
+@pytest.mark.parametrize("flags", [0x01, 0x20, 0x40])
+def test_encrypted_or_patched_members_are_refused(flags: int, settings: Settings) -> None:
+    data = _patch_member(_zip_of(_VALID_PARTS), "xl/workbook.xml", flags=flags)
+    with pytest.raises(InvalidFileError, match="not a valid .xlsx"):
+        check_upload("book.xlsx", data, settings)
+
+
+def test_unknown_compression_method_is_refused(settings: Settings) -> None:
+    data = _patch_member(_zip_of(_VALID_PARTS), "xl/workbook.xml", method=99)
+    with pytest.raises(InvalidFileError, match="not a valid .xlsx"):
+        check_upload("book.xlsx", data, settings)
+
+
+@pytest.mark.parametrize("garbage", [b"\xff" * 8, b"\x00" * 8])
+def test_corrupt_deflate_data_is_invalid_not_a_crash(garbage: bytes, settings: Settings) -> None:
+    content = b"<workbook>" + b"w" * 200 + b"</workbook>"
+    data = bytearray(_zip_of({**_VALID_PARTS, "xl/workbook.xml": content}))
+    at = data.find(b"PK\x03\x04")
+    while data[at + 30 : at + 30 + 15] != b"xl/workbook.xml":
+        at = data.find(b"PK\x03\x04", at + 4)
+    start = at + 30 + 15 + struct.unpack_from("<H", data, at + 28)[0]
+    data[start : start + len(garbage)] = garbage
+    with pytest.raises(InvalidFileError, match="not a valid .xlsx"):
+        check_upload("book.xlsx", bytes(data), settings)
+
+
+@pytest.mark.parametrize(
+    ("part", "content_type"),
+    [
+        (
+            "/xl/s.xml",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml",
+        ),
+        ("/xl/st.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"),
+        (
+            "/xl/wb.xml",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
+        ),
+    ],
+)
+def test_parts_loaded_whole_must_have_their_standard_names(
+    part: str, content_type: str, settings: Settings
+) -> None:
+    # openpyxl finds these parts through [Content_Types].xml, so a renamed shared-strings part
+    # would escape its 20 MB cap.
+    types = (
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        f'<Override PartName="{part}" ContentType="{content_type}"/></Types>'
+    ).encode()
+    data = _zip_of({**_VALID_PARTS, "[Content_Types].xml": types, part.lstrip("/"): b"<x/>"})
+    with pytest.raises(InvalidFileError, match="not a valid .xlsx"):
+        check_upload("book.xlsx", data, settings)
+
+
+def test_content_types_that_are_not_xml_are_refused(settings: Settings) -> None:
+    data = _zip_of({**_VALID_PARTS, "[Content_Types].xml": b"<Types>"})
+    with pytest.raises(InvalidFileError, match="not a valid .xlsx"):
+        check_upload("book.xlsx", data, settings)
+
+
+def test_every_duplicate_or_case_variant_entry_is_capped(settings: Settings) -> None:
+    out = io.BytesIO()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)  # zipfile warns about the duplicate name
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("[Content_Types].xml", _BIG_TYPES)  # zipfile would return the last
+            archive.writestr("[Content_Types].xml", b"<Types/>")
+            archive.writestr("xl/workbook.xml", b"<workbook/>")
+    with pytest.raises(InvalidFileError, match="too much text"):
+        check_upload("book.xlsx", out.getvalue(), settings)
+    variant = _zip_of({**_VALID_PARTS, "[CONTENT_TYPES].XML": _BIG_TYPES})
+    with pytest.raises(InvalidFileError, match="too much text"):
+        check_upload("book.xlsx", variant, settings)
+
+
+def test_content_types_at_the_limit_passes(settings: Settings) -> None:
+    content_types = b"<Types" + b" " * (MB - 8) + b"/>"
+    assert len(content_types) == MB
+    data = _zip_of({**_VALID_PARTS, "[Content_Types].xml": content_types})
+    assert check_upload("book.xlsx", data, settings).file_type == "xlsx"
+
+
+def test_entries_sharing_compressed_bytes_are_refused(settings: Settings) -> None:
+    # Thousands of directory entries pointing at the same bytes would multiply the inflate work.
+    parts = {**_VALID_PARTS, "docProps/a.xml": b"<x/>", "docProps/b.xml": b"<x/>"}
+    data = _zip_of(parts)
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        offset_a = archive.getinfo("docProps/a.xml").header_offset
+    # b's entry now points at a's identical bytes: same size and CRC, so only sharing betrays it.
+    same_offset = _central_only(data, "docProps/b.xml", offset=offset_a)
+    with pytest.raises(InvalidFileError, match="not a valid .xlsx"):
+        check_upload("book.xlsx", same_offset, settings)
+    overlapping = _central_only(data, "[Content_Types].xml", csize=len(data) // 2)
+    with pytest.raises(InvalidFileError, match="not a valid .xlsx"):
+        check_upload("book.xlsx", overlapping, settings)
+
+
+def _central_only(data: bytes, name: str, **fields: int) -> bytes:
+    """Rewrite fields of member `name` in the central directory only."""
+    patched = bytearray(data)
+    at = patched.find(b"PK")
+    while at != -1:
+        name_len = struct.unpack_from("<H", patched, at + 28)[0]
+        if patched[at + 46 : at + 46 + name_len] == name.encode():
+            for field, value in fields.items():
+                offset, fmt = _CENTRAL_FIELDS[field]
+                struct.pack_into(fmt, patched, at + offset, value)
+        at = patched.find(b"PK", at + 4)
+    return bytes(patched)
+
+
+_RELS_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+_STRICT_SHEET = "http://purl.oclc.org/ooxml/officeDocument/relationships/worksheet"
+_Rel = tuple[str, str] | tuple[str, str, str]  # (kind or full type URI, target[, target mode])
+
+
+def _workbook_rels(*relationships: _Rel) -> bytes:
+    body = ""
+    for i, rel in enumerate(relationships, start=1):
+        kind, target = rel[0], rel[1]
+        uri = kind if "://" in kind else f"{_RELS_NS}/{kind}"
+        mode = f' TargetMode="{rel[2]}"' if len(rel) == 3 else ""
+        body += f'<Relationship Id="rId{i}" Type="{uri}" Target="{target}"{mode}/>'
+    return (
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        f"{body}</Relationships>"
+    ).encode()
+
+
+_BIG_PART = b"<a>" + b" " * (5 * MB) + b"</a>"
+
+
+def _with_big_part(name: str, *relationships: _Rel, **extra: bytes) -> bytes:
+    return _zip_of(
+        {
+            **_VALID_PARTS,
+            "xl/_rels/workbook.xml.rels": _workbook_rels(*relationships),
+            name: _BIG_PART,
+            **extra,
+        }
+    )
+
+
+@pytest.mark.parametrize("sheet_type", ["worksheet", _STRICT_SHEET])
+def test_declared_worksheets_are_streamed_so_not_capped(
+    sheet_type: str, settings: Settings
+) -> None:
+    data = _with_big_part("xl/worksheets/sheet1.xml", (sheet_type, "worksheets/sheet1.xml"))
+    assert check_upload("book.xlsx", data, settings).file_type == "xlsx"
+
+
+def test_parts_read_whole_are_capped(settings: Settings) -> None:
+    big_core = _zip_of({**_VALID_PARTS, "docProps/core.xml": _BIG_PART})
+    with pytest.raises(InvalidFileError, match="too much text"):
+        check_upload("book.xlsx", big_core, settings)
+
+
+_SHEET1 = ("worksheet", "worksheets/sheet1.xml")
+_CHARTSHEET_RELS = _workbook_rels(("drawing", "../worksheets/sheet1.xml"))
+
+
+@pytest.mark.parametrize(
+    ("big", "relationships", "extra"),
+    [
+        # openpyxl parses a chartsheet whole, whatever its path
+        ("xl/worksheets/sheet1.xml", (("chartsheet", "worksheets/sheet1.xml"),), {}),
+        ("xl/worksheets/sheet1.xml", (_SHEET1, ("chartsheet", "/xl/worksheets/sheet1.xml")), {}),
+        # not declared at all
+        ("xl/worksheets/sheet1.xml", (("worksheet", "worksheets/sheet2.xml"),), {}),
+        # parts openpyxl reads whole by fixed name, declared as worksheets
+        ("docProps/core.xml", (("worksheet", "/docProps/core.xml"),), {}),
+        ("xl/theme/theme1.xml", (("worksheet", "theme/theme1.xml"),), {}),
+        (
+            "xl/worksheets/_rels/sheet1.xml.rels",
+            (("worksheet", "worksheets/_rels/sheet1.xml.rels"),),
+            {},
+        ),
+        # openpyxl spots chartsheets with a substring test on the type
+        (
+            "xl/worksheets/sheet1.xml",
+            (("http://x/chartsheet/relationships/worksheet", "worksheets/sheet1.xml"),),
+            {},
+        ),
+        # openpyxl uses an external target as written
+        (
+            "xl/worksheets/sheet1.xml",
+            (_SHEET1, ("chartsheet", "xl/worksheets/sheet1.xml", "External")),
+            {},
+        ),
+        # a chartsheet's drawing pointing at the worksheet would be parsed whole
+        (
+            "xl/worksheets/sheet1.xml",
+            (_SHEET1, ("chartsheet", "chartsheets/sheet1.xml")),
+            {
+                "xl/chartsheets/sheet1.xml": b"<chartsheet/>",
+                "xl/chartsheets/_rels/sheet1.xml.rels": _CHARTSHEET_RELS,
+            },
+        ),
+    ],
+)
+def test_a_large_part_not_plainly_a_worksheet_is_capped(
+    big: str, relationships: tuple[_Rel, ...], extra: dict[str, bytes], settings: Settings
+) -> None:
+    with pytest.raises(InvalidFileError, match="too much text"):
+        check_upload("book.xlsx", _with_big_part(big, *relationships, **extra), settings)
+
+
+def test_empty_deflated_part_without_data_is_accepted(settings: Settings) -> None:
+    data = _zip_of({**_VALID_PARTS, "docProps/empty.xml": b""})
+    data = _patch_member(data, "docProps/empty.xml", csize=0)
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        assert archive.read("docProps/empty.xml") == b""
+    assert check_upload("book.xlsx", data, settings).file_type == "xlsx"
+
+
+def test_stored_members_are_checked_too(settings: Settings) -> None:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as archive:
+        for name, content in _VALID_PARTS.items():
+            archive.writestr(name, content)
+    assert check_upload("book.xlsx", out.getvalue(), settings).file_type == "xlsx"
+    liar = _patch_member(out.getvalue(), "xl/workbook.xml", size=3)
+    with pytest.raises(InvalidFileError, match="not a valid .xlsx"):
+        check_upload("book.xlsx", liar, settings)
 
 
 def test_minimal_valid_archive_passes_the_upload_check(settings: Settings) -> None:
