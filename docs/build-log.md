@@ -574,4 +574,12 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   - new TD-024 (M1, thousands separators read as decimal commas in TSV and XLSX text);
   - new TD-025 (M2, integer IDs of 2^53 or more lose precision);
   - new TD-026 to TD-034 (L2 to L10).
-  - M4 (upload time on Render) waits for the owner's measurement.
+- Owner's manual checks on the published site (2026-12-06):
+  - A 12.7 MB CSV was rejected with "The file is too large." (413) and no dataset was created.
+    The development database still holds 1 dataset and 2 Storage objects, with no orphans
+    (supabase-dev).
+  - demo_retail_messy.xlsx (20,281 x 13) took about 12 s end to end on Render, with the
+    server already awake. This is inside the 15 s NFR. M4 is closed. The 2,000,000-cell
+    worst case (8.3 s to profile on the development PC) was not measured on Render.
+- Phase 3 checklist: all 7 items passed (see docs/STATUS.md). The readiness review's H1 is
+  fixed on this branch; Phase 3 is complete once it is merged.
