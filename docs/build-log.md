@@ -643,3 +643,25 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
     test_storage.py and the db-marked suites.
 - Checks: ruff, mypy, fast suite (384 passed after the review fixes), coverage 96.6% overall
   (profiling 97.1%), check_completeness ok, openapi.json unchanged, fingerprints unchanged.
+
+## 2026-12-07 - TD-024 rule changed: ambiguous comma columns are read by their source (branch fix/pre-phase-4)
+- The owner changed the 2026-12-06 rule. Ambiguous columns no longer stay text.
+- Clear evidence still decides first:
+  - a "." or several comma groups ("1,234.50", "12,345,678") mean thousands;
+  - a fraction that is not 3 digits ("12,5") means a decimal comma;
+  - values that fit neither reading ("1,234.50" next to "12,5") stay text, as before.
+- A column that still fits both readings (only "1,234"-style values and whole numbers) is read
+  by its source:
+  - a semicolon-delimited CSV reads it as decimal commas: "1,234" / "2,345" / "12,500" become
+    1.234 / 2.345 / 12.5;
+  - a comma- or tab-delimited CSV and XLSX text cells read it as thousands: the same values
+    become 1234 / 2345 / 12500.
+- Either way the column gets an info warning naming the reading used, with the
+  convert_to_numeric suggestion so the user can change it.
+- The warning reuses the existing decimal_comma code, and only the message names the reading.
+  A new WarningCode would change openapi.json and the frontend types, and the schema is
+  additive-only (TD-033).
+- Fingerprints: unchanged. All 12 fixture profiles are still byte-identical to main.
+- Tests: the two "stays text" tests were replaced by source-dependent tests in
+  tests/test_ingestion.py, covering CSV, TSV, XLSX text and semicolon CSV, with and without
+  whole numbers in the column.

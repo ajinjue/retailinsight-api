@@ -5,11 +5,11 @@ XLSX files holding the same values get the same types. A column gets a typed rep
 only when every non-empty value parses; partial matches stay text and raise a quality warning
 with the cleaning step that fixes them (PRD 10.8).
 
-Numbers with commas are read only when the whole column fits exactly one reading, whatever the
-file type or delimiter: thousands separators ("1,234,567", "1,234.50") or decimal commas
-("12,5", "1.234,50"). A column that fits both (only "1,234"-like values and whole numbers) stays
-text with a convert_to_numeric suggestion, so a thousands separator is never read as a decimal
-comma (TD-024). Whole numbers are parsed from their text, never through float; integers of 16
+Numbers with commas: clear evidence picks thousands separators ("1,234,567", "1,234.50") or
+decimal commas ("12,5", "1.234,50"). A column that fits both (only "1,234"-like values and whole
+numbers) is read by its source, decimal commas for a semicolon CSV and thousands otherwise, with
+an info warning and a convert_to_numeric suggestion. Values that fit neither stay text (TD-024).
+Whole numbers are parsed from their text, never through float; integers of 16
 or more digits, and numbers with leading zeros, stay text so they can be identifiers (TD-025).
 """
 
@@ -140,8 +140,46 @@ def _numeric_column(name: str, text: pd.Series, stripped: pd.Series) -> TypedCol
     return TypedColumn("decimal", full, warnings)
 
 
-def _comma_numbers(name: str, text: pd.Series, stripped: pd.Series) -> TypedColumn | None:
-    """Numbers written with commas, if every value fits exactly one reading (TD-024)."""
+def _ambiguous_warning(name: str, count: int, reading: str) -> QualityWarning:
+    return QualityWarning(
+        code="decimal_comma",
+        severity="info",
+        column=name,
+        count=count,
+        message=(
+            f"Values like 1,234 could use a decimal comma or a thousands separator; they were "
+            f"read with {reading}, based on the file format. Convert the column if that is wrong."
+        ),
+        suggestion="convert_to_numeric",
+    )
+
+
+def _as_thousands(name: str, text: pd.Series, stripped: pd.Series) -> TypedColumn | None:
+    ungrouped = stripped.str.replace(",", "", regex=False)
+    if bool(ungrouped.str.fullmatch(_LONG_INTEGER).any()):
+        return None
+    return _numeric_column(name, text, ungrouped)
+
+
+def _as_decimal_comma(name: str, text: pd.Series, stripped: pd.Series) -> TypedColumn:
+    converted = stripped.str.replace(r"[. \u00a0\u202f]", "", regex=True).str.replace(",", ".")
+    column = _numeric_column(name, text, converted)
+    column.inferred_type = "decimal"
+    column.values = column.values.astype(float)
+    return column
+
+
+def _comma_numbers(
+    name: str, text: pd.Series, stripped: pd.Series, delimiter: str | None
+) -> TypedColumn | None:
+    """Numbers written with commas (TD-024).
+
+    Clear evidence decides first: a "." or several comma groups ("12,345,678") mean thousands,
+    a fraction that is not 3 digits ("12,5") means a decimal comma. A column that still fits
+    both readings (only "1,234"-like values and whole numbers) is read by its source: a
+    semicolon-delimited CSV as decimal commas, anything else as thousands, with an info
+    warning naming the reading. Values that fit neither reading stay text.
+    """
     if not bool(stripped.str.contains(",", regex=False).any()):
         return None
     comma = stripped.str.fullmatch(_DECIMAL_COMMA)
@@ -149,18 +187,20 @@ def _comma_numbers(name: str, text: pd.Series, stripped: pd.Series) -> TypedColu
     grouped = stripped.str.fullmatch(_THOUSANDS) | stripped.str.fullmatch(_PLAIN_NUMBER)
     thousands = bool(grouped.all())
     if decimal_comma and thousands:
-        return None  # "1,234" could be either: left as text, flagged by the caller
+        count = int(comma.sum())
+        if delimiter == ";":
+            column = _as_decimal_comma(name, text, stripped)
+            column.warnings.append(_ambiguous_warning(name, count, "a decimal comma"))
+            return column
+        ungrouped = _as_thousands(name, text, stripped)
+        if ungrouped is not None:
+            ungrouped.warnings.append(_ambiguous_warning(name, count, "thousands separators"))
+        return ungrouped
     if thousands:
-        ungrouped = stripped.str.replace(",", "", regex=False)
-        if bool(ungrouped.str.fullmatch(_LONG_INTEGER).any()):
-            return None
-        return _numeric_column(name, text, ungrouped)
+        return _as_thousands(name, text, stripped)
     if not decimal_comma:
         return None
-    converted = stripped.str.replace(r"[. \u00a0\u202f]", "", regex=True).str.replace(",", ".")
-    column = _numeric_column(name, text, converted)
-    column.inferred_type = "decimal"
-    column.values = column.values.astype(float)
+    column = _as_decimal_comma(name, text, stripped)
     column.warnings.append(
         QualityWarning(
             code="decimal_comma",
@@ -321,7 +361,7 @@ def infer_column(name: str, raw: pd.Series, delimiter: str | None = None) -> Typ
     if not bool(identifier_like.any()):
         if bool(_numbers(stripped).notna().all()):
             return _numeric_column(name, text, stripped)
-        converted = _comma_numbers(name, text, stripped)
+        converted = _comma_numbers(name, text, stripped, delimiter)
         if converted is not None:
             return converted
     dates = _full_date_column(name, text, stripped, delimiter)

@@ -231,14 +231,6 @@ def test_long_text_fixture_parses(settings: Settings) -> None:
     assert all(len(str(v)) <= 100 for c in profile.columns for v in c.sample_values)
 
 
-def test_ambiguous_decimal_comma_stays_text(settings: Settings) -> None:
-    profile = csv_profile('id,amount\n1,"1,234"\n2,"5,678"\n', settings)
-    amount = column(profile, "amount")
-    assert amount.inferred_type in ("category", "string")
-    warning = next(w for w in profile.warnings if w.column == "amount")
-    assert (warning.code, warning.suggestion) == ("decimal_comma", "convert_to_numeric")
-
-
 def test_decimal_comma_with_thousands_separator(settings: Settings) -> None:
     profile = csv_profile("id;amount\n1;1.234,50\n2;12,25\n3;7\n", settings)
     assert column(profile, "amount").numeric.sum == 1253.75
@@ -927,15 +919,38 @@ def _typed(kind: str, name: str, values: list[object], settings: Settings) -> tu
     return column(profiled.profile, name), profiled
 
 
+@pytest.mark.parametrize(
+    ("kind", "numbers", "reading"),
+    [
+        ("csv", [1234, 2345, 12500], "thousands separators"),
+        ("tsv", [1234, 2345, 12500], "thousands separators"),
+        ("xlsx", [1234, 2345, 12500], "thousands separators"),
+        ("semicolon", [1.234, 2.345, 12.5], "a decimal comma"),
+    ],
+)
+def test_ambiguous_commas_are_read_by_the_source(
+    kind: str, numbers: list[float], reading: str, settings: Settings
+) -> None:
+    amount, profiled = _typed(kind, "amount", ["1,234", "2,345", "12,500"], settings)
+    assert amount.inferred_type == ("decimal" if kind == "semicolon" else "integer")
+    assert list(profiled.frame["amount"]) == numbers
+    warning = next(w for w in profiled.profile.warnings if w.column == "amount")
+    assert (warning.code, warning.severity, warning.suggestion) == (
+        "decimal_comma",
+        "info",
+        "convert_to_numeric",
+    )
+    assert warning.count == 3
+    assert reading in warning.message
+
+
 @pytest.mark.parametrize("kind", FORMATS)
-def test_thousands_separator_alone_is_ambiguous_and_stays_text(
+def test_ambiguous_commas_with_whole_numbers_follow_the_source(
     kind: str, settings: Settings
 ) -> None:
-    amount, profiled = _typed(kind, "amount", ["1,234", "5,678", "12"], settings)
-    assert amount.inferred_type in ("category", "string")
-    assert list(profiled.frame["amount"]) == ["1,234", "5,678", "12"]  # never 1.234
-    warning = next(w for w in profiled.profile.warnings if w.column == "amount")
-    assert (warning.code, warning.suggestion) == ("decimal_comma", "convert_to_numeric")
+    _, profiled = _typed(kind, "amount", ["1,234", "12"], settings)
+    expected_values = [1.234, 12.0] if kind == "semicolon" else [1234, 12]
+    assert list(profiled.frame["amount"]) == expected_values
 
 
 @pytest.mark.parametrize("kind", FORMATS)
