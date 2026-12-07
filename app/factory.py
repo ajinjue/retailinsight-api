@@ -19,6 +19,7 @@ from app.config import Settings, get_settings
 from app.db import Database
 from app.db.probe import DatabaseProbe
 from app.errors import register_error_handlers
+from app.frames import FrameCache
 from app.ingestion.validate import MB
 from app.observability import REQUEST_ID_HEADER, RequestContextMiddleware, configure_logging
 from app.storage import StorageClient
@@ -50,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.database_probe = DatabaseProbe(settings)
     app.state.token_verifier = TokenVerifier(settings)
     app.state.storage = StorageClient(settings)  # no connection until the first call
+    app.state.frame_cache = FrameCache()  # a few parsed versions (Render has 512 MB)
 
     register_error_handlers(app)
     # Added first = innermost. CORS is outermost so error responses carry CORS headers too.
