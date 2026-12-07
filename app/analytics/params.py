@@ -7,8 +7,12 @@ and date formatting belong to app/presentation.
 
 Date presets work on calendar dates, so a daylight-saving change cannot shift a period. They
 resolve against the anchor date: by default the latest date in the dataset's date column, or
-today in the business time zone. An unknown time zone falls back to FALLBACK_TIME_ZONE with a
-warning.
+today in the business time zone. An unknown time zone falls back to FALLBACK_TIME_ZONE
+(America/Toronto, the database default for business_profiles.timezone) with a warning.
+
+Text filters (category and string columns) ignore case and surrounding spaces: eq, neq, in and
+not_in compare trimmed, case-folded values, so "toronto" matches "Toronto" and " Toronto ";
+contains is a case-insensitive literal. Missing values never match any filter.
 """
 
 from __future__ import annotations
@@ -31,7 +35,7 @@ from app.schemas.datasets import ColumnRole, DatasetColumn
 MAX_FILTERS = 5
 MAX_LIST_VALUES = 100
 MAX_LAST_N_DAYS = 3660
-FALLBACK_TIME_ZONE = "UTC"
+FALLBACK_TIME_ZONE = "America/Toronto"  # the business_profiles.timezone default
 _NAME_IN_MESSAGE = 100
 # Control, format, surrogate and line/paragraph separator characters never reach a message.
 _HIDDEN = frozenset({"Cc", "Cf", "Cs", "Zl", "Zp"})
@@ -264,7 +268,12 @@ def _text_value(value: FilterScalar, name: str) -> str:
     return value if isinstance(value, str) else str(value)
 
 
-def _coerce(value: FilterScalar, column: DatasetColumn, zone: ZoneInfo) -> Any:
+def _fold(text: str, op: FilterOp) -> str:
+    """Text as text filters compare it: case-folded, and trimmed except for contains."""
+    return text.casefold() if op == "contains" else text.strip().casefold()
+
+
+def _coerce(value: FilterScalar, column: DatasetColumn, zone: ZoneInfo, op: FilterOp) -> Any:
     name = _quoted(column.column_name)
     kind = column.inferred_type
     if kind in _NUMERIC:
@@ -275,7 +284,7 @@ def _coerce(value: FilterScalar, column: DatasetColumn, zone: ZoneInfo) -> Any:
         return _datetime_value(value, name, zone)
     if kind == "boolean":
         return _boolean_value(value, name)
-    return _text_value(value, name)
+    return _fold(_text_value(value, name), op)
 
 
 def validate_filters(
@@ -299,20 +308,20 @@ def validate_filters(
                 f"Invalid parameters: column {name} is {kind}; contains needs a text column."
             )
         if isinstance(item.value, list):
-            value: Any = tuple(_coerce(v, column, zone) for v in item.value)
+            value: Any = tuple(_coerce(v, column, zone, item.op) for v in item.value)
             if item.op == "between" and value[0] > value[1]:
                 raise ParameterError(
                     f"Invalid parameters: column {name} needs between [low, high] with low <= high."
                 )
         else:
-            value = _coerce(item.value, column, zone)
+            value = _coerce(item.value, column, zone, item.op)
             if item.op == "contains" and not value:
                 raise ParameterError(f"Invalid parameters: column {name} needs text to look for.")
         resolved.append(ResolvedFilter(column.column_name, item.op, kind, value))
     return resolved
 
 
-def _comparable(series: pd.Series, kind: str) -> pd.Series:
+def _comparable(series: pd.Series, kind: str, op: FilterOp) -> pd.Series:
     """The column in the form its coerced filter values compare with; missing stays missing."""
     if kind in _NUMERIC:
         numbers = pd.to_numeric(series, errors="coerce").astype(float)
@@ -321,7 +330,8 @@ def _comparable(series: pd.Series, kind: str) -> pd.Series:
         return pd.to_datetime(series, errors="coerce")
     if kind == "boolean":
         return series.astype("boolean")
-    return series.astype("string")
+    text = series.astype("string")
+    return text.str.casefold() if op == "contains" else text.str.strip().str.casefold()
 
 
 _OPERATORS: dict[str, Callable[[pd.Series, Any], pd.Series]] = {
@@ -334,7 +344,7 @@ _OPERATORS: dict[str, Callable[[pd.Series, Any], pd.Series]] = {
     "lt": lambda s, v: s < v,
     "lte": lambda s, v: s <= v,
     "between": lambda s, v: (s >= v[0]) & (s <= v[1]),
-    "contains": lambda s, v: s.str.contains(v, case=False, regex=False),
+    "contains": lambda s, v: s.str.contains(v, regex=False),  # both sides case-folded
 }
 
 
@@ -346,7 +356,7 @@ def filter_mask(frame: pd.DataFrame, filters: Sequence[ResolvedFilter]) -> pd.Se
     """Rows matching every filter. A missing value never matches, whatever the operator."""
     mask = pd.Series(True, index=frame.index, dtype=bool)
     for item in filters:
-        values = _comparable(frame[item.column], item.inferred_type)
+        values = _comparable(frame[item.column], item.inferred_type, item.op)
         present = values.notna().to_numpy(dtype=bool)
         matched = _op_mask(values, item).astype("boolean").fillna(False).to_numpy(dtype=bool)
         mask &= present & matched

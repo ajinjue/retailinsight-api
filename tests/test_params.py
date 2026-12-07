@@ -236,14 +236,39 @@ def test_missing_values_never_match_even_negative_operators() -> None:
     assert len(run(ctx, {"column": "payment_method", "op": "not_in", "value": ["card"]})) == 1
 
 
+CITIES = manual_context(
+    pd.DataFrame({"city": ["Toronto", " Toronto ", "TORONTO", "Ottawa", None, "Toronto Island"]}),
+    {"city": "category"},
+)
+
+
+@pytest.mark.parametrize(
+    ("op", "value", "expected"),
+    [
+        ("eq", "toronto", ["Toronto", " Toronto ", "TORONTO"]),
+        ("eq", "  TorontO ", ["Toronto", " Toronto ", "TORONTO"]),
+        ("neq", "toronto", ["Ottawa", "Toronto Island"]),
+        ("in", ["ottawa", "toronto island "], ["Ottawa", "Toronto Island"]),
+        ("not_in", ["TORONTO"], ["Ottawa", "Toronto Island"]),
+        ("contains", "ISLAND", ["Toronto Island"]),
+    ],
+)
+def test_text_filters_ignore_case_and_surrounding_spaces(
+    op: str, value: Any, expected: list[str]
+) -> None:
+    # The missing city never matches, not even neq or not_in.
+    assert list(run(CITIES, {"column": "city", "op": op, "value": value})["city"]) == expected
+
+
 def test_boolean_and_datetime_filters() -> None:
     ctx = context("ts,ok\n2026-03-08 01:30:00,true\n2026-03-08 03:30:00,False\n")
     assert len(run(ctx, {"column": "ok", "op": "eq", "value": "TRUE"})) == 1
     later = run(ctx, {"column": "ts", "op": "gt", "value": "2026-03-08T02:00:00"})
     assert len(later) == 1
-    # An offset is converted to the business time zone (UTC by default) before comparing.
-    offset = run(ctx, {"column": "ts", "op": "lt", "value": "2026-03-08T03:00:00+01:00"})
-    assert len(offset) == 1
+    # An offset is converted to the business time zone (America/Toronto by default) first:
+    # 07:00 UTC on 8 Mar 2026 is 03:00 EDT, just after the spring-forward gap.
+    offset = run(ctx, {"column": "ts", "op": "lt", "value": "2026-03-08T07:00:00+00:00"})
+    assert list(offset["ok"]) == [True]
 
 
 @pytest.mark.parametrize(
@@ -447,13 +472,14 @@ def test_dst_change_does_not_shift_datetime_periods() -> None:
 
 def test_unknown_time_zone_falls_back_with_a_warning() -> None:
     ctx = dated(span(date(2026, 3, 1), date(2026, 3, 10)))
-    now = datetime(2026, 3, 9, 2, 0, tzinfo=UTC)
+    now = datetime(2026, 3, 9, 2, 0, tzinfo=UTC)  # still 8 Mar (21:00) in Toronto
+    assert FALLBACK_TIME_ZONE == "America/Toronto"
     for zone in ("Mars/Olympus_Mons", "../../etc/passwd", "America", "a" * 5000, "UTC\x00", ""):
         resolved = resolve(
             ctx, range={"preset": "full"}, anchor="today", time_zone=zone or None, now=now
         )
-        assert resolved.time_zone == FALLBACK_TIME_ZONE
-        assert resolved.anchor_date == date(2026, 3, 9)
+        assert resolved.time_zone == "America/Toronto"
+        assert resolved.anchor_date == date(2026, 3, 8)
         warned = [w for w in resolved.warnings if w.code == "unknown_time_zone"]
         assert len(warned) == (1 if zone else 0)
 
@@ -544,4 +570,40 @@ def test_filters_never_return_rows_that_violate_them(
     mask = filter_mask(frame, resolved)
     kept = [x for x, keep in zip(values, mask, strict=True) if keep]
     expected = [x for x in values if x is not None and _CHECKS[op](x, raw)]
+    assert kept == expected
+
+
+# Spellings that differ only by case and surrounding spaces, plus a missing value.
+_CITY = st.sampled_from(["Toronto", " toronto ", "TORONTO", "Ottawa", "ottawa  ", "Oslo"])
+_TEXT_OPS = st.sampled_from(["eq", "neq", "in", "not_in", "contains"])
+
+
+def _fold(text: str) -> str:
+    return text.strip().casefold()
+
+
+_TEXT_CHECKS = {
+    "eq": lambda x, v: _fold(x) == _fold(v),
+    "neq": lambda x, v: _fold(x) != _fold(v),
+    "in": lambda x, v: _fold(x) in {_fold(i) for i in v},
+    "not_in": lambda x, v: _fold(x) not in {_fold(i) for i in v},
+    "contains": lambda x, v: v.casefold() in x.casefold(),
+}
+
+
+@given(
+    values=st.lists(st.one_of(st.none(), _CITY), min_size=1, max_size=30),
+    op=_TEXT_OPS,
+    picked=st.lists(_CITY, min_size=1, max_size=3),
+)
+def test_text_filters_never_return_rows_that_violate_them(
+    values: list[str | None], op: str, picked: list[str]
+) -> None:
+    frame = pd.DataFrame({"city": values})
+    ctx = manual_context(frame, {"city": "string"})
+    raw: Any = picked if op in ("in", "not_in") else picked[0]
+    resolved = validate_filters([Filter(column="city", op=op, value=raw)], ctx)  # type: ignore[arg-type]
+    mask = filter_mask(frame, resolved)
+    kept = [x for x, keep in zip(values, mask, strict=True) if keep]
+    expected = [x for x in values if x is not None and _TEXT_CHECKS[op](x, raw)]
     assert kept == expected

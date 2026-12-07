@@ -680,7 +680,10 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   - validate_filters coerces values to the column type: finite numbers; YYYY-MM-DD dates;
     ISO date-times, where an offset is converted to the business time zone; true or false;
     text. Range operators need numbers or dates, and contains needs text (a case-insensitive
-    literal, never a regex). filter_mask: a missing, NaN or infinite value never matches,
+    literal, never a regex).
+  - Text filters (category and string columns): eq, neq, in and not_in compare trimmed,
+    case-folded values, so "toronto" matches "Toronto" and " Toronto ". contains compares
+    case-folded values without trimming. filter_mask: a missing, NaN or infinite value never matches,
     whatever the operator, including neq and not_in.
   - Every refusal is ParameterError (422 invalid_parameters, Appendix C) naming the column.
     Names in messages lose control, format and line-separator characters and are capped at
@@ -698,8 +701,10 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
     unfinished (month_to_date before the month's last day, year_to_date before 31 Dec). It is
     empty when no row falls in the period, including gaps inside the data. Only last_month
     and last_quarter can be empty with the data anchor.
-  - Time zone fallback: the owner asked for UTC (FALLBACK_TIME_ZONE). app/analytics/CLAUDE.md
-    still says America/Toronto; the owner has to decide which to keep (proposed, not edited).
+  - Time zone fallback: an unknown or missing time zone falls back to America/Toronto
+    (FALLBACK_TIME_ZONE) with a warning. This is the database default for
+    business_profiles.timezone (001_initial.sql) and the app/analytics/CLAUDE.md rule. The
+    first version used UTC; the owner chose Toronto.
 - Data loading lives in app/frames/loader.py, not app/analytics, whose tools must stay free of
   I/O:
   - load_dataset checks ownership through get_readable_dataset and list_columns (user_id, or
@@ -716,18 +721,21 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   - Two simultaneous misses on the same version may both parse it, briefly doubling that
     entry; this is accepted.
   - The constant joins TD-032 (operational limits into Settings).
-- Tests: tests/test_params.py (68) and tests/test_frames.py (10).
+- Tests: tests/test_params.py (75) and tests/test_frames.py (10).
   - params: daylight-saving changes (Toronto spring forward and fall back), month ends, leap
-    years, empty results, NaN and infinite inputs and data, unknown time zone fallback, and a
-    filter on a "1,234" text column read as thousands (TD-024).
+    years, empty results, NaN and infinite inputs and data, unknown time zone fallback to
+    Toronto, a filter on a "1,234" text column read as thousands (TD-024), and case- and
+    space-insensitive text filters including neq and not_in.
   - params, Hypothesis properties: presets resolve to start <= end inside the data; filters
-    never return rows that violate them.
+    never return rows that violate them, for numeric columns and for text columns with
+    spellings that differ by case and spaces.
   - frames: ownership checked on cache hits, a cached frame refused to another user, demo
     reads, LRU eviction, missing and corrupt files, and Storage and database failures.
 - Security review (security-reviewer): 0 high, 0 medium, 4 low.
   - Fixed, with tests: time zone names that raise OSError ("America", 5,000 characters) now
     fall back; an integer filter value too large for float gives 422, not 500; U+2028, U+2029
     and surrogates are stripped from names in messages.
-  - Open: the fourth low is the UTC versus America/Toronto inconsistency above.
+  - Closed: the fourth low (the code said UTC, CLAUDE.md America/Toronto) by setting
+    FALLBACK_TIME_ZONE to America/Toronto.
 - Checks: ruff, mypy, fast suite, coverage 97.0% overall (app/analytics 99.0%, app/frames
   100%), check_completeness ok, fingerprints unchanged.
