@@ -160,8 +160,8 @@ def test_upload_writes_rows_in_one_transaction(api: Api) -> None:
         repo._VERSION_READY_SQL,
         repo._DATASET_READY_SQL,
     ]
-    # The usage reservation, the registration and the response read are three checkouts.
-    assert api.db.checkouts == 3
+    # The usage reservation and the registration; the response is not re-read (TD-027).
+    assert api.db.checkouts == 2
     statements = [s for s in api.db.statements if s in inserts]
     assert statements[0] == repo._INSERT_DATASET_SQL
     assert statements[-1] == repo._DATASET_READY_SQL
@@ -537,6 +537,69 @@ def test_storage_failure_on_preview_is_503(api: Api) -> None:
     api.storage.fail_download = True
     response = api.client.get(f"/api/datasets/{dataset_id}/preview", headers=api.auth(api.owner))
     assert_error_shape(response, 503, "service_unavailable")
+
+
+def _parquet_key(api: Api, dataset_id: uuid.UUID) -> str:
+    return f"datasets/{api.owner}/{dataset_id}/v1.parquet"
+
+
+def test_missing_parquet_object_is_404_not_a_retryable_503(
+    api: Api, caplog: pytest.LogCaptureFixture
+) -> None:
+    dataset_id = api.uploaded()
+    del api.storage.objects[_parquet_key(api, dataset_id)]
+    with caplog.at_level("WARNING"):
+        response = api.client.get(
+            f"/api/datasets/{dataset_id}/preview", headers=api.auth(api.owner)
+        )
+    error = assert_error_shape(response, 404, "not_found")
+    assert error["retry_after"] is None
+    assert any("no object" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.parametrize("content", [b"", b"not a parquet file", b"PAR1" + bytes(64) + b"PAR1"])
+def test_corrupt_parquet_object_is_503_with_a_warning(
+    api: Api, content: bytes, caplog: pytest.LogCaptureFixture
+) -> None:
+    dataset_id = api.uploaded()
+    api.storage.objects[_parquet_key(api, dataset_id)] = content
+    with caplog.at_level("WARNING"):
+        response = api.client.get(
+            f"/api/datasets/{dataset_id}/preview", headers=api.auth(api.owner)
+        )
+    assert_error_shape(response, 503, "service_unavailable")
+    warnings = [r for r in caplog.records if "parquet file could not be read" in r.getMessage()]
+    assert warnings and all(r.levelname == "WARNING" for r in warnings)
+
+
+def test_preview_text_cells_are_truncated_to_1000_characters(api: Api) -> None:
+    long_note = "n" * 5_000
+    content = f"id,note\n1,{long_note}\n2,short\n".encode()
+    dataset_id = api.uploaded(content)
+    response = api.client.get(f"/api/datasets/{dataset_id}/preview", headers=api.auth(api.owner))
+    assert response.status_code == 200, response.text
+    rows = strict_json(response.text)["rows"]
+    assert rows[0][1] == "n" * 1_000
+    assert rows[1][1] == "short"
+
+
+def test_committed_upload_is_not_reported_as_failed_when_the_database_then_fails(
+    api: Api,
+) -> None:
+    # Reads after the commit would fail; the response must not need them (TD-027).
+    api.db.fail_with_operational_error(repo._READABLE_SQL)
+    api.db.fail_with_operational_error(repo._COLUMNS_SQL)
+    response = api.upload()
+    assert response.status_code == 201, response.text
+    uploaded = strict_json(response.text)
+    assert api.db.dataset_count() == 1
+    api.db.fail_on.clear()
+    profile = api.client.get(
+        f"/api/datasets/{uploaded['dataset_id']}/profile", headers=api.auth(api.owner)
+    )
+    assert profile.status_code == 200
+    # Built from what was written, the response matches what a later read returns.
+    assert uploaded["columns"] == strict_json(profile.text)["columns"]
 
 
 @pytest.mark.parametrize("method", ["preview", "profile"])

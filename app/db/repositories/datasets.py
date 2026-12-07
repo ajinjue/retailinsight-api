@@ -17,7 +17,7 @@ from uuid import UUID
 import psycopg
 from psycopg.types.json import Jsonb
 
-from app.schemas.datasets import ColumnUpdate, DatasetColumn, DatasetProfile
+from app.schemas.datasets import CONFIRM_BELOW, ColumnUpdate, DatasetColumn, DatasetProfile
 
 _strict_dumps = partial(json.dumps, allow_nan=False, ensure_ascii=False)
 
@@ -93,8 +93,6 @@ _VERSION_PATHS_SQL = (
 _DELETE_DATASET_SQL = (
     "delete from public.datasets where id = %s and user_id = %s and not is_demo returning id"
 )
-
-CONFIRM_BELOW = 0.8
 
 
 @dataclass(frozen=True)
@@ -206,6 +204,38 @@ def get_owned_dataset(
     return _version_ref(conn.execute(_OWNED_SQL, (dataset_id, user_id)).fetchone())
 
 
+def _needs_confirmation(confidence: float | None, confirmed_role: str | None) -> bool:
+    # A confirmed role settles the column, whatever the suggestion's confidence.
+    return confirmed_role is None and (confidence is None or confidence < CONFIRM_BELOW)
+
+
+def new_dataset_columns(new: NewDataset) -> list[DatasetColumn]:
+    """The columns exactly as create_dataset_with_version writes them, without reading back.
+
+    The upload response is built from this after the commit, so a committed upload is never
+    reported as failed by a second database round trip (TD-027). role_confidence is rounded
+    like the numeric(4,3) column stores it.
+    """
+    columns = []
+    for c in new.profile.columns:
+        confidence = round(c.role_confidence, 3)
+        columns.append(
+            DatasetColumn(
+                position=c.position,
+                column_name=c.name,
+                source_name=c.source_name,
+                inferred_type=c.inferred_type,
+                suggested_role=c.suggested_role,
+                role_confidence=confidence,
+                needs_confirmation=_needs_confirmation(confidence, None),
+                confirmed_role=None,
+                description=None,
+                unit=None,
+            )
+        )
+    return columns
+
+
 def list_columns(
     conn: psycopg.Connection, *, user_id: UUID, version: DatasetVersionRef
 ) -> list[DatasetColumn]:
@@ -219,8 +249,7 @@ def list_columns(
             inferred_type=r[3],
             suggested_role=r[4],
             role_confidence=float(r[5]) if r[5] is not None else None,
-            # A confirmed role settles the column, whatever the suggestion's confidence.
-            needs_confirmation=r[6] is None and (r[5] is None or float(r[5]) < CONFIRM_BELOW),
+            needs_confirmation=_needs_confirmation(float(r[5]) if r[5] is not None else None, r[6]),
             confirmed_role=r[6],
             description=r[7],
             unit=r[8],

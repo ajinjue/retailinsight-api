@@ -22,13 +22,18 @@ import pyarrow.parquet as pq
 
 from app.config import Settings
 from app.db import Database
-from app.db.repositories.datasets import NewDataset, create_dataset_with_version
+from app.db.repositories.datasets import (
+    NewDataset,
+    create_dataset_with_version,
+    new_dataset_columns,
+)
 from app.errors import InvalidFileError, ServiceUnavailableError
 from app.ingestion.csv_reader import read_csv
 from app.ingestion.filenames import dataset_name, safe_filename
 from app.ingestion.validate import UploadKind, check_upload
 from app.ingestion.xlsx_reader import read_xlsx
 from app.profiling import ProfiledTable, profile_table
+from app.schemas.datasets import DatasetColumn
 from app.storage import StorageClient, StorageError, original_key, parquet_key
 
 logger = logging.getLogger(__name__)
@@ -60,6 +65,7 @@ class RegisteredUpload:
     dataset_id: UUID
     version_id: UUID
     created_at: datetime
+    columns: list[DatasetColumn]  # as written in the committed transaction
 
 
 def to_parquet(table: ProfiledTable) -> bytes:
@@ -124,9 +130,10 @@ def store_and_register(
             file_size_bytes=len(prepared.data),
             profile=prepared.profiled.profile,
         )
+        columns = new_dataset_columns(new)  # built before the commit: nothing after it can fail
         with database.connection() as conn:
             created_at = create_dataset_with_version(conn, user_id=user_id, new=new)
     except Exception:
         _remove_files(storage, attempted)
         raise
-    return RegisteredUpload(dataset_id, version_id, created_at)
+    return RegisteredUpload(dataset_id, version_id, created_at, columns)

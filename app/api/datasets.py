@@ -11,6 +11,7 @@ import logging
 from typing import Any
 from uuid import UUID
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 from fastapi import APIRouter, Request, Response, UploadFile, status
 
@@ -33,6 +34,7 @@ from app.errors import (
     InvalidFileError,
     InvalidParametersError,
     NotFoundError,
+    ServiceUnavailableError,
 )
 from app.ingestion.pipeline import prepare_upload, store_and_register
 from app.ingestion.validate import MB
@@ -60,6 +62,7 @@ router = APIRouter(
 )
 
 PREVIEW_ROWS = 50
+PREVIEW_MAX_TEXT = 1_000  # characters per preview text cell
 GUEST_MESSAGE = (
     "Guests can explore the sample dataset. Create a free account to upload, clean and enrich "
     "your own data."
@@ -124,11 +127,8 @@ def upload_dataset(user: CurrentUser, request: Request, file: UploadFile) -> Dat
         )
     prepared = prepare_upload(file.filename, _read_upload(file, settings), settings)
     registered = store_and_register(prepared, user_id=user.id, database=database, storage=storage)
-    with database.connection() as conn:
-        version = get_readable_dataset(conn, user_id=user.id, dataset_id=registered.dataset_id)
-        if version is None:  # pragma: no cover - committed just above
-            raise NotFoundError
-        columns = list_columns(conn, user_id=user.id, version=version)
+    # Committed: the response is built from what was just written, never re-read, so a failing
+    # database cannot turn a stored upload into an error that invites a duplicate (TD-027).
     return DatasetUploadResponse(
         dataset_id=registered.dataset_id,
         version_id=registered.version_id,
@@ -138,7 +138,7 @@ def upload_dataset(user: CurrentUser, request: Request, file: UploadFile) -> Dat
         status="ready",
         created_at=registered.created_at,
         profile=prepared.profiled.profile,
-        columns=columns,
+        columns=registered.columns,
     )
 
 
@@ -150,6 +150,25 @@ def _readable(request: Request, user: AuthenticatedUser, dataset_id: UUID) -> Da
     return version
 
 
+def _preview_rows(data: bytes) -> list[list[Any]]:
+    """The first rows of a stored Parquet file; an unreadable file is a degraded 503."""
+    try:
+        parquet = pq.ParquetFile(io.BytesIO(data))
+        batch = next(parquet.iter_batches(batch_size=PREVIEW_ROWS), None)
+    except (pa.ArrowException, OSError) as exc:
+        logger.warning("stored parquet file could not be read: %s", type(exc).__name__)
+        raise ServiceUnavailableError(
+            "This dataset's file could not be read. Please try again later."
+        ) from exc
+    if batch is None:
+        return []
+    names = batch.schema.names
+    return [
+        [to_json_value(record[name], max_text=PREVIEW_MAX_TEXT) for name in names]
+        for record in batch.to_pylist()
+    ]
+
+
 @router.get("/{dataset_id}/preview", responses=_NOT_FOUND)
 def preview_dataset(user: CurrentUser, request: Request, dataset_id: UUID) -> PreviewResponse:
     version = _readable(request, user, dataset_id)
@@ -157,13 +176,8 @@ def preview_dataset(user: CurrentUser, request: Request, dataset_id: UUID) -> Pr
         columns = list_columns(conn, user_id=user.id, version=version)
     rows: list[list[Any]] = []
     if version.parquet_path:
-        data = _storage(request).download(version.parquet_path)
-        parquet = pq.ParquetFile(io.BytesIO(data))
-        batch = next(parquet.iter_batches(batch_size=PREVIEW_ROWS), None)
-        if batch is not None:
-            records = batch.to_pylist()
-            names = batch.schema.names
-            rows = [[to_json_value(record[name]) for name in names] for record in records]
+        data = _storage(request).download(version.parquet_path)  # missing object: 404
+        rows = _preview_rows(data)
     return PreviewResponse(
         dataset_id=version.dataset_id,
         version_id=version.version_id,
