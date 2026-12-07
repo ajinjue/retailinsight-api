@@ -8,7 +8,14 @@ import uuid
 import httpx
 import pytest
 
-from app.storage import StorageClient, StorageError, dataset_prefix, original_key, parquet_key
+from app.storage import (
+    StorageClient,
+    StorageError,
+    StorageObjectMissingError,
+    dataset_prefix,
+    original_key,
+    parquet_key,
+)
 from tests.conftest import make_settings
 
 USER = uuid.UUID("11111111-1111-1111-1111-111111111111")
@@ -94,6 +101,42 @@ def test_unexpected_statuses_raise_storage_error(status: int) -> None:
     if status != 404:
         with pytest.raises(StorageError):
             client.delete(["k"])
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(404),
+        # The older Storage API answers a missing object with HTTP 400 and statusCode "404".
+        httpx.Response(400, json={"statusCode": "404", "error": "not_found"}),
+    ],
+)
+def test_download_of_a_missing_object_is_not_found(
+    response: httpx.Response, caplog: pytest.LogCaptureFixture
+) -> None:
+    client = client_with(httpx.MockTransport(lambda _: response))
+    with caplog.at_level("WARNING"), pytest.raises(StorageObjectMissingError) as caught:
+        client.download("k")
+    assert caught.value.status_code == 404
+    assert caught.value.code == "not_found"
+    assert not isinstance(caught.value, StorageError)
+    assert any("no object" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(400, content=b"not json"),
+        httpx.Response(400, json=["a list"]),
+        httpx.Response(400, json={"statusCode": "400"}),
+        # A missing bucket is an outage to retry, not a missing object.
+        httpx.Response(400, json={"statusCode": "404", "error": "Bucket not found"}),
+    ],
+)
+def test_other_400_downloads_stay_storage_errors(response: httpx.Response) -> None:
+    client = client_with(httpx.MockTransport(lambda _: response))
+    with pytest.raises(StorageError):
+        client.download("k")
 
 
 def test_timeout_is_explicit() -> None:

@@ -9,9 +9,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from app.schemas.datasets import ColumnRole, InferredType
-
-CONFIRM_BELOW = 0.8
+from app.schemas.datasets import CONFIRM_BELOW, ColumnRole, InferredType
 
 _NUMERIC_TYPES = frozenset({"integer", "decimal"})
 _DATE_TOKENS = frozenset({"date", "day", "time", "datetime", "timestamp", "period", "month"})

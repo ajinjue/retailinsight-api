@@ -4,6 +4,13 @@ Every cell is first seen as text (XLSX numbers and dates as their plain text for
 XLSX files holding the same values get the same types. A column gets a typed representation
 only when every non-empty value parses; partial matches stay text and raise a quality warning
 with the cleaning step that fixes them (PRD 10.8).
+
+Numbers with commas are read only when the whole column fits exactly one reading, whatever the
+file type or delimiter: thousands separators ("1,234,567", "1,234.50") or decimal commas
+("12,5", "1.234,50"). A column that fits both (only "1,234"-like values and whole numbers) stays
+text with a convert_to_numeric suggestion, so a thousands separator is never read as a decimal
+comma (TD-024). Whole numbers are parsed from their text, never through float; integers of 16
+or more digits, and numbers with leading zeros, stay text so they can be identifiers (TD-025).
 """
 
 from __future__ import annotations
@@ -46,12 +53,15 @@ NA_TOKENS = frozenset(
 PARTIAL_SHARE = 0.8
 CATEGORY_MAX_UNIQUE = 50
 CATEGORY_MAX_SHARE = 0.5
-_MAX_SAFE_INTEGER = 2**53
 
-_INTEGER = r"[+-]?\d+"
-_DECIMAL_COMMA = r"[+-]?(?:\d{1,3}(?:[. \u00a0\u202f]\d{3})+|\d+),\d+"
-_AMBIGUOUS_COMMA = r"[+-]?\d{1,3},\d{3}"
-_LEADING_ZERO = r"[+-]?0\d+"
+_INTEGER = r"[+-]?[0-9]+"
+# At most 15 digits: always below 2**53, so exact in Int64 and in later float arithmetic.
+_SAFE_INTEGER = r"[+-]?[0-9]{1,15}"
+_LONG_INTEGER = r"[+-]?[0-9]{16,}"
+_PLAIN_NUMBER = r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)"
+_DECIMAL_COMMA = r"[+-]?(?:[0-9]{1,3}(?:[. \u00a0\u202f][0-9]{3})+|[0-9]+),[0-9]+"
+_THOUSANDS = r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?"
+_LEADING_ZERO = r"[+-]?0[0-9]+"
 _DAY_MONTH = re.compile(r"\s*(\d{1,2})/(\d{1,2})/\d{4}")
 _DATE_SAMPLE = 200
 
@@ -106,6 +116,10 @@ def _numbers(values: pd.Series) -> pd.Series:
 
 
 def _numeric_column(name: str, text: pd.Series, stripped: pd.Series) -> TypedColumn:
+    if bool(stripped.str.fullmatch(_SAFE_INTEGER).all()):
+        # Parsed exactly from the text (never through float); missing cells become <NA>.
+        exact = pd.Series(pd.array([int(v) for v in stripped], dtype="Int64"), index=stripped.index)
+        return TypedColumn("integer", exact.reindex(text.index))
     numbers = _numbers(stripped).astype(float)
     finite = np.isfinite(numbers)
     warnings: list[QualityWarning] = []
@@ -121,29 +135,28 @@ def _numeric_column(name: str, text: pd.Series, stripped: pd.Series) -> TypedCol
                 message=f"{non_finite} infinite or out-of-range values were treated as missing.",
             )
         )
-    whole = bool(((numbers.dropna() % 1) == 0).all()) and bool(
-        (numbers.dropna().abs() < _MAX_SAFE_INTEGER).all()
-    )
-    written_as_integers = not bool(stripped.str.contains(r"[.eE,]", regex=True).any())
     full = pd.Series(np.nan, index=text.index, dtype=float)
     full.loc[numbers.index] = numbers
-    if whole and written_as_integers:
-        return TypedColumn("integer", full.astype("Int64"), warnings)
     return TypedColumn("decimal", full, warnings)
 
 
-def _decimal_comma(
-    name: str, text: pd.Series, stripped: pd.Series, delimiter: str | None
-) -> TypedColumn | None:
+def _comma_numbers(name: str, text: pd.Series, stripped: pd.Series) -> TypedColumn | None:
+    """Numbers written with commas, if every value fits exactly one reading (TD-024)."""
     if not bool(stripped.str.contains(",", regex=False).any()):
         return None
     comma = stripped.str.fullmatch(_DECIMAL_COMMA)
-    integer = stripped.str.fullmatch(_INTEGER)
-    if not bool(comma.any()) or not bool((comma | integer).all()):
+    decimal_comma = bool((comma | stripped.str.fullmatch(_INTEGER)).all())
+    grouped = stripped.str.fullmatch(_THOUSANDS) | stripped.str.fullmatch(_PLAIN_NUMBER)
+    thousands = bool(grouped.all())
+    if decimal_comma and thousands:
+        return None  # "1,234" could be either: left as text, flagged by the caller
+    if thousands:
+        ungrouped = stripped.str.replace(",", "", regex=False)
+        if bool(ungrouped.str.fullmatch(_LONG_INTEGER).any()):
+            return None
+        return _numeric_column(name, text, ungrouped)
+    if not decimal_comma:
         return None
-    with_comma = stripped[comma]
-    if delimiter == "," and bool(with_comma.str.fullmatch(_AMBIGUOUS_COMMA).all()):
-        return None  # "1,234" could be a thousands separator: left as text, flagged by caller
     converted = stripped.str.replace(r"[. \u00a0\u202f]", "", regex=True).str.replace(",", ".")
     column = _numeric_column(name, text, converted)
     column.inferred_type = "decimal"
@@ -246,12 +259,13 @@ def _partial_warning(
             message=f"{bad} values are not plain numbers (for example currency symbols).",
             suggestion="convert_to_numeric",
         ), True
-    if bool(stripped.str.fullmatch(_DECIMAL_COMMA).any()):
+    with_commas = stripped.str.fullmatch(_DECIMAL_COMMA) | stripped.str.fullmatch(_THOUSANDS)
+    if bool(with_commas.any()):
         return QualityWarning(
             code="decimal_comma",
             severity="warning",
             column=name,
-            count=int(stripped.str.fullmatch(_DECIMAL_COMMA).sum()),
+            count=int(with_commas.sum()),
             message="Some values may use a decimal comma or a thousands separator.",
             suggestion="convert_to_numeric",
         ), True
@@ -302,12 +316,14 @@ def infer_column(name: str, raw: pd.Series, delimiter: str | None = None) -> Typ
     boolean = _boolean_column(text, stripped)
     if boolean is not None:
         return boolean
-    numbers = _numbers(stripped)
-    if bool(numbers.notna().all()) and not bool(stripped.str.fullmatch(_LEADING_ZERO).any()):
-        return _numeric_column(name, text, stripped)
-    converted = _decimal_comma(name, text, stripped, delimiter)
-    if converted is not None:
-        return converted
+    # Leading zeros and integers of 16+ digits are codes or identifiers: never numbers.
+    identifier_like = stripped.str.fullmatch(_LEADING_ZERO) | stripped.str.fullmatch(_LONG_INTEGER)
+    if not bool(identifier_like.any()):
+        if bool(_numbers(stripped).notna().all()):
+            return _numeric_column(name, text, stripped)
+        converted = _comma_numbers(name, text, stripped)
+        if converted is not None:
+            return converted
     dates = _full_date_column(name, text, stripped, delimiter)
     if dates is not None:
         return dates

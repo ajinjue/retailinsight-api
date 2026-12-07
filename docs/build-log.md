@@ -583,3 +583,63 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
     worst case (8.3 s to profile on the development PC) was not measured on Render.
 - Phase 3 checklist: all 7 items passed (see docs/STATUS.md). The readiness review's H1 is
   fixed on this branch; Phase 3 is complete once it is merged.
+
+## 2026-12-06 - Phase 3 complete; pre-Phase 4 fixes TD-024 to TD-029, TD-031 (branch fix/pre-phase-4)
+- Phase 3 is complete: pull request #17 (fix/xlsx-content-types-bomb) was merged. Next: step 4.1.
+- TD-024 (decimal commas): the delimiter no longer matters. A column with commas becomes numeric
+  only if every value fits one reading:
+  - thousands: "1,234,567", "1,234.50" and plain numbers;
+  - decimal comma: "12,5", "1.234,50" and whole numbers.
+  If both readings fit (only "1,234"-style values and whole numbers), the column stays text with
+  a decimal_comma warning and the convert_to_numeric suggestion. The same applies if neither
+  fits (for example "1,234.50" next to "12,5"). One unambiguous value settles the column: with
+  "12,5" present, "1,234" is 1.234; with "1,234,567" or "2,500.75" present, it is 1234. This
+  differs from the TD's first plan, which still read "1,234" as a decimal comma when the
+  delimiter was ";": the owner asked that thousands separators never be read as decimal commas
+  whatever the delimiter, so a semicolon file whose comma values all have exactly three
+  decimals now stays text and is flagged. The reading of thousands values adds no warning, as
+  it is unambiguous.
+- TD-025 (exact integers): whole numbers written as integers of at most 15 digits are parsed
+  from their text with int() into Int64. They never pass through float. Integers of 16 or more
+  digits stay text, as do numbers with leading zeros (already text before). The column then
+  gets the identifier role suggestion (name tokens, or a mostly distinct string column).
+  16 digits is the cut-off because every 15-digit number is below 2^53. Values like 2^53 and
+  2^53 + 1 would merge as floats, and a 16-digit number is almost always an ID, never an
+  amount. Whole-valued decimals ("5.0") and exponents stay decimal as before. openpyxl writes
+  integer cells through float, so the XLSX test for an exact 17-digit number cell patches the
+  sheet XML.
+- Fingerprints: unchanged. The fixtures were not edited. All 12 upload and edge fixtures were
+  profiled on main and on this branch: profiles, typed values and dtypes are byte-identical.
+  No fixture has a comma value in an otherwise numeric column of a tab or XLSX file, nor an
+  integer of 16 or more digits. The new behaviour is pinned by in-memory tests in
+  tests/test_ingestion.py:
+  - CSV, TSV, semicolon CSV and XLSX text cells, including "1,234" (ambiguous on its own,
+    thousands next to "12,345,678") and "12,5" (decimal comma);
+  - integers of 10^15, 2^53 - 1, 2^53, 2^53 + 1, 10^18 + 1 and 2^64 + 1, and the largest
+    15-digit integer kept exact as Int64.
+- TD-026: CONFIRM_BELOW is defined once, in app/schemas/datasets.py (both profiling and the
+  repositories already depend on app/schemas).
+- TD-027: store_and_register returns the columns as written (repository new_dataset_columns,
+  built before the commit, role_confidence rounded like numeric(4,3)). The 201 response uses
+  them, so nothing after the commit can fail. An upload is now 2 pool checkouts, not 3. A test
+  fails the would-be reads and checks that the response equals the later GET profile columns.
+  An optional client upload id was not added (not needed once the response cannot fail).
+- TD-028: preview text cells are capped at 1,000 characters (PREVIEW_MAX_TEXT).
+- TD-029: a missing object raises StorageObjectMissingError, a NotFoundError (404 not_found,
+  no retry_after), with a WARNING log. This covers HTTP 404 and the older Storage API's HTTP
+  400 whose JSON statusCode is "404". An unreadable Parquet file (any pyarrow ArrowException
+  or OSError) gives 503 service_unavailable with a WARNING log line naming only the exception
+  type. Phase 4 tools that load Parquet should reuse this mapping.
+- TD-031: every real header keeps its own name (its first occurrence) before suffixes are
+  chosen, so ["a", "a", "a_2"] becomes a, a_3, a_2. There is a new Hypothesis property over
+  names that collide with suffixes and column_N.
+- Security review (security-reviewer): pass, 0 high, 0 medium, 3 low.
+  - Fixed: an HTTP 400 "Bucket not found" (statusCode "404") is no longer mistaken for a missing
+    object; it stays a 503 StorageError (test added).
+  - Fixed: _DECIMAL_COMMA and _LEADING_ZERO use [0-9] like the new patterns.
+  - Accepted: round(role_confidence, 3) could differ from numeric(4,3) rounding only for a
+    confidence with more than 3 decimals; every rule confidence has at most 2.
+  - Noted: tests/security/ collects no tests yet; security tests live in test_datasets_api.py,
+    test_storage.py and the db-marked suites.
+- Checks: ruff, mypy, fast suite (384 passed after the review fixes), coverage 96.6% overall
+  (profiling 97.1%), check_completeness ok, openapi.json unchanged, fingerprints unchanged.

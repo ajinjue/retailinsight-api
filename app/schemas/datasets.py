@@ -27,6 +27,10 @@ ColumnRole = Literal[
     "identifier",
     "other",
 ]
+# A suggested role below this confidence must be confirmed by the user before analyses rely on
+# it (PRD FR-11). The only definition: profiling and the repositories both import it.
+CONFIRM_BELOW = 0.8
+
 InferredType = Literal["integer", "decimal", "boolean", "date", "datetime", "category", "string"]
 Suggestion = Literal[
     "remove_exact_duplicates",

@@ -1,7 +1,8 @@
 """Column names from untrusted headers: cleaned, never blank and unique.
 
 Blank headers become column_{position} (1-based); a repeated name (compared case-insensitively)
-becomes name_2, name_3 and so on. The original header is kept as the column's source_name.
+becomes name_2, name_3 and so on, skipping any name that is already a real header. The
+original header is kept as the column's source_name.
 """
 
 from __future__ import annotations
@@ -38,14 +39,23 @@ def _unique(base: str, taken: set[str]) -> str:
 
 
 def column_names(headers: list[str]) -> ColumnNames:
-    """Real headers are named first, so a generated column_N never displaces one of them."""
+    """Generated names never take a real header's name.
+
+    Every real header first keeps its own name (its first occurrence, if repeated), so all real
+    names are reserved before any suffix is chosen: ["a", "a", "a_2"] becomes a, a_3, a_2.
+    Repeats are then suffixed, and blank headers get column_N last.
+    """
     cleaned = [_clean(header) for header in headers]
     names: list[str] = [""] * len(headers)
     taken: set[str] = set()
-    named_first = [p for p, c in enumerate(cleaned) if c] + [
+    for position, name in enumerate(cleaned):
+        if name and name.casefold() not in taken:
+            names[position] = name
+            taken.add(name.casefold())
+    generated = [p for p, c in enumerate(cleaned) if c and not names[p]] + [
         p for p, c in enumerate(cleaned) if not c
     ]
-    for position in named_first:
+    for position in generated:
         base = cleaned[position] or f"column_{position + 1}"
         names[position] = _unique(base, taken)
         taken.add(names[position].casefold())

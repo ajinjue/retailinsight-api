@@ -7,6 +7,7 @@ must give the same profile as the clean file.
 
 from __future__ import annotations
 
+import csv
 import io
 import json
 import struct
@@ -337,6 +338,33 @@ def test_column_names_are_always_unique_and_non_blank(headers: list[str]) -> Non
     assert all(name.strip() for name in names.names)
     assert len({name.casefold() for name in names.names}) == len(names.names)
     assert names.source_names == headers
+
+
+def test_generated_names_never_take_a_real_header() -> None:
+    assert column_names(["a", "a", "a_2"]).names == ["a", "a_3", "a_2"]
+    assert column_names(["", "column_1", "A", "a", "a_2"]).names == [
+        "column_1_2",
+        "column_1",
+        "A",
+        "a_3",
+        "a_2",
+    ]
+
+
+# Names chosen to collide with generated suffixes and column_N names.
+_COLLIDING = st.sampled_from(["a", "A", "a_2", "a_3", " a ", "column_1", "column_2", "", " "])
+
+
+@given(st.lists(_COLLIDING, min_size=1, max_size=12))
+def test_every_real_header_keeps_its_name_at_its_first_occurrence(headers: list[str]) -> None:
+    names = column_names(headers).names
+    assert len({name.casefold() for name in names}) == len(names)
+    seen: set[str] = set()
+    for position, header in enumerate(headers):
+        real = header.strip()
+        if real and real.casefold() not in seen:
+            seen.add(real.casefold())
+            assert names[position] == real
 
 
 @given(
@@ -864,3 +892,132 @@ def test_boolean_column_keeps_missing_values_as_na() -> None:
     assert column.values.tolist()[0] is True
     assert column.values.tolist()[2] is False
     assert column.values.isna().tolist() == [False, True, False, True]
+
+
+# ----- numbers with commas (TD-024) and exact whole numbers (TD-025) -----
+
+FORMATS = ["csv", "tsv", "semicolon", "xlsx"]
+
+
+def _upload(kind: str, name: str, values: list[object]) -> bytes:
+    """A two-column file in the given format; XLSX cells keep their Python type (str = text)."""
+    if kind == "xlsx":
+        from openpyxl import Workbook
+
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.append(["row", name])
+        for number, value in enumerate(values, start=1):
+            sheet.append([number, value])
+        buffer = io.BytesIO()
+        workbook.save(buffer)
+        return buffer.getvalue()
+    out = io.StringIO()
+    delimiter = {"csv": ",", "tsv": "\t", "semicolon": ";"}[kind]
+    writer = csv.writer(out, delimiter=delimiter, lineterminator="\n")
+    writer.writerow(["row", name])
+    writer.writerows([number, value] for number, value in enumerate(values, start=1))
+    return out.getvalue().encode("utf-8")
+
+
+def _typed(kind: str, name: str, values: list[object], settings: Settings) -> tuple[Any, Any]:
+    data = _upload(kind, name, values)
+    raw = read_xlsx(data, settings) if kind == "xlsx" else read_csv(data, settings)
+    profiled = profile_table(raw)
+    return column(profiled.profile, name), profiled
+
+
+@pytest.mark.parametrize("kind", FORMATS)
+def test_thousands_separator_alone_is_ambiguous_and_stays_text(
+    kind: str, settings: Settings
+) -> None:
+    amount, profiled = _typed(kind, "amount", ["1,234", "5,678", "12"], settings)
+    assert amount.inferred_type in ("category", "string")
+    assert list(profiled.frame["amount"]) == ["1,234", "5,678", "12"]  # never 1.234
+    warning = next(w for w in profiled.profile.warnings if w.column == "amount")
+    assert (warning.code, warning.suggestion) == ("decimal_comma", "convert_to_numeric")
+
+
+@pytest.mark.parametrize("kind", FORMATS)
+@pytest.mark.parametrize(
+    ("values", "inferred", "numbers"),
+    [
+        (["1,234", "12,345,678", "99"], "integer", [1234, 12345678, 99]),
+        (["1,234", "2,500.75", "3"], "decimal", [1234.0, 2500.75, 3.0]),
+    ],
+)
+def test_thousands_separators_are_read_as_thousands(
+    kind: str, values: list[str], inferred: str, numbers: list[float], settings: Settings
+) -> None:
+    amount, profiled = _typed(kind, "amount", values, settings)
+    assert amount.inferred_type == inferred
+    assert list(profiled.frame["amount"]) == numbers
+    assert not any(w.column == "amount" for w in profiled.profile.warnings)
+
+
+@pytest.mark.parametrize("kind", FORMATS)
+def test_decimal_commas_are_read_when_one_value_settles_it(kind: str, settings: Settings) -> None:
+    # "12,5" can only be a decimal comma, so "1,234" in the same column is 1.234.
+    amount, profiled = _typed(kind, "amount", ["12,5", "1,234", "7"], settings)
+    assert amount.inferred_type == "decimal"
+    assert list(profiled.frame["amount"]) == [12.5, 1.234, 7.0]
+    warning = next(w for w in profiled.profile.warnings if w.column == "amount")
+    assert (warning.code, warning.severity) == ("decimal_comma", "info")
+
+
+@pytest.mark.parametrize("kind", FORMATS)
+def test_conflicting_comma_readings_stay_text(kind: str, settings: Settings) -> None:
+    amount, profiled = _typed(kind, "amount", ["1,234.50", "12,5"], settings)
+    assert amount.inferred_type in ("category", "string")
+    warning = next(w for w in profiled.profile.warnings if w.column == "amount")
+    assert (warning.code, warning.suggestion) == ("decimal_comma", "convert_to_numeric")
+
+
+@pytest.mark.parametrize("kind", ["csv", "tsv", "xlsx"])
+def test_whole_numbers_up_to_15_digits_are_exact_integers(kind: str, settings: Settings) -> None:
+    biggest = 10**15 - 1  # the largest 15-digit number; float would still hold it exactly
+    values: list[object] = [biggest, biggest - 1, -5]
+    if kind != "xlsx":
+        values = [str(v) for v in values]
+    units, profiled = _typed(kind, "units", values, settings)
+    assert units.inferred_type == "integer"
+    assert str(profiled.frame["units"].dtype) == "Int64"
+    assert list(profiled.frame["units"]) == [biggest, biggest - 1, -5]
+
+
+@pytest.mark.parametrize("kind", ["csv", "tsv", "xlsx"])
+@pytest.mark.parametrize("first", [10**15, 2**53 - 1, 2**53, 2**53 + 1, 10**18 + 1, 2**64 + 1])
+def test_integers_of_16_or_more_digits_stay_text_as_identifiers(
+    kind: str, first: int, settings: Settings
+) -> None:
+    # Distinct as text, but some would merge as floats. XLSX cells are text here: openpyxl
+    # writes numbers through float (see the next test for an exact XLSX number cell).
+    values: list[object] = [str(first + i) for i in range(3)]
+    order_id, profiled = _typed(kind, "order_id", values, settings)
+    assert order_id.inferred_type == "string"
+    assert order_id.distinct_count == 3
+    assert list(profiled.frame["order_id"]) == [str(first + i) for i in range(3)]
+    assert order_id.suggested_role == "identifier"
+
+
+def test_long_integer_among_decimals_keeps_the_column_text(settings: Settings) -> None:
+    profile = csv_profile("v\n1.5\n12345678901234567\n", settings)
+    assert column(profile, "v").inferred_type in ("category", "string")
+
+
+def test_exact_long_number_cell_in_xlsx_stays_text(settings: Settings) -> None:
+    data = _upload("xlsx", "order_id", [111, 222])
+    source = zipfile.ZipFile(io.BytesIO(data))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
+        for info in source.infolist():
+            member = source.read(info)
+            if info.filename == "xl/worksheets/sheet1.xml":
+                member = member.replace(b"<v>111</v>", b"<v>9007199254740993</v>")
+                member = member.replace(b"<v>222</v>", b"<v>9007199254740992</v>")
+            target.writestr(info, member)
+    raw = read_xlsx(out.getvalue(), settings)
+    profiled = profile_table(raw)
+    order_id = column(profiled.profile, "order_id")
+    assert order_id.inferred_type == "string"
+    assert list(profiled.frame["order_id"]) == ["9007199254740993", "9007199254740992"]
