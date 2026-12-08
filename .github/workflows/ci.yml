@@ -99,10 +99,8 @@ jobs:
           git fetch --no-tags origin main:refs/remotes/origin/main
           uv run python scripts/fingerprints.py --base origin/main
 
-      # PLACEHOLDER (Phase 4): answer-key reproducibility check. Enable once
-      # scripts/compute_answer_key.py exists:
-      # - name: Answer key is reproducible
-      #   run: uv run python scripts/compute_answer_key.py --check
+      - name: Answer key is reproducible
+        run: uv run python scripts/compute_answer_key.py --check
 
       # PLACEHOLDER (Phase 5): prompt-version test. Enable once tests/test_prompt_version.py and
       # app/ai/prompt_versions.json exist (it also runs inside pytest above; this step makes a

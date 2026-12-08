@@ -1,0 +1,141 @@
+"""time_series_summary: a metric per day, week (from Monday), month or quarter.
+
+Every period between the range's start and end is listed, including periods without rows
+(sum and counts 0, other aggregations null). A first or last period that the range only
+partly covers is flagged with a partial_period warning. The summary gives the mean, minimum and
+maximum of the period values.
+"""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+from time import perf_counter
+from typing import Any, Literal
+
+import pandas as pd
+
+from app.analytics.charts import choose_chart
+from app.analytics.contract import MAX_RESULT_ROWS, ToolContext, ToolResult, ToolWarning
+from app.analytics.params import (
+    DateRange,
+    Filters,
+    Metric,
+    ParameterError,
+    StrictParams,
+    calendar_dates,
+)
+from app.analytics.tools._common import (
+    Outcome,
+    build_result,
+    grouped,
+    metric_column,
+    records,
+    scope,
+    unit_of,
+    values_of,
+)
+
+NAME = "time_series_summary"
+DESCRIPTION = (
+    "Compute a metric for each day, week (starting Monday), month or quarter in the date range, "
+    "with the mean, minimum and maximum across periods. Partly covered first or last periods "
+    "are flagged."
+)
+Grain = Literal["day", "week", "month", "quarter"]
+_FREQ = {"day": "D", "week": "W-MON", "month": "MS", "quarter": "QS"}
+_ZERO_WHEN_EMPTY = frozenset({"sum", "count", "count_distinct"})
+
+
+class TimeSeriesSummaryParams(StrictParams):
+    metric: Metric
+    grain: Grain = "month"
+    filters: Filters = []
+    date_range: DateRange | None = None
+
+
+def period_starts(days: pd.Series, grain: Grain) -> pd.Series:
+    """The first day of each value's period (weeks start on Monday)."""
+    if grain == "day":
+        return days
+    if grain == "week":
+        return days - pd.to_timedelta(days.dt.day_of_week, unit="D")
+    return days.dt.to_period("M" if grain == "month" else "Q").dt.start_time
+
+
+def _floor(day: date, grain: Grain) -> pd.Timestamp:
+    result: pd.Timestamp = period_starts(pd.Series([pd.Timestamp(day)]), grain).iloc[0]
+    return result
+
+
+def _period_end(start: pd.Timestamp, grain: Grain) -> date:
+    following: pd.Timestamp = pd.date_range(start, periods=2, freq=_FREQ[grain])[1]
+    end: date = (following - timedelta(days=1)).date()
+    return end
+
+
+def _partial_periods(
+    start: date, end: date, first: pd.Timestamp, last: pd.Timestamp, grain: Grain
+) -> list[ToolWarning]:
+    """Warnings for a first or last period that the range covers only in part."""
+    head = start > first.date()
+    tail = end < _period_end(last, grain)
+    if first == last:
+        return [ToolWarning(code="partial_period", start=start, end=end)] if head or tail else []
+    found = []
+    if head:
+        found.append(ToolWarning(code="partial_period", start=start, end=_period_end(first, grain)))
+    if tail:
+        found.append(ToolWarning(code="partial_period", start=last.date(), end=end))
+    return found
+
+
+def _summary(table: pd.DataFrame) -> dict[str, Any]:
+    present = table[table["value"].notna()]
+    if present.empty:
+        return {"mean": None, "min": None, "max": None, "min_period": None, "max_period": None}
+    values = present["value"].astype(float)
+    return {
+        "mean": float(values.mean()),
+        "min": present["value"].min(),
+        "max": present["value"].max(),
+        "min_period": present.loc[values.idxmin(), "period_start"],
+        "max_period": present.loc[values.idxmax(), "period_start"],
+    }
+
+
+def run(params: TimeSeriesSummaryParams, ctx: ToolContext) -> ToolResult:
+    started = perf_counter()
+    column = metric_column(ctx, params.metric)
+    rows = scope(ctx, params.filters, params.date_range, need_dates=True)
+    resolved = rows.date_range
+    assert resolved is not None  # noqa: S101 - need_dates resolves a range or raises
+    grain = params.grain
+    first, last = _floor(resolved.start, grain), _floor(resolved.end, grain)
+    periods = pd.date_range(first, last, freq=_FREQ[grain])
+    if len(periods) > MAX_RESULT_ROWS:
+        raise ParameterError(
+            f"Invalid parameters: {len(periods)} periods are too many for grain {grain}; "
+            "use a coarser grain or a shorter date range."
+        )
+    frame = rows.frame
+    keys = period_starts(calendar_dates(frame[resolved.column]), grain)
+    table = grouped(frame, values_of(frame, column), keys, params.metric.agg)
+    table = table.set_index("key").reindex(periods)
+    table["rows"] = table["rows"].fillna(0).astype(int)
+    if params.metric.agg in _ZERO_WHEN_EMPTY:
+        table["value"] = table["value"].fillna(0)
+    table = table.rename_axis("period_start").reset_index()
+    warnings = list(rows.warnings)
+    warnings.extend(_partial_periods(resolved.start, resolved.end, first, last, grain))
+    out = Outcome(
+        data={"rows": records(table), "summary": _summary(table)},
+        rows_used=len(frame),
+        chart=choose_chart("time_series", x="period_start", y="value"),
+        metric=params.metric,
+        filters=params.filters,
+        grouping={"grain": grain, "date_column": resolved.column},
+        date_range=resolved,
+        unit=unit_of(column, params.metric.agg),
+        warnings=warnings,
+    )
+    return build_result(NAME, ctx, started, out)

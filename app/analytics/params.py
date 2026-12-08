@@ -73,6 +73,9 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+StrictParams = _Strict  # base for each tool's parameter model: extra fields are refused
+
+
 class Metric(_Strict):
     column: str = Field(min_length=1, max_length=200)
     agg: Agg
