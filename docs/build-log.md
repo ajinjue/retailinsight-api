@@ -846,3 +846,75 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   its commit is newer than the last openapi.json commit (bf330c7, 2026-12-05) and the warning
   fires although the spec is current. The warning stays until openapi.json is next committed;
   the export check, not the hook, is authoritative.
+
+## 2026-12-10 - Step 4.2b: TD-009, format.py and the analyze endpoint (branch feat/phase-4-analyze)
+- TD-009 (its own commit, d9a1019):
+  - get_readable_version(conn, *, user_id, version_id): any ready version of the user's own
+    dataset or of a demo dataset.
+  - create_conversation (app/db/repositories/conversations.py) and insert_analysis_run
+    (app/db/repositories/analysis_runs.py) check access inside the INSERT
+    (insert ... select ... where). A run's version must be ready and readable. With a
+    conversation_id, the conversation must be the user's and on the version's dataset; the
+    composite foreign key alone checks only the owner, and a null conversation_id skips it.
+  - DatasetVersionRef takes a module-private InitVar key, so only
+    app/db/repositories/datasets.py can issue one; a fast test fails if the key is used anywhere
+    else (security review L1).
+  - The INSERT statements could not be EXPLAINed through supabase-dev: its read-only role has
+    no INSERT privilege. The SELECT halves were planned and the column types checked there;
+    the inserts themselves run first in the owner's db-marked test run.
+- app/presentation/format.py (Babel 2.19):
+  - Matches app/presentation/CLAUDE.md, including the 1234.5 CAD examples (fr-CA uses U+00A0).
+  - Rounding is half-up from the number's shortest decimal text (Babel alone rounds half-even,
+    so 0.125 would show as 0.12). Currency always has 2 decimals, even for JPY.
+  - A count metric with a non-whole value (a mean, a per-day value) keeps up to 2 decimals
+    instead of being rounded to a whole number. Ratios (correlation) have 2 decimals.
+  - Changes (change, pct_change) carry + or -; zero never shows as -0.
+  - present(result, locale, currency) returns PresentedResult: the ToolResult fields unchanged
+    (raw values), chart_spec with locale, currency and unit, and display. display holds
+    dotted-path values, the main list as a table of strings, KPI text with both periods, one
+    label per chart point, and the date range as an interval.
+  - Which key gets which format is a fixed key table in format.py. Category keys stay as text;
+    outlier_check period keys are shown as dates.
+  - parse_number reads any formatted value back. It accepts U+00A0, U+202F and ordinary
+    spaces and a typographic minus; Hypothesis properties check currency, percentages, counts
+    and numbers in all four locales.
+- POST /api/datasets/{id}/analyze (app/api/analyze.py, a plain def route):
+  - The tool name and parameters are validated against the registry (new validate_arguments)
+    before any I/O. An unknown tool or invalid parameters return 422 and are not recorded.
+  - load_dataset checks access before the frame cache and now also reads the business
+    settings in the same connection (app/db/repositories/business_profiles.py).
+  - The settings come from the dataset owner's profile (joined on user_id, not on
+    datasets.business_profile_id, which is null for datasets uploaded before the profile
+    existed). For a demo dataset that is the demo account's profile. Without a profile the
+    database defaults apply (America/Toronto, en-CA, CAD).
+  - Every run that reaches a tool is recorded with conversation_id null and tool_ms. It is
+    success, or failed when the tool raises (422 for a refusal). If recording a failed run
+    fails, a WARNING is logged and the tool's own error is returned.
+  - result_json stores the raw, locale-free result without chart_spec. Lists in data keep at
+    most 50 items, marked by stored_lists_truncated (security review M1); the full result is
+    rebuilt from the version and the parameters when needed.
+  - parameters_json stores the validated parameters; request params are capped at 16,000
+    serialized characters.
+  - A version deleted between loading and recording returns 404.
+  - Body cap (security review M2): UploadSizeLimitMiddleware now takes a path pattern and a
+    message. The analyze body is capped at 64 KB (413 "The request is too large."), and a
+    request without a token gets 401 before its body is read. A body nested too deeply to
+    parse gets 400 invalid_parameters, and nesting the size check cannot serialize gets 422
+    (L2).
+- Usage cap decision: analyze does not count against any PRD 14 cap. Those caps cover
+  questions (LLM cost) and uploads, and analyze calls no LLM. The per-user rate limit stays
+  TD-019, which now also names analyze's write volume (security review M1) and plans a lower
+  guest limit.
+- Security review (security-reviewer, 2026-12-10): 0 high, 2 medium, 3 low.
+  - Fixed: M2 (body cap) and L2 (deep nesting).
+  - M1: stored lists are now bounded; the remaining risk (no cap on the number of runs) is
+    tracked as TD-019.
+  - L1: guarded by a test.
+  - L3: the fake models only runs without a conversation, so the conversation branch of the
+    run insert is covered only by the db-marked tests, which the owner runs.
+  - The reviewer also noted that no tests/security folder exists although its own command
+    expects one. That is left for the owner to decide.
+- API contract: openapi.json regenerated. Added the analyze path and AnalyzeRequest,
+  AnalyzeResponse, PresentedChartSpec, ResultDisplay, DisplayTable, KpiDisplay, Metric, Filter,
+  ResolvedDateRange, ParamWarning and ToolWarning. No existing path or schema changed.
+  build/types.ts was written for Lovable. fingerprints.py reports only "API contract" changed.

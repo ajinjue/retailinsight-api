@@ -23,6 +23,8 @@ import httpx
 import psycopg
 from psycopg import errors as pg_errors
 
+from app.db.repositories import analysis_runs as runs_repo
+from app.db.repositories import business_profiles as profiles_repo
 from app.db.repositories import datasets as repo
 from app.db.repositories import usage as usage_repo
 
@@ -111,6 +113,9 @@ class DbState:
     columns: list[dict[str, Any]] = field(default_factory=list)
     profiles: dict[uuid.UUID, uuid.UUID] = field(default_factory=dict)  # user id -> profile id
     usage: dict[uuid.UUID, tuple[int, int]] = field(default_factory=dict)
+    # user id -> (timezone, locale, currency) of their business profile
+    business: dict[uuid.UUID, tuple[str, str, str]] = field(default_factory=dict)
+    runs: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _json(value: Any) -> Any:
@@ -335,6 +340,42 @@ class FakeDatasetConnection:
         self.state.columns = [c for c in self.state.columns if c["dataset_version_id"] not in gone]
         return _Result([(did,)])
 
+    # ----- business settings and analysis runs -----
+
+    def business_settings(self, did: uuid.UUID, uid: uuid.UUID) -> _Result:
+        d = self.state.datasets.get(did)
+        if d is None or not (d["user_id"] == uid or d["is_demo"]):
+            return _Result()
+        row = self.state.business.get(d["user_id"])
+        return _Result([row] if row else [])
+
+    def insert_run(self, *p: Any) -> _Result:
+        conv, uid, tool, params, result, chart, status, tool_ms, vid, uid2, conv2, conv3, uid3 = p
+        assert uid == uid2 == uid3 and conv == conv2 == conv3
+        assert conv is None, "the fake models runs without a conversation only"
+        d = self._dataset_of_version(vid)
+        v = self.state.versions.get(vid)
+        if d is None or v is None or v["status"] != "ready":
+            return _Result()
+        if not (d["user_id"] == uid or d["is_demo"]):
+            return _Result()
+        run_id = uuid.uuid4()
+        self.state.runs.append(
+            {
+                "id": run_id,
+                "conversation_id": conv,
+                "user_id": uid,
+                "dataset_version_id": vid,
+                "tool_name": tool,
+                "parameters_json": _json(params),
+                "result_json": None if result is None else _json(result),
+                "chart_spec_json": None if chart is None else _json(chart),
+                "status": status,
+                "tool_ms": tool_ms,
+            }
+        )
+        return _Result([(run_id,)])
+
 
 class FakeDatasetDb:
     """Stands in for psycopg_pool.ConnectionPool (its constructor and checkouts)."""
@@ -354,6 +395,8 @@ class FakeDatasetDb:
         repo._LOCK_OWNED_SQL: FakeDatasetConnection.lock_owned,
         repo._VERSION_PATHS_SQL: FakeDatasetConnection.version_paths,
         repo._DELETE_DATASET_SQL: FakeDatasetConnection.delete_dataset,
+        profiles_repo._SETTINGS_SQL: FakeDatasetConnection.business_settings,
+        runs_repo._INSERT_RUN_SQL: FakeDatasetConnection.insert_run,
     }
 
     def __init__(self) -> None:

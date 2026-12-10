@@ -20,6 +20,11 @@ from psycopg import errors as pg_errors
 
 from app.db import Database
 from app.db.repositories.analysis_runs import NewAnalysisRun, insert_analysis_run
+from app.db.repositories.business_profiles import (
+    DEFAULT_BUSINESS_SETTINGS,
+    BusinessSettings,
+    get_business_settings,
+)
 from app.db.repositories.conversations import create_conversation
 from app.db.repositories.datasets import (
     NewDataset,
@@ -349,3 +354,25 @@ def test_null_conversation_run_for_another_users_version_is_refused(
         version_id=own.version_id, tool_name="aggregate_metric", parameters={}, status="failed"
     )
     assert insert_analysis_run(conn, user_id=owner, run=failed) is not None
+
+
+def test_business_settings_come_from_the_dataset_owners_profile(conn: psycopg.Connection) -> None:
+    owner, visitor, stranger = new_user(conn), new_user(conn), new_user(conn)
+    own = register(conn, owner)
+    assert get_business_settings(conn, user_id=owner, dataset_id=own.dataset_id) == (
+        DEFAULT_BUSINESS_SETTINGS
+    )
+    conn.execute(
+        "insert into public.business_profiles (user_id, business_name, locale, currency, timezone)"
+        " values (%s, 'S', 'fr-CA', 'EUR', 'Europe/Paris')",
+        (owner,),
+    )
+    expected = BusinessSettings(time_zone="Europe/Paris", locale="fr-CA", currency="EUR")
+    assert get_business_settings(conn, user_id=owner, dataset_id=own.dataset_id) == expected
+    # Another user's dataset reveals nothing: the defaults apply.
+    assert get_business_settings(conn, user_id=stranger, dataset_id=own.dataset_id) == (
+        DEFAULT_BUSINESS_SETTINGS
+    )
+    # A demo dataset uses its owner's profile for every visitor.
+    make_demo(conn, own)
+    assert get_business_settings(conn, user_id=visitor, dataset_id=own.dataset_id) == expected

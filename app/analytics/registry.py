@@ -66,8 +66,8 @@ TOOLS: Mapping[str, ToolSpec] = MappingProxyType(
 )
 
 
-def run_tool(name: str, arguments: Mapping[str, Any], ctx: ToolContext) -> ToolResult:
-    """Validate the arguments for an allowlisted tool and run it."""
+def validate_arguments(name: str, arguments: Mapping[str, Any]) -> tuple[ToolSpec, BaseModel]:
+    """The allowlisted tool and its validated parameters (ParameterError otherwise)."""
     spec = TOOLS.get(name)
     if spec is None:
         raise ParameterError("Invalid parameters: unknown tool.")
@@ -78,4 +78,10 @@ def run_tool(name: str, arguments: Mapping[str, Any], ctx: ToolContext) -> ToolR
             {".".join(str(p)[:40] for p in err.get("loc", ())[:3]) or name for err in exc.errors()}
         )[:5]
         raise ParameterError(f"Invalid parameters: check {', '.join(fields)}.") from exc
+    return spec, params
+
+
+def run_tool(name: str, arguments: Mapping[str, Any], ctx: ToolContext) -> ToolResult:
+    """Validate the arguments for an allowlisted tool and run it."""
+    spec, params = validate_arguments(name, arguments)
     return spec.run(params, ctx)

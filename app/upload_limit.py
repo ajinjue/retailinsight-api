@@ -1,4 +1,5 @@
-"""Caps the request body of POST /api/datasets before the multipart parser reads it.
+"""Caps request bodies before FastAPI reads them: POST /api/datasets (the multipart upload) and
+POST /api/datasets/{id}/analyze (a small JSON body, parsed before the token is verified).
 
 A request without a bearer token is refused with 401 before its body is read.
 
@@ -10,12 +11,15 @@ Appendix C shape, and no oversized body is spooled or reaches the endpoint. Per-
 
 from __future__ import annotations
 
+import re
+
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.errors import UnauthorizedError, error_response
 
 MULTIPART_OVERHEAD = 1024 * 1024
 TOO_LARGE_MESSAGE = "The file is too large."
+REQUEST_TOO_LARGE_MESSAGE = "The request is too large."
 
 
 class _BodyTooLargeError(Exception):
@@ -23,20 +27,29 @@ class _BodyTooLargeError(Exception):
 
 
 class UploadSizeLimitMiddleware:
-    def __init__(self, app: ASGIApp, *, path: str, max_bytes: int) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        path: str | re.Pattern[str],
+        max_bytes: int,
+        message: str = TOO_LARGE_MESSAGE,
+    ) -> None:
         self.app = app
         self.path = path
         self.max_bytes = max_bytes
+        self.message = message
 
     def _applies(self, scope: Scope) -> bool:
-        return (
-            scope["type"] == "http"
-            and scope.get("method") == "POST"
-            and scope.get("path", "").rstrip("/") == self.path
-        )
+        if scope["type"] != "http" or scope.get("method") != "POST":
+            return False
+        path: str = scope.get("path", "").rstrip("/")
+        if isinstance(self.path, re.Pattern):
+            return self.path.fullmatch(path) is not None
+        return path == self.path
 
     async def _reject(self, scope: Scope, receive: Receive, send: Send) -> None:
-        response = error_response(413, "file_too_large", TOO_LARGE_MESSAGE)
+        response = error_response(413, "file_too_large", self.message)
         await response(scope, receive, send)
 
     def _declared_too_large(self, scope: Scope) -> bool:
@@ -58,8 +71,8 @@ class UploadSizeLimitMiddleware:
         if not self._applies(scope):
             await self.app(scope, receive, send)
         elif not self._has_bearer(scope):
-            # The multipart body is parsed before the token is verified, so a request without
-            # one is refused before any of its body is read (the token itself is still
+            # The body is parsed before the token is verified, so a request without one is
+            # refused before any of its body is read (the token itself is still
             # verified by the route).
             await self._unauthorized(scope, receive, send)
         elif self._declared_too_large(scope):

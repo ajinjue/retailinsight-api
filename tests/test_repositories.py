@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -151,3 +152,22 @@ def test_run_insert_checks_version_and_conversation_in_the_statement() -> None:
     assert str(user_id) not in query
     assert params.count(user_id) == 3
     assert insert_analysis_run(RecordingConnection(row=None), user_id=user_id, run=run) is None  # type: ignore[arg-type]
+
+
+def test_only_the_datasets_repository_issues_version_refs() -> None:
+    """Security review L1: the private key is never imported, so no ref skips the access check."""
+    root = Path(__file__).resolve().parents[1]
+    issuer = root / "app" / "db" / "repositories" / "datasets.py"
+    offenders = [
+        path.relative_to(root).as_posix()
+        for folder in ("app", "scripts")
+        for path in (root / folder).rglob("*.py")
+        if path != issuer and "_ISSUED" in path.read_text(encoding="utf-8")
+    ]
+    assert offenders == []
+    tests_using_key = [
+        path.name
+        for path in (root / "tests").rglob("*.py")
+        if "_ISSUED" in path.read_text(encoding="utf-8") and path.name != "test_repositories.py"
+    ]
+    assert tests_using_key == []

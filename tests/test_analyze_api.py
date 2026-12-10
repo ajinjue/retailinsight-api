@@ -1,0 +1,325 @@
+"""POST /api/datasets/{id}/analyze through TestClient.
+
+Only external services are faked (Supabase Storage and PostgreSQL, tests/fakes.py), reusing the
+dataset routes' test client. Covers owner and demo access (guests included), the 404 for other
+users' datasets even when the frame is cached, business-profile locale and currency, the
+recorded analysis_run, and the Appendix C error shape for every failure.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from typing import Any
+
+import pytest
+
+from app.db.repositories import analysis_runs as runs_repo
+from app.db.repositories import business_profiles as profiles_repo
+from app.schemas.analysis import AnalyzeRequest
+from tests.conftest import assert_error_shape
+from tests.test_datasets_api import Api, strict_json
+from tests.test_datasets_api import api as api  # noqa: F401 - fixture
+from tests.test_datasets_api import build_api as build_api  # noqa: F401 - fixture
+
+TOTAL_SALES = {
+    "tool": "aggregate_metric",
+    "params": {"metric": {"column": "sales_amount", "agg": "sum"}},
+}
+
+
+def analyze(
+    api: Api,
+    dataset_id: uuid.UUID,
+    body: dict[str, Any],
+    user: uuid.UUID | None = None,
+    *,
+    guest: bool = False,
+) -> Any:
+    return api.client.post(
+        f"/api/datasets/{dataset_id}/analyze",
+        json=body,
+        headers=api.auth(user or api.owner, guest=guest),
+    )
+
+
+def downloads(api: Api) -> int:
+    return sum(1 for method, _ in api.storage.calls if method == "GET")
+
+
+def test_owner_gets_a_presented_result_and_a_recorded_run(api: Api) -> None:
+    dataset_id = api.uploaded()
+    response = analyze(api, dataset_id, TOTAL_SALES)
+    assert response.status_code == 200, response.text
+    body = strict_json(response.text)
+    assert body["status"] == "ok"
+    assert body["tool_name"] == "aggregate_metric"
+    assert body["dataset_id"] == str(dataset_id)
+    value = body["data"]["value"]
+    assert isinstance(value, float)  # raw value, locale-free
+    # No business profile: the database defaults (en-CA, CAD, America/Toronto).
+    assert body["chart_spec"] == {
+        "type": "kpi",
+        "x": None,
+        "y": None,
+        "orientation": None,
+        "sorted": False,
+        "locale": "en-CA",
+        "currency": "CAD",
+        "unit": "currency",
+    }
+    display = body["display"]
+    assert display["locale"] == "en-CA" and display["currency"] == "CAD"
+    assert display["kpi"]["value"].startswith("$")
+    assert display["values"]["value"] == display["kpi"]["value"]
+
+    [run] = api.db.state.runs
+    assert str(run["id"]) == body["analysis_run_id"]
+    assert run["user_id"] == api.owner
+    assert run["conversation_id"] is None
+    assert str(run["dataset_version_id"]) == body["dataset_version_id"]
+    assert run["status"] == "success"
+    assert run["tool_name"] == "aggregate_metric"
+    assert isinstance(run["tool_ms"], int) and run["tool_ms"] >= 0
+    assert run["parameters_json"]["metric"] == {"column": "sales_amount", "agg": "sum"}
+    assert run["result_json"]["data"] == {"value": value}
+    assert "chart_spec" not in run["result_json"]
+    assert "display" not in run["result_json"]
+    assert run["chart_spec_json"]["locale"] == "en-CA"
+
+
+def test_business_profile_sets_locale_currency_and_time_zone(api: Api) -> None:
+    dataset_id = api.uploaded()
+    api.db.state.business[api.owner] = ("Europe/Paris", "fr-CA", "EUR")
+    body = analyze(api, dataset_id, TOTAL_SALES).json()
+    assert body["chart_spec"]["locale"] == "fr-CA"
+    assert body["chart_spec"]["currency"] == "EUR"
+    assert body["display"]["kpi"]["value"].endswith(" €")
+    assert not body["warnings"]
+
+    api.db.state.business[api.owner] = ("Mars/Olympus", "en-GB", "GBP")
+    body = analyze(api, dataset_id, TOTAL_SALES).json()
+    assert body["display"]["kpi"]["value"].startswith("£")
+    assert [w["code"] for w in body["warnings"]] == ["unknown_time_zone"]
+
+
+@pytest.mark.parametrize("guest", [True, False])
+def test_demo_datasets_are_readable_by_everyone_including_guests(api: Api, guest: bool) -> None:
+    dataset_id = api.uploaded()
+    api.db.mark_demo(dataset_id)
+    api.db.state.business[api.owner] = ("America/Toronto", "en-US", "CAD")
+    visitor = uuid.uuid4()
+    response = analyze(api, dataset_id, TOTAL_SALES, visitor, guest=guest)
+    assert response.status_code == 200, response.text
+    assert response.json()["display"]["kpi"]["value"].startswith("CA$")  # the demo's profile
+    [run] = api.db.state.runs
+    assert run["user_id"] == visitor
+
+
+def test_another_users_dataset_is_not_found_even_when_cached(api: Api) -> None:
+    dataset_id = api.uploaded()
+    assert analyze(api, dataset_id, TOTAL_SALES).status_code == 200  # frame now cached
+    before = downloads(api)
+    response = analyze(api, dataset_id, TOTAL_SALES, api.stranger)
+    assert_error_shape(response, 404, "not_found")
+    assert downloads(api) == before
+    assert len(api.db.state.runs) == 1  # the owner's run only
+
+
+def test_cached_frame_is_reused_for_the_owner(api: Api) -> None:
+    dataset_id = api.uploaded()
+    analyze(api, dataset_id, TOTAL_SALES)
+    before = downloads(api)
+    assert analyze(api, dataset_id, TOTAL_SALES).status_code == 200
+    assert downloads(api) == before
+
+
+def test_missing_dataset_is_not_found(api: Api) -> None:
+    assert_error_shape(analyze(api, uuid.uuid4(), TOTAL_SALES), 404, "not_found")
+    assert api.db.state.runs == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"tool": "run_python", "params": {}},
+        {"tool": "aggregate_metric", "params": {"metric": {"column": "sales_amount"}}},
+        {"tool": "aggregate_metric", "params": {**TOTAL_SALES["params"], "sql": "drop table"}},
+        {"tool": "aggregate_metric", "params": {}, "extra": 1},
+        {"params": {}},
+        {
+            "tool": "aggregate_metric",
+            "params": {"filters": [{"column": "x", "op": "eq", "value": "a" * 20_000}]},
+        },
+    ],
+)
+def test_unknown_tools_and_invalid_parameters_are_422_and_never_recorded(
+    api: Api, body: dict[str, Any]
+) -> None:
+    dataset_id = api.uploaded()
+    before = downloads(api)
+    error = assert_error_shape(analyze(api, dataset_id, body), 422, "invalid_parameters")
+    assert "drop table" not in error["message"]
+    assert api.db.state.runs == []
+    assert downloads(api) == before  # refused before any I/O
+
+
+def test_tool_refusal_is_422_and_recorded_as_failed(api: Api) -> None:
+    dataset_id = api.uploaded()
+    body = {
+        "tool": "aggregate_metric",
+        "params": {"metric": {"column": "no_such_column", "agg": "sum"}},
+    }
+    error = assert_error_shape(analyze(api, dataset_id, body), 422, "invalid_parameters")
+    assert "no_such_column" in error["message"]
+    [run] = api.db.state.runs
+    assert run["status"] == "failed"
+    assert run["result_json"] is None and run["chart_spec_json"] is None
+    assert run["parameters_json"]["metric"]["column"] == "no_such_column"
+    assert isinstance(run["tool_ms"], int)
+
+
+def test_failed_run_that_cannot_be_recorded_still_returns_the_tool_error(api: Api) -> None:
+    dataset_id = api.uploaded()
+    api.db.fail_with_operational_error(runs_repo._INSERT_RUN_SQL)
+    body = {"tool": "aggregate_metric", "params": {"metric": {"column": "nope", "agg": "sum"}}}
+    assert_error_shape(analyze(api, dataset_id, body), 422, "invalid_parameters")
+
+
+def test_database_failure_when_recording_is_503(api: Api) -> None:
+    dataset_id = api.uploaded()
+    api.db.fail_with_operational_error(runs_repo._INSERT_RUN_SQL)
+    assert_error_shape(analyze(api, dataset_id, TOTAL_SALES), 503, "service_unavailable")
+    assert api.db.state.runs == []
+
+
+def test_database_failure_when_loading_is_503(api: Api) -> None:
+    dataset_id = api.uploaded()
+    api.db.fail_with_operational_error(profiles_repo._SETTINGS_SQL)
+    assert_error_shape(analyze(api, dataset_id, TOTAL_SALES), 503, "service_unavailable")
+    assert api.db.state.runs == []
+
+
+def test_storage_failure_is_503(api: Api) -> None:
+    dataset_id = api.uploaded()
+    api.storage.fail_download = True
+    assert_error_shape(analyze(api, dataset_id, TOTAL_SALES), 503, "service_unavailable")
+    assert api.db.state.runs == []
+
+
+def test_version_deleted_before_the_run_is_recorded_is_404(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dataset_id = api.uploaded()
+    real = runs_repo.insert_analysis_run
+
+    def vanish(conn: Any, *, user_id: uuid.UUID, run: runs_repo.NewAnalysisRun) -> uuid.UUID | None:
+        api.db.state.versions[run.version_id]["status"] = "deleted"
+        return real(conn, user_id=user_id, run=run)
+
+    monkeypatch.setattr("app.api.analyze.insert_analysis_run", vanish)
+    assert_error_shape(analyze(api, dataset_id, TOTAL_SALES), 404, "not_found")
+
+
+def test_unauthenticated_request_is_401(api: Api) -> None:
+    response = api.client.post(f"/api/datasets/{uuid.uuid4()}/analyze", json=TOTAL_SALES)
+    assert_error_shape(response, 401, "unauthorized")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {
+            "tool": "group_by_dimension",
+            "params": {
+                "dimension": "store_location",
+                "metric": {"column": "sales_amount", "agg": "sum"},
+            },
+        },
+        {
+            "tool": "time_series_summary",
+            "params": {"grain": "month", "metric": {"column": "sales_amount", "agg": "sum"}},
+        },
+        {"tool": "correlation_check", "params": {"x": "unit_price", "y": "quantity"}},
+        {"tool": "dataset_overview", "params": {}},
+        {"tool": "duplicate_report", "params": {}},
+    ],
+)
+def test_every_result_shape_is_strict_json_with_display_strings(
+    api: Api, body: dict[str, Any]
+) -> None:
+    dataset_id = api.uploaded()
+    response = analyze(api, dataset_id, body)
+    assert response.status_code == 200, response.text
+    parsed = strict_json(response.text)
+    assert parsed["display"]["values"] or parsed["display"]["table"]
+    if parsed["chart_spec"]["type"] in ("bar", "line"):
+        assert len(parsed["display"]["point_labels"]) == len(parsed["data"]["rows"])
+
+
+# ----- bounds (security review M1, M2, L2) -----
+
+
+def test_stored_result_keeps_at_most_50_items_per_list(api: Api) -> None:
+    dataset_id = api.uploaded()
+    body = {"tool": "correlation_check", "params": {"x": "unit_price", "y": "quantity"}}
+    response = analyze(api, dataset_id, body)
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert len(data["points"]) > 50  # the response itself is complete
+    [run] = api.db.state.runs
+    assert run["result_json"]["data"]["points"] == data["points"][:50]
+    assert run["result_json"]["stored_lists_truncated"] == ["points"]
+    assert run["result_json"]["data"]["coefficient"] == data["coefficient"]
+
+
+def test_short_results_are_stored_whole(api: Api) -> None:
+    dataset_id = api.uploaded()
+    analyze(api, dataset_id, TOTAL_SALES)
+    [run] = api.db.state.runs
+    assert "stored_lists_truncated" not in run["result_json"]
+
+
+def test_oversized_body_is_413_before_it_is_parsed(api: Api) -> None:
+    dataset_id = api.uploaded()
+    padding = {"column": "x", "op": "eq", "value": "a" * 70_000}
+    body = {"tool": "aggregate_metric", "params": {"filters": [padding]}}
+    error = assert_error_shape(analyze(api, dataset_id, body), 413, "file_too_large")
+    assert error["message"] == "The request is too large."
+    response = api.client.post(f"/api/datasets/{dataset_id}/analyze", json=body)
+    assert_error_shape(response, 401, "unauthorized")  # no token: refused before the body
+    assert api.db.state.runs == []
+
+
+def test_absurdly_nested_parameters_are_refused_not_a_crash(api: Api) -> None:
+    dataset_id = api.uploaded()
+    deep = '{"tool": "aggregate_metric", "params": {"a": ' + "[" * 20_000 + "]" * 20_000 + "}}"
+    response = api.client.post(
+        f"/api/datasets/{dataset_id}/analyze",
+        content=deep,
+        headers={**api.auth(), "Content-Type": "application/json"},
+    )
+    assert_error_shape(response, 400, "invalid_parameters")
+    nested: dict[str, Any] = {}
+    inner = nested
+    for _ in range(5_000):
+        inner["a"] = {}
+        inner = inner["a"]
+    with pytest.raises(ValueError, match="nested too deeply"):
+        AnalyzeRequest(tool="aggregate_metric", params=nested)
+
+
+def test_failed_record_warning_carries_no_request_values(
+    api: Api, caplog: pytest.LogCaptureFixture
+) -> None:
+    dataset_id = api.uploaded()
+    api.db.fail_with_operational_error(runs_repo._INSERT_RUN_SQL)
+    body = {
+        "tool": "aggregate_metric",
+        "params": {"metric": {"column": "secret_col", "agg": "sum"}},
+    }
+    with caplog.at_level(logging.WARNING, logger="app.api.analyze"):
+        assert analyze(api, dataset_id, body).status_code == 422
+    [record] = [r for r in caplog.records if r.name == "app.api.analyze"]
+    assert record.getMessage() == "could not record a failed analysis run"
+    assert "secret_col" not in record.getMessage()
