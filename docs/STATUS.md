@@ -1,7 +1,7 @@
 # Status
 Current phase: 4
-Last completed step: Step 4.2b (2026-12-10): TD-009, app/presentation/format.py and POST /api/datasets/{id}/analyze on branch feat/phase-4-analyze (pull request not yet opened; see build log 2026-12-10). Step 4.2a merged as pull request #22
-Next step: owner runs the db-marked tests (TD-009 SQL), pastes build/types.ts into Lovable, then opens the pull request for feat/phase-4-analyze. Still open from the pre-Phase 4 list: TD-030 and TD-032 to TD-034 (docs/tech-debt.md)
+Last completed step: Step 4.2b (2026-12-10): TD-009, app/presentation/format.py and POST /api/datasets/{id}/analyze on branch feat/phase-4-analyze (pull request not yet opened). Verified: db-marked tests 91 passed on dev (owner, includes the TD-009 tests); Lovable applied the types and check_frontend_types.py matches; see build log 2026-12-10. Step 4.2a merged as pull request #22
+Next step: owner opens the pull request for feat/phase-4-analyze. Still open from the pre-Phase 4 list: TD-030 and TD-032 to TD-034 (docs/tech-debt.md)
 Already done in Phase 3: db-marked security tests TD-001 to TD-005, TD-007, TD-008, TD-010, TD-015, TD-016 passed on dev (pull request #14); migration 004 (TD-010/011/012/015/016 schema tightenings) applied and verified on dev (pull request #9; see build log 2026-12-04); TD-013 usage counters and real /api/me counts, TD-014 scrubbed exception messages in logs, TD-018 /health/db off the shared pool (branch feat/phase-3-prep; its db-marked tests are run by the owner; see build log 2026-12-05)
 Open issues:
 - Migrations 002_guest_cleanup and 003_ops_views are not applied to the development database (only 001 is recorded in ops.applied_migrations; no ops.feedback_archive, ops views or purge-guest-users cron job). They are applied in step 7.2 (guest clean-up and ops views), as the build guide plans; until then scripts/check_migrations.py reports them missing, which is expected.

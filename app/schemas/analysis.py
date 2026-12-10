@@ -19,6 +19,7 @@ from app.analytics.contract import ToolResult, Unit
 
 BusinessLocale = Literal["en-CA", "fr-CA", "en-US", "en-GB"]  # business_profiles.locale check
 MAX_PARAMS_CHARS = 16_000  # parameters are stored with the run; real ones are far smaller
+MAX_PARAMS_DEPTH = 32  # real parameters nest 4 deep (params > filters > filter > value list)
 
 
 class AnalyzeRequest(BaseModel):
@@ -32,13 +33,30 @@ class AnalyzeRequest(BaseModel):
     @field_validator("params")
     @classmethod
     def _bounded(cls, value: dict[str, Any]) -> dict[str, Any]:
-        try:
-            size = len(json.dumps(value, ensure_ascii=False, default=str))
-        except RecursionError as exc:  # absurdly deep nesting
-            raise ValueError("parameters are nested too deeply") from exc
-        if size > MAX_PARAMS_CHARS:
+        # Depth first, without recursion: json.dumps would hit the interpreter's recursion
+        # limit, which differs between platforms, before the size check could answer.
+        if _nesting_exceeds(value, MAX_PARAMS_DEPTH):
+            raise ValueError("parameters are nested too deeply")
+        if len(json.dumps(value, ensure_ascii=False, default=str)) > MAX_PARAMS_CHARS:
             raise ValueError("parameters are too large")
         return value
+
+
+def _nesting_exceeds(value: Any, limit: int) -> bool:
+    """Whether dicts and lists nest deeper than limit (the top-level dict is depth 1)."""
+    stack: list[tuple[Any, int]] = [(value, 1)]
+    while stack:
+        item, depth = stack.pop()
+        if isinstance(item, dict):
+            children: Any = item.values()
+        elif isinstance(item, list | tuple):
+            children = item
+        else:
+            continue
+        if depth > limit:
+            return True
+        stack.extend((child, depth + 1) for child in children)
+    return False
 
 
 class PresentedChartSpec(ChartSpec):

@@ -16,7 +16,7 @@ import pytest
 
 from app.db.repositories import analysis_runs as runs_repo
 from app.db.repositories import business_profiles as profiles_repo
-from app.schemas.analysis import AnalyzeRequest
+from app.schemas.analysis import MAX_PARAMS_DEPTH, AnalyzeRequest
 from tests.conftest import assert_error_shape
 from tests.test_datasets_api import Api, strict_json
 from tests.test_datasets_api import api as api  # noqa: F401 - fixture
@@ -291,15 +291,25 @@ def test_oversized_body_is_413_before_it_is_parsed(api: Api) -> None:
     assert api.db.state.runs == []
 
 
-def test_absurdly_nested_parameters_are_refused_not_a_crash(api: Api) -> None:
-    dataset_id = api.uploaded()
-    deep = '{"tool": "aggregate_metric", "params": {"a": ' + "[" * 20_000 + "]" * 20_000 + "}}"
-    response = api.client.post(
+def _nested_body(levels: int) -> str:
+    return '{"tool": "aggregate_metric", "params": {"a": ' + "[" * levels + "]" * levels + "}}"
+
+
+def _post_raw(api: Api, dataset_id: uuid.UUID, content: str) -> Any:
+    return api.client.post(
         f"/api/datasets/{dataset_id}/analyze",
-        content=deep,
+        content=content,
         headers={**api.auth(), "Content-Type": "application/json"},
     )
-    assert_error_shape(response, 400, "invalid_parameters")
+
+
+def test_deeply_nested_parameters_get_the_same_422_on_every_os(api: Api) -> None:
+    dataset_id = api.uploaded()
+    # 100 levels parse on every platform; the depth check refuses them before json.dumps.
+    error = assert_error_shape(
+        _post_raw(api, dataset_id, _nested_body(100)), 422, "invalid_parameters"
+    )
+    assert "params" in error["message"]
     nested: dict[str, Any] = {}
     inner = nested
     for _ in range(5_000):
@@ -307,6 +317,33 @@ def test_absurdly_nested_parameters_are_refused_not_a_crash(api: Api) -> None:
         inner = inner["a"]
     with pytest.raises(ValueError, match="nested too deeply"):
         AnalyzeRequest(tool="aggregate_metric", params=nested)
+    assert api.db.state.runs == []
+
+
+def test_nesting_limit_is_exact_and_real_parameters_pass() -> None:
+    deepest_allowed: dict[str, Any] = {}
+    inner = deepest_allowed
+    for _ in range(MAX_PARAMS_DEPTH - 1):  # the top-level dict is depth 1
+        inner["a"] = {}
+        inner = inner["a"]
+    AnalyzeRequest(tool="aggregate_metric", params=deepest_allowed)
+    inner["a"] = {}
+    with pytest.raises(ValueError, match="nested too deeply"):
+        AnalyzeRequest(tool="aggregate_metric", params=deepest_allowed)
+    filters = [{"column": "store", "op": "in", "value": ["A", "B"]}]
+    AnalyzeRequest(tool="aggregate_metric", params={"filters": filters})
+    with pytest.raises(ValueError, match="too large"):
+        AnalyzeRequest(tool="aggregate_metric", params={"a": "x" * 16_001})
+
+
+def test_body_too_deep_to_parse_is_refused_not_a_crash(api: Api) -> None:
+    dataset_id = api.uploaded()
+    # Whether the JSON parser or the depth check refuses it depends on the platform's
+    # recursion limit; either way it is a client error in the Appendix C shape.
+    response = _post_raw(api, dataset_id, _nested_body(20_000))
+    assert response.status_code in (400, 422)
+    assert_error_shape(response, response.status_code, "invalid_parameters")
+    assert api.db.state.runs == []
 
 
 def test_failed_record_warning_carries_no_request_values(

@@ -918,3 +918,25 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   AnalyzeResponse, PresentedChartSpec, ResultDisplay, DisplayTable, KpiDisplay, Metric, Filter,
   ResolvedDateRange, ParamWarning and ToolWarning. No existing path or schema changed.
   build/types.ts was written for Lovable. fingerprints.py reports only "API contract" changed.
+
+## 2026-12-10 - Step 4.2b verified; nesting check made platform-independent
+- Owner ran the db-marked tests on the development database: 91 passed. They include the new
+  TD-009 tests: user B's version in user A's conversation refused, demo version in a guest
+  conversation works, null-conversation run for another user's version refused,
+  get_readable_version, create_conversation and the business-settings read. This also covers
+  the conversation branch of the run insert, which the fake does not model (security review
+  L3).
+- Lovable applied build/types.ts. check_frontend_types.py against WEB_TYPES_URL (the GitHub
+  repository variable, read with gh variable get): "frontend types match openapi.json".
+- CI failed on ubuntu only: test_absurdly_nested_parameters_are_refused_not_a_crash. The L2 fix
+  relied on json.dumps raising RecursionError, and Python's C recursion limit is higher on
+  Linux. There 5,000 levels serialized, and the request was refused as "too large" instead of
+  "nested too deeply".
+  - AnalyzeRequest._bounded now checks nesting iteratively before json.dumps:
+    MAX_PARAMS_DEPTH = 32, where the top-level dict is depth 1 and real parameters nest 4 deep.
+    The size check (16,000 characters) is unchanged. The message is now the same on every OS.
+  - Tests:
+    - A 100-level request body parses everywhere and gets 422 with the depth message.
+    - The limit is exact (32 passes, 33 fails); real filter parameters pass.
+    - A 20,000-level body is refused as 400 or 422. Which one depends on the platform's
+      parser limit, so the test accepts either, but never a 500.
