@@ -8,7 +8,7 @@ so the API answers 404 in both cases. is_demo is never written here.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import InitVar, dataclass
 from datetime import datetime
 from functools import partial
 from typing import Any
@@ -52,6 +52,14 @@ _READABLE_SQL = (
     " from public.datasets d"
     " join public.dataset_versions v on v.id = d.current_version_id and v.dataset_id = d.id"
     " where d.id = %s and (d.user_id = %s or d.is_demo)"
+    " and d.status = 'ready' and v.status = 'ready'"
+)
+_READABLE_VERSION_SQL = (
+    "select d.id, d.name, d.is_demo, v.id, v.version_no, v.parquet_path, v.row_count,"
+    " v.profile_json"
+    " from public.dataset_versions v"
+    " join public.datasets d on d.id = v.dataset_id"
+    " where v.id = %s and (d.user_id = %s or d.is_demo)"
     " and d.status = 'ready' and v.status = 'ready'"
 )
 _OWNED_SQL = (
@@ -108,8 +116,15 @@ class NewDataset:
     profile: DatasetProfile
 
 
+# Only this module holds the key, so a DatasetVersionRef always comes from a query that checked
+# access (TD-009): callers such as preview_dataset trust the ref without re-checking.
+_ISSUED = object()
+
+
 @dataclass(frozen=True)
 class DatasetVersionRef:
+    """A ready version the user may read; issued only by this module's access-checked reads."""
+
     dataset_id: UUID
     name: str
     is_demo: bool
@@ -118,6 +133,11 @@ class DatasetVersionRef:
     parquet_path: str | None
     row_count: int | None
     profile_json: dict[str, Any] | None
+    issued_by: InitVar[object]
+
+    def __post_init__(self, issued_by: object) -> None:
+        if issued_by is not _ISSUED:
+            raise TypeError("DatasetVersionRef is issued only by app/db/repositories/datasets.py")
 
 
 class UnknownColumnError(LookupError):
@@ -187,6 +207,7 @@ def _version_ref(row: tuple[Any, ...] | None) -> DatasetVersionRef | None:
         parquet_path=row[5],
         row_count=row[6],
         profile_json=row[7],
+        issued_by=_ISSUED,
     )
 
 
@@ -195,6 +216,13 @@ def get_readable_dataset(
 ) -> DatasetVersionRef | None:
     """The ready current version of the user's own dataset or of a demo dataset."""
     return _version_ref(conn.execute(_READABLE_SQL, (dataset_id, user_id)).fetchone())
+
+
+def get_readable_version(
+    conn: psycopg.Connection, *, user_id: UUID, version_id: UUID
+) -> DatasetVersionRef | None:
+    """A ready version (current or not) of the user's own dataset or of a demo dataset."""
+    return _version_ref(conn.execute(_READABLE_VERSION_SQL, (version_id, user_id)).fetchone())
 
 
 def get_owned_dataset(

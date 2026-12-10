@@ -1,6 +1,187 @@
 {
   "components": {
     "schemas": {
+      "AnalyzeRequest": {
+        "additionalProperties": false,
+        "description": "One allowlisted tool and its explicit parameters (validated by the tool registry).",
+        "properties": {
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "tool": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool"
+        ],
+        "title": "AnalyzeRequest",
+        "type": "object"
+      },
+      "AnalyzeResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "analysis_run_id": {
+            "format": "uuid",
+            "title": "Analysis Run Id",
+            "type": "string"
+          },
+          "anchor_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchor Date"
+          },
+          "chart_spec": {
+            "$ref": "#/components/schemas/PresentedChartSpec"
+          },
+          "data": {
+            "title": "Data"
+          },
+          "dataset_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Id"
+          },
+          "dataset_version_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Version Id"
+          },
+          "date_range": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResolvedDateRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "display": {
+            "$ref": "#/components/schemas/ResultDisplay"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "executed_at": {
+            "format": "date-time",
+            "title": "Executed At",
+            "type": "string"
+          },
+          "filters": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Filter"
+            },
+            "title": "Filters",
+            "type": "array"
+          },
+          "grouping": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grouping"
+          },
+          "metric": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Metric"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "row_count_used": {
+            "title": "Row Count Used",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "empty"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tool_name": {
+            "title": "Tool Name",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "currency",
+                  "count",
+                  "ratio"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ToolWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "tool_name",
+          "dataset_id",
+          "dataset_version_id",
+          "data",
+          "row_count_used",
+          "chart_spec",
+          "executed_at",
+          "duration_ms",
+          "display",
+          "analysis_run_id"
+        ],
+        "title": "AnalyzeResponse",
+        "type": "object"
+      },
       "Body_upload_dataset_api_datasets_post": {
         "properties": {
           "file": {
@@ -581,6 +762,35 @@
         "title": "DateRange",
         "type": "object"
       },
+      "DisplayTable": {
+        "additionalProperties": false,
+        "description": "The result's main rows as display strings; columns name the keys of the data rows.",
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "columns",
+          "rows"
+        ],
+        "title": "DisplayTable",
+        "type": "object"
+      },
       "ErrorDetail": {
         "properties": {
           "code": {
@@ -641,6 +851,77 @@
         "title": "ErrorResponse",
         "type": "object"
       },
+      "Filter": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "eq",
+              "neq",
+              "in",
+              "not_in",
+              "gt",
+              "gte",
+              "lt",
+              "lte",
+              "between",
+              "contains"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "maxItems": 100,
+                "type": "array"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "column",
+          "op",
+          "value"
+        ],
+        "title": "Filter",
+        "type": "object"
+      },
       "HealthResponse": {
         "properties": {
           "status": {
@@ -651,6 +932,76 @@
           }
         },
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "KpiDisplay": {
+        "additionalProperties": false,
+        "description": "KPI card text: the value, and for a comparison the change and both periods.",
+        "properties": {
+          "base_period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Period"
+          },
+          "change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change"
+          },
+          "pct_change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pct Change"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "title": "KpiDisplay",
         "type": "object"
       },
       "MeResponse": {
@@ -674,6 +1025,36 @@
           "usage"
         ],
         "title": "MeResponse",
+        "type": "object"
+      },
+      "Metric": {
+        "additionalProperties": false,
+        "properties": {
+          "agg": {
+            "enum": [
+              "sum",
+              "mean",
+              "median",
+              "count",
+              "count_distinct",
+              "min",
+              "max"
+            ],
+            "title": "Agg",
+            "type": "string"
+          },
+          "column": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column",
+          "agg"
+        ],
+        "title": "Metric",
         "type": "object"
       },
       "NumericSummary": {
@@ -759,6 +1140,168 @@
           "sum"
         ],
         "title": "NumericSummary",
+        "type": "object"
+      },
+      "ParamWarning": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "partial_period",
+              "empty_period",
+              "unknown_time_zone"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Zone"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "ParamWarning",
+        "type": "object"
+      },
+      "PresentedChartSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "locale": {
+            "enum": [
+              "en-CA",
+              "fr-CA",
+              "en-US",
+              "en-GB"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "orientation": {
+            "anyOf": [
+              {
+                "enum": [
+                  "horizontal",
+                  "vertical"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orientation"
+          },
+          "sorted": {
+            "default": false,
+            "title": "Sorted",
+            "type": "boolean"
+          },
+          "type": {
+            "enum": [
+              "kpi",
+              "line",
+              "bar",
+              "donut",
+              "scatter",
+              "table"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "currency",
+                  "count",
+                  "ratio"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y"
+          }
+        },
+        "required": [
+          "type",
+          "locale",
+          "currency"
+        ],
+        "title": "PresentedChartSpec",
         "type": "object"
       },
       "PreviewColumn": {
@@ -960,6 +1503,190 @@
         "title": "QualityWarning",
         "type": "object"
       },
+      "ResolvedDateRange": {
+        "additionalProperties": false,
+        "description": "The inclusive dates to analyse; period_* is the calendar period before clipping.",
+        "properties": {
+          "anchor": {
+            "enum": [
+              "data",
+              "today"
+            ],
+            "title": "Anchor",
+            "type": "string"
+          },
+          "anchor_date": {
+            "format": "date",
+            "title": "Anchor Date",
+            "type": "string"
+          },
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "data_end": {
+            "format": "date",
+            "title": "Data End",
+            "type": "string"
+          },
+          "data_start": {
+            "format": "date",
+            "title": "Data Start",
+            "type": "string"
+          },
+          "empty": {
+            "title": "Empty",
+            "type": "boolean"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "partial": {
+            "title": "Partial",
+            "type": "boolean"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "format": "date",
+            "title": "Period Start",
+            "type": "string"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "enum": [
+                  "full",
+                  "last_7_days",
+                  "last_30_days",
+                  "last_month",
+                  "month_to_date",
+                  "last_quarter",
+                  "year_to_date",
+                  "last_n_days"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ParamWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "column",
+          "anchor",
+          "anchor_date",
+          "preset",
+          "period_start",
+          "period_end",
+          "start",
+          "end",
+          "data_start",
+          "data_end",
+          "partial",
+          "empty",
+          "time_zone"
+        ],
+        "title": "ResolvedDateRange",
+        "type": "object"
+      },
+      "ResultDisplay": {
+        "additionalProperties": false,
+        "description": "Display strings for the business locale; None values are shown as a dash.",
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "date_range": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Range"
+          },
+          "kpi": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KpiDisplay"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "locale": {
+            "enum": [
+              "en-CA",
+              "fr-CA",
+              "en-US",
+              "en-GB"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "point_labels": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Point Labels",
+            "type": "array"
+          },
+          "table": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DisplayTable"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "locale",
+          "currency",
+          "values"
+        ],
+        "title": "ResultDisplay",
+        "type": "object"
+      },
       "SourceDetails": {
         "properties": {
           "delimiter": {
@@ -997,6 +1724,88 @@
           "file_type"
         ],
         "title": "SourceDetails",
+        "type": "object"
+      },
+      "ToolWarning": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "partial_period",
+              "empty_period",
+              "unknown_time_zone",
+              "zero_base",
+              "not_causation",
+              "constant_values",
+              "too_few_values",
+              "truncated",
+              "missing_values"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Zone"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "ToolWarning",
         "type": "object"
       },
       "TopValue": {
@@ -1280,6 +2089,104 @@
         "summary": "Remove Dataset",
         "tags": [
           "datasets"
+        ]
+      }
+    },
+    "/api/datasets/{dataset_id}/analyze": {
+      "post": {
+        "operationId": "analyze_dataset_api_datasets__dataset_id__analyze_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dataset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyzeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing, or not the user's dataset"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unknown tool or invalid parameters"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected failure"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A dependency is temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Analyze Dataset",
+        "tags": [
+          "analysis"
         ]
       }
     },

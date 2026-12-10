@@ -1,0 +1,281 @@
+"""app/presentation/format.py: Babel display strings per locale, the parser, and present()."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from app.presentation.format import (
+    DASH,
+    format_bool,
+    format_count,
+    format_currency,
+    format_date,
+    format_number,
+    format_percent,
+    format_period,
+    format_ratio,
+    parse_number,
+    present,
+)
+from tests.analytics.helpers import call, demo, small
+
+LOCALES = ["en-CA", "fr-CA", "en-US", "en-GB"]
+NBSP = " "
+
+
+# ----- formatting per locale -----
+
+
+@pytest.mark.parametrize(
+    ("locale", "expected"),
+    [
+        ("en-CA", "$1,234.50"),
+        ("fr-CA", f"1{NBSP}234,50{NBSP}$"),  # no-break spaces, as app/presentation/CLAUDE.md says
+        ("en-US", "CA$1,234.50"),
+        ("en-GB", "CA$1,234.50"),
+    ],
+)
+def test_currency_matches_the_claude_md_examples(locale: str, expected: str) -> None:
+    assert format_currency(1234.5, locale, "CAD") == expected
+
+
+@pytest.mark.parametrize(
+    ("locale", "count", "percent", "change", "medium_date"),
+    [
+        ("en-CA", "1,234,567", "25.0%", "+25.0%", "Jan 5, 2026"),
+        ("fr-CA", f"1{NBSP}234{NBSP}567", f"25,0{NBSP}%", f"+25,0{NBSP}%", "5 janv. 2026"),
+        ("en-US", "1,234,567", "25.0%", "+25.0%", "Jan 5, 2026"),
+        ("en-GB", "1,234,567", "25.0%", "+25.0%", "5 Jan 2026"),
+    ],
+)
+def test_counts_percentages_and_dates_per_locale(
+    locale: str, count: str, percent: str, change: str, medium_date: str
+) -> None:
+    assert format_count(1234567, locale) == count
+    assert format_percent(25.046, locale) == percent
+    assert format_percent(25.046, locale, signed=True) == change
+    assert format_date(date(2026, 1, 5), locale) == medium_date
+    assert format_date("2026-01-05", locale) == medium_date
+
+
+@pytest.mark.parametrize("locale", LOCALES)
+def test_none_is_a_dash_everywhere(locale: str) -> None:
+    for text in (
+        format_currency(None, locale, "CAD"),
+        format_count(None, locale),
+        format_percent(None, locale, signed=True),
+        format_number(None, locale),
+        format_ratio(None, locale),
+        format_date(None, locale),
+        format_period(None, "2026-01-31", locale),
+        format_bool(None, locale),
+    ):
+        assert text == DASH
+    assert parse_number(DASH, locale) is None
+
+
+def test_rounding_is_half_up_from_the_decimal_text() -> None:
+    assert format_currency(0.125, "en-CA", "CAD") == "$0.13"
+    assert format_currency(2.675, "en-CA", "CAD") == "$2.68"
+    assert format_percent(0.05, "en-CA") == "0.1%"
+
+
+def test_signs_only_for_changes_and_never_minus_zero() -> None:
+    assert format_currency(-4232.86, "en-CA", "CAD", signed=True) == "-$4,232.86"
+    assert format_currency(37143.59, "en-CA", "CAD", signed=True) == "+$37,143.59"
+    assert format_currency(37143.59, "en-CA", "CAD") == "$37,143.59"
+    assert format_percent(-2.2825, "en-CA", signed=True) == "-2.3%"
+    assert format_percent(-0.04, "en-CA", signed=True) == "0.0%"
+    assert format_currency(-0.001, "en-CA", "CAD") == "$0.00"
+
+
+def test_currency_always_has_two_decimals() -> None:
+    assert format_currency(1234.5, "en-CA", "JPY") == "JP¥1,234.50"
+    assert format_currency(7, "en-GB", "GBP") == "£7.00"
+
+
+def test_counts_keep_decimals_only_when_not_whole() -> None:
+    assert format_count(2016.1106, "en-CA") == "2,016.11"
+    assert format_count(12.0, "en-CA") == "12"
+    assert format_number(1.5, "en-CA") == "1.5"
+    assert format_ratio(0.99052, "fr-CA") == "0,99"
+
+
+def test_dates_with_times_use_their_own_zone_and_periods_use_intervals() -> None:
+    assert format_date("2026-01-05T14:30:00+00:00", "en-CA") == "Jan 5, 2026, 2:30:00 p.m."
+    assert format_date(datetime(2026, 1, 5, 9, 0, tzinfo=UTC), "en-GB") == "5 Jan 2026, 09:00:00"
+    assert format_date("not a date", "en-CA") == "not a date"
+    assert format_period("2026-10-01", "2026-10-31", "en-CA") == "Oct 1–31, 2026"
+    assert format_period(date(2026, 10, 1), date(2026, 10, 31), "fr-CA") == "1–31 oct. 2026"
+    assert format_bool(True, "fr-CA") == "Oui"
+    assert format_bool(False, "en-US") == "No"
+
+
+# ----- parsing display strings back -----
+
+
+@pytest.mark.parametrize(
+    ("text", "locale", "expected"),
+    [
+        (f"1{NBSP}234,50{NBSP}$", "fr-CA", "1234.50"),
+        ("1 234,50 $", "fr-CA", "1234.50"),  # ordinary spaces, as the model may write them
+        ("1 234,50 $", "fr-CA", "1234.50"),  # narrow no-break space
+        ("CA$1,234.50", "en-US", "1234.50"),
+        ("-$4,232.86", "en-CA", "-4232.86"),
+        ("−4,232.86", "en-CA", "-4232.86"),  # a typographic minus
+        ("+25.0%", "en-GB", "25.0"),
+        (f"-2,3{NBSP}%", "fr-CA", "-2.3"),
+        ("1,234,567", "en-CA", "1234567"),
+    ],
+)
+def test_parser_reads_formatted_values(text: str, locale: str, expected: str) -> None:
+    assert parse_number(text, locale) == Decimal(expected)
+
+
+@pytest.mark.parametrize("text", ["abc", "$", "1.2.3", "12-3"])
+def test_parser_refuses_text_that_is_not_one_number(text: str) -> None:
+    with pytest.raises(ValueError, match="not a formatted number"):
+        parse_number(text, "en-CA")
+
+
+def _rounded(value: float, step: str) -> Decimal:
+    return Decimal(repr(value)).quantize(Decimal(step), rounding=ROUND_HALF_UP) + 0
+
+
+_amounts = st.floats(min_value=-1e12, max_value=1e12, allow_nan=False, allow_infinity=False)
+
+
+@given(
+    value=_amounts,
+    locale=st.sampled_from(LOCALES),
+    currency=st.sampled_from(["CAD", "USD", "EUR", "GBP", "JPY"]),
+)
+def test_parsing_formatted_currency_returns_the_rounded_value(
+    value: float, locale: str, currency: str
+) -> None:
+    text = format_currency(value, locale, currency, signed=True)
+    assert parse_number(text, locale) == _rounded(value, "0.01")
+
+
+@given(value=_amounts, locale=st.sampled_from(LOCALES))
+def test_parsing_formatted_percentages_returns_the_rounded_value(value: float, locale: str) -> None:
+    assert parse_number(format_percent(value, locale, signed=True), locale) == _rounded(
+        value, "0.1"
+    )
+
+
+@given(value=st.integers(min_value=-(10**12), max_value=10**12), locale=st.sampled_from(LOCALES))
+def test_parsing_formatted_counts_returns_the_value(value: int, locale: str) -> None:
+    assert parse_number(format_count(value, locale), locale) == Decimal(value)
+
+
+@given(value=_amounts, locale=st.sampled_from(LOCALES))
+def test_parsing_formatted_numbers_returns_the_rounded_value(value: float, locale: str) -> None:
+    assert parse_number(format_number(value, locale), locale) == _rounded(value, "0.01")
+
+
+@given(value=_amounts, locale=st.sampled_from(LOCALES))
+def test_parsing_survives_ordinary_spaces(value: float, locale: str) -> None:
+    text = format_currency(value, locale, "CAD").replace(NBSP, " ").replace(" ", " ")
+    assert parse_number(text, locale) == _rounded(value, "0.01")
+
+
+# ----- present() -----
+
+
+def test_present_adds_display_strings_and_keeps_raw_values() -> None:
+    result = call(
+        "compare_periods",
+        demo(),
+        metric={"column": "sales_amount", "agg": "sum"},
+        period_a={"preset": "last_month"},
+        period_b={"start": "2025-10-01", "end": "2025-10-31"},
+    )
+    presented = present(result, "fr-CA", "CAD")
+    assert presented.data == result.data  # raw values untouched
+    assert presented.chart_spec.locale == "fr-CA"
+    assert presented.chart_spec.currency == "CAD"
+    assert presented.chart_spec.unit == "currency"
+    kpi = presented.display.kpi
+    assert kpi is not None
+    assert kpi.value == f"185{NBSP}445,03{NBSP}$"
+    assert kpi.change == f"+37{NBSP}143,59{NBSP}$"
+    assert kpi.pct_change == f"+25,0{NBSP}%"
+    assert kpi.period == "1–31 oct. 2026"
+    assert kpi.base_period == "1–31 oct. 2025"
+    assert presented.display.values["period_b.rows"] == "974"
+
+
+def test_present_formats_table_cells_and_chart_point_labels() -> None:
+    result = call(
+        "group_by_dimension",
+        demo(),
+        dimension="store_location",
+        metric={"column": "sales_amount", "agg": "sum"},
+    )
+    display = present(result, "en-CA", "CAD").display
+    assert display.table is not None
+    assert display.table.columns == ["key", "value", "rows", "share_pct"]
+    assert display.table.rows[0] == ["Mississauga", "$1,104,828.61", "7,033", "36.8%"]
+    assert display.point_labels[0] == "$1,104,828.61"
+    assert len(display.point_labels) == len(result.data["rows"])
+    assert display.kpi is None
+    assert display.values == {"groups": "4"}
+
+
+def test_present_formats_period_keys_as_dates() -> None:
+    result = call(
+        "outlier_check",
+        demo(),
+        metric={"column": "sales_amount", "agg": "sum"},
+        grain="day",
+        date_range={"preset": "last_quarter"},
+    )
+    display = present(result, "en-GB", "CAD").display
+    assert display.table is not None
+    assert display.table.rows[0][:2] == ["22 Jul 2026", "CA$19,877.95"]
+    assert display.values["bounds.upper"] == "CA$10,891.44"
+    assert display.date_range == "1 Jul – 30 Sept 2026"
+
+
+def test_present_shows_missing_values_as_a_dash() -> None:
+    result = call(
+        "aggregate_metric",
+        small(),
+        metric={"column": "sales", "agg": "mean"},
+        filters=[{"column": "store", "op": "eq", "value": "Z"}],
+    )
+    assert result.data == {"value": None}
+    display = present(result, "en-US", "USD").display
+    assert display.values == {"value": DASH}
+    assert display.kpi is not None and display.kpi.value == DASH
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "expected"),
+    [
+        (
+            "duplicate_report",
+            {"subset": ["product_id", "transaction_date"]},
+            {"duplicate_pct": "29.5%"},
+        ),
+        ("dataset_overview", {}, {"date_coverage.start": "Jun 1, 2025"}),
+        ("correlation_check", {"x": "unit_price", "y": "quantity"}, {"coefficient": "0.00"}),
+        ("missingness_report", {}, {"columns_with_missing": "0"}),
+    ],
+)
+def test_present_handles_every_result_shape(
+    tool: str, arguments: dict[str, Any], expected: dict[str, str]
+) -> None:
+    presented = present(call(tool, demo(), **arguments), "en-US", "CAD")
+    for key, text in expected.items():
+        assert presented.display.values[key] == text
+    if presented.chart_spec.type == "scatter":
+        assert presented.display.point_labels == []
+        assert presented.display.table is None

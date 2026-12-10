@@ -26,6 +26,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from app.db import Database
+from app.db.repositories.business_profiles import BusinessSettings, get_business_settings
 from app.db.repositories.datasets import DatasetVersionRef, get_readable_dataset, list_columns
 from app.errors import NotFoundError, ServiceUnavailableError
 from app.schemas.datasets import DatasetColumn
@@ -41,6 +42,7 @@ class LoadedDataset:
     version: DatasetVersionRef
     columns: list[DatasetColumn]
     frame: pd.DataFrame
+    business: BusinessSettings  # time zone, locale and currency of the owner's profile
 
 
 class FrameCache:
@@ -91,7 +93,7 @@ def load_dataset(
     user_id: UUID,
     dataset_id: UUID,
 ) -> LoadedDataset:
-    """The current version of a dataset the user may read, with its columns and frame.
+    """The current version of a dataset the user may read: columns, frame, business settings.
 
     Raises NotFoundError for a missing dataset or one the user may not read (also when its
     frame is cached), StorageObjectMissingError (404) for a missing file, and
@@ -102,10 +104,11 @@ def load_dataset(
         if version is None:
             raise NotFoundError
         columns = list_columns(conn, user_id=user_id, version=version)
+        business = get_business_settings(conn, user_id=user_id, dataset_id=dataset_id)
     if version.parquet_path is None:  # pragma: no cover - ready versions always have one
         raise NotFoundError
     frame = cache.get(version.version_id)
     if frame is None:
         frame = read_parquet_frame(storage.download(version.parquet_path))
         cache.put(version.version_id, frame)
-    return LoadedDataset(version=version, columns=columns, frame=frame)
+    return LoadedDataset(version=version, columns=columns, frame=frame, business=business)

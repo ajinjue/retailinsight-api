@@ -1,0 +1,130 @@
+"""POST /api/datasets/{id}/analyze: run one allowlisted tool with explicit parameters (PRD 11.6).
+
+Used by the suggested-analysis buttons and for testing; no LLM is involved, so it does not
+count against the daily question cap (PRD 14 caps questions and uploads). Reading is allowed
+for the owner and for demo datasets, guests included. A dataset the user may not read answers
+404 like a missing one; the access check runs before the frame cache is consulted.
+
+Every run that reaches a tool is recorded as an analysis_run (conversation_id null) through the
+access-checked insert of TD-009: success with the raw result, or failed when the tool refuses
+its parameters (422) or fails unexpectedly. Arguments that fail validation, or name a tool
+that is not in the registry, never reach a tool and are not recorded.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from time import perf_counter
+from typing import Any
+from uuid import UUID
+
+from fastapi import APIRouter, Request
+
+from app.analytics.contract import ToolContext, ToolResult
+from app.analytics.params import DatasetContext
+from app.analytics.registry import validate_arguments
+from app.auth import CurrentUser
+from app.db import Database
+from app.db.repositories.analysis_runs import NewAnalysisRun, insert_analysis_run
+from app.errors import NotFoundError
+from app.frames import FrameCache, load_dataset
+from app.presentation.format import present
+from app.schemas.analysis import AnalyzeRequest, AnalyzeResponse
+from app.schemas.errors import ErrorResponse
+from app.storage import StorageClient
+
+logger = logging.getLogger(__name__)
+
+# The JSON body is capped by app/upload_limit.py before FastAPI parses it (the request model's
+# own limit, MAX_PARAMS_CHARS, only runs after parsing).
+ANALYZE_PATH = re.compile(r"/api/datasets/[^/]+/analyze")
+MAX_JSON_BODY = 64 * 1024
+# Each run stores its result; lists inside data keep at most this many items (the LLM sees at
+# most 50 rows too). The full result is rebuilt from the version and the parameters when needed.
+STORED_ROWS = 50
+
+router = APIRouter(
+    prefix="/datasets",
+    tags=["analysis"],
+    responses={422: {"model": ErrorResponse, "description": "Unknown tool or invalid parameters"}},
+)
+
+
+def _record(database: Database, *, user_id: UUID, run: NewAnalysisRun) -> UUID:
+    with database.connection() as conn:
+        run_id = insert_analysis_run(conn, user_id=user_id, run=run)
+    if run_id is None:  # the version was deleted (or lost its access) since it was loaded
+        raise NotFoundError
+    return run_id
+
+
+def _stored_result(result: ToolResult) -> dict[str, Any]:
+    """The raw, locale-free result as stored with the run, with bounded lists."""
+    stored = result.model_dump(mode="json", exclude={"chart_spec"})
+    data = stored.get("data")
+    if isinstance(data, dict):
+        long = [k for k, v in data.items() if isinstance(v, list) and len(v) > STORED_ROWS]
+        for key in long:
+            data[key] = data[key][:STORED_ROWS]
+        if long:
+            stored["stored_lists_truncated"] = sorted(long)
+    return stored
+
+
+def _elapsed_ms(started: float) -> int:
+    return int((perf_counter() - started) * 1000)
+
+
+@router.post(
+    "/{dataset_id}/analyze",
+    responses={404: {"model": ErrorResponse, "description": "Missing, or not the user's dataset"}},
+)
+def analyze_dataset(
+    user: CurrentUser, request: Request, dataset_id: UUID, body: AnalyzeRequest
+) -> AnalyzeResponse:
+    database: Database = request.app.state.database
+    storage: StorageClient = request.app.state.storage
+    cache: FrameCache = request.app.state.frame_cache
+    spec, params = validate_arguments(body.tool, body.params)  # 422 before any I/O
+    loaded = load_dataset(
+        database=database, storage=storage, cache=cache, user_id=user.id, dataset_id=dataset_id
+    )
+    version = loaded.version
+    ctx = ToolContext(
+        DatasetContext(columns=loaded.columns, frame=loaded.frame),
+        dataset_id=version.dataset_id,
+        version_id=version.version_id,
+        time_zone=loaded.business.time_zone,
+    )
+    parameters = params.model_dump(mode="json", exclude_none=True)
+    started = perf_counter()
+    try:
+        result = spec.run(params, ctx)
+    except Exception:
+        failed = NewAnalysisRun(
+            version_id=version.version_id,
+            tool_name=spec.name,
+            parameters=parameters,
+            status="failed",
+            tool_ms=_elapsed_ms(started),
+        )
+        try:
+            _record(database, user_id=user.id, run=failed)
+        except Exception:  # the tool's own error is the one the user gets
+            logger.warning("could not record a failed analysis run", exc_info=True)
+        raise
+    tool_ms = _elapsed_ms(started)
+    presented = present(result, loaded.business.locale, loaded.business.currency)
+    success = NewAnalysisRun(
+        version_id=version.version_id,
+        tool_name=spec.name,
+        parameters=parameters,
+        status="success",
+        result=_stored_result(result),
+        chart_spec=presented.chart_spec.model_dump(mode="json"),
+        tool_ms=tool_ms,
+    )
+    run_id = _record(database, user_id=user.id, run=success)
+    fields = {name: getattr(presented, name) for name in type(presented).model_fields}
+    return AnalyzeResponse(**fields, analysis_run_id=run_id)

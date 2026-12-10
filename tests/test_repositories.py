@@ -9,10 +9,14 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from app.db.repositories.analysis_runs import NewAnalysisRun, insert_analysis_run
+from app.db.repositories.conversations import create_conversation
+from app.db.repositories.datasets import DatasetVersionRef, get_readable_version
 from app.db.repositories.usage import get_usage_for_day, increment_usage
 
 
@@ -78,3 +82,92 @@ def test_increment_without_returned_row_raises() -> None:
     conn = RecordingConnection(row=None)
     with pytest.raises(RuntimeError):
         increment_usage(conn, user_id=uuid.uuid4(), usage_date=date(2026, 12, 5), uploads=1)  # type: ignore[arg-type]
+
+
+def _ref_fields() -> dict[str, Any]:
+    return {
+        "dataset_id": uuid.uuid4(),
+        "name": "sales",
+        "is_demo": False,
+        "version_id": uuid.uuid4(),
+        "version_no": 1,
+        "parquet_path": "datasets/u/d/v1.parquet",
+        "row_count": 2,
+        "profile_json": None,
+    }
+
+
+@pytest.mark.parametrize("issued_by", [object(), None, "datasets"])
+def test_version_refs_cannot_be_made_outside_the_repository(issued_by: object) -> None:
+    """TD-009: only an access-checked read can produce the ref the routes trust."""
+    with pytest.raises(TypeError, match="issued only"):
+        DatasetVersionRef(**_ref_fields(), issued_by=issued_by)
+
+
+def test_readable_version_is_scoped_and_returns_an_issued_ref() -> None:
+    user_id, fields = uuid.uuid4(), _ref_fields()
+    row = tuple(fields.values())
+    conn = RecordingConnection(row=row)
+    ref = get_readable_version(conn, user_id=user_id, version_id=fields["version_id"])  # type: ignore[arg-type]
+    assert ref is not None and ref.version_id == fields["version_id"]
+    [(query, params)] = conn.queries
+    assert "(d.user_id = %s or d.is_demo)" in query
+    assert params == (fields["version_id"], user_id)
+    assert (
+        get_readable_version(
+            RecordingConnection(row=None), user_id=user_id, version_id=uuid.uuid4()
+        )
+        is None
+    )  # type: ignore[arg-type]
+
+
+def test_conversation_insert_checks_access_in_the_statement() -> None:
+    user_id, dataset_id, new_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    conn = RecordingConnection(row=(new_id,))
+    assert create_conversation(conn, user_id=user_id, dataset_id=dataset_id) == new_id  # type: ignore[arg-type]
+    [(query, params)] = conn.queries
+    assert query.startswith("insert into public.conversations")
+    assert "(d.user_id = %s or d.is_demo)" in query
+    assert params == (user_id, "New conversation", dataset_id, user_id)
+    assert (
+        create_conversation(RecordingConnection(row=None), user_id=user_id, dataset_id=dataset_id)
+        is None
+    )  # type: ignore[arg-type]
+
+
+def test_run_insert_checks_version_and_conversation_in_the_statement() -> None:
+    user_id, version_id, conversation_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    run = NewAnalysisRun(
+        version_id=version_id,
+        tool_name="aggregate_metric",
+        parameters={"a": 1},
+        status="success",
+        conversation_id=conversation_id,
+    )
+    conn = RecordingConnection(row=(uuid.uuid4(),))
+    assert insert_analysis_run(conn, user_id=user_id, run=run) is not None  # type: ignore[arg-type]
+    [(query, params)] = conn.queries
+    assert "c.dataset_id = v.dataset_id" in query
+    assert "(d.user_id = %s or d.is_demo)" in query
+    assert str(user_id) not in query
+    assert params.count(user_id) == 3
+    assert insert_analysis_run(RecordingConnection(row=None), user_id=user_id, run=run) is None  # type: ignore[arg-type]
+
+
+def test_only_the_datasets_repository_issues_version_refs() -> None:
+    """Security review L1: the private key is never imported, so no ref skips the access check."""
+    root = Path(__file__).resolve().parents[1]
+    issuer = root / "app" / "db" / "repositories" / "datasets.py"
+    offenders = [
+        path.relative_to(root).as_posix()
+        for folder in ("app", "scripts")
+        for path in (root / folder).rglob("*.py")
+        if path != issuer and "_ISSUED" in path.read_text(encoding="utf-8")
+    ]
+    assert offenders == []
+    tests_using_key = [
+        path.name
+        for path in (root / "tests").rglob("*.py")
+        if "_ISSUED" in path.read_text(encoding="utf-8") and path.name != "test_repositories.py"
+    ]
+    assert tests_using_key == []

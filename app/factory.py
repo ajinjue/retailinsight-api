@@ -13,7 +13,8 @@ import anyio
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import ERROR_RESPONSES, datasets, health, me
+from app.api import ERROR_RESPONSES, analyze, datasets, health, me
+from app.api.analyze import ANALYZE_PATH, MAX_JSON_BODY
 from app.auth import TokenVerifier, get_current_user
 from app.config import Settings, get_settings
 from app.db import Database
@@ -23,7 +24,11 @@ from app.frames import FrameCache
 from app.ingestion.validate import MB
 from app.observability import REQUEST_ID_HEADER, RequestContextMiddleware, configure_logging
 from app.storage import StorageClient
-from app.upload_limit import MULTIPART_OVERHEAD, UploadSizeLimitMiddleware
+from app.upload_limit import (
+    MULTIPART_OVERHEAD,
+    REQUEST_TOO_LARGE_MESSAGE,
+    UploadSizeLimitMiddleware,
+)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -61,6 +66,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         path="/api/datasets",
         max_bytes=max(settings.max_csv_mb, settings.max_xlsx_mb) * MB + MULTIPART_OVERHEAD,
     )
+    app.add_middleware(
+        UploadSizeLimitMiddleware,
+        path=ANALYZE_PATH,
+        max_bytes=MAX_JSON_BODY,
+        message=REQUEST_TOO_LARGE_MESSAGE,
+    )
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         CORSMiddleware,
@@ -78,5 +89,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     api.include_router(me.router)
     api.include_router(datasets.router)
+    api.include_router(analyze.router)
     app.include_router(api)
     return app
