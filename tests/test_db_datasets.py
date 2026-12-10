@@ -3,7 +3,8 @@
 Every test runs in one transaction that is always rolled back: the users, datasets and files
 paths it creates are never committed. Covers the SQL behind the fast tests' FakeDatasetDb:
 ownership and demo filters, the one-transaction registration, column updates, delete and
-TD-020's purged-user mapping.
+TD-020's purged-user mapping, and TD-009's access checks for versions, conversations and
+analysis runs.
 """
 
 from __future__ import annotations
@@ -18,6 +19,8 @@ import pytest
 from psycopg import errors as pg_errors
 
 from app.db import Database
+from app.db.repositories.analysis_runs import NewAnalysisRun, insert_analysis_run
+from app.db.repositories.conversations import create_conversation
 from app.db.repositories.datasets import (
     NewDataset,
     UnknownColumnError,
@@ -25,6 +28,7 @@ from app.db.repositories.datasets import (
     delete_dataset,
     get_owned_dataset,
     get_readable_dataset,
+    get_readable_version,
     list_columns,
     update_columns,
 )
@@ -65,10 +69,27 @@ def savepoint(conn: psycopg.Connection) -> Iterator[None]:
         conn.execute("release savepoint step")
 
 
-def new_user(conn: psycopg.Connection) -> uuid.UUID:
+def new_user(conn: psycopg.Connection, *, anonymous: bool = False) -> uuid.UUID:
     user_id = uuid.uuid4()
-    conn.execute("insert into auth.users (id) values (%s)", (user_id,))
+    conn.execute("insert into auth.users (id, is_anonymous) values (%s, %s)", (user_id, anonymous))
     return user_id
+
+
+def make_demo(conn: psycopg.Connection, new: NewDataset) -> None:
+    conn.execute("update public.datasets set is_demo = true where id = %s", (new.dataset_id,))
+
+
+def run_for(version_id: uuid.UUID, conversation_id: uuid.UUID | None = None) -> NewAnalysisRun:
+    return NewAnalysisRun(
+        version_id=version_id,
+        tool_name="aggregate_metric",
+        parameters={"metric": {"column": "sales_amount", "agg": "sum"}},
+        status="success",
+        result={"data": {"value": 10.5}},
+        chart_spec={"type": "kpi"},
+        tool_ms=3,
+        conversation_id=conversation_id,
+    )
 
 
 def small_profile() -> DatasetProfile:
@@ -240,3 +261,91 @@ def test_delete_is_owner_only_and_never_the_demo(conn: psycopg.Connection) -> No
 def test_purged_user_upload_count_is_unauthorized(conn: psycopg.Connection) -> None:
     with savepoint(conn), pytest.raises(UnauthorizedError):
         record_upload(conn, user_id=uuid.uuid4())  # no such auth.users row
+
+
+# ----- TD-009: versions, conversations and runs -----
+
+
+def test_readable_version_allows_the_owner_and_the_demo_only(conn: psycopg.Connection) -> None:
+    owner, stranger = new_user(conn), new_user(conn)
+    own = register(conn, owner)
+    demo = register(conn, stranger)
+    make_demo(conn, demo)
+
+    mine = get_readable_version(conn, user_id=owner, version_id=own.version_id)
+    assert mine is not None and mine.dataset_id == own.dataset_id
+    assert get_readable_version(conn, user_id=stranger, version_id=own.version_id) is None
+    assert get_readable_version(conn, user_id=owner, version_id=demo.version_id) is not None
+    assert get_readable_version(conn, user_id=owner, version_id=uuid.uuid4()) is None
+
+
+def test_conversation_needs_a_readable_dataset(conn: psycopg.Connection) -> None:
+    owner, stranger = new_user(conn), new_user(conn)
+    own = register(conn, owner)
+    assert create_conversation(conn, user_id=owner, dataset_id=own.dataset_id) is not None
+    assert create_conversation(conn, user_id=stranger, dataset_id=own.dataset_id) is None
+    assert create_conversation(conn, user_id=owner, dataset_id=uuid.uuid4()) is None
+
+
+def test_user_bs_version_in_user_as_conversation_is_refused(conn: psycopg.Connection) -> None:
+    user_a, user_b = new_user(conn), new_user(conn)
+    dataset_a, dataset_b = register(conn, user_a), register(conn, user_b)
+    conversation = create_conversation(conn, user_id=user_a, dataset_id=dataset_a.dataset_id)
+    assert conversation is not None
+
+    # A cannot point their conversation at B's version...
+    assert (
+        insert_analysis_run(conn, user_id=user_a, run=run_for(dataset_b.version_id, conversation))
+        is None
+    )
+    # ...and B cannot add a run to A's conversation, not even with B's own version.
+    assert (
+        insert_analysis_run(conn, user_id=user_b, run=run_for(dataset_b.version_id, conversation))
+        is None
+    )
+    # A's own version of another dataset does not belong to the conversation's dataset.
+    other_a = register(conn, user_a)
+    assert (
+        insert_analysis_run(conn, user_id=user_a, run=run_for(other_a.version_id, conversation))
+        is None
+    )
+    # The matching version is accepted.
+    assert (
+        insert_analysis_run(conn, user_id=user_a, run=run_for(dataset_a.version_id, conversation))
+        is not None
+    )
+    count = conn.execute(
+        "select count(*) from public.analysis_runs where conversation_id = %s", (conversation,)
+    ).fetchone()
+    assert count == (1,)
+
+
+def test_demo_version_in_a_guest_conversation_works(conn: psycopg.Connection) -> None:
+    demo_owner, guest = new_user(conn), new_user(conn, anonymous=True)
+    demo = register(conn, demo_owner)
+    make_demo(conn, demo)
+    conversation = create_conversation(conn, user_id=guest, dataset_id=demo.dataset_id)
+    assert conversation is not None
+    run_id = insert_analysis_run(conn, user_id=guest, run=run_for(demo.version_id, conversation))
+    assert run_id is not None
+    row = conn.execute(
+        "select user_id, conversation_id, dataset_version_id, status, tool_ms, result_json"
+        " from public.analysis_runs where id = %s",
+        (run_id,),
+    ).fetchone()
+    assert row == (guest, conversation, demo.version_id, "success", 3, {"data": {"value": 10.5}})
+
+
+def test_null_conversation_run_for_another_users_version_is_refused(
+    conn: psycopg.Connection,
+) -> None:
+    owner, stranger = new_user(conn), new_user(conn)
+    own = register(conn, owner)
+    assert insert_analysis_run(conn, user_id=stranger, run=run_for(own.version_id)) is None
+    assert insert_analysis_run(conn, user_id=stranger, run=run_for(uuid.uuid4())) is None
+    run_id = insert_analysis_run(conn, user_id=owner, run=run_for(own.version_id))
+    assert run_id is not None
+    failed = NewAnalysisRun(
+        version_id=own.version_id, tool_name="aggregate_metric", parameters={}, status="failed"
+    )
+    assert insert_analysis_run(conn, user_id=owner, run=failed) is not None
