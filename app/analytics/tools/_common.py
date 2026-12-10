@@ -37,6 +37,8 @@ from app.schemas.datasets import DatasetColumn
 
 NUMERIC = frozenset({"integer", "decimal"})
 DIMENSION_TYPES = frozenset({"category", "string", "boolean", "integer", "date"})
+# Aggregations whose value over no rows is 0 (the others are None): see aggregate().
+ZERO_WHEN_EMPTY = frozenset({"sum", "count", "count_distinct"})
 _PANDAS_AGG = {
     "sum": "sum",
     "mean": "mean",

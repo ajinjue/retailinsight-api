@@ -27,6 +27,7 @@ from app.analytics.params import (
     validate_filters,
 )
 from app.analytics.tools._common import (
+    ZERO_WHEN_EMPTY,
     Outcome,
     aggregate,
     build_result,
@@ -46,7 +47,6 @@ DESCRIPTION = (
     "values, the absolute change (a - b) and the percentage change relative to b (null when b "
     "is 0). Optionally per value of a category column (dimension)."
 )
-_ZERO_WHEN_EMPTY = frozenset({"sum", "count", "count_distinct"})
 
 
 class ComparePeriodsParams(StrictParams):
@@ -77,7 +77,7 @@ def _by_dimension(
     merged = side_a[["key", "value"]].merge(
         side_b[["key", "value"]], on="key", how="outer", suffixes=("_a", "_b")
     )
-    if agg in _ZERO_WHEN_EMPTY:
+    if agg in ZERO_WHEN_EMPTY:
         merged[["value_a", "value_b"]] = merged[["value_a", "value_b"]].fillna(0)
     pairs = [
         change(None if pd.isna(x) else x, None if pd.isna(y) else y)

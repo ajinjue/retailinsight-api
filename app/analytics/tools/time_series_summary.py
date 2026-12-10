@@ -25,6 +25,7 @@ from app.analytics.params import (
     calendar_dates,
 )
 from app.analytics.tools._common import (
+    ZERO_WHEN_EMPTY,
     Outcome,
     build_result,
     grouped,
@@ -43,7 +44,6 @@ DESCRIPTION = (
 )
 Grain = Literal["day", "week", "month", "quarter"]
 _FREQ = {"day": "D", "week": "W-MON", "month": "MS", "quarter": "QS"}
-_ZERO_WHEN_EMPTY = frozenset({"sum", "count", "count_distinct"})
 
 
 class TimeSeriesSummaryParams(StrictParams):
@@ -122,7 +122,7 @@ def run(params: TimeSeriesSummaryParams, ctx: ToolContext) -> ToolResult:
     table = grouped(frame, values_of(frame, column), keys, params.metric.agg)
     table = table.set_index("key").reindex(periods)
     table["rows"] = table["rows"].fillna(0).astype(int)
-    if params.metric.agg in _ZERO_WHEN_EMPTY:
+    if params.metric.agg in ZERO_WHEN_EMPTY:
         table["value"] = table["value"].fillna(0)
     table = table.rename_axis("period_start").reset_index()
     warnings = list(rows.warnings)
