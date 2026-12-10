@@ -14,7 +14,7 @@ import pandas as pd
 from pydantic import Field
 
 from app.analytics.charts import choose_chart
-from app.analytics.contract import MAX_RESULT_ROWS, ToolContext, ToolResult, ToolWarning
+from app.analytics.contract import ToolContext, ToolResult, ToolWarning
 from app.analytics.params import (
     DateRange,
     Filters,
@@ -29,6 +29,7 @@ from app.analytics.tools._common import (
     Outcome,
     Scope,
     build_result,
+    capped,
     dimension_column,
     grouped,
     metric_column,
@@ -94,9 +95,7 @@ def run(params: GroupByDimensionParams, ctx: ToolContext) -> ToolResult:
         missing = int(table.loc[table["key"].isna(), "rows"].sum())
         warnings.append(ToolWarning(code="missing_values", column=params.dimension, count=missing))
     groups = len(table)
-    if groups > MAX_RESULT_ROWS:
-        table = table.head(MAX_RESULT_ROWS)
-        warnings.append(ToolWarning(code="truncated", count=groups))
+    table = capped(table, warnings)
     chart = choose_chart(
         "categories", categories=groups, share_requested=params.share, x="key", y="value"
     )

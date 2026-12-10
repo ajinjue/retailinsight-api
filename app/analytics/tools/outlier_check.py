@@ -16,7 +16,7 @@ import pandas as pd
 from pydantic import Field, model_validator
 
 from app.analytics.charts import ResultShape, choose_chart
-from app.analytics.contract import MAX_RESULT_ROWS, ToolContext, ToolResult, ToolWarning
+from app.analytics.contract import ToolContext, ToolResult, ToolWarning
 from app.analytics.params import (
     DateRange,
     Filters,
@@ -30,6 +30,7 @@ from app.analytics.tools._common import (
     DATE_TYPES,
     Outcome,
     build_result,
+    capped,
     dimension_column,
     grouped,
     metric_column,
@@ -107,9 +108,7 @@ def run(params: OutlierCheckParams, ctx: ToolContext) -> ToolResult:
         table["outlier"] = table["direction"].notna()
     flagged = table[table["outlier"]].drop(columns="outlier")
     checked = len(table)
-    if checked > MAX_RESULT_ROWS:
-        table = table.head(MAX_RESULT_ROWS)
-        warnings.append(ToolWarning(code="truncated", count=checked))
+    table = capped(table, warnings)
     shape: ResultShape = "time_series" if params.grain is not None else "categories"
     out = Outcome(
         data={

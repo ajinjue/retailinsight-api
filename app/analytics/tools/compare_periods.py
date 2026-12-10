@@ -3,7 +3,9 @@
 change = value_a - value_b and pct_change = change / |value_b| * 100, so swapping the periods
 negates the change. A zero base gives pct_change null with a zero_base warning. With a
 dimension, the same comparison is made per category; a category without rows in one period
-counts 0 for sum and counts, and null for other aggregations.
+counts 0 for sum and counts, and null for other aggregations. Categories are sorted by change
+(largest first) and capped at MAX_RESULT_ROWS with a truncated warning. row_count_used counts
+each row once, also when the periods overlap.
 
 For min or max of a date column the values are dates: change is the difference in days
 (data.change_unit = "days") and pct_change is null, since a percentage of a date means nothing.
@@ -26,6 +28,7 @@ from app.analytics.tools._common import (
     Outcome,
     aggregate,
     build_result,
+    capped,
     dimension_column,
     filtered,
     grouped,
@@ -122,15 +125,17 @@ def run(params: ComparePeriodsParams, ctx: ToolContext) -> ToolResult:
     chart = choose_chart("comparison")
     if dimension is not None:
         table = _by_dimension(rows_a, rows_b, column, dimension.column_name, agg, dates=dates)
-        data["rows"] = records(table)
         if not dates:
             zero_bases += int((table["value_b"] == 0).sum())
         chart = choose_chart("categories", categories=len(table), x="key", y="change")
     if zero_bases:
         warnings.append(ToolWarning(code="zero_base", column=column.column_name, count=zero_bases))
+    if dimension is not None:
+        # Sorted by change (largest first), then capped like the other per-category tools.
+        data["rows"] = records(capped(table, warnings))
     out = Outcome(
         data=data,
-        rows_used=len(rows_a) + len(rows_b),
+        rows_used=len(rows_a.index.union(rows_b.index)),  # overlapping periods count once
         chart=chart,
         grouping={
             "dimension": params.dimension,

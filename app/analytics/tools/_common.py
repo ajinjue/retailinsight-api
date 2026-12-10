@@ -12,6 +12,7 @@ import pandas as pd
 
 from app.analytics.charts import ChartSpec
 from app.analytics.contract import (
+    MAX_RESULT_ROWS,
     ToolContext,
     ToolResult,
     ToolWarning,
@@ -160,6 +161,14 @@ def sort_groups(table: pd.DataFrame, *, descending: bool) -> pd.DataFrame:
         ["value", "_key"], ascending=[not descending, True], na_position="last", kind="stable"
     )
     return ordered.drop(columns="_key").reset_index(drop=True)
+
+
+def capped(table: pd.DataFrame, warnings: list[ToolWarning]) -> pd.DataFrame:
+    """The first MAX_RESULT_ROWS rows (PRD 10.4), adding a truncated warning with the full count."""
+    if len(table) <= MAX_RESULT_ROWS:
+        return table
+    warnings.append(ToolWarning(code="truncated", count=len(table)))
+    return table.head(MAX_RESULT_ROWS)
 
 
 def records(table: pd.DataFrame) -> list[dict[str, Any]]:
