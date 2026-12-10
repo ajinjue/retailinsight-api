@@ -996,3 +996,52 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   - L3: TD-017 is marked fixed.
   - The reviewer again noted that the tests/security folder its command expects does not
     exist; that decision is still open.
+
+## 2026-12-10 - Step 4.3: Phase 4 refactoring checkpoint (branch refactor/phase-4-checkpoint)
+- /refactor candidates over app/analytics, app/presentation, app/api/analyze.py and app/frames.
+  There were no complexity warnings in these folders. The top candidates were shared tool
+  logic, each fixed in its own refactor commit. After every commit fingerprints.py --base main
+  reported everything unchanged and compute_answer_key.py --check passed.
+  - ZERO_WHEN_EMPTY (sum and counts are 0 over no rows) was defined in compare_periods and
+    time_series_summary. It now lives once in tools/_common.
+  - compare_periods filtered its rows and masked its two date ranges with its own code.
+    scope() is now filtered() then in_range(), and compare_periods uses the same two steps for
+    both periods.
+  - Six metric tools repeated metric=params.metric, filters=params.filters and
+    unit=unit_of(column, agg). That rule is now tools/_common.metric_fields(params, column),
+    spread into each Outcome. A metric_outcome() helper taking every field was tried first
+    and dropped: eight arguments, over PLR0913.
+  - Not changed:
+    - Truncation to MAX_RESULT_ROWS has only two copies, below the three-copy bar.
+    - present(), analyze.py and app/frames had nothing worth extracting.
+- Fix commit (a behaviour change, kept separate): tools/_common.quoted capped column names
+  but kept control, format and line/paragraph separator characters. params._quoted had
+  removed them since the step 4.1 security review. There is now one public params.quoted,
+  used by params and the tools. A test puts U+2028, U+2029, newline, ESC and a zero-width
+  space into a column name; none reaches the group_by_dimension error message. It failed 5
+  of 5 before the fix. Fingerprints are unchanged, because no fixture or key item contains
+  such characters.
+- The security-reviewer's allowed command now runs the existing security tests (test_auth,
+  test_jwks, test_cors, test_errors, test_logging, test_repositories, test_usage,
+  test_datasets_api, test_analyze_api, test_upload_memory, test_db_security,
+  test_db_datasets) instead of the tests/security folder, which never existed. It runs: 217
+  passed, 85 db-marked skipped.
+- docs/tech-debt.md review:
+  - Nothing else was fixed this phase; TD-009 and TD-017 were already marked fixed.
+  - New plans for open items whose plan was out of date:
+    - TD-006: step 7.2, also covering guest runs on the demo.
+    - TD-030: Phase 6, with parse_dates.
+    - TD-032: Phase 5 checkpoint, FRAME_CACHE_ENTRIES first.
+    - TD-033: before the first change to the profile Literals.
+    - TD-034: before the Phase 6 enrichment endpoints. The tools already refuse by inferred
+      type, so the remaining risk is enrichment acting on confirmed roles.
+  - The checkpoint section lists the remaining candidates, including that compare_periods
+    with a dimension does not truncate at MAX_RESULT_ROWS (a behaviour question for Phase 5).
+- Before and after:
+  - Complexity warnings in the target: none, and none after.
+  - app/analytics coverage: 99.3% before and after.
+  - app/ (9 files): +77 and -66 lines.
+- Checks:
+  - ruff, mypy and the fast suite with coverage pass: 688 passed, 91 skipped, 97.3% overall.
+  - check_completeness and compute_answer_key --check pass.
+  - fingerprints --base main reports everything unchanged.
