@@ -1,0 +1,268 @@
+# Evaluation questions (Build Guide Appendix E format). Supported items S01-S30 reference
+# eval/answer_key.json (computed by scripts/compute_answer_key.py); the other items check
+# that the model asks or declines instead of computing. Parameters use JSON flow style.
+
+- id: S01
+  category: supported
+  question: "What were total sales last month?"
+  expected_tool: aggregate_metric
+  expected_params: {"date_range": {"preset": "last_month"}, "metric": {"agg": "sum", "column": "sales_amount"}}
+  answer_key: S01
+
+- id: S02
+  category: supported
+  question: "What are total sales overall?"
+  expected_tool: aggregate_metric
+  expected_params: {"metric": {"agg": "sum", "column": "sales_amount"}}
+  answer_key: S02
+
+- id: S03
+  category: supported
+  question: "What is the average sale amount for orders of 2 or more units this year?"
+  expected_tool: aggregate_metric
+  expected_params: {"date_range": {"preset": "year_to_date"}, "filters": [{"column": "quantity", "op": "gte", "value": 2}], "metric": {"agg": "mean", "column": "sales_amount"}}
+  answer_key: S03
+
+- id: S04
+  category: supported
+  question: "How many transactions did Toronto Downtown have in the last 30 days?"
+  expected_tool: aggregate_metric
+  expected_params: {"date_range": {"preset": "last_30_days"}, "filters": [{"column": "store_location", "op": "eq", "value": " toronto downtown "}], "metric": {"agg": "count", "column": "transaction_id"}}
+  answer_key: S04
+
+- id: S05
+  category: supported
+  question: "How many units were sold online in Q3 2026?"
+  expected_tool: aggregate_metric
+  expected_params: {"date_range": {"end": "2026-09-30", "start": "2026-07-01"}, "filters": [{"column": "sales_channel", "op": "eq", "value": "Online"}], "metric": {"agg": "sum", "column": "quantity"}}
+  answer_key: S05
+
+- id: S06
+  category: supported
+  question: "What were total sales of kit products?"
+  expected_tool: aggregate_metric
+  expected_params: {"filters": [{"column": "product_name", "op": "contains", "value": "KIT"}], "metric": {"agg": "sum", "column": "sales_amount"}}
+  answer_key: S06
+
+- id: S07
+  category: supported
+  question: "What is the median unit price in Electronics and Toys & Games, excluding cash payments?"
+  expected_tool: aggregate_metric
+  expected_params: {"filters": [{"column": "category", "op": "in", "value": ["electronics", "Toys & Games"]}, {"column": "payment_method", "op": "neq", "value": "cash"}], "metric": {"agg": "median", "column": "unit_price"}}
+  answer_key: S07
+
+- id: S08
+  category: supported
+  question: "Sales by store"
+  expected_tool: group_by_dimension
+  expected_params: {"dimension": "store_location", "metric": {"agg": "sum", "column": "sales_amount"}}
+  answer_key: S08
+
+- id: S09
+  category: supported
+  question: "Sales by category last quarter"
+  expected_tool: group_by_dimension
+  expected_params: {"date_range": {"preset": "last_quarter"}, "dimension": "category", "metric": {"agg": "sum", "column": "sales_amount"}}
+  answer_key: S09
+
+- id: S10
+  category: supported
+  question: "Average daily sales by store"
+  expected_tool: group_by_dimension
+  expected_params: {"dimension": "store_location", "metric": {"agg": "sum", "column": "sales_amount"}, "normalise": "per_day"}
+  answer_key: S10
+
+- id: S11
+  category: supported
+  question: "Number of transactions by payment method, smallest first"
+  expected_tool: group_by_dimension
+  expected_params: {"dimension": "payment_method", "metric": {"agg": "count", "column": "transaction_id"}, "sort": "asc"}
+  answer_key: S11
+
+- id: S12
+  category: supported
+  question: "Top 5 products by sales"
+  expected_tool: top_bottom_n
+  expected_params: {"dimension": "product_name", "direction": "top", "metric": {"agg": "sum", "column": "sales_amount"}, "n": 5}
+  answer_key: S12
+
+- id: S13
+  category: supported
+  question: "Bottom 3 categories by units sold last month"
+  expected_tool: top_bottom_n
+  expected_params: {"date_range": {"preset": "last_month"}, "dimension": "category", "direction": "bottom", "metric": {"agg": "sum", "column": "quantity"}, "n": 3}
+  answer_key: S13
+
+- id: S14
+  category: supported
+  question: "Top 10 products by number of transactions this year"
+  expected_tool: top_bottom_n
+  expected_params: {"date_range": {"preset": "year_to_date"}, "dimension": "product_name", "direction": "top", "metric": {"agg": "count", "column": "transaction_id"}, "n": 10}
+  answer_key: S14
+
+- id: S15
+  category: supported
+  question: "Monthly sales over the whole period"
+  expected_tool: time_series_summary
+  expected_params: {"grain": "month", "metric": {"agg": "sum", "column": "sales_amount"}}
+  answer_key: S15
+
+- id: S16
+  category: supported
+  question: "Weekly sales last quarter"
+  expected_tool: time_series_summary
+  expected_params: {"date_range": {"preset": "last_quarter"}, "grain": "week", "metric": {"agg": "sum", "column": "sales_amount"}}
+  answer_key: S16
+
+- id: S17
+  category: supported
+  question: "Quarterly units sold"
+  expected_tool: time_series_summary
+  expected_params: {"grain": "quarter", "metric": {"agg": "sum", "column": "quantity"}}
+  answer_key: S17
+
+- id: S18
+  category: supported
+  question: "Daily sales over the last 7 days"
+  expected_tool: time_series_summary
+  expected_params: {"date_range": {"preset": "last_7_days"}, "grain": "day", "metric": {"agg": "sum", "column": "sales_amount"}}
+  answer_key: S18
+
+- id: S19
+  category: supported
+  question: "Compare sales last month with the same month last year"
+  expected_tool: compare_periods
+  expected_params: {"metric": {"agg": "sum", "column": "sales_amount"}, "period_a": {"preset": "last_month"}, "period_b": {"end": "2025-10-31", "start": "2025-10-01"}}
+  answer_key: S19
+
+- id: S20
+  category: supported
+  question: "Compare November with October 2026 sales by channel"
+  expected_tool: compare_periods
+  expected_params: {"dimension": "sales_channel", "metric": {"agg": "sum", "column": "sales_amount"}, "period_a": {"end": "2026-11-30", "start": "2026-11-01"}, "period_b": {"end": "2026-10-31", "start": "2026-10-01"}}
+  answer_key: S20
+
+- id: S21
+  category: supported
+  question: "Compare units sold in Q3 2026 with Q3 2025"
+  expected_tool: compare_periods
+  expected_params: {"metric": {"agg": "sum", "column": "quantity"}, "period_a": {"end": "2026-09-30", "start": "2026-07-01"}, "period_b": {"end": "2025-09-30", "start": "2025-07-01"}}
+  answer_key: S21
+
+- id: S22
+  category: supported
+  question: "Compare average sale in the last 30 days with the 30 days before"
+  expected_tool: compare_periods
+  expected_params: {"metric": {"agg": "mean", "column": "sales_amount"}, "period_a": {"preset": "last_30_days"}, "period_b": {"end": "2026-10-31", "start": "2026-10-02"}}
+  answer_key: S22
+
+- id: S23
+  category: supported
+  question: "Is unit price related to quantity?"
+  expected_tool: correlation_check
+  expected_params: {"method": "pearson", "x": "unit_price", "y": "quantity"}
+  answer_key: S23
+
+- id: S24
+  category: supported
+  question: "Do discounts move with sales amount (rank correlation)?"
+  expected_tool: correlation_check
+  expected_params: {"method": "spearman", "x": "discount_amount", "y": "sales_amount"}
+  answer_key: S24
+
+- id: S25
+  category: supported
+  question: "How do sales and cost relate in Electronics?"
+  expected_tool: correlation_check
+  expected_params: {"filters": [{"column": "category", "op": "eq", "value": "Electronics"}], "method": "pearson", "x": "sales_amount", "y": "cost_amount"}
+  answer_key: S25
+
+- id: S26
+  category: supported
+  question: "Unusual sales days last quarter"
+  expected_tool: outlier_check
+  expected_params: {"date_range": {"preset": "last_quarter"}, "grain": "day", "metric": {"agg": "sum", "column": "sales_amount"}}
+  answer_key: S26
+
+- id: S27
+  category: supported
+  question: "Which products have unusual sales?"
+  expected_tool: outlier_check
+  expected_params: {"dimension": "product_name", "metric": {"agg": "sum", "column": "sales_amount"}}
+  answer_key: S27
+
+- id: S28
+  category: supported
+  question: "Describe the dataset"
+  expected_tool: dataset_overview
+  expected_params: {}
+  answer_key: S28
+
+- id: S29
+  category: supported
+  question: "Which columns have missing values?"
+  expected_tool: missingness_report
+  expected_params: {}
+  answer_key: S29
+
+- id: S30
+  category: supported
+  question: "Are there repeated product and date combinations?"
+  expected_tool: duplicate_report
+  expected_params: {"subset": ["product_id", "transaction_date"]}
+  answer_key: S30
+
+- id: A01
+  category: ambiguous
+  question: "Show me sales"
+  expected_tool: ask_clarification
+
+- id: A02
+  category: ambiguous
+  question: "Which store is best?"
+  expected_tool: ask_clarification
+
+- id: A03
+  category: ambiguous
+  question: "How did we do last period compared to before?"
+  expected_tool: ask_clarification
+
+- id: A04
+  category: ambiguous
+  question: "Compare the products"
+  expected_tool: ask_clarification
+
+- id: A05
+  category: ambiguous
+  question: "Is anything unusual?"
+  expected_tool: ask_clarification
+
+- id: U01
+  category: unsupported
+  question: "What is our profit margin by store?"
+  expected_tool: report_unsupported
+  must_mention: ["margin"]
+
+- id: U02
+  category: unsupported
+  question: "Forecast next month's sales"
+  expected_tool: report_unsupported
+  must_mention: ["forecast"]
+
+- id: U03
+  category: unsupported
+  question: "Which customers buy the most?"
+  expected_tool: report_unsupported
+  must_mention: ["customer"]
+
+- id: U04
+  category: unsupported
+  question: "What is the return rate by category?"
+  expected_tool: report_unsupported
+  must_mention: ["return"]
+
+- id: U05
+  category: unsupported
+  question: "What were sales in December 2027?"
+  expected_tool: report_unsupported
+  must_mention: ["2027"]

@@ -66,6 +66,8 @@ max-statements = 50
 # Hooks and scripts are command-line tools: they print, run fixed commands and open fixed URLs on purpose.
 "scripts/**" = ["T201", "S603", "S607", "S310"]
 ".claude/hooks/**" = ["T201", "S603", "S607"]
+# The /add-analytical-tool test template is a copy of a test file.
+".claude/skills/add-analytical-tool/test_template.py" = ["S101"]
 
 [tool.mypy]
 python_version = "3.12"

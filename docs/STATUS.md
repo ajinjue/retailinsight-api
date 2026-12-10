@@ -1,7 +1,7 @@
 # Status
 Current phase: 4
-Last completed step: Phase 3 complete (2026-12-06): pull request #17 (fix/xlsx-content-types-bomb) merged. Pre-Phase 4 fixes TD-024 to TD-029 and TD-031 on branch fix/pre-phase-4 (pull request not yet opened); see build log 2026-12-06
-Next step: owner opens and merges the pull request for fix/pre-phase-4; then step 4.1. Still due before the Phase 4 tools: TD-009, TD-030 and TD-032 to TD-034
+Last completed step: Step 4.2a (2026-12-07): the ten analytical tools, chart rules, registry and answer key, committed on branch feat/phase-4-tools (pull request not yet opened; see build log 2026-12-07). Step 4.1 merged as pull request #19; pre-Phase 4 fixes merged as pull request #18
+Next step: step 4.2b on feat/phase-4-tools. Still open from the pre-Phase 4 list: TD-009, TD-030 and TD-032 to TD-034 (docs/tech-debt.md)
 Already done in Phase 3: db-marked security tests TD-001 to TD-005, TD-007, TD-008, TD-010, TD-015, TD-016 passed on dev (pull request #14); migration 004 (TD-010/011/012/015/016 schema tightenings) applied and verified on dev (pull request #9; see build log 2026-12-04); TD-013 usage counters and real /api/me counts, TD-014 scrubbed exception messages in logs, TD-018 /health/db off the shared pool (branch feat/phase-3-prep; its db-marked tests are run by the owner; see build log 2026-12-05)
 Open issues:
 - Migrations 002_guest_cleanup and 003_ops_views are not applied to the development database (only 001 is recorded in ops.applied_migrations; no ops.feedback_archive, ops views or purge-guest-users cron job). They are applied in step 7.2 (guest clean-up and ops views), as the build guide plans; until then scripts/check_migrations.py reports them missing, which is expected.

@@ -739,3 +739,110 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
     FALLBACK_TIME_ZONE to America/Toronto.
 - Checks: ruff, mypy, fast suite, coverage 97.0% overall (app/analytics 99.0%, app/frames
   100%), check_completeness ok, fingerprints unchanged.
+
+## 2026-12-07 - Step 4.2a: the ten tools, chart rules and answer key (branch feat/phase-4-tools)
+- Layout (app/analytics, pure: no I/O, no database, no LLM):
+  - contract.py: ToolResult (PRD 10.7) and ToolContext. ToolContext carries the
+    DatasetContext, the ids, the business time zone, the anchor mode and an injectable clock.
+    json_safe turns NaN, infinity and missing markers into null, numpy scalars into plain
+    Python, and caps text at 200 characters. A model validator refuses any non-finite float
+    in data.
+  - charts.py: the PRD 10.7 rules. kpi for a value or a two-period comparison; line for a time
+    series; a sorted horizontal bar for up to 15 categories; a donut only when share is
+    requested and there are at most 6 categories; scatter for two numeric columns; a table
+    otherwise.
+  - tools/: one module per tool (NAME, DESCRIPTION, a params model, run). Shared steps are in
+    tools/_common.py.
+  - registry.py: TOOLS, a read-only mapping and the allowlist. run_tool validates arguments
+    (extra fields refused; errors name field locations, never values) and runs the tool.
+- No API routes, no database code and no app/schemas changes.
+  - The result models live in app/analytics.
+  - StrictParams in params.py is the base for the tool parameter models.
+- Tool rules (raw values only; display strings come with format.py in the next step):
+  - Unit: currency for revenue, cost, price, discount and profit roles; count for quantity and
+    counts; ratio for margin and correlation.
+  - aggregate_metric: the sum of no rows is 0; the mean, median, min and max of no rows are
+    null. count counts non-missing values.
+  - group_by_dimension:
+    - Rows with a missing category form one group (key null, with a missing_values warning),
+      so additive group values add up to the total.
+    - Sorted by value; ties by key text; nulls last.
+    - normalise per_day = each group's value divided by its distinct calendar days; it needs
+      sum or count.
+    - share_pct is given for sum and count.
+    - More than 1,000 groups are truncated with a warning.
+  - top_bottom_n: n from 1 to 50; missing categories and values excluded; ranks 1..n.
+  - time_series_summary:
+    - Weeks start on Monday. Every period in the range is listed: empty periods are 0 for sum
+      and counts, null otherwise.
+    - A first or last period the range covers only in part gets a partial_period warning.
+    - The summary gives the mean, minimum and maximum across periods.
+    - More than 1,000 periods are refused (use a coarser grain).
+  - compare_periods:
+    - period_a is the period of interest and period_b the base. change = a - b;
+      pct_change = change / |b| x 100.
+    - A zero base gives null with a zero_base warning; swapping the periods negates the change.
+    - The optional dimension gives per-category rows: missing sides count 0 for sum and counts,
+      null otherwise.
+  - correlation_check:
+    - Pearson, or Spearman computed as Pearson on average ranks. pandas' own Spearman took
+      27 s on the demo data; the rank form takes 43 ms with the same coefficient.
+    - Rows with both values present and finite form n. n < 10 is refused (422 naming both
+      columns).
+    - A not_causation warning is always present; a constant column gives null with a
+      constant_values warning.
+    - Up to 1,000 evenly spaced points are returned for the scatter.
+  - outlier_check:
+    - IQR with k = 1.5 per period (grain; periods with rows) or per category (dimension).
+    - Linear quantiles; strict bounds.
+    - Fewer than 4 values flag nothing and add too_few_values.
+  - dataset_overview, missingness_report (most missing first) and duplicate_report (count,
+    percentage, up to 5 examples with occurrences).
+- Answer key:
+  - The answer-key-verifier subagent wrote scripts/compute_answer_key.py, a plain pandas and
+    NumPy script that never imports app/. It generated eval/answer_key.json: 30 questions on
+    sample-data/demo_retail_clean.csv, anchored on 2026-11-30, floats rounded to 6 decimals.
+  - It worked from a written specification of the semantics above, not from the tool code.
+  - tests/analytics/test_answer_key.py runs every item through run_tool on the demo data
+    (loaded through the real upload path). All 30 matched on the first run.
+  - CI now runs `compute_answer_key.py --check`.
+  - fingerprints.py reports "Analytics results CHANGED" because the key is new on this branch.
+    This is the intended first version, not a refactor.
+- Deviation from /add-analytical-tool step 7: the 30 questions give every analytical tool at
+  least two key items, but dataset_overview, missingness_report and duplicate_report have one
+  each. Their other cases are covered by unit tests; more key items can follow with the
+  evaluation set.
+- eval/questions.yaml (Appendix E format): the 30 supported items, generated from the key so
+  question, tool and parameters cannot drift (a test checks this), plus 5 ambiguous
+  (ask_clarification) and 5 unsupported (report_unsupported) items. PyYAML is not a
+  dependency, so parameters use JSON flow style and the test reads the file line by line.
+- The skill's tool_template.py and test_template.py were saved from aggregate_metric
+  (step 10). pyproject.toml allows assert in that one template file, as it does in tests/.
+  The strict JSON schema check (additionalProperties false on every object) is in
+  tests/analytics/test_charts_and_registry.py. PROMPT_VERSION does not exist yet (Phase 5).
+- Tests: tests/analytics/, 124 tests.
+  - Unit tests per tool: normal case, empty result, invalid column, wrong type, boundary
+    dates.
+  - Chart rules and registry tests.
+  - Hypothesis properties: group totals add up to the total; top_bottom_n returns at most n
+    rows, sorted; compare_periods is antisymmetric (also per dimension); no result contains
+    NaN or infinity; the correlation is within [-1, 1] or null.
+- One flaky failure was found and fixed. test_no_result_contains_nan_or_infinity runs ten
+  tools per Hypothesis example. It once exceeded Hypothesis' 200 ms per-example deadline
+  (799 ms under load, 186 ms on retry; the results were correct). The tool property tests now
+  use settings(deadline=None).
+- Checks: ruff, mypy, fast suite (589 passed, quality-gate selection), coverage 97.5% overall
+  (app/analytics 99.3%, target 85%), check_completeness ok, compute_answer_key --check up to
+  date; fingerprints: only "Analytics results" changed (the new key).
+
+## 2026-12-10 - STATUS.md brought up to date; stale openapi.json warning is a false alarm
+- docs/STATUS.md now records step 4.1 as merged (pull request #19) and step 4.2a as committed on
+  feat/phase-4-tools; the next step is 4.2b.
+- The session-start hook reported "API code changed since openapi.json was generated". No
+  regeneration is needed: scripts/export_openapi.py --check passes ("openapi.json is up to
+  date") and feat/phase-4-tools changes no routes or app/schemas.
+- Cause: .claude/hooks/session_context.py compares only commit times. ee5c61a (pre-Phase 4
+  fixes, 2026-12-07) touched app/api and app/schemas without changing the generated spec, so
+  its commit is newer than the last openapi.json commit (bf330c7, 2026-12-05) and the warning
+  fires although the spec is current. The warning stays until openapi.json is next committed;
+  the export check, not the hook, is authoritative.

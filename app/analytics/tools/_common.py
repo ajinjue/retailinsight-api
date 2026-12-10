@@ -1,0 +1,199 @@
+"""Shared steps of the analytical tools: scoping rows, aggregating, grouping, building results."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from time import perf_counter
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from app.analytics.charts import ChartSpec
+from app.analytics.contract import (
+    ToolContext,
+    ToolResult,
+    ToolWarning,
+    json_safe,
+    param_warnings,
+    unit_for,
+)
+from app.analytics.params import (
+    DateRange,
+    Filter,
+    Metric,
+    ParameterError,
+    ResolvedDateRange,
+    apply_filters,
+    date_column,
+    date_mask,
+    effective_role,
+    resolve_date_range,
+    validate_filters,
+    validate_metric,
+)
+from app.schemas.datasets import DatasetColumn
+
+NUMERIC = frozenset({"integer", "decimal"})
+DIMENSION_TYPES = frozenset({"category", "string", "boolean", "integer", "date"})
+_PANDAS_AGG = {
+    "sum": "sum",
+    "mean": "mean",
+    "median": "median",
+    "min": "min",
+    "max": "max",
+    "count": "count",
+    "count_distinct": "nunique",
+}
+
+
+@dataclass
+class Scope:
+    """The rows a tool works on after filters and the date range."""
+
+    frame: pd.DataFrame
+    date_range: ResolvedDateRange | None
+    warnings: list[ToolWarning] = field(default_factory=list)
+
+
+def quoted(name: str) -> str:
+    return f"'{name[:100]}'"
+
+
+def resolve_range(
+    ctx: ToolContext, date_range: DateRange | None, *, required: bool = False
+) -> ResolvedDateRange | None:
+    """The resolved range; without one, the full data range if the dataset has a date column."""
+    if date_range is None and not required:
+        try:
+            date_column(ctx.data)
+        except ParameterError:
+            return None
+    return resolve_date_range(
+        date_range, ctx.data, anchor=ctx.anchor, time_zone=ctx.time_zone, now=ctx.now
+    )
+
+
+def scope(
+    ctx: ToolContext,
+    filters: Sequence[Filter],
+    date_range: DateRange | None,
+    *,
+    need_dates: bool = False,
+) -> Scope:
+    resolved_filters = validate_filters(filters, ctx.data, time_zone=ctx.time_zone)
+    frame = apply_filters(ctx.frame, resolved_filters)
+    resolved = resolve_range(ctx, date_range, required=need_dates)
+    warnings: list[ToolWarning] = []
+    if resolved is not None:
+        frame = frame[date_mask(frame, resolved)]
+        warnings = param_warnings(resolved.warnings)
+    return Scope(frame, resolved, warnings)
+
+
+def metric_column(ctx: ToolContext, metric: Metric) -> DatasetColumn:
+    validate_metric(metric, ctx.data)
+    return ctx.data.column(metric.column)
+
+
+def dimension_column(ctx: ToolContext, name: str) -> DatasetColumn:
+    column = ctx.data.column(name)
+    if column.inferred_type not in DIMENSION_TYPES:
+        raise ParameterError(
+            f"Invalid parameters: column {quoted(name)} is {column.inferred_type}, so it cannot "
+            "be used to group rows."
+        )
+    return column
+
+
+def values_of(frame: pd.DataFrame, column: DatasetColumn) -> pd.Series:
+    """The column ready to aggregate: numbers without NaN or infinity; whole numbers exact."""
+    series = frame[column.column_name]
+    if column.inferred_type == "integer":
+        return series.astype("Int64")
+    if column.inferred_type == "decimal":
+        numbers = pd.to_numeric(series, errors="coerce").astype(float)
+        return numbers.where(np.isfinite(numbers))
+    if column.inferred_type in ("date", "datetime"):
+        return pd.to_datetime(series, errors="coerce")
+    return series
+
+
+def aggregate(series: pd.Series, agg: str) -> Any:
+    """One value; mean, median, min and max of no values are None (sum and counts are 0)."""
+    if agg == "count":
+        return int(series.notna().sum())
+    if agg == "count_distinct":
+        return int(series.nunique(dropna=True))
+    present = series.dropna()
+    if agg == "sum":
+        total = present.sum()
+        return json_safe(total) if not present.empty else 0
+    if present.empty:
+        return None
+    return json_safe(getattr(present, agg)())
+
+
+def grouped(frame: pd.DataFrame, values: pd.Series, keys: pd.Series, agg: str) -> pd.DataFrame:
+    """Per key (missing keys form one group): the aggregated value and the number of rows."""
+    if frame.empty:
+        return pd.DataFrame({"key": [], "value": [], "rows": []})
+    groups = values.groupby(keys, dropna=False, sort=False)
+    table = pd.DataFrame(
+        {"value": groups.agg(_PANDAS_AGG[agg]), "rows": groups.size()}
+    ).reset_index(names="key")
+    return table
+
+
+def sort_groups(table: pd.DataFrame, *, descending: bool) -> pd.DataFrame:
+    """By value (missing last), ties by key text, so the order is deterministic."""
+    ordered = table.assign(_key=table["key"].map(lambda k: "" if k is None else str(k)))
+    ordered = ordered.sort_values(
+        ["value", "_key"], ascending=[not descending, True], na_position="last", kind="stable"
+    )
+    return ordered.drop(columns="_key").reset_index(drop=True)
+
+
+def records(table: pd.DataFrame) -> list[dict[str, Any]]:
+    return [json_safe(row) for row in table.to_dict(orient="records")]
+
+
+def unit_of(column: DatasetColumn, agg: str) -> Any:
+    return unit_for(effective_role(column), agg)
+
+
+@dataclass
+class Outcome:
+    """What a tool computed; build_result adds the contract's bookkeeping fields."""
+
+    data: Any
+    rows_used: int
+    chart: ChartSpec
+    metric: Metric | None = None
+    filters: Sequence[Filter] = ()
+    grouping: dict[str, Any] | None = None
+    date_range: ResolvedDateRange | None = None
+    unit: Any = None
+    warnings: Sequence[ToolWarning] = ()
+
+
+def build_result(tool_name: str, ctx: ToolContext, started: float, out: Outcome) -> ToolResult:
+    return ToolResult(
+        status="ok" if out.rows_used else "empty",
+        tool_name=tool_name,
+        dataset_id=ctx.dataset_id,
+        dataset_version_id=ctx.version_id,
+        metric=out.metric,
+        filters=list(out.filters),
+        grouping=json_safe(out.grouping) if out.grouping is not None else None,
+        date_range=out.date_range,
+        anchor_date=out.date_range.anchor_date if out.date_range is not None else None,
+        data=json_safe(out.data),
+        row_count_used=out.rows_used,
+        unit=out.unit,
+        warnings=list(out.warnings),
+        chart_spec=out.chart,
+        executed_at=ctx.clock(),
+        duration_ms=int((perf_counter() - started) * 1000),
+    )

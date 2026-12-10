@@ -1,0 +1,1697 @@
+{
+  "anchor_date": "2026-11-30",
+  "dataset": "sample-data/demo_retail_clean.csv",
+  "items": [
+    {
+      "expected": {
+        "row_count_used": 1172,
+        "value": 185445.03
+      },
+      "id": "S01",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "date_range": {
+          "end": "2026-10-31",
+          "spec": {
+            "preset": "last_month"
+          },
+          "start": "2026-10-01"
+        },
+        "filters": [],
+        "grouping": null
+      },
+      "params": {
+        "date_range": {
+          "preset": "last_month"
+        },
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "What were total sales last month?",
+      "status": "ok",
+      "tool": "aggregate_metric"
+    },
+    {
+      "expected": {
+        "row_count_used": 19883,
+        "value": 2999853.14
+      },
+      "id": "S02",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "full"
+          },
+          "start": "2025-06-01"
+        },
+        "filters": [],
+        "grouping": null
+      },
+      "params": {
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "What are total sales overall?",
+      "status": "ok",
+      "tool": "aggregate_metric"
+    },
+    {
+      "expected": {
+        "row_count_used": 5471,
+        "value": 234.23989
+      },
+      "id": "S03",
+      "interpretation": {
+        "aggregation": "mean",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "year_to_date"
+          },
+          "start": "2026-01-01"
+        },
+        "filters": [
+          {
+            "column": "quantity",
+            "op": "gte",
+            "value": 2
+          }
+        ],
+        "grouping": null
+      },
+      "params": {
+        "date_range": {
+          "preset": "year_to_date"
+        },
+        "filters": [
+          {
+            "column": "quantity",
+            "op": "gte",
+            "value": 2
+          }
+        ],
+        "metric": {
+          "agg": "mean",
+          "column": "sales_amount"
+        }
+      },
+      "question": "What is the average sale amount for orders of 2 or more units this year?",
+      "status": "ok",
+      "tool": "aggregate_metric"
+    },
+    {
+      "expected": {
+        "row_count_used": 374,
+        "value": 374
+      },
+      "id": "S04",
+      "interpretation": {
+        "aggregation": "count",
+        "anchor_date": "2026-11-30",
+        "column": "transaction_id",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "last_30_days"
+          },
+          "start": "2026-11-01"
+        },
+        "filters": [
+          {
+            "column": "store_location",
+            "op": "eq",
+            "value": " toronto downtown "
+          }
+        ],
+        "grouping": null
+      },
+      "params": {
+        "date_range": {
+          "preset": "last_30_days"
+        },
+        "filters": [
+          {
+            "column": "store_location",
+            "op": "eq",
+            "value": " toronto downtown "
+          }
+        ],
+        "metric": {
+          "agg": "count",
+          "column": "transaction_id"
+        }
+      },
+      "question": "How many transactions did Toronto Downtown have in the last 30 days?",
+      "status": "ok",
+      "tool": "aggregate_metric"
+    },
+    {
+      "expected": {
+        "row_count_used": 1221,
+        "value": 2261
+      },
+      "id": "S05",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "quantity",
+        "date_range": {
+          "end": "2026-09-30",
+          "spec": {
+            "end": "2026-09-30",
+            "start": "2026-07-01"
+          },
+          "start": "2026-07-01"
+        },
+        "filters": [
+          {
+            "column": "sales_channel",
+            "op": "eq",
+            "value": "Online"
+          }
+        ],
+        "grouping": null
+      },
+      "params": {
+        "date_range": {
+          "end": "2026-09-30",
+          "start": "2026-07-01"
+        },
+        "filters": [
+          {
+            "column": "sales_channel",
+            "op": "eq",
+            "value": "Online"
+          }
+        ],
+        "metric": {
+          "agg": "sum",
+          "column": "quantity"
+        }
+      },
+      "question": "How many units were sold online in Q3 2026?",
+      "status": "ok",
+      "tool": "aggregate_metric"
+    },
+    {
+      "expected": {
+        "row_count_used": 789,
+        "value": 156943.24
+      },
+      "id": "S06",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "full"
+          },
+          "start": "2025-06-01"
+        },
+        "filters": [
+          {
+            "column": "product_name",
+            "op": "contains",
+            "value": "KIT"
+          }
+        ],
+        "grouping": null
+      },
+      "params": {
+        "filters": [
+          {
+            "column": "product_name",
+            "op": "contains",
+            "value": "KIT"
+          }
+        ],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "What were total sales of kit products?",
+      "status": "ok",
+      "tool": "aggregate_metric"
+    },
+    {
+      "expected": {
+        "row_count_used": 4182,
+        "value": 100.49
+      },
+      "id": "S07",
+      "interpretation": {
+        "aggregation": "median",
+        "anchor_date": "2026-11-30",
+        "column": "unit_price",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "full"
+          },
+          "start": "2025-06-01"
+        },
+        "filters": [
+          {
+            "column": "category",
+            "op": "in",
+            "value": [
+              "electronics",
+              "Toys & Games"
+            ]
+          },
+          {
+            "column": "payment_method",
+            "op": "neq",
+            "value": "cash"
+          }
+        ],
+        "grouping": null
+      },
+      "params": {
+        "filters": [
+          {
+            "column": "category",
+            "op": "in",
+            "value": [
+              "electronics",
+              "Toys & Games"
+            ]
+          },
+          {
+            "column": "payment_method",
+            "op": "neq",
+            "value": "cash"
+          }
+        ],
+        "metric": {
+          "agg": "median",
+          "column": "unit_price"
+        }
+      },
+      "question": "What is the median unit price in Electronics and Toys & Games, excluding cash payments?",
+      "status": "ok",
+      "tool": "aggregate_metric"
+    },
+    {
+      "expected": {
+        "rows": [
+          {
+            "key": "Mississauga",
+            "rows": 7033,
+            "value": 1104828.61
+          },
+          {
+            "key": "Toronto Downtown",
+            "rows": 6816,
+            "value": 990374.45
+          },
+          {
+            "key": "Montréal",
+            "rows": 3009,
+            "value": 469227.02
+          },
+          {
+            "key": "Ottawa",
+            "rows": 3025,
+            "value": 435423.06
+          }
+        ]
+      },
+      "id": "S08",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "full"
+          },
+          "start": "2025-06-01"
+        },
+        "filters": [],
+        "grouping": "store_location"
+      },
+      "params": {
+        "dimension": "store_location",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "Sales by store",
+      "status": "ok",
+      "tool": "group_by_dimension"
+    },
+    {
+      "expected": {
+        "rows": [
+          {
+            "key": "Electronics",
+            "rows": 320,
+            "value": 167281.35
+          },
+          {
+            "key": "Home & Kitchen",
+            "rows": 538,
+            "value": 102869.42
+          },
+          {
+            "key": "Toys & Games",
+            "rows": 459,
+            "value": 76428.27
+          },
+          {
+            "key": "Beauty",
+            "rows": 696,
+            "value": 56579.2
+          },
+          {
+            "key": "Apparel",
+            "rows": 393,
+            "value": 50124.62
+          },
+          {
+            "key": "Sports & Outdoors",
+            "rows": 203,
+            "value": 48597.46
+          },
+          {
+            "key": "Grocery",
+            "rows": 577,
+            "value": 14312.02
+          },
+          {
+            "key": "Books & Stationery",
+            "rows": 199,
+            "value": 9189.12
+          }
+        ]
+      },
+      "id": "S09",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "date_range": {
+          "end": "2026-09-30",
+          "spec": {
+            "preset": "last_quarter"
+          },
+          "start": "2026-07-01"
+        },
+        "filters": [],
+        "grouping": "category"
+      },
+      "params": {
+        "date_range": {
+          "preset": "last_quarter"
+        },
+        "dimension": "category",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "Sales by category last quarter",
+      "status": "ok",
+      "tool": "group_by_dimension"
+    },
+    {
+      "expected": {
+        "rows": [
+          {
+            "days": 548,
+            "key": "Mississauga",
+            "rows": 7033,
+            "value": 2016.110602
+          },
+          {
+            "days": 548,
+            "key": "Toronto Downtown",
+            "rows": 6816,
+            "value": 1807.252646
+          },
+          {
+            "days": 541,
+            "key": "Montréal",
+            "rows": 3009,
+            "value": 867.332754
+          },
+          {
+            "days": 546,
+            "key": "Ottawa",
+            "rows": 3025,
+            "value": 797.478132
+          }
+        ]
+      },
+      "id": "S10",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "full"
+          },
+          "start": "2025-06-01"
+        },
+        "filters": [],
+        "grouping": "store_location"
+      },
+      "params": {
+        "dimension": "store_location",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "normalise": "per_day"
+      },
+      "question": "Average daily sales by store",
+      "status": "ok",
+      "tool": "group_by_dimension"
+    },
+    {
+      "expected": {
+        "rows": [
+          {
+            "key": "Gift card",
+            "rows": 1503,
+            "value": 1503
+          },
+          {
+            "key": "Cash",
+            "rows": 1545,
+            "value": 1545
+          },
+          {
+            "key": "PayPal",
+            "rows": 3002,
+            "value": 3002
+          },
+          {
+            "key": "Debit card",
+            "rows": 3472,
+            "value": 3472
+          },
+          {
+            "key": "Credit card",
+            "rows": 10361,
+            "value": 10361
+          }
+        ]
+      },
+      "id": "S11",
+      "interpretation": {
+        "aggregation": "count",
+        "anchor_date": "2026-11-30",
+        "column": "transaction_id",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "full"
+          },
+          "start": "2025-06-01"
+        },
+        "filters": [],
+        "grouping": "payment_method"
+      },
+      "params": {
+        "dimension": "payment_method",
+        "metric": {
+          "agg": "count",
+          "column": "transaction_id"
+        },
+        "sort": "asc"
+      },
+      "question": "Number of transactions by payment method, smallest first",
+      "status": "ok",
+      "tool": "group_by_dimension"
+    },
+    {
+      "expected": {
+        "rows": [
+          {
+            "key": "Electric Kettle",
+            "rank": 1,
+            "value": 247513.35
+          },
+          {
+            "key": "Wireless Mouse",
+            "rank": 2,
+            "value": 196985.52
+          },
+          {
+            "key": "Sérum vitamine C",
+            "rank": 3,
+            "value": 151786.62
+          },
+          {
+            "key": "Science Kit",
+            "rank": 4,
+            "value": 141802.45
+          },
+          {
+            "key": "Marble Run",
+            "rank": 5,
+            "value": 140970.54
+          }
+        ]
+      },
+      "id": "S12",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "full"
+          },
+          "start": "2025-06-01"
+        },
+        "filters": [],
+        "grouping": "product_name"
+      },
+      "params": {
+        "dimension": "product_name",
+        "direction": "top",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "n": 5
+      },
+      "question": "Top 5 products by sales",
+      "status": "ok",
+      "tool": "top_bottom_n"
+    },
+    {
+      "expected": {
+        "rows": [
+          {
+            "key": "Books & Stationery",
+            "rank": 1,
+            "value": 122
+          },
+          {
+            "key": "Sports & Outdoors",
+            "rank": 2,
+            "value": 127
+          },
+          {
+            "key": "Electronics",
+            "rank": 3,
+            "value": 191
+          }
+        ]
+      },
+      "id": "S13",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "quantity",
+        "date_range": {
+          "end": "2026-10-31",
+          "spec": {
+            "preset": "last_month"
+          },
+          "start": "2026-10-01"
+        },
+        "filters": [],
+        "grouping": "category"
+      },
+      "params": {
+        "date_range": {
+          "preset": "last_month"
+        },
+        "dimension": "category",
+        "direction": "bottom",
+        "metric": {
+          "agg": "sum",
+          "column": "quantity"
+        },
+        "n": 3
+      },
+      "question": "Bottom 3 categories by units sold last month",
+      "status": "ok",
+      "tool": "top_bottom_n"
+    },
+    {
+      "expected": {
+        "rows": [
+          {
+            "key": "Sérum vitamine C",
+            "rank": 1,
+            "value": 1463
+          },
+          {
+            "key": "Electric Kettle",
+            "rank": 2,
+            "value": 823
+          },
+          {
+            "key": "Green Tea (20 bags)",
+            "rank": 3,
+            "value": 553
+          },
+          {
+            "key": "Marble Run",
+            "rank": 4,
+            "value": 466
+          },
+          {
+            "key": "Science Kit",
+            "rank": 5,
+            "value": 410
+          },
+          {
+            "key": "Dark Roast Coffee 1 kg",
+            "rank": 6,
+            "value": 348
+          },
+          {
+            "key": "Tuque en laine",
+            "rank": 7,
+            "value": 284
+          },
+          {
+            "key": "Trail Mix",
+            "rank": 8,
+            "value": 248
+          },
+          {
+            "key": "Chocolat noir 70 %",
+            "rank": 9,
+            "value": 222
+          },
+          {
+            "key": "Wireless Mouse",
+            "rank": 10,
+            "value": 220
+          }
+        ]
+      },
+      "id": "S14",
+      "interpretation": {
+        "aggregation": "count",
+        "anchor_date": "2026-11-30",
+        "column": "transaction_id",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "year_to_date"
+          },
+          "start": "2026-01-01"
+        },
+        "filters": [],
+        "grouping": "product_name"
+      },
+      "params": {
+        "date_range": {
+          "preset": "year_to_date"
+        },
+        "dimension": "product_name",
+        "direction": "top",
+        "metric": {
+          "agg": "count",
+          "column": "transaction_id"
+        },
+        "n": 10
+      },
+      "question": "Top 10 products by number of transactions this year",
+      "status": "ok",
+      "tool": "top_bottom_n"
+    },
+    {
+      "expected": {
+        "rows": [
+          {
+            "period_start": "2025-06-01",
+            "rows": 990,
+            "value": 151473.05
+          },
+          {
+            "period_start": "2025-07-01",
+            "rows": 1061,
+            "value": 147719.91
+          },
+          {
+            "period_start": "2025-08-01",
+            "rows": 1063,
+            "value": 180022.53
+          },
+          {
+            "period_start": "2025-09-01",
+            "rows": 956,
+            "value": 140191.14
+          },
+          {
+            "period_start": "2025-10-01",
+            "rows": 974,
+            "value": 148301.44
+          },
+          {
+            "period_start": "2025-11-01",
+            "rows": 1113,
+            "value": 165489.81
+          },
+          {
+            "period_start": "2025-12-01",
+            "rows": 1590,
+            "value": 237140.97
+          },
+          {
+            "period_start": "2026-01-01",
+            "rows": 1076,
+            "value": 158496.56
+          },
+          {
+            "period_start": "2026-02-01",
+            "rows": 1004,
+            "value": 156199.93
+          },
+          {
+            "period_start": "2026-03-01",
+            "rows": 1121,
+            "value": 151159.83
+          },
+          {
+            "period_start": "2026-04-01",
+            "rows": 1038,
+            "value": 144537.32
+          },
+          {
+            "period_start": "2026-05-01",
+            "rows": 1141,
+            "value": 169408.81
+          },
+          {
+            "period_start": "2026-06-01",
+            "rows": 1068,
+            "value": 157673.18
+          },
+          {
+            "period_start": "2026-07-01",
+            "rows": 1103,
+            "value": 186819.67
+          },
+          {
+            "period_start": "2026-08-01",
+            "rows": 1175,
+            "value": 169476.98
+          },
+          {
+            "period_start": "2026-09-01",
+            "rows": 1107,
+            "value": 169084.81
+          },
+          {
+            "period_start": "2026-10-01",
+            "rows": 1172,
+            "value": 185445.03
+          },
+          {
+            "period_start": "2026-11-01",
+            "rows": 1131,
+            "value": 181212.17
+          }
+        ],
+        "summary": {
+          "max": 237140.97,
+          "mean": 166658.507778,
+          "min": 140191.14
+        }
+      },
+      "id": "S15",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "full"
+          },
+          "start": "2025-06-01"
+        },
+        "filters": [],
+        "grouping": "month"
+      },
+      "params": {
+        "grain": "month",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "Monthly sales over the whole period",
+      "status": "ok",
+      "tool": "time_series_summary"
+    },
+    {
+      "expected": {
+        "rows": [
+          {
+            "period_start": "2026-06-29",
+            "rows": 181,
+            "value": 27614.59
+          },
+          {
+            "period_start": "2026-07-06",
+            "rows": 249,
+            "value": 37017.5
+          },
+          {
+            "period_start": "2026-07-13",
+            "rows": 275,
+            "value": 39587.72
+          },
+          {
+            "period_start": "2026-07-20",
+            "rows": 247,
+            "value": 56575.71
+          },
+          {
+            "period_start": "2026-07-27",
+            "rows": 248,
+            "value": 38544.96
+          },
+          {
+            "period_start": "2026-08-03",
+            "rows": 276,
+            "value": 37201.08
+          },
+          {
+            "period_start": "2026-08-10",
+            "rows": 260,
+            "value": 43720.13
+          },
+          {
+            "period_start": "2026-08-17",
+            "rows": 260,
+            "value": 35785.35
+          },
+          {
+            "period_start": "2026-08-24",
+            "rows": 256,
+            "value": 35057.08
+          },
+          {
+            "period_start": "2026-08-31",
+            "rows": 242,
+            "value": 38194.87
+          },
+          {
+            "period_start": "2026-09-07",
+            "rows": 248,
+            "value": 36414.47
+          },
+          {
+            "period_start": "2026-09-14",
+            "rows": 257,
+            "value": 45362.81
+          },
+          {
+            "period_start": "2026-09-21",
+            "rows": 275,
+            "value": 38861.6
+          },
+          {
+            "period_start": "2026-09-28",
+            "rows": 111,
+            "value": 15443.59
+          }
+        ],
+        "summary": {
+          "max": 56575.71,
+          "mean": 37527.247143,
+          "min": 15443.59
+        }
+      },
+      "id": "S16",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "date_range": {
+          "end": "2026-09-30",
+          "spec": {
+            "preset": "last_quarter"
+          },
+          "start": "2026-07-01"
+        },
+        "filters": [],
+        "grouping": "week"
+      },
+      "params": {
+        "date_range": {
+          "preset": "last_quarter"
+        },
+        "grain": "week",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "Weekly sales last quarter",
+      "status": "ok",
+      "tool": "time_series_summary"
+    },
+    {
+      "expected": {
+        "rows": [
+          {
+            "period_start": "2025-04-01",
+            "rows": 990,
+            "value": 1745
+          },
+          {
+            "period_start": "2025-07-01",
+            "rows": 3080,
+            "value": 5892
+          },
+          {
+            "period_start": "2025-10-01",
+            "rows": 3677,
+            "value": 6578
+          },
+          {
+            "period_start": "2026-01-01",
+            "rows": 3201,
+            "value": 5918
+          },
+          {
+            "period_start": "2026-04-01",
+            "rows": 3247,
+            "value": 5919
+          },
+          {
+            "period_start": "2026-07-01",
+            "rows": 3385,
+            "value": 6304
+          },
+          {
+            "period_start": "2026-10-01",
+            "rows": 2303,
+            "value": 4230
+          }
+        ],
+        "summary": {
+          "max": 6578,
+          "mean": 5226.571429,
+          "min": 1745
+        }
+      },
+      "id": "S17",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "quantity",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "full"
+          },
+          "start": "2025-06-01"
+        },
+        "filters": [],
+        "grouping": "quarter"
+      },
+      "params": {
+        "grain": "quarter",
+        "metric": {
+          "agg": "sum",
+          "column": "quantity"
+        }
+      },
+      "question": "Quarterly units sold",
+      "status": "ok",
+      "tool": "time_series_summary"
+    },
+    {
+      "expected": {
+        "rows": [
+          {
+            "period_start": "2026-11-24",
+            "rows": 31,
+            "value": 4156.55
+          },
+          {
+            "period_start": "2026-11-25",
+            "rows": 44,
+            "value": 9013.08
+          },
+          {
+            "period_start": "2026-11-26",
+            "rows": 43,
+            "value": 7249.23
+          },
+          {
+            "period_start": "2026-11-27",
+            "rows": 104,
+            "value": 13431.17
+          },
+          {
+            "period_start": "2026-11-28",
+            "rows": 50,
+            "value": 8074.93
+          },
+          {
+            "period_start": "2026-11-29",
+            "rows": 29,
+            "value": 5103.47
+          },
+          {
+            "period_start": "2026-11-30",
+            "rows": 24,
+            "value": 4110.06
+          }
+        ],
+        "summary": {
+          "max": 13431.17,
+          "mean": 7305.498571,
+          "min": 4110.06
+        }
+      },
+      "id": "S18",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "last_7_days"
+          },
+          "start": "2026-11-24"
+        },
+        "filters": [],
+        "grouping": "day"
+      },
+      "params": {
+        "date_range": {
+          "preset": "last_7_days"
+        },
+        "grain": "day",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "Daily sales over the last 7 days",
+      "status": "ok",
+      "tool": "time_series_summary"
+    },
+    {
+      "expected": {
+        "change": 37143.59,
+        "pct_change": 25.046008,
+        "value_a": 185445.03,
+        "value_b": 148301.44
+      },
+      "id": "S19",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "filters": [],
+        "grouping": null,
+        "period_a": {
+          "end": "2026-10-31",
+          "spec": {
+            "preset": "last_month"
+          },
+          "start": "2026-10-01"
+        },
+        "period_b": {
+          "end": "2025-10-31",
+          "spec": {
+            "end": "2025-10-31",
+            "start": "2025-10-01"
+          },
+          "start": "2025-10-01"
+        }
+      },
+      "params": {
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "period_a": {
+          "preset": "last_month"
+        },
+        "period_b": {
+          "end": "2025-10-31",
+          "start": "2025-10-01"
+        }
+      },
+      "question": "Compare sales last month with the same month last year",
+      "status": "ok",
+      "tool": "compare_periods"
+    },
+    {
+      "expected": {
+        "change": -4232.86,
+        "pct_change": -2.282542,
+        "rows": [
+          {
+            "change": 11109.72,
+            "key": "In-store",
+            "pct_change": 12.421403,
+            "value_a": 100549.86,
+            "value_b": 89440.14
+          },
+          {
+            "change": -434.56,
+            "key": "Marketplace",
+            "pct_change": -1.746116,
+            "value_a": 24452.68,
+            "value_b": 24887.24
+          },
+          {
+            "change": -14908.02,
+            "key": "Online",
+            "pct_change": -20.962476,
+            "value_a": 56209.63,
+            "value_b": 71117.65
+          }
+        ],
+        "value_a": 181212.17,
+        "value_b": 185445.03
+      },
+      "id": "S20",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "filters": [],
+        "grouping": "sales_channel",
+        "period_a": {
+          "end": "2026-11-30",
+          "spec": {
+            "end": "2026-11-30",
+            "start": "2026-11-01"
+          },
+          "start": "2026-11-01"
+        },
+        "period_b": {
+          "end": "2026-10-31",
+          "spec": {
+            "end": "2026-10-31",
+            "start": "2026-10-01"
+          },
+          "start": "2026-10-01"
+        }
+      },
+      "params": {
+        "dimension": "sales_channel",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "period_a": {
+          "end": "2026-11-30",
+          "start": "2026-11-01"
+        },
+        "period_b": {
+          "end": "2026-10-31",
+          "start": "2026-10-01"
+        }
+      },
+      "question": "Compare November with October 2026 sales by channel",
+      "status": "ok",
+      "tool": "compare_periods"
+    },
+    {
+      "expected": {
+        "change": 412,
+        "pct_change": 6.992532,
+        "value_a": 6304,
+        "value_b": 5892
+      },
+      "id": "S21",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "quantity",
+        "filters": [],
+        "grouping": null,
+        "period_a": {
+          "end": "2026-09-30",
+          "spec": {
+            "end": "2026-09-30",
+            "start": "2026-07-01"
+          },
+          "start": "2026-07-01"
+        },
+        "period_b": {
+          "end": "2025-09-30",
+          "spec": {
+            "end": "2025-09-30",
+            "start": "2025-07-01"
+          },
+          "start": "2025-07-01"
+        }
+      },
+      "params": {
+        "metric": {
+          "agg": "sum",
+          "column": "quantity"
+        },
+        "period_a": {
+          "end": "2026-09-30",
+          "start": "2026-07-01"
+        },
+        "period_b": {
+          "end": "2025-09-30",
+          "start": "2025-07-01"
+        }
+      },
+      "question": "Compare units sold in Q3 2026 with Q3 2025",
+      "status": "ok",
+      "tool": "compare_periods"
+    },
+    {
+      "expected": {
+        "change": 2.399912,
+        "pct_change": 1.520635,
+        "value_a": 160.222962,
+        "value_b": 157.82305
+      },
+      "id": "S22",
+      "interpretation": {
+        "aggregation": "mean",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "filters": [],
+        "grouping": null,
+        "period_a": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "last_30_days"
+          },
+          "start": "2026-11-01"
+        },
+        "period_b": {
+          "end": "2026-10-31",
+          "spec": {
+            "end": "2026-10-31",
+            "start": "2026-10-02"
+          },
+          "start": "2026-10-02"
+        }
+      },
+      "params": {
+        "metric": {
+          "agg": "mean",
+          "column": "sales_amount"
+        },
+        "period_a": {
+          "preset": "last_30_days"
+        },
+        "period_b": {
+          "end": "2026-10-31",
+          "start": "2026-10-02"
+        }
+      },
+      "question": "Compare average sale in the last 30 days with the 30 days before",
+      "status": "ok",
+      "tool": "compare_periods"
+    },
+    {
+      "expected": {
+        "coefficient": 0.000363,
+        "n": 19883
+      },
+      "id": "S23",
+      "interpretation": {
+        "aggregation": "pearson",
+        "anchor_date": "2026-11-30",
+        "column": [
+          "unit_price",
+          "quantity"
+        ],
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "full"
+          },
+          "start": "2025-06-01"
+        },
+        "filters": [],
+        "grouping": null
+      },
+      "params": {
+        "method": "pearson",
+        "x": "unit_price",
+        "y": "quantity"
+      },
+      "question": "Is unit price related to quantity?",
+      "status": "ok",
+      "tool": "correlation_check"
+    },
+    {
+      "expected": {
+        "coefficient": 0.089299,
+        "n": 19883
+      },
+      "id": "S24",
+      "interpretation": {
+        "aggregation": "spearman",
+        "anchor_date": "2026-11-30",
+        "column": [
+          "discount_amount",
+          "sales_amount"
+        ],
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "full"
+          },
+          "start": "2025-06-01"
+        },
+        "filters": [],
+        "grouping": null
+      },
+      "params": {
+        "method": "spearman",
+        "x": "discount_amount",
+        "y": "sales_amount"
+      },
+      "question": "Do discounts move with sales amount (rank correlation)?",
+      "status": "ok",
+      "tool": "correlation_check"
+    },
+    {
+      "expected": {
+        "coefficient": 0.990525,
+        "n": 1856
+      },
+      "id": "S25",
+      "interpretation": {
+        "aggregation": "pearson",
+        "anchor_date": "2026-11-30",
+        "column": [
+          "sales_amount",
+          "cost_amount"
+        ],
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "full"
+          },
+          "start": "2025-06-01"
+        },
+        "filters": [
+          {
+            "column": "category",
+            "op": "eq",
+            "value": "Electronics"
+          }
+        ],
+        "grouping": null
+      },
+      "params": {
+        "filters": [
+          {
+            "column": "category",
+            "op": "eq",
+            "value": "Electronics"
+          }
+        ],
+        "method": "pearson",
+        "x": "sales_amount",
+        "y": "cost_amount"
+      },
+      "question": "How do sales and cost relate in Electronics?",
+      "status": "ok",
+      "tool": "correlation_check"
+    },
+    {
+      "expected": {
+        "bounds": {
+          "iqr": 2667.0925,
+          "lower": 223.06875,
+          "q1": 4223.7075,
+          "q3": 6890.8,
+          "upper": 10891.43875
+        },
+        "flagged": [
+          {
+            "direction": "high",
+            "key": "2026-07-22",
+            "value": 19877.95
+          }
+        ]
+      },
+      "id": "S26",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "date_range": {
+          "end": "2026-09-30",
+          "spec": {
+            "preset": "last_quarter"
+          },
+          "start": "2026-07-01"
+        },
+        "filters": [],
+        "grouping": "day"
+      },
+      "params": {
+        "date_range": {
+          "preset": "last_quarter"
+        },
+        "grain": "day",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "Unusual sales days last quarter",
+      "status": "ok",
+      "tool": "outlier_check"
+    },
+    {
+      "expected": {
+        "bounds": {
+          "iqr": 24396.485,
+          "lower": -31564.6725,
+          "q1": 5030.055,
+          "q3": 29426.54,
+          "upper": 66021.2675
+        },
+        "flagged": [
+          {
+            "direction": "high",
+            "key": "Adaptateur de voyage € (EU)",
+            "value": 73482.93
+          },
+          {
+            "direction": "high",
+            "key": "Electric Kettle",
+            "value": 247513.35
+          },
+          {
+            "direction": "high",
+            "key": "French Press 1 L",
+            "value": 112705.62
+          },
+          {
+            "direction": "high",
+            "key": "Marble Run",
+            "value": 140970.54
+          },
+          {
+            "direction": "high",
+            "key": "Mélangeur 5 vitesses",
+            "value": 70451.91
+          },
+          {
+            "direction": "high",
+            "key": "Science Kit",
+            "value": 141802.45
+          },
+          {
+            "direction": "high",
+            "key": "Sérum vitamine C",
+            "value": 151786.62
+          },
+          {
+            "direction": "high",
+            "key": "USB-C Charger 65W",
+            "value": 82916.07
+          },
+          {
+            "direction": "high",
+            "key": "Wireless Mouse",
+            "value": 196985.52
+          },
+          {
+            "direction": "high",
+            "key": "Écouteurs sport",
+            "value": 72022.85
+          }
+        ]
+      },
+      "id": "S27",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "full"
+          },
+          "start": "2025-06-01"
+        },
+        "filters": [],
+        "grouping": "product_name"
+      },
+      "params": {
+        "dimension": "product_name",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "Which products have unusual sales?",
+      "status": "ok",
+      "tool": "outlier_check"
+    },
+    {
+      "expected": {
+        "column_count": 13,
+        "date_end": "2026-11-30",
+        "date_start": "2025-06-01",
+        "duplicate_rows": 0,
+        "missing_cells": 0,
+        "row_count": 19883
+      },
+      "id": "S28",
+      "interpretation": {
+        "aggregation": null,
+        "anchor_date": "2026-11-30",
+        "column": null,
+        "filters": [],
+        "grouping": null
+      },
+      "params": {},
+      "question": "Describe the dataset",
+      "status": "ok",
+      "tool": "dataset_overview"
+    },
+    {
+      "expected": {
+        "columns": [
+          {
+            "column": "transaction_id",
+            "missing": 0
+          },
+          {
+            "column": "transaction_date",
+            "missing": 0
+          },
+          {
+            "column": "product_id",
+            "missing": 0
+          },
+          {
+            "column": "product_name",
+            "missing": 0
+          },
+          {
+            "column": "category",
+            "missing": 0
+          },
+          {
+            "column": "quantity",
+            "missing": 0
+          },
+          {
+            "column": "unit_price",
+            "missing": 0
+          },
+          {
+            "column": "discount_amount",
+            "missing": 0
+          },
+          {
+            "column": "sales_amount",
+            "missing": 0
+          },
+          {
+            "column": "cost_amount",
+            "missing": 0
+          },
+          {
+            "column": "sales_channel",
+            "missing": 0
+          },
+          {
+            "column": "store_location",
+            "missing": 0
+          },
+          {
+            "column": "payment_method",
+            "missing": 0
+          }
+        ]
+      },
+      "id": "S29",
+      "interpretation": {
+        "aggregation": null,
+        "anchor_date": "2026-11-30",
+        "column": null,
+        "filters": [],
+        "grouping": null
+      },
+      "params": {},
+      "question": "Which columns have missing values?",
+      "status": "ok",
+      "tool": "missingness_report"
+    },
+    {
+      "expected": {
+        "duplicate_rows": 5868
+      },
+      "id": "S30",
+      "interpretation": {
+        "aggregation": null,
+        "anchor_date": "2026-11-30",
+        "column": null,
+        "filters": [],
+        "grouping": null
+      },
+      "params": {
+        "subset": [
+          "product_id",
+          "transaction_date"
+        ]
+      },
+      "question": "Are there repeated product and date combinations?",
+      "status": "ok",
+      "tool": "duplicate_report"
+    }
+  ]
+}
