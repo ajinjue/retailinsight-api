@@ -9,22 +9,31 @@
 - While refreshing fails, the last good set is still served for up to JWKS_STALE_GRACE_SECONDS
   after its cache lifetime ends; after that, or for a key id it does not hold, the answer is
   503 with Retry-After set to the next allowed attempt.
-- The lock is never held during the network call. A request that needs a fetch already in
-  progress waits for it at most the JWKS timeout (a fetch still hanging then counts as
-  failing); fresh cached keys are served without waiting.
+- The lock is never held during the network call. The fetch runs in a background thread, and
+  every request that needs it (the one that started it included) waits at most the JWKS
+  timeout: a fetch still running then counts as failing, and its result is stored whenever it
+  finishes. urllib's timeout covers each socket operation, not the whole fetch (opener and
+  TLS setup, proxy lookup, DNS, a server trickling bytes), so this wait is what bounds the
+  request (TD-017). Fresh cached keys are served without waiting.
 - An unknown kid is 401 only while the keys are fresh and fetching works; while fetching fails
   it may be a newly rotated key, so it gets 503.
 
 PyJWKClient is used only for its HTTP fetch (with the configured timeout); caching and
-rate limiting live here because PyJWT's cooldown counts only successful fetches.
+rate limiting live here because PyJWT's cooldown counts only successful fetches. It gets one
+TLS context per process: by default urllib builds a new one, loading the OS certificate store,
+on every fetch (0.14-0.25 s on Windows runners, 0.001 s on Linux; TD-017).
 """
 
 from __future__ import annotations
 
+import contextvars
 import enum
+import functools
 import logging
 import math
+import ssl
 import threading
+from dataclasses import dataclass, field
 from time import monotonic
 
 import jwt
@@ -46,6 +55,19 @@ class _Next(enum.Enum):
     DECIDE = enum.auto()
 
 
+@functools.cache
+def _tls_context() -> ssl.SSLContext:
+    """One default TLS context per process (thread-safe to share between fetches)."""
+    return ssl.create_default_context()
+
+
+@dataclass(eq=False)
+class _Fetch:
+    """One fetch in progress; done is set when it has finished (with any result)."""
+
+    done: threading.Event = field(default_factory=threading.Event)
+
+
 class JwksKeyCache:
     def __init__(self, jwks_url: str, timeout_s: float) -> None:
         # No network access here: the first fetch happens on the first token.
@@ -55,56 +77,90 @@ class JwksKeyCache:
         self._fetched_at: float | None = None
         self._attempted_at: float | None = None
         self._last_fetch_failed = False
-        self._fetch_done: threading.Event | None = None  # set while a fetch is in progress
+        self._fetch: _Fetch | None = None  # set while a fetch is in progress
         self._lock = threading.Lock()
+
+    @property
+    def timeout_s(self) -> float:
+        """The most any request waits for the key set, from start to finish."""
+        return self._timeout_s
+
+    @property
+    def socket_timeout_s(self) -> float:
+        """urllib's timeout for each socket operation of a fetch (connect, send, each read)."""
+        timeout: float = self._client.timeout
+        return timeout
 
     def get_key(self, kid: str) -> PyJWK:
         """Return the signing key for kid; 401 if unknown, 503 if the keys cannot be fetched."""
         with self._lock:
-            key, step, fetch_done = self._plan(kid, monotonic())
+            key, step, fetch = self._plan(kid, monotonic())
         if key is not None:
             return key
-        if step is _Next.FETCH:
-            self._refresh()
-        elif step is _Next.WAIT and fetch_done is not None:
-            fetch_done.wait(self._timeout_s)
+        if step is _Next.FETCH and fetch is not None:
+            self._start_fetch(fetch)
+        if fetch is not None:
+            fetch.done.wait(self._timeout_s)
         with self._lock:
-            # A fetch still hanging after the JWKS timeout counts as failing; one that finished
+            # A fetch still running after the JWKS timeout counts as failing; one that finished
             # meanwhile is judged by its own result.
-            still_hanging = fetch_done is not None and self._fetch_done is fetch_done
-            failing = self._last_fetch_failed or still_hanging
+            still_running = fetch is not None and self._fetch is fetch
+            failing = self._last_fetch_failed or still_running
             return self._decide(kid, monotonic(), failing=failing)
 
-    def _plan(self, kid: str, now: float) -> tuple[PyJWK | None, _Next, threading.Event | None]:
+    def _start_fetch(self, fetch: _Fetch) -> None:
+        # copy_context: the fetch's log lines keep this request's id.
+        worker = threading.Thread(
+            target=contextvars.copy_context().run,
+            args=(self._refresh, fetch),
+            name="jwks-fetch",
+            daemon=True,
+        )
+        try:
+            worker.start()
+        except RuntimeError:
+            # No thread (for example at the process's thread limit): end this fetch as failed,
+            # so it cannot stay "in progress" and block every later refresh.
+            logger.exception("JWKS fetch thread could not start")
+            with self._lock:
+                self._last_fetch_failed = True
+                if self._fetch is fetch:
+                    self._fetch = None
+            fetch.done.set()
+
+    def _plan(self, kid: str, now: float) -> tuple[PyJWK | None, _Next, _Fetch | None]:
         """Under the lock: serve a fresh key, or choose to fetch, wait for a fetch, or decide."""
         if self._is_fresh(now) and kid in self._keys:
             return self._keys[kid], _Next.DECIDE, None
-        if self._fetch_done is not None:
-            return None, _Next.WAIT, self._fetch_done
+        if self._fetch is not None:
+            return None, _Next.WAIT, self._fetch
         if self._attempted_at is None or self._cooldown_left(now) == 0:
             self._attempted_at = now
-            self._fetch_done = threading.Event()
-            return None, _Next.FETCH, None
+            self._fetch = _Fetch()
+            return None, _Next.FETCH, self._fetch
         return None, _Next.DECIDE, None
 
-    def _refresh(self) -> None:
-        """Fetch outside the lock, then store the result under it and wake any waiters."""
+    def _refresh(self, fetch: _Fetch) -> None:
+        """In the fetch thread: fetch, store the result under the lock, wake every waiter."""
         keys: dict[str, PyJWK] | None = None
         try:
-            keys = self._fetch()
+            keys = self._fetch_keys()
         except ServiceUnavailableError:
             keys = None  # already logged; _decide turns it into 503 or a stale key
+        except Exception:
+            # Nobody else sees this thread's exceptions: log it (with the request id) and let
+            # the waiting requests answer 503 like any other failed fetch.
+            logger.exception("JWKS fetch failed unexpectedly")
         finally:
-            # Also runs for an unexpected error (which propagates as a 500), so a fetch can never
-            # stay "in progress" and block every later refresh.
+            # Always runs, so a fetch can never stay "in progress" and block every later one.
             with self._lock:
                 if keys is not None:
                     self._keys = keys
                     self._fetched_at = monotonic()
                 self._last_fetch_failed = keys is None
-                done, self._fetch_done = self._fetch_done, None
-            if done is not None:
-                done.set()
+                if self._fetch is fetch:
+                    self._fetch = None
+            fetch.done.set()
 
     def _decide(self, kid: str, now: float, *, failing: bool) -> PyJWK:
         """Under the lock, after any fetch: the key, 401 (unknown kid) or 503 (cannot check).
@@ -138,7 +194,9 @@ class JwksKeyCache:
         # hair above 60 when the clock has not moved, and Retry-After would round up to 61.
         return max(0.0, JWKS_UNKNOWN_KID_COOLDOWN_SECONDS - (now - self._attempted_at))
 
-    def _fetch(self) -> dict[str, PyJWK]:
+    def _fetch_keys(self) -> dict[str, PyJWK]:
+        if self._client.ssl_context is None:
+            self._client.ssl_context = _tls_context()
         try:
             key_set = PyJWKSet.from_dict(self._client.fetch_data())
         except (jwt.PyJWKClientConnectionError, OSError) as exc:

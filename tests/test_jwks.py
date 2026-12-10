@@ -5,14 +5,20 @@ The JWKS endpoint is mocked at urllib's opener; the cache's clock is replaced by
 
 from __future__ import annotations
 
+import logging
+import ssl
 import threading
 import time
+import urllib.request
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
+import pytest
 from fastapi.testclient import TestClient
 
+from app.auth import TokenVerifier
 from app.factory import create_app
+from app.observability import current_request_id
 from tests.conftest import (
     FakeClock,
     FakeConnectionPool,
@@ -190,10 +196,112 @@ def test_waiting_for_a_refresh_is_bounded_by_the_jwks_timeout(
         started = time.perf_counter()
         response = client.get("/api/me", headers=bearer(make_token()))
         elapsed = time.perf_counter() - started
+        # The request that started the fetch is bounded the same way (TD-017).
+        assert_error_shape(first.result(timeout=5), 503, "service_unavailable")
         jwks_endpoint.gate.set()
-        assert first.result(timeout=5).status_code == 200
     assert_error_shape(response, 503, "service_unavailable")
     assert 0.25 < elapsed < 2
+    assert jwks_endpoint.calls == 1
+
+
+def test_the_request_that_starts_a_fetch_is_bounded_and_the_late_result_is_kept(
+    jwks_endpoint: FakeJwksEndpoint, fake_pool: FakeConnectionPool, make_token: TokenFactory
+) -> None:
+    """TD-017: urllib's timeout is per socket operation; the whole fetch is bounded here."""
+    client = TestClient(create_app(make_settings(jwks_timeout_s=0.3)))
+    jwks_endpoint.gate = threading.Event()  # the fetch hangs for up to 10 s
+    with client:
+        started = time.perf_counter()
+        response = client.get("/api/me", headers=bearer(make_token()))
+        elapsed = time.perf_counter() - started
+        assert_error_shape(response, 503, "service_unavailable")
+        assert 0.25 < elapsed < 2
+        jwks_endpoint.gate.set()
+        # The fetch finishes in the background and its keys are stored, so the next request
+        # (well inside the 60 s cooldown) is served from the cache without a new fetch.
+        deadline = time.perf_counter() + 5
+        while time.perf_counter() < deadline:
+            if client.get("/api/me", headers=bearer(make_token())).status_code == 200:
+                break
+            time.sleep(0.05)
+        else:
+            raise AssertionError("the late JWKS result was not stored")
+    assert jwks_endpoint.calls == 1
+
+
+def test_jwks_client_is_configured_with_the_total_timeout() -> None:
+    settings = make_settings(jwks_timeout_s=0.7)
+    jwks = TokenVerifier(settings).jwks
+    assert jwks.timeout_s == settings.jwks_timeout_s  # the whole wait per request
+    assert jwks.socket_timeout_s == settings.jwks_timeout_s  # each urllib socket operation
+
+
+def test_every_fetch_shares_one_tls_context(
+    jwks_endpoint: FakeJwksEndpoint, fake_pool: FakeConnectionPool, make_token: TokenFactory
+) -> None:
+    """TD-017: urllib would otherwise load the OS certificate store on every fetch."""
+    for _ in range(2):
+        with TestClient(create_app(make_settings())) as client:
+            assert client.get("/api/me", headers=bearer(make_token())).status_code == 200
+    contexts = [
+        handler._context
+        for handlers in jwks_endpoint.handlers
+        for handler in handlers
+        if isinstance(handler, urllib.request.HTTPSHandler)
+    ]
+    assert len(contexts) == 2
+    assert contexts[0] is contexts[1]
+    # Still the hardened default: certificates and host names are verified.
+    assert contexts[0].verify_mode == ssl.CERT_REQUIRED
+    assert contexts[0].check_hostname is True
+
+
+def test_thread_start_failure_does_not_block_later_refreshes(
+    client: TestClient,
+    make_token: TokenFactory,
+    jwks_endpoint: FakeJwksEndpoint,
+    clock: FakeClock,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Security review M1: a fetch whose thread never starts must not stay "in progress"."""
+    real_start = threading.Thread.start
+
+    def refuse(self: threading.Thread) -> None:
+        if self.name == "jwks-fetch":
+            raise RuntimeError("can't start new thread")
+        real_start(self)
+
+    monkeypatch.setattr(threading.Thread, "start", refuse)
+    with caplog.at_level(logging.ERROR, logger="app.auth.jwks"):
+        started = time.perf_counter()
+        response = client.get("/api/me", headers=bearer(make_token()))
+    assert_error_shape(response, 503, "service_unavailable")
+    assert time.perf_counter() - started < 1  # not the 5 s JWKS timeout
+    assert [r.getMessage() for r in caplog.records if r.name == "app.auth.jwks"] == [
+        "JWKS fetch thread could not start"
+    ]
+    monkeypatch.setattr(threading.Thread, "start", real_start)
+    clock.advance(61)
+    assert client.get("/api/me", headers=bearer(make_token())).status_code == 200
+    assert jwks_endpoint.calls == 1  # only the second attempt reached the endpoint
+
+
+def test_many_unknown_kids_during_a_fetch_start_one_thread(
+    client: TestClient, make_token: TokenFactory, jwks_endpoint: FakeJwksEndpoint
+) -> None:
+    jwks_endpoint.gate = threading.Event()
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        pending = [
+            pool.submit(client.get, "/api/me", headers=bearer(make_token(kid=uuid.uuid4().hex)))
+            for _ in range(8)
+        ]
+        assert jwks_endpoint.entered.wait(timeout=5)
+        fetch_threads = [t for t in threading.enumerate() if t.name == "jwks-fetch"]
+        assert len(fetch_threads) == 1
+        jwks_endpoint.gate.set()
+        for future in pending:
+            assert future.result(timeout=10).status_code in (401, 503)
     assert jwks_endpoint.calls == 1
 
 
@@ -226,9 +334,29 @@ def test_unexpected_fetch_error_leaves_no_fetch_in_progress(
     make_token: TokenFactory,
     jwks_endpoint: FakeJwksEndpoint,
     clock: FakeClock,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     jwks_endpoint.error = RuntimeError("bug in the HTTP layer")
-    assert_error_shape(client.get("/api/me", headers=bearer(make_token())), 500, "internal_error")
+    seen_ids: list[str] = []
+
+    class RequestIdAtEmit(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            seen_ids.append(current_request_id())
+
+    handler = RequestIdAtEmit(level=logging.ERROR)
+    logging.getLogger("app.auth.jwks").addHandler(handler)
+    try:
+        with caplog.at_level(logging.ERROR, logger="app.auth.jwks"):
+            response = client.get("/api/me", headers=bearer(make_token()))
+    finally:
+        logging.getLogger("app.auth.jwks").removeHandler(handler)
+    # The fetch runs in its own thread: the bug is logged there, with the request's id, and
+    # the request gets a 503.
+    assert_error_shape(response, 503, "service_unavailable")
+    [record] = [r for r in caplog.records if r.name == "app.auth.jwks"]
+    assert record.levelno == logging.ERROR
+    assert record.getMessage() == "JWKS fetch failed unexpectedly"
+    assert seen_ids == [response.headers["X-Request-ID"]]
     jwks_endpoint.error = None
     clock.advance(61)
     assert client.get("/api/me", headers=bearer(make_token())).status_code == 200
@@ -320,7 +448,7 @@ def test_waiter_is_woken_when_the_fetch_raises_unexpectedly(
         started = time.perf_counter()
         response = client.get("/api/me", headers=bearer(make_token()))
         elapsed = time.perf_counter() - started
-        assert first.result(timeout=5).status_code == 500
+        assert_error_shape(first.result(timeout=5), 503, "service_unavailable")
     assert_error_shape(response, 503, "service_unavailable")
     assert elapsed < 2  # woken by the failed fetch, not by the 5 s JWKS timeout
 
