@@ -260,18 +260,19 @@ def _date_value(value: FilterScalar, name: str) -> pd.Timestamp:
 
 def _datetime_value(value: FilterScalar, name: str, zone: ZoneInfo) -> pd.Timestamp | CalendarDay:
     if isinstance(value, str):
+        text = value.strip()
         try:  # a date without a time means that whole calendar day
-            return CalendarDay(pd.Timestamp(date.fromisoformat(value.strip())))
+            return CalendarDay(pd.Timestamp(date.fromisoformat(text)))
         except ValueError:
             pass
         try:
-            parsed = datetime.fromisoformat(value.strip())
-        except ValueError:
-            pass
-        else:
+            parsed = datetime.fromisoformat(text)
             if parsed.tzinfo is not None:  # data times are local business times
                 parsed = parsed.astimezone(zone).replace(tzinfo=None)
             return pd.Timestamp(parsed)
+        # OverflowError: astimezone past year 1 or 9999 (for example 0001-01-01T00:00+14:00).
+        except (ValueError, OverflowError):
+            pass
     raise ParameterError(
         f"Invalid parameters: column {name} needs dates as YYYY-MM-DD or date-times as "
         "YYYY-MM-DD HH:MM:SS."

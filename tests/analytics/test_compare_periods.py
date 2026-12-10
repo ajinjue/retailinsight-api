@@ -6,6 +6,7 @@ import pytest
 
 from app.analytics.contract import MAX_RESULT_ROWS
 from app.analytics.params import ParameterError
+from app.presentation.format import present
 from tests.analytics.helpers import call, from_csv, sales, small
 
 FEB = {"start": "2024-02-01", "end": "2024-02-29"}
@@ -115,3 +116,5 @@ def test_by_dimension_is_capped_like_group_by_dimension() -> None:
         truncated.model_dump()
     ]
     assert result.chart_spec.type == grouped.chart_spec.type == "table"  # too many to chart
+    display = present(result, "en-CA", "CAD").display
+    assert display.table is not None and len(display.table.rows) == MAX_RESULT_ROWS

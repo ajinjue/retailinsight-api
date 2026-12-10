@@ -108,6 +108,36 @@ def test_business_profile_sets_locale_currency_and_time_zone(api: Api) -> None:
     assert [w["code"] for w in body["warnings"]] == ["unknown_time_zone"]
 
 
+DATETIME_CSV = (
+    b"sold_at,amount\n"
+    b"2026-03-30 09:00:00,4.00\n"
+    b"2026-03-31 00:00:00,1.00\n"
+    b"2026-03-31 15:00:00,2.00\n"
+    b"2026-04-01 00:00:00,8.00\n"
+)
+
+
+def _amount_where(api: Api, dataset_id: uuid.UUID, value: Any) -> Any:
+    body = {
+        "tool": "aggregate_metric",
+        "params": {
+            "metric": {"column": "amount", "agg": "sum"},
+            "filters": [{"column": "sold_at", "op": "eq", "value": value}],
+        },
+    }
+    return analyze(api, dataset_id, body)
+
+
+def test_date_only_filter_on_a_datetime_column_covers_the_whole_day(api: Api) -> None:
+    dataset_id = api.uploaded(DATETIME_CSV, "times.csv")
+    response = _amount_where(api, dataset_id, "2026-03-31")
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["value"] == 3  # 00:00 and 15:00, not only midnight
+    refused = _amount_where(api, dataset_id, "0001-01-01T00:00:00+14:00")
+    error = assert_error_shape(refused, 422, "invalid_parameters")
+    assert "'sold_at' needs dates" in error["message"]
+
+
 def test_unknown_time_zone_fallback_is_logged_once_without_the_value(api: Api) -> None:
     """Readiness review L8: a handled fallback is a WARNING with the request id."""
     dataset_id = api.uploaded()

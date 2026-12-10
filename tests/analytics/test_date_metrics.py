@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
+import pandas as pd
 import pytest
 
 from app.analytics.params import ParameterError
 from app.presentation.format import present
-from tests.analytics.helpers import call, small
+from tests.analytics.helpers import call, manual, small
 
 FEB = {"start": "2024-02-01", "end": "2024-02-29"}
 JAN = {"start": "2024-01-01", "end": "2024-01-31"}
@@ -86,3 +87,18 @@ def test_every_metric_tool_answers_date_min_and_max_and_presents_them(
     assert result.status == "ok"
     for locale in ("en-CA", "fr-CA"):
         present(result, locale, "CAD")  # the display step must not fail either
+
+
+def test_outlier_check_refusal_names_the_column_safely() -> None:
+    name = "day\u2028" + "x" * 150
+    frame = pd.DataFrame({name: pd.to_datetime(["2024-01-01", "2024-01-02"]), "n": [1, 2]})
+    with pytest.raises(ParameterError) as refused:
+        call(
+            "outlier_check",
+            manual(frame, {name: "date", "n": "integer"}),
+            metric={"column": name, "agg": "max"},
+            dimension="n",
+        )
+    message = refused.value.message
+    assert "\u2028" not in message
+    assert ("'day" + "x" * 97 + "' is date") in message  # quoted(): visible text, 100 characters
