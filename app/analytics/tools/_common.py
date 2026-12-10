@@ -12,6 +12,7 @@ import pandas as pd
 
 from app.analytics.charts import ChartSpec
 from app.analytics.contract import (
+    MAX_RESULT_ROWS,
     ToolContext,
     ToolResult,
     ToolWarning,
@@ -37,6 +38,7 @@ from app.analytics.params import (
 from app.schemas.datasets import DatasetColumn
 
 NUMERIC = frozenset({"integer", "decimal"})
+DATE_TYPES = frozenset({"date", "datetime"})
 DIMENSION_TYPES = frozenset({"category", "string", "boolean", "integer", "date"})
 # Aggregations whose value over no rows is 0 (the others are None): see aggregate().
 ZERO_WHEN_EMPTY = frozenset({"sum", "count", "count_distinct"})
@@ -121,7 +123,7 @@ def values_of(frame: pd.DataFrame, column: DatasetColumn) -> pd.Series:
     if column.inferred_type == "decimal":
         numbers = pd.to_numeric(series, errors="coerce").astype(float)
         return numbers.where(np.isfinite(numbers))
-    if column.inferred_type in ("date", "datetime"):
+    if column.inferred_type in DATE_TYPES:
         return pd.to_datetime(series, errors="coerce")
     return series
 
@@ -159,6 +161,14 @@ def sort_groups(table: pd.DataFrame, *, descending: bool) -> pd.DataFrame:
         ["value", "_key"], ascending=[not descending, True], na_position="last", kind="stable"
     )
     return ordered.drop(columns="_key").reset_index(drop=True)
+
+
+def capped(table: pd.DataFrame, warnings: list[ToolWarning]) -> pd.DataFrame:
+    """The first MAX_RESULT_ROWS rows (PRD 10.4), adding a truncated warning with the full count."""
+    if len(table) <= MAX_RESULT_ROWS:
+        return table
+    warnings.append(ToolWarning(code="truncated", count=len(table)))
+    return table.head(MAX_RESULT_ROWS)
 
 
 def records(table: pd.DataFrame) -> list[dict[str, Any]]:

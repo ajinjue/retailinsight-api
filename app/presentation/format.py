@@ -11,8 +11,10 @@ values users or the LLM see.
 - Dates: the locale's medium format. None is a dash, never a number.
 
 Values are rounded half-up here (Babel alone rounds half-even), from the decimal text of the
-number, so 0.125 shows as 0.13 and 2.675 as 2.68. parse_number reads any of these strings
-back, with no-break, narrow no-break and ordinary spaces alike.
+number, so 0.125 shows as 0.13 and 2.675 as 2.68. Any finite value formats exactly, however
+large or small: decimal work runs with enough precision for the largest float (about 1.8e308)
+and its decimals, since the default 28 digits would raise from about 1e26. parse_number reads
+any of these strings back, with no-break, narrow no-break and ordinary spaces alike.
 
 present() adds the display strings to a tool result after the tool has run; tools and the
 answer key stay locale-free.
@@ -21,10 +23,11 @@ answer key stay locale-free.
 from __future__ import annotations
 
 import copy
+import functools
 import re
 from collections.abc import Callable, Mapping
 from datetime import date, datetime
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 from typing import Any
 
 from babel import Locale
@@ -49,6 +52,19 @@ _CENT = Decimal("0.01")
 _TENTH = Decimal("0.1")
 _ONE = Decimal("1")
 _YES_NO = {"en": ("Yes", "No"), "fr": ("Oui", "Non")}
+# Digits for every finite float written out with its decimals (the largest has 309 digits).
+_PRECISION = 400
+
+
+def _exact[**P, R](function: Callable[P, R]) -> Callable[P, R]:
+    """Run with enough decimal precision that rounding (ours and Babel's) never raises."""
+
+    @functools.wraps(function)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        with localcontext(prec=_PRECISION):
+            return function(*args, **kwargs)
+
+    return wrapper
 
 
 def _babel_locale(locale: str) -> Locale:
@@ -84,6 +100,7 @@ def _signed(text: str, rounded: Decimal, locale: Locale, signed: bool) -> str:
     return text
 
 
+@_exact
 def format_currency(
     value: float | int | Decimal | None, locale: str, currency: str, *, signed: bool = False
 ) -> str:
@@ -95,6 +112,7 @@ def format_currency(
     return _signed(text, rounded, loc, signed)
 
 
+@_exact
 def format_number(
     value: float | int | Decimal | None,
     locale: str,
@@ -113,6 +131,7 @@ def format_number(
     return _signed(pattern.apply(rounded, loc), rounded, loc, signed)
 
 
+@_exact
 def format_count(value: float | int | Decimal | None, locale: str, *, signed: bool = False) -> str:
     if value is None:
         return DASH
@@ -121,6 +140,7 @@ def format_count(value: float | int | Decimal | None, locale: str, *, signed: bo
     return format_number(value, locale, decimals=0, signed=signed)
 
 
+@_exact
 def format_percent(
     value: float | int | Decimal | None, locale: str, *, signed: bool = False
 ) -> str:
@@ -175,7 +195,37 @@ def format_bool(value: bool | None, locale: str) -> str:
 # ----- reading formatted values back (grounding check) -----
 
 _SPACES = re.compile(r"\s")  # includes U+00A0, U+202F and U+2009
-_NUMBER = re.compile(r"[+-]?\d+(\.\d+)?")
+_AFFIX_MARKS = frozenset("+-%")
+
+
+@functools.cache
+def _currency_marks(locale: str) -> frozenset[str]:
+    """Every currency symbol of this locale (as Babel writes them, without spaces) and code."""
+    loc = _babel_locale(locale)
+    marks: set[str] = set()
+    for code in babel_numbers.list_currencies():
+        marks.add(code)
+        marks.add(_SPACES.sub("", babel_numbers.get_currency_symbol(code, locale=loc)))
+    return frozenset(marks)
+
+
+def _affix_ok(text: str, locale: str) -> bool:
+    """Text around the number: spaces, a sign, % and at most one currency symbol or code of the
+    locale ("CA$", "$ US", "FCFA", "CHF"). Any other text ("Q3 2024", "12 apples") is refused."""
+    rest = "".join(ch for ch in text if not (ch.isspace() or ch in _AFFIX_MARKS))
+    return not rest or rest in _currency_marks(locale)
+
+
+def _grouped_digits(core: str, group: str, decimal_symbol: str) -> str | None:
+    """The digits of a number written with this locale's grouping (or none), as "1234.5"."""
+    whole, _, fraction = core.partition(decimal_symbol)
+    if decimal_symbol in fraction or (decimal_symbol in core and not fraction.isdigit()):
+        return None
+    grouped = re.fullmatch(rf"\d{{1,3}}(?:{re.escape(group)}\d{{3}})*", whole)
+    if not (grouped or whole.isdigit()):
+        return None
+    digits = whole.replace(group, "")
+    return f"{digits}.{fraction}" if fraction else digits
 
 
 def parse_number(text: str, locale: str) -> Decimal | None:
@@ -183,7 +233,7 @@ def parse_number(text: str, locale: str) -> Decimal | None:
 
     Accepts currency, count, decimal and percent strings (a percent string gives the number
     shown: "25.0%" is 25.0) with no-break or ordinary spaces. Raises ValueError for text that
-    is not one formatted number.
+    is not one formatted number, such as "Q3 2024" or "1.2.3".
     """
     stripped = text.strip()
     if stripped in (DASH, "-", "–", ""):
@@ -191,17 +241,23 @@ def parse_number(text: str, locale: str) -> Decimal | None:
     loc = _babel_locale(locale)
     group = babel_numbers.get_group_symbol(loc)
     decimal_symbol = babel_numbers.get_decimal_symbol(loc)
-    cleaned = _SPACES.sub("", stripped).replace("−", "-")
-    if not _SPACES.fullmatch(group):
-        cleaned = cleaned.replace(group, "")
-    kept = "".join(ch for ch in cleaned if ch.isdigit() or ch in "+-" or ch == decimal_symbol)
-    kept = kept.replace(decimal_symbol, ".")
-    if not _NUMBER.fullmatch(kept):
+    spaced = bool(_SPACES.fullmatch(group))  # fr-CA groups with a (no-break) space
+    cleaned = stripped.replace("−", "-")
+    inner = r"\s" if spaced else re.escape(group)
+    found = re.search(rf"\d(?:[\d{inner}{re.escape(decimal_symbol)}]*\d)?", cleaned)
+    if found is None:
         raise ValueError("not a formatted number")
-    try:
-        return Decimal(kept)
-    except InvalidOperation as exc:  # pragma: no cover - the pattern above admits only numbers
-        raise ValueError("not a formatted number") from exc
+    prefix, suffix = cleaned[: found.start()], cleaned[found.end() :]
+    core = _SPACES.sub(" ", found.group()) if spaced else found.group()
+    digits = _grouped_digits(core, " " if spaced else group, decimal_symbol)
+    signs = [ch for ch in prefix + suffix if ch in "+-"]
+    if (
+        digits is None
+        or len(signs) > 1
+        or not (_affix_ok(prefix, locale) and _affix_ok(suffix, locale))
+    ):
+        raise ValueError("not a formatted number")
+    return Decimal(f"-{digits}" if signs == ["-"] else digits)
 
 
 # ----- adding display strings to a tool result -----

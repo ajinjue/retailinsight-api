@@ -1073,3 +1073,45 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   docstring and here, with a test. L2: the new test counted contexts process-wide; it now
   checks the JWKS client's own context and that the count does not change across the request.
 - Checks: ruff, mypy, fast tests (678 passed, 91 skipped), check_completeness.
+
+## 2026-12-10 - Phase 4 readiness review fixed (branch fix/phase-4-readiness)
+
+- Phase check 4: all six checklist items passed (CI run 48586574254 on main; the analyze
+  endpoint probed with the demo file). Readiness review: not ready, 0 high/4 medium/9 low.
+  The owner chose to fix M1 to M4 and L1, L3, L4, L7, L8 before closing Phase 4.
+- M1: min or max of a date column was a 500 in compare_periods, time_series_summary and
+  outlier_check. compare_periods now gives the change in days (data.change_unit "days",
+  pct_change null: a percentage of a date means nothing); time_series_summary summarises
+  dates (the mean is a timestamp); outlier_check refuses a date metric with a 422, since the
+  IQR rule needs numbers (count still works).
+- M2: format.py raised from about 1e26 (the default 28-digit decimal context). The
+  formatters now run with 400 digits, so any finite float formats exactly (the largest is
+  a 416-character string). Chosen over a scientific fallback because exact strings keep
+  the parse round-trip property true over the whole range. Such values only come from a
+  bad cell; how they appear in the 50-row LLM context is a Phase 5 question. Hypothesis now covers the full
+  finite float range.
+- M3: compare_periods with a dimension is capped at MAX_RESULT_ROWS, sorted by change, with
+  the same truncated warning; one shared _common.capped() now serves group_by_dimension,
+  outlier_check and compare_periods.
+- M4: a date-only value on a datetime column is that whole calendar day in local business
+  time (eq the day, gt after it, lte and between to its end, lt and gte from its start,
+  in/not_in whole days). Date-times still compare exactly.
+- L1: compare_periods' row_count_used counts overlapping periods' rows once. L7:
+  parse_number refuses mixed text ("Q3 2024" was 32024): one locale-grouped number plus
+  spaces, one sign, % and one Babel currency symbol or ISO code; every Babel currency
+  round-trips in all four locales. L8: the unknown-time-zone fallback logs one WARNING
+  (tool name and request id, never the profile value). L3: the deleted-version test uses a
+  one-shot fake-database hook instead of mocking app.api.analyze. L4: the unexpected-failure
+  path (500, failed run, ERROR log) is tested with a stored Parquet file holding lists.
+- Deferred as TD entries: L2 (TD-037), L5 (TD-038), L6 (TD-039); L9 folded into TD-032.
+- Security review (security-reviewer, 2026-12-10): 0 high, 1 medium, 0 low; security tests
+  221 passed, 85 db-marked skipped. M1: a time-zone-aware filter value past the date range
+  ("0001-01-01T00:00+14:00") overflowed in astimezone and answered 500; now a 422. The
+  review also expected 500s for 2262-04-11 and year 1 from pandas' nanosecond limits; pandas
+  3 holds those dates (second resolution), so they filter normally and no limit was added
+  (tests pin both). Its missing tests were added: an API-level date-only filter, the
+  outlier refusal through quoted(), and the compare_periods cap in the display table.
+- Answer key and fingerprints: unchanged by every commit (compute_answer_key --check up to
+  date; fingerprints --base main unchanged). openapi.json unchanged.
+- Checks: ruff, mypy, fast suite with coverage 780 passed (91 db-marked deselected), 97.5%
+  overall, app/analytics 99.4%; check_completeness ok.

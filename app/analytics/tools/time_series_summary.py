@@ -3,7 +3,8 @@
 Every period between the range's start and end is listed, including periods without rows
 (sum and counts 0, other aggregations null). A first or last period that the range only
 partly covers is flagged with a partial_period warning. The summary gives the mean, minimum and
-maximum of the period values.
+maximum of the period values (dates, for min or max of a date column; their mean is a
+timestamp).
 """
 
 from __future__ import annotations
@@ -93,9 +94,11 @@ def _summary(table: pd.DataFrame) -> dict[str, Any]:
     present = table[table["value"].notna()]
     if present.empty:
         return {"mean": None, "min": None, "max": None, "min_period": None, "max_period": None}
-    values = present["value"].astype(float)
+    values = present["value"]
+    if not pd.api.types.is_datetime64_any_dtype(values):
+        values = values.astype(float)
     return {
-        "mean": float(values.mean()),
+        "mean": values.mean(),
         "min": present["value"].min(),
         "max": present["value"].max(),
         "min_period": present.loc[values.idxmin(), "period_start"],

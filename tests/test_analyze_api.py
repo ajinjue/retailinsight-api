@@ -8,14 +8,19 @@ recorded analysis_run, and the Appendix C error shape for every failure.
 
 from __future__ import annotations
 
+import io
+import json
 import logging
 import uuid
 from typing import Any
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from app.db.repositories import analysis_runs as runs_repo
 from app.db.repositories import business_profiles as profiles_repo
+from app.observability import JsonFormatter
 from app.schemas.analysis import MAX_PARAMS_DEPTH, AnalyzeRequest
 from tests.conftest import assert_error_shape
 from tests.test_datasets_api import Api, strict_json
@@ -101,6 +106,68 @@ def test_business_profile_sets_locale_currency_and_time_zone(api: Api) -> None:
     body = analyze(api, dataset_id, TOTAL_SALES).json()
     assert body["display"]["kpi"]["value"].startswith("£")
     assert [w["code"] for w in body["warnings"]] == ["unknown_time_zone"]
+
+
+DATETIME_CSV = (
+    b"sold_at,amount\n"
+    b"2026-03-30 09:00:00,4.00\n"
+    b"2026-03-31 00:00:00,1.00\n"
+    b"2026-03-31 15:00:00,2.00\n"
+    b"2026-04-01 00:00:00,8.00\n"
+)
+
+
+def _amount_where(api: Api, dataset_id: uuid.UUID, value: Any) -> Any:
+    body = {
+        "tool": "aggregate_metric",
+        "params": {
+            "metric": {"column": "amount", "agg": "sum"},
+            "filters": [{"column": "sold_at", "op": "eq", "value": value}],
+        },
+    }
+    return analyze(api, dataset_id, body)
+
+
+def test_date_only_filter_on_a_datetime_column_covers_the_whole_day(api: Api) -> None:
+    dataset_id = api.uploaded(DATETIME_CSV, "times.csv")
+    response = _amount_where(api, dataset_id, "2026-03-31")
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["value"] == 3  # 00:00 and 15:00, not only midnight
+    refused = _amount_where(api, dataset_id, "0001-01-01T00:00:00+14:00")
+    error = assert_error_shape(refused, 422, "invalid_parameters")
+    assert "'sold_at' needs dates" in error["message"]
+
+
+def test_unknown_time_zone_fallback_is_logged_once_without_the_value(api: Api) -> None:
+    """Readiness review L8: a handled fallback is a WARNING with the request id."""
+    dataset_id = api.uploaded()
+    api.db.state.business[api.owner] = ("Mars/Olympus", "en-CA", "CAD")
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(JsonFormatter())  # formats inside the request, like production
+    analyze_logger = logging.getLogger("app.api.analyze")
+    analyze_logger.addHandler(handler)
+    try:
+        response = analyze(api, dataset_id, TOTAL_SALES)
+    finally:
+        analyze_logger.removeHandler(handler)
+    assert response.status_code == 200
+    lines = [json.loads(line) for line in stream.getvalue().splitlines()]
+    warnings = [line for line in lines if line["level"] == "WARNING"]
+    [first] = warnings  # one line for the request
+    assert first["message"].startswith("unknown business time zone")
+    assert first["tool"] == "aggregate_metric"
+    assert first["request_id"] == response.headers["X-Request-ID"]
+    assert "Mars" not in stream.getvalue() and "Olympus" not in stream.getvalue()
+
+    api.db.state.business[api.owner] = ("Europe/Paris", "en-CA", "CAD")
+    stream.truncate(0)
+    analyze_logger.addHandler(handler)
+    try:
+        assert analyze(api, dataset_id, TOTAL_SALES).status_code == 200
+    finally:
+        analyze_logger.removeHandler(handler)
+    assert "WARNING" not in stream.getvalue()  # a known zone logs nothing
 
 
 @pytest.mark.parametrize("guest", [True, False])
@@ -207,18 +274,46 @@ def test_storage_failure_is_503(api: Api) -> None:
     assert api.db.state.runs == []
 
 
-def test_version_deleted_before_the_run_is_recorded_is_404(
-    api: Api, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_version_deleted_before_the_run_is_recorded_is_404(api: Api) -> None:
     dataset_id = api.uploaded()
-    real = runs_repo.insert_analysis_run
 
-    def vanish(conn: Any, *, user_id: uuid.UUID, run: runs_repo.NewAnalysisRun) -> uuid.UUID | None:
-        api.db.state.versions[run.version_id]["status"] = "deleted"
-        return real(conn, user_id=user_id, run=run)
+    def vanish(state: Any) -> None:  # another request deletes the version meanwhile
+        for version in state.versions.values():
+            version["status"] = "deleted"
 
-    monkeypatch.setattr("app.api.analyze.insert_analysis_run", vanish)
+    api.db.before[runs_repo._INSERT_RUN_SQL] = vanish
     assert_error_shape(analyze(api, dataset_id, TOTAL_SALES), 404, "not_found")
+    assert api.db.state.runs == []
+
+
+def test_unexpected_tool_failure_is_500_recorded_as_failed_and_logged(
+    api: Api, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Readiness review L4: a stored file Storage returns with list values (not something the
+    upload pipeline writes) makes count_distinct fail inside the tool."""
+    dataset_id = api.uploaded()
+    [key] = [k for k in api.storage.objects if k.endswith(".parquet")]
+    table = pq.read_table(io.BytesIO(api.storage.objects[key]))
+    names = pa.array([[str(v)] for v in table.column("product_name").to_pylist()])
+    index = table.schema.get_field_index("product_name")
+    corrupt = io.BytesIO()
+    pq.write_table(table.set_column(index, "product_name", names), corrupt)
+    api.storage.objects[key] = corrupt.getvalue()
+    body = {
+        "tool": "aggregate_metric",
+        "params": {"metric": {"column": "product_name", "agg": "count_distinct"}},
+    }
+    with caplog.at_level(logging.ERROR):
+        response = analyze(api, dataset_id, body)
+    error = assert_error_shape(response, 500, "internal_error")
+    assert "unhashable" not in error["message"]  # no internals in the answer
+    [run] = api.db.state.runs
+    assert (run["status"], run["result_json"], run["tool_name"]) == (
+        "failed",
+        None,
+        "aggregate_metric",
+    )
+    assert any(r.levelno == logging.ERROR and r.exc_info for r in caplog.records)
 
 
 def test_unauthenticated_request_is_401(api: Api) -> None:
