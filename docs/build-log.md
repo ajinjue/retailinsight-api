@@ -834,3 +834,15 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
 - Checks: ruff, mypy, fast suite (589 passed, quality-gate selection), coverage 97.5% overall
   (app/analytics 99.3%, target 85%), check_completeness ok, compute_answer_key --check up to
   date; fingerprints: only "Analytics results" changed (the new key).
+
+## 2026-12-10 - STATUS.md brought up to date; stale openapi.json warning is a false alarm
+- docs/STATUS.md now records step 4.1 as merged (pull request #19) and step 4.2a as committed on
+  feat/phase-4-tools; the next step is 4.2b.
+- The session-start hook reported "API code changed since openapi.json was generated". No
+  regeneration is needed: scripts/export_openapi.py --check passes ("openapi.json is up to
+  date") and feat/phase-4-tools changes no routes or app/schemas.
+- Cause: .claude/hooks/session_context.py compares only commit times. ee5c61a (pre-Phase 4
+  fixes, 2026-12-07) touched app/api and app/schemas without changing the generated spec, so
+  its commit is newer than the last openapi.json commit (bf330c7, 2026-12-05) and the warning
+  fires although the spec is current. The warning stays until openapi.json is next committed;
+  the export check, not the hook, is authoritative.
