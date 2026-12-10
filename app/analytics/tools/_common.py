@@ -29,6 +29,7 @@ from app.analytics.params import (
     date_column,
     date_mask,
     effective_role,
+    quoted,
     resolve_date_range,
     validate_filters,
     validate_metric,
@@ -57,10 +58,6 @@ class Scope:
     frame: pd.DataFrame
     date_range: ResolvedDateRange | None
     warnings: list[ToolWarning] = field(default_factory=list)
-
-
-def quoted(name: str) -> str:
-    return f"'{name[:100]}'"
 
 
 def resolve_range(

@@ -23,6 +23,7 @@ from app.analytics.params import (
     StrictParams,
     calendar_dates,
     date_column,
+    quoted,
 )
 from app.analytics.tools._common import (
     Outcome,
@@ -32,7 +33,6 @@ from app.analytics.tools._common import (
     grouped,
     metric_column,
     metric_fields,
-    quoted,
     records,
     scope,
     sort_groups,

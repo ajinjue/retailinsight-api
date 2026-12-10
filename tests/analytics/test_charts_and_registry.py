@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
+import pandas as pd
 import pytest
 
 from app.analytics.charts import choose_chart
 from app.analytics.params import ParameterError
 from app.analytics.registry import TOOLS, run_tool
-from tests.analytics.helpers import small
+from tests.analytics.helpers import manual, small
 
 PRD_TOOLS = [
     "dataset_overview",
@@ -97,3 +98,20 @@ def test_tool_schemas_are_strict(name: str) -> None:
     assert all(o.get("additionalProperties") is False for o in objects if "properties" in o)
     if name not in ("dataset_overview", "missingness_report", "duplicate_report"):
         assert "required" in schema
+
+
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\n", "\x1b", "\u200b"])
+def test_column_names_in_tool_errors_carry_no_hidden_characters(separator: str) -> None:
+    """A dataset column name with a line separator never reaches a tool's error message."""
+    name = f"amount{separator}injected"
+    frame = pd.DataFrame({name: [1.5, 2.5], "units": [1, 2]})
+    ctx = manual(frame, {name: "decimal", "units": "integer"})
+    with pytest.raises(ParameterError) as refused:
+        run_tool(
+            "group_by_dimension",
+            {"dimension": name, "metric": {"column": "units", "agg": "sum"}},
+            ctx,
+        )
+    message = refused.value.message
+    assert separator not in message
+    assert "'amountinjected' is decimal" in message
