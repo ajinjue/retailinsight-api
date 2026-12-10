@@ -17,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.auth import TokenVerifier
+from app.auth import jwks as jwks_module
 from app.factory import create_app
 from app.observability import current_request_id
 from tests.conftest import (
@@ -254,6 +255,65 @@ def test_every_fetch_shares_one_tls_context(
     # Still the hardened default: certificates and host names are verified.
     assert contexts[0].verify_mode == ssl.CERT_REQUIRED
     assert contexts[0].check_hostname is True
+
+
+def test_creating_the_app_builds_the_tls_context_and_fetches_reuse_it(
+    jwks_endpoint: FakeJwksEndpoint,
+    fake_pool: FakeConnectionPool,
+    make_token: TokenFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The certificate store is loaded when the app is created, never inside a request."""
+    real = ssl.create_default_context
+    built: list[ssl.SSLContext] = []
+
+    def counting(*args: object, **kwargs: object) -> ssl.SSLContext:
+        context = real(*args, **kwargs)  # type: ignore[arg-type]
+        built.append(context)
+        return context
+
+    monkeypatch.setattr(jwks_module.ssl, "create_default_context", counting)
+    jwks_module._tls_context.cache_clear()
+    try:
+        app = create_app(make_settings())
+        # Built at creation, before any token or fetch, and given to the JWKS client. (The
+        # count is process-wide, so it is compared across the request rather than fixed at 1.)
+        shared = app.state.token_verifier.jwks._client.ssl_context
+        assert shared is not None and shared in built
+        assert jwks_endpoint.calls == 0  # without contacting the JWKS endpoint
+        built_at_creation = len(built)
+        with TestClient(app) as client:
+            assert client.get("/api/me", headers=bearer(make_token())).status_code == 200
+        assert jwks_endpoint.calls == 1
+        assert len(built) == built_at_creation  # the request's fetch built no new context
+        contexts = [
+            handler._context
+            for handlers in jwks_endpoint.handlers
+            for handler in handlers
+            if isinstance(handler, urllib.request.HTTPSHandler)
+        ]
+        assert contexts == [shared]
+        assert shared.verify_mode == ssl.CERT_REQUIRED
+        assert shared.check_hostname is True
+    finally:
+        jwks_module._tls_context.cache_clear()  # later tests get a context from the real call
+
+
+def test_a_certificate_store_that_cannot_load_fails_app_creation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Fail closed and fast: no app, rather than one without verified TLS (security review L1)."""
+
+    def broken(*args: object, **kwargs: object) -> ssl.SSLContext:
+        raise ssl.SSLError("certificate store unavailable")
+
+    monkeypatch.setattr(jwks_module.ssl, "create_default_context", broken)
+    jwks_module._tls_context.cache_clear()
+    try:
+        with pytest.raises(ssl.SSLError):
+            create_app(make_settings())
+    finally:
+        jwks_module._tls_context.cache_clear()
 
 
 def test_thread_start_failure_does_not_block_later_refreshes(
