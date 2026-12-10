@@ -1045,3 +1045,31 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   - ruff, mypy and the fast suite with coverage pass: 688 passed, 91 skipped, 97.3% overall.
   - check_completeness and compute_answer_key --check pass.
   - fingerprints --base main reports everything unchanged.
+
+## 2026-12-10 - TLS context built at startup (fix/jwks-tls-at-startup, TD-017 follow-up)
+
+- Trigger: CI run 48553933131 (refactor/phase-4-checkpoint, commit e3389ef). ubuntu passed;
+  windows failed tests/test_analyze_api.py::test_owner_gets_a_presented_result_and_a_recorded_run
+  with a 503 on its upload (retry_after 54, so the first JWKS fetch had already timed out).
+  The fake JWKS endpoint answers at once; the only other work in that fetch was building the
+  process's TLS context (ssl.create_default_context, loading the Windows certificate store),
+  done lazily inside the fetch thread and therefore inside the request's JWKS wait. This is
+  inferred from the timing; the log has no breakdown.
+- Fix (app/auth/jwks.py): the JwksKeyCache constructor, which create_app reaches through
+  TokenVerifier, builds the one cached context and passes it to
+  PyJWKClient(ssl_context=...); the lazy assignment in the fetch is removed. Building it is
+  local work with no network call, so the "startup never contacts external services" rule
+  holds. Certificate and host-name verification stay on (CERT_REQUIRED, check_hostname).
+  The wait per request is unchanged (jwks_timeout_s; 0.3 s in the timing tests), and so is
+  the background-fetch design.
+- Test (tests/test_jwks.py): creating the app builds exactly one context without contacting
+  the endpoint; a request's fetch builds none and uses that context. It fails on the old code
+  (0 contexts built at creation).
+- Consequence: a certificate store that cannot be loaded now fails app creation (fail
+  closed and fast; the process does not start) instead of a logged 503 on each request; a
+  test pins this.
+- Security review (security-reviewer, 2026-12-10): 0 high, 0 medium, 2 low; security tests
+  218 passed, 85 db-marked skipped. L1: the startup failure above, documented in the module
+  docstring and here, with a test. L2: the new test counted contexts process-wide; it now
+  checks the JWKS client's own context and that the count does not change across the request.
+- Checks: ruff, mypy, fast tests (678 passed, 91 skipped), check_completeness.

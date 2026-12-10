@@ -20,8 +20,12 @@
 
 PyJWKClient is used only for its HTTP fetch (with the configured timeout); caching and
 rate limiting live here because PyJWT's cooldown counts only successful fetches. It gets one
-TLS context per process: by default urllib builds a new one, loading the OS certificate store,
-on every fetch (0.14-0.25 s on Windows runners, 0.001 s on Linux; TD-017).
+TLS context per process, built when the cache is constructed (so when the app is created):
+by default urllib builds a new one, loading the OS certificate store, on every fetch
+(0.14-0.25 s on Windows runners, sometimes more on a cold runner; 0.001 s on Linux; TD-017).
+Building it is local work (no network call), so startup still contacts no external service,
+and no request pays for it inside its JWKS wait. A certificate store that cannot be loaded
+fails app creation (fail closed and fast) instead of answering 503 on every request.
 """
 
 from __future__ import annotations
@@ -57,7 +61,11 @@ class _Next(enum.Enum):
 
 @functools.cache
 def _tls_context() -> ssl.SSLContext:
-    """One default TLS context per process (thread-safe to share between fetches)."""
+    """One default TLS context per process (thread-safe to share between fetches).
+
+    create_default_context keeps certificate and host-name verification (CERT_REQUIRED,
+    check_hostname) on.
+    """
     return ssl.create_default_context()
 
 
@@ -70,8 +78,11 @@ class _Fetch:
 
 class JwksKeyCache:
     def __init__(self, jwks_url: str, timeout_s: float) -> None:
-        # No network access here: the first fetch happens on the first token.
-        self._client = jwt.PyJWKClient(jwks_url, cache_jwk_set=False, timeout=timeout_s)
+        # No network access here: the first fetch happens on the first token. The TLS context
+        # (certificate store load, local only) is built now, not inside a request's wait.
+        self._client = jwt.PyJWKClient(
+            jwks_url, cache_jwk_set=False, timeout=timeout_s, ssl_context=_tls_context()
+        )
         self._timeout_s = timeout_s
         self._keys: dict[str, PyJWK] = {}
         self._fetched_at: float | None = None
@@ -195,8 +206,6 @@ class JwksKeyCache:
         return max(0.0, JWKS_UNKNOWN_KID_COOLDOWN_SECONDS - (now - self._attempted_at))
 
     def _fetch_keys(self) -> dict[str, PyJWK]:
-        if self._client.ssl_context is None:
-            self._client.ssl_context = _tls_context()
         try:
             key_set = PyJWKSet.from_dict(self._client.fetch_data())
         except (jwt.PyJWKClientConnectionError, OSError) as exc:
