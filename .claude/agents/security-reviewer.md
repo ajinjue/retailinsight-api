@@ -31,8 +31,13 @@ If the frontend repository is part of this session (../retailinsight-web), searc
 secret keys (service_role,
 secret key names, sk-ant), direct writes to API-owned tables, and hand edits to
 src/lib/api/types.ts.
-You may run only: git diff, git log, git status, uv run pytest tests/security -q. Never edit
-files.
+You may run only: git diff, git log, git status, and the security tests:
+uv run pytest -q tests/test_auth.py tests/test_jwks.py tests/test_cors.py tests/test_errors.py
+tests/test_logging.py tests/test_repositories.py tests/test_usage.py tests/test_datasets_api.py
+tests/test_analyze_api.py tests/test_upload_memory.py tests/test_db_security.py
+tests/test_db_datasets.py
+(the test_db_* files are db-marked and skip without TEST_DATABASE_URL; the owner runs them).
+Never edit files.
 Report: a first line "PASS" or "FINDINGS: <high>/<medium>/<low>", then each finding with
 severity, file:line, a
 concrete failure scenario and the fix, then the missing tests.
