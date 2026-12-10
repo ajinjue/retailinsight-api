@@ -336,3 +336,36 @@ def test_non_string_alg_is_unauthorized(client: TestClient, alg: object) -> None
 def test_non_string_kid_is_unauthorized(client: TestClient, kid: object) -> None:
     token = _token_with_header({"alg": "ES256", "kid": kid, "typ": "JWT"})
     assert_error_shape(client.get("/api/me", headers=bearer(token)), 401, "unauthorized")
+
+
+_TD017_PROBE = """
+import socket, ssl, sys, time, urllib.request
+t0 = time.perf_counter(); ssl.create_default_context(); t1 = time.perf_counter()
+urllib.request.build_opener(); t2 = time.perf_counter()
+port = int(sys.argv[1])
+try:
+    urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=0.3)
+except Exception as exc:
+    err = type(exc).__name__
+t3 = time.perf_counter()
+print(f"ctx={t1 - t0:.3f} opener={t2 - t1:.3f} fetch={t3 - t2:.3f}")
+"""
+
+
+def test_td017_cold_process_probe(silent_server: SilentServer) -> None:
+    """TEMPORARY (TD-017 diagnosis): cold-process cost of the SSL context and a fetch."""
+    import subprocess
+    import sys
+    import warnings
+
+    samples = []
+    for _ in range(8):
+        out = subprocess.run(  # noqa: S603 - fixed argv, temporary probe
+            [sys.executable, "-I", "-c", _TD017_PROBE, str(silent_server.port)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
+        )
+        samples.append(out.stdout.strip())
+    warnings.warn("TD-017 cold probe: " + " || ".join(samples), stacklevel=1)
