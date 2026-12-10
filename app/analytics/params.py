@@ -172,6 +172,24 @@ class ResolvedFilter:
     value: Any  # coerced to the column type; a tuple for in, not_in and between
 
 
+@dataclass(frozen=True)
+class CalendarDay:
+    """A date-only filter value on a datetime column: the whole day, from start to the next
+    midnight, in local business time (datetime columns hold local business times)."""
+
+    start: pd.Timestamp
+
+    @property
+    def end(self) -> pd.Timestamp:
+        """The first instant after the day (exclusive)."""
+        end: pd.Timestamp = self.start + pd.Timedelta(days=1)
+        return end
+
+
+def _first_instant(value: Any) -> Any:
+    return value.start if isinstance(value, CalendarDay) else value
+
+
 def quoted(name: str) -> str:
     """A column name safe to put in a message: no control characters, capped."""
     visible = "".join(ch for ch in name if unicodedata.category(ch) not in _HIDDEN)
@@ -240,8 +258,12 @@ def _date_value(value: FilterScalar, name: str) -> pd.Timestamp:
     raise ParameterError(f"Invalid parameters: column {name} needs dates as YYYY-MM-DD.")
 
 
-def _datetime_value(value: FilterScalar, name: str, zone: ZoneInfo) -> pd.Timestamp:
+def _datetime_value(value: FilterScalar, name: str, zone: ZoneInfo) -> pd.Timestamp | CalendarDay:
     if isinstance(value, str):
+        try:  # a date without a time means that whole calendar day
+            return CalendarDay(pd.Timestamp(date.fromisoformat(value.strip())))
+        except ValueError:
+            pass
         try:
             parsed = datetime.fromisoformat(value.strip())
         except ValueError:
@@ -251,7 +273,8 @@ def _datetime_value(value: FilterScalar, name: str, zone: ZoneInfo) -> pd.Timest
                 parsed = parsed.astimezone(zone).replace(tzinfo=None)
             return pd.Timestamp(parsed)
     raise ParameterError(
-        f"Invalid parameters: column {name} needs date-times as YYYY-MM-DD HH:MM:SS."
+        f"Invalid parameters: column {name} needs dates as YYYY-MM-DD or date-times as "
+        "YYYY-MM-DD HH:MM:SS."
     )
 
 
@@ -312,7 +335,7 @@ def validate_filters(
             )
         if isinstance(item.value, list):
             value: Any = tuple(_coerce(v, column, zone, item.op) for v in item.value)
-            if item.op == "between" and value[0] > value[1]:
+            if item.op == "between" and _first_instant(value[0]) > _first_instant(value[1]):
                 raise ParameterError(
                     f"Invalid parameters: column {name} needs between [low, high] with low <= high."
                 )
@@ -351,7 +374,34 @@ _OPERATORS: dict[str, Callable[[pd.Series, Any], pd.Series]] = {
 }
 
 
+def _day_mask(values: pd.Series, op: FilterOp, value: Any) -> pd.Series:
+    """A datetime filter whose values may be whole days (CalendarDay): eq is that day, gt is
+    after all of it, lte and between include up to its end, lt and gte start at its start."""
+    if op in ("in", "not_in"):
+        hits = pd.Series(False, index=values.index)
+        for item in value:
+            hits |= _day_mask(values, "eq", item)
+        return hits if op == "in" else ~hits
+    if op == "between":
+        return _day_mask(values, "gte", value[0]) & _day_mask(values, "lte", value[1])
+    if not isinstance(value, CalendarDay):
+        return _OPERATORS[op](values, value)
+    start, end = value.start, value.end
+    within = (values >= start) & (values < end)
+    by_op = {
+        "eq": within,
+        "neq": ~within,
+        "gt": values >= end,
+        "gte": values >= start,
+        "lt": values < start,
+        "lte": values < end,
+    }
+    return by_op[op]
+
+
 def _op_mask(values: pd.Series, item: ResolvedFilter) -> pd.Series:
+    if item.inferred_type == "datetime":
+        return _day_mask(values, item.op, item.value)
     return _OPERATORS[item.op](values, item.value)
 
 
