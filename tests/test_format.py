@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import sys
 from datetime import UTC, date, datetime
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 from typing import Any
 
+import pandas as pd
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -23,7 +25,7 @@ from app.presentation.format import (
     parse_number,
     present,
 )
-from tests.analytics.helpers import call, demo, small
+from tests.analytics.helpers import call, demo, manual, small
 
 LOCALES = ["en-CA", "fr-CA", "en-US", "en-GB"]
 NBSP = " "
@@ -145,10 +147,11 @@ def test_parser_refuses_text_that_is_not_one_number(text: str) -> None:
 
 
 def _rounded(value: float, step: str) -> Decimal:
-    return Decimal(repr(value)).quantize(Decimal(step), rounding=ROUND_HALF_UP) + 0
+    with localcontext(prec=400):  # exact for every finite float
+        return Decimal(repr(value)).quantize(Decimal(step), rounding=ROUND_HALF_UP) + 0
 
 
-_amounts = st.floats(min_value=-1e12, max_value=1e12, allow_nan=False, allow_infinity=False)
+_amounts = st.floats(allow_nan=False, allow_infinity=False)  # the full finite range
 
 
 @given(
@@ -170,7 +173,7 @@ def test_parsing_formatted_percentages_returns_the_rounded_value(value: float, l
     )
 
 
-@given(value=st.integers(min_value=-(10**12), max_value=10**12), locale=st.sampled_from(LOCALES))
+@given(value=st.integers(min_value=-(10**40), max_value=10**40), locale=st.sampled_from(LOCALES))
 def test_parsing_formatted_counts_returns_the_value(value: int, locale: str) -> None:
     assert parse_number(format_count(value, locale), locale) == Decimal(value)
 
@@ -184,6 +187,33 @@ def test_parsing_formatted_numbers_returns_the_rounded_value(value: float, local
 def test_parsing_survives_ordinary_spaces(value: float, locale: str) -> None:
     text = format_currency(value, locale, "CAD").replace(NBSP, " ").replace(" ", " ")
     assert parse_number(text, locale) == _rounded(value, "0.01")
+
+
+_EXTREMES = [1e26, -1e30, 1e300, sys.float_info.max, -sys.float_info.max, 5e-324, 1e-300]
+
+
+@pytest.mark.parametrize("value", _EXTREMES)
+@pytest.mark.parametrize("locale", LOCALES)
+def test_any_finite_value_formats_exactly_and_never_raises(value: float, locale: str) -> None:
+    """Readiness review M2: the default 28-digit decimal context raised from about 1e26."""
+    assert parse_number(format_currency(value, locale, "CAD", signed=True), locale) == _rounded(
+        value, "0.01"
+    )
+    assert parse_number(format_number(value, locale), locale) == _rounded(value, "0.01")
+    assert parse_number(format_percent(value, locale, signed=True), locale) == _rounded(
+        value, "0.1"
+    )
+    assert parse_number(format_count(value, locale), locale) == (
+        _rounded(value, "1") if value == int(value) else _rounded(value, "0.01")
+    )
+    assert format_ratio(value, locale)
+
+
+def test_present_shows_a_huge_value_instead_of_failing() -> None:
+    ctx = manual(pd.DataFrame({"amount": [1.5, 1e30]}), {"amount": "decimal"})
+    result = call("aggregate_metric", ctx, metric={"column": "amount", "agg": "max"})
+    display = present(result, "fr-CA", "CAD").display
+    assert display.values["value"] == NBSP.join(["1"] + ["000"] * 10)  # 1e30, exactly
 
 
 # ----- present() -----

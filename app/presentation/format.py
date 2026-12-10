@@ -11,8 +11,10 @@ values users or the LLM see.
 - Dates: the locale's medium format. None is a dash, never a number.
 
 Values are rounded half-up here (Babel alone rounds half-even), from the decimal text of the
-number, so 0.125 shows as 0.13 and 2.675 as 2.68. parse_number reads any of these strings
-back, with no-break, narrow no-break and ordinary spaces alike.
+number, so 0.125 shows as 0.13 and 2.675 as 2.68. Any finite value formats exactly, however
+large or small: decimal work runs with enough precision for the largest float (about 1.8e308)
+and its decimals, since the default 28 digits would raise from about 1e26. parse_number reads
+any of these strings back, with no-break, narrow no-break and ordinary spaces alike.
 
 present() adds the display strings to a tool result after the tool has run; tools and the
 answer key stay locale-free.
@@ -21,10 +23,11 @@ answer key stay locale-free.
 from __future__ import annotations
 
 import copy
+import functools
 import re
 from collections.abc import Callable, Mapping
 from datetime import date, datetime
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 from typing import Any
 
 from babel import Locale
@@ -49,6 +52,19 @@ _CENT = Decimal("0.01")
 _TENTH = Decimal("0.1")
 _ONE = Decimal("1")
 _YES_NO = {"en": ("Yes", "No"), "fr": ("Oui", "Non")}
+# Digits for every finite float written out with its decimals (the largest has 309 digits).
+_PRECISION = 400
+
+
+def _exact[**P, R](function: Callable[P, R]) -> Callable[P, R]:
+    """Run with enough decimal precision that rounding (ours and Babel's) never raises."""
+
+    @functools.wraps(function)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        with localcontext(prec=_PRECISION):
+            return function(*args, **kwargs)
+
+    return wrapper
 
 
 def _babel_locale(locale: str) -> Locale:
@@ -84,6 +100,7 @@ def _signed(text: str, rounded: Decimal, locale: Locale, signed: bool) -> str:
     return text
 
 
+@_exact
 def format_currency(
     value: float | int | Decimal | None, locale: str, currency: str, *, signed: bool = False
 ) -> str:
@@ -95,6 +112,7 @@ def format_currency(
     return _signed(text, rounded, loc, signed)
 
 
+@_exact
 def format_number(
     value: float | int | Decimal | None,
     locale: str,
@@ -113,6 +131,7 @@ def format_number(
     return _signed(pattern.apply(rounded, loc), rounded, loc, signed)
 
 
+@_exact
 def format_count(value: float | int | Decimal | None, locale: str, *, signed: bool = False) -> str:
     if value is None:
         return DASH
@@ -121,6 +140,7 @@ def format_count(value: float | int | Decimal | None, locale: str, *, signed: bo
     return format_number(value, locale, decimals=0, signed=signed)
 
 
+@_exact
 def format_percent(
     value: float | int | Decimal | None, locale: str, *, signed: bool = False
 ) -> str:
