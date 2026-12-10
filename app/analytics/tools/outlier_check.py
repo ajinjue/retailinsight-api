@@ -3,7 +3,8 @@
 The metric is aggregated per period (grain; periods with rows only) or per category
 (dimension; missing categories excluded). Q1 and Q3 use linear interpolation (pandas' default);
 values below Q1 - 1.5 x IQR or above Q3 + 1.5 x IQR are flagged. Fewer than MIN_VALUES values
-flag nothing and add a too_few_values warning.
+flag nothing and add a too_few_values warning. The rule needs numbers: min or max of a date
+column is refused (422); count works on any column.
 """
 
 from __future__ import annotations
@@ -16,8 +17,17 @@ from pydantic import Field, model_validator
 
 from app.analytics.charts import ResultShape, choose_chart
 from app.analytics.contract import MAX_RESULT_ROWS, ToolContext, ToolResult, ToolWarning
-from app.analytics.params import DateRange, Filters, Metric, StrictParams, calendar_dates
+from app.analytics.params import (
+    DateRange,
+    Filters,
+    Metric,
+    ParameterError,
+    StrictParams,
+    calendar_dates,
+    quoted,
+)
 from app.analytics.tools._common import (
+    DATE_TYPES,
     Outcome,
     build_result,
     dimension_column,
@@ -63,6 +73,12 @@ def bounds(values: pd.Series) -> dict[str, Any]:
 def run(params: OutlierCheckParams, ctx: ToolContext) -> ToolResult:
     started = perf_counter()
     column = metric_column(ctx, params.metric)
+    if column.inferred_type in DATE_TYPES and params.metric.agg in ("min", "max"):
+        raise ParameterError(
+            f"Invalid parameters: column {quoted(column.column_name)} is "
+            f"{column.inferred_type}, so outlier_check cannot use {params.metric.agg}; it needs "
+            "a numeric metric or a count."
+        )
     rows = scope(ctx, params.filters, params.date_range, need_dates=params.grain is not None)
     frame = rows.frame
     if params.grain is not None:

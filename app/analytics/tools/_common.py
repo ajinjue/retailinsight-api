@@ -37,6 +37,7 @@ from app.analytics.params import (
 from app.schemas.datasets import DatasetColumn
 
 NUMERIC = frozenset({"integer", "decimal"})
+DATE_TYPES = frozenset({"date", "datetime"})
 DIMENSION_TYPES = frozenset({"category", "string", "boolean", "integer", "date"})
 # Aggregations whose value over no rows is 0 (the others are None): see aggregate().
 ZERO_WHEN_EMPTY = frozenset({"sum", "count", "count_distinct"})
@@ -121,7 +122,7 @@ def values_of(frame: pd.DataFrame, column: DatasetColumn) -> pd.Series:
     if column.inferred_type == "decimal":
         numbers = pd.to_numeric(series, errors="coerce").astype(float)
         return numbers.where(np.isfinite(numbers))
-    if column.inferred_type in ("date", "datetime"):
+    if column.inferred_type in DATE_TYPES:
         return pd.to_datetime(series, errors="coerce")
     return series
 

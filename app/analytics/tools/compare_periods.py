@@ -4,6 +4,9 @@ change = value_a - value_b and pct_change = change / |value_b| * 100, so swappin
 negates the change. A zero base gives pct_change null with a zero_base warning. With a
 dimension, the same comparison is made per category; a category without rows in one period
 counts 0 for sum and counts, and null for other aggregations.
+
+For min or max of a date column the values are dates: change is the difference in days
+(data.change_unit = "days") and pct_change is null, since a percentage of a date means nothing.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from app.analytics.charts import choose_chart
 from app.analytics.contract import ToolContext, ToolResult, ToolWarning
 from app.analytics.params import DateRange, Filters, Metric, ResolvedDateRange, StrictParams
 from app.analytics.tools._common import (
+    DATE_TYPES,
     ZERO_WHEN_EMPTY,
     Outcome,
     aggregate,
@@ -50,10 +54,16 @@ class ComparePeriodsParams(StrictParams):
     dimension: str | None = Field(default=None, min_length=1, max_length=200)
 
 
-def change(a: Any, b: Any) -> tuple[Any, Any]:
-    """(a - b, percentage change relative to b); None where it is undefined."""
+def change(a: Any, b: Any, *, dates: bool = False) -> tuple[Any, Any]:
+    """(a - b, percentage change relative to b); None where it is undefined.
+
+    For dates (ISO text or timestamps) the change is in days and there is no percentage.
+    """
     if a is None or b is None:
         return None, None
+    if dates:
+        days = float((pd.Timestamp(a) - pd.Timestamp(b)) / pd.Timedelta(days=1))
+        return (int(days) if days.is_integer() else days), None
     difference = a - b
     return difference, (None if b == 0 else difference * 100 / abs(b))
 
@@ -63,7 +73,7 @@ def _period(resolved: ResolvedDateRange, value: Any, rows: int) -> dict[str, Any
 
 
 def _by_dimension(
-    a: pd.DataFrame, b: pd.DataFrame, column: Any, dimension: str, agg: str
+    a: pd.DataFrame, b: pd.DataFrame, column: Any, dimension: str, agg: str, *, dates: bool
 ) -> pd.DataFrame:
     side_a = grouped(a, values_of(a, column), a[dimension], agg)
     side_b = grouped(b, values_of(b, column), b[dimension], agg)
@@ -73,7 +83,7 @@ def _by_dimension(
     if agg in ZERO_WHEN_EMPTY:
         merged[["value_a", "value_b"]] = merged[["value_a", "value_b"]].fillna(0)
     pairs = [
-        change(None if pd.isna(x) else x, None if pd.isna(y) else y)
+        change(None if pd.isna(x) else x, None if pd.isna(y) else y, dates=dates)
         for x, y in zip(merged["value_a"], merged["value_b"], strict=True)
     ]
     merged["value"] = [p[0] for p in pairs]  # the change, so rows sort by it
@@ -93,11 +103,12 @@ def run(params: ComparePeriodsParams, ctx: ToolContext) -> ToolResult:
     scope_a, scope_b = in_range(base, range_a), in_range(base, range_b)
     rows_a, rows_b = scope_a.frame, scope_b.frame
     agg = params.metric.agg
+    dates = agg in ("min", "max") and column.inferred_type in DATE_TYPES
     value_a, value_b = (
         aggregate(values_of(rows_a, column), agg),
         aggregate(values_of(rows_b, column), agg),
     )
-    difference, pct = change(value_a, value_b)
+    difference, pct = change(value_a, value_b, dates=dates)
     warnings = [*scope_a.warnings, *scope_b.warnings]
     data: dict[str, Any] = {
         "period_a": _period(range_a, value_a, len(rows_a)),
@@ -105,12 +116,15 @@ def run(params: ComparePeriodsParams, ctx: ToolContext) -> ToolResult:
         "change": difference,
         "pct_change": pct,
     }
-    zero_bases = int(value_b == 0)
+    if dates:
+        data["change_unit"] = "days"
+    zero_bases = 0 if dates else int(value_b == 0)
     chart = choose_chart("comparison")
     if dimension is not None:
-        table = _by_dimension(rows_a, rows_b, column, dimension.column_name, agg)
+        table = _by_dimension(rows_a, rows_b, column, dimension.column_name, agg, dates=dates)
         data["rows"] = records(table)
-        zero_bases += int((table["value_b"] == 0).sum())
+        if not dates:
+            zero_bases += int((table["value_b"] == 0).sum())
         chart = choose_chart("categories", categories=len(table), x="key", y="change")
     if zero_bases:
         warnings.append(ToolWarning(code="zero_base", column=column.column_name, count=zero_bases))
