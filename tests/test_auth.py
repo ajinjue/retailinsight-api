@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 import uuid
+from typing import Any
 
 import jwt
 import pytest
@@ -177,10 +178,60 @@ def test_jwks_unreachable_returns_503(
     assert response.headers["Retry-After"] == "60"
 
 
+def _td017_timed(monkeypatch: pytest.MonkeyPatch, log: list[str], owner: Any, name: str) -> None:
+    """TEMPORARY (TD-017 diagnosis): record how long each call of owner.name takes."""
+    import functools
+
+    original = getattr(owner, name)
+
+    @functools.wraps(original)
+    def timed(*args: Any, **kwargs: Any) -> Any:
+        started = time.perf_counter()
+        try:
+            return original(*args, **kwargs)
+        except BaseException as exc:
+            log.append(f"{name} raised {type(exc).__name__}")
+            raise
+        finally:
+            log.append(f"{name}={time.perf_counter() - started:.3f}s")
+
+    monkeypatch.setattr(owner, name, timed)
+
+
 def test_jwks_slow_times_out_with_503(
-    silent_server: SilentServer, make_token: TokenFactory
+    silent_server: SilentServer, make_token: TokenFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Real network call to a local server that never answers: the JWKS timeout must fire.
+    import http.client
+    import socket
+    import urllib.request
+    import warnings
+
+    import jwt
+
+    from app.auth.jwks import JwksKeyCache
+
+    log: list[str] = []
+    for owner, name in (
+        (urllib.request, "getproxies"),
+        (urllib.request, "proxy_bypass"),
+        (urllib.request, "build_opener"),
+        (urllib.request.OpenerDirector, "open"),
+        (urllib.request.ProxyHandler, "__init__"),
+        (urllib.request.HTTPSHandler, "__init__"),
+        (__import__("ssl"), "create_default_context"),
+        (__import__("ssl").SSLContext, "load_default_certs"),
+        (socket, "getfqdn"),
+        (socket, "gethostbyname"),
+        (socket, "getaddrinfo"),
+        (socket, "create_connection"),
+        (http.client.HTTPConnection, "request"),
+        (http.client.HTTPConnection, "getresponse"),
+        (jwt.PyJWKClient, "fetch_data"),
+        (JwksKeyCache, "_fetch"),
+        (JwksKeyCache, "get_key"),
+    ):
+        _td017_timed(monkeypatch, log, owner, name)
     local_url = f"http://127.0.0.1:{silent_server.port}"
     settings = make_settings(supabase_url=local_url, jwks_timeout_s=0.3)
     token = make_token(iss=settings.jwt_issuer)
@@ -188,6 +239,11 @@ def test_jwks_slow_times_out_with_503(
         started = time.perf_counter()
         response = client.get("/api/me", headers=bearer(token))
         elapsed = time.perf_counter() - started
+    proxies = {k: bool(v) for k, v in urllib.request.getproxies().items()}
+    warnings.warn(
+        f"TD-017 timing: total={elapsed:.3f}s proxies={proxies} steps: {' | '.join(log)}",
+        stacklevel=1,
+    )
     assert_error_shape(response, 503, "service_unavailable")
     assert elapsed < 3
 
