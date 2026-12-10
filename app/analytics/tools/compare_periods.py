@@ -27,10 +27,10 @@ from app.analytics.tools._common import (
     grouped,
     in_range,
     metric_column,
+    metric_fields,
     records,
     resolve_range,
     sort_groups,
-    unit_of,
     values_of,
 )
 
@@ -118,14 +118,12 @@ def run(params: ComparePeriodsParams, ctx: ToolContext) -> ToolResult:
         data=data,
         rows_used=len(rows_a) + len(rows_b),
         chart=chart,
-        metric=params.metric,
-        filters=params.filters,
         grouping={
             "dimension": params.dimension,
             "period_b": {"start": range_b.start, "end": range_b.end},
         },
         date_range=range_a,
-        unit=unit_of(column, agg),
+        **metric_fields(params, column),
         warnings=warnings,
     )
     return build_result(NAME, ctx, started, out)

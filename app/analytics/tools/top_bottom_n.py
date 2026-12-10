@@ -16,10 +16,10 @@ from app.analytics.tools._common import (
     dimension_column,
     grouped,
     metric_column,
+    metric_fields,
     records,
     scope,
     sort_groups,
-    unit_of,
     values_of,
 )
 
@@ -55,11 +55,9 @@ def run(params: TopBottomNParams, ctx: ToolContext) -> ToolResult:
         data={"rows": records(ranked), "groups": len(table)},
         rows_used=len(frame),
         chart=choose_chart("categories", categories=len(ranked), x="key", y="value"),
-        metric=params.metric,
-        filters=params.filters,
         grouping={"dimension": params.dimension, "n": params.n, "direction": params.direction},
         date_range=rows.date_range,
-        unit=unit_of(column, params.metric.agg),
+        **metric_fields(params, column),
         warnings=rows.warnings,
     )
     return build_result(NAME, ctx, started, out)

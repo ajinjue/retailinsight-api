@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from time import perf_counter
-from typing import Any
+from typing import Any, Protocol, TypedDict
 
 import numpy as np
 import pandas as pd
@@ -185,6 +185,31 @@ class Outcome:
     date_range: ResolvedDateRange | None = None
     unit: Any = None
     warnings: Sequence[ToolWarning] = ()
+
+
+class MetricParams(Protocol):
+    """The parameters every metric tool has."""
+
+    @property
+    def metric(self) -> Metric: ...
+
+    @property
+    def filters(self) -> Sequence[Filter]: ...
+
+
+class MetricFields(TypedDict):
+    metric: Metric
+    filters: Sequence[Filter]
+    unit: Any
+
+
+def metric_fields(params: MetricParams, column: DatasetColumn) -> MetricFields:
+    """The Outcome fields every metric tool derives the same way: Outcome(..., **these)."""
+    return {
+        "metric": params.metric,
+        "filters": params.filters,
+        "unit": unit_of(column, params.metric.agg),
+    }
 
 
 def build_result(tool_name: str, ctx: ToolContext, started: float, out: Outcome) -> ToolResult:

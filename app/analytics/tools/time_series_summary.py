@@ -30,9 +30,9 @@ from app.analytics.tools._common import (
     build_result,
     grouped,
     metric_column,
+    metric_fields,
     records,
     scope,
-    unit_of,
     values_of,
 )
 
@@ -131,11 +131,9 @@ def run(params: TimeSeriesSummaryParams, ctx: ToolContext) -> ToolResult:
         data={"rows": records(table), "summary": _summary(table)},
         rows_used=len(frame),
         chart=choose_chart("time_series", x="period_start", y="value"),
-        metric=params.metric,
-        filters=params.filters,
         grouping={"grain": grain, "date_column": resolved.column},
         date_range=resolved,
-        unit=unit_of(column, params.metric.agg),
+        **metric_fields(params, column),
         warnings=warnings,
     )
     return build_result(NAME, ctx, started, out)

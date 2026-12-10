@@ -23,9 +23,9 @@ from app.analytics.tools._common import (
     dimension_column,
     grouped,
     metric_column,
+    metric_fields,
     records,
     scope,
-    unit_of,
     values_of,
 )
 from app.analytics.tools.time_series_summary import Grain, period_starts
@@ -105,11 +105,9 @@ def run(params: OutlierCheckParams, ctx: ToolContext) -> ToolResult:
         },
         rows_used=len(frame),
         chart=choose_chart(shape, categories=checked, x="key", y="value"),
-        metric=params.metric,
-        filters=params.filters,
         grouping=grouping,
         date_range=rows.date_range,
-        unit=unit_of(column, params.metric.agg),
+        **metric_fields(params, column),
         warnings=warnings,
     )
     return build_result(NAME, ctx, started, out)
