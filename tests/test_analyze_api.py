@@ -8,6 +8,8 @@ recorded analysis_run, and the Appendix C error shape for every failure.
 
 from __future__ import annotations
 
+import io
+import json
 import logging
 import uuid
 from typing import Any
@@ -16,6 +18,7 @@ import pytest
 
 from app.db.repositories import analysis_runs as runs_repo
 from app.db.repositories import business_profiles as profiles_repo
+from app.observability import JsonFormatter
 from app.schemas.analysis import MAX_PARAMS_DEPTH, AnalyzeRequest
 from tests.conftest import assert_error_shape
 from tests.test_datasets_api import Api, strict_json
@@ -101,6 +104,38 @@ def test_business_profile_sets_locale_currency_and_time_zone(api: Api) -> None:
     body = analyze(api, dataset_id, TOTAL_SALES).json()
     assert body["display"]["kpi"]["value"].startswith("£")
     assert [w["code"] for w in body["warnings"]] == ["unknown_time_zone"]
+
+
+def test_unknown_time_zone_fallback_is_logged_once_without_the_value(api: Api) -> None:
+    """Readiness review L8: a handled fallback is a WARNING with the request id."""
+    dataset_id = api.uploaded()
+    api.db.state.business[api.owner] = ("Mars/Olympus", "en-CA", "CAD")
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(JsonFormatter())  # formats inside the request, like production
+    analyze_logger = logging.getLogger("app.api.analyze")
+    analyze_logger.addHandler(handler)
+    try:
+        response = analyze(api, dataset_id, TOTAL_SALES)
+    finally:
+        analyze_logger.removeHandler(handler)
+    assert response.status_code == 200
+    lines = [json.loads(line) for line in stream.getvalue().splitlines()]
+    warnings = [line for line in lines if line["level"] == "WARNING"]
+    [first] = warnings  # one line for the request
+    assert first["message"].startswith("unknown business time zone")
+    assert first["tool"] == "aggregate_metric"
+    assert first["request_id"] == response.headers["X-Request-ID"]
+    assert "Mars" not in stream.getvalue() and "Olympus" not in stream.getvalue()
+
+    api.db.state.business[api.owner] = ("Europe/Paris", "en-CA", "CAD")
+    stream.truncate(0)
+    analyze_logger.addHandler(handler)
+    try:
+        assert analyze(api, dataset_id, TOTAL_SALES).status_code == 200
+    finally:
+        analyze_logger.removeHandler(handler)
+    assert "WARNING" not in stream.getvalue()  # a known zone logs nothing
 
 
 @pytest.mark.parametrize("guest", [True, False])

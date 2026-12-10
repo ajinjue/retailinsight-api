@@ -115,6 +115,13 @@ def analyze_dataset(
             logger.warning("could not record a failed analysis run", exc_info=True)
         raise
     tool_ms = _elapsed_ms(started)
+    if any(w.code == "unknown_time_zone" for w in result.warnings):
+        # A handled fallback (CLAUDE.md: WARNING); the profile's value is untrusted text, so it
+        # is not logged. The request id is added by the log formatter.
+        logger.warning(
+            "unknown business time zone; dates anchored in the fallback zone",
+            extra={"fields": {"tool": spec.name}},
+        )
     presented = present(result, loaded.business.locale, loaded.business.currency)
     success = NewAnalysisRun(
         version_id=version.version_id,
