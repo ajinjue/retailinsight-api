@@ -940,3 +940,59 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
     - The limit is exact (32 passes, 33 fails); real filter parameters pass.
     - A 20,000-level body is refused as 400 or 422. Which one depends on the platform's
       parser limit, so the test accepts either, but never a 500.
+
+## 2026-12-10 - TD-017: JWKS fetch timing on Windows (branch fix/td-017-jwks-timing)
+- test_jwks_slow_times_out_with_503 failed again on windows-latest: 3.8 s on run 48529207023
+  and 4.6 s on run 48531601300, against a 3 s limit with a 0.3 s JWKS timeout. Ubuntu and the
+  local machine took about 0.4-0.7 s.
+- Diagnosis: two temporary commits timed every step of the fetch path and reported it in
+  pytest's warnings summary, so the timings appear on pass and fail. They also measured 8
+  cold Python processes per run. Results on windows-latest (runs 48537206883 and
+  48538657320; neither reproduced a multi-second total):
+  - Every fetch's urllib.request.build_opener created a default HTTPSHandler, even for an
+    http:// URL. Its load_default_certs (the Windows certificate store) took 0.12-0.18 s
+    within that run's fetch, and the default context took 0.14 s in each cold process.
+    Ubuntu: 0.001 s.
+  - Proxy lookup (getproxies, measured with no proxies configured), DNS and connect were
+    negligible. There were no retries: urllib makes one attempt and PyJWT none.
+  - Time outside the JWKS fetch was about 5 ms on both systems.
+  - Conclusion: TLS setup and every other step before the first socket operation happen
+    outside urllib's timeout, which applies to each socket operation and never to the
+    fetch as a whole. On a cold runner the certificate-store load is the step that varies;
+    the multi-second outliers fit it, but no instrumented run caught one.
+- Fix (app/auth/jwks.py):
+  - One TLS context per process (functools.cache'd ssl.create_default_context(), still
+    CERT_REQUIRED with host-name checks), set on PyJWKClient lazily inside the fetch.
+  - The whole fetch is bounded. It runs in a daemon background thread started inside the
+    request's context (so its logs keep the request id). Every request that needs it, the
+    one that started it included, waits at most jwks_timeout_s; a fetch still running then
+    counts as failing (stale keys within grace, otherwise 503), and its result is stored
+    when it finishes.
+  - At most one fetch runs at a time, and attempts remain rate-limited by the 60 s cooldown.
+  - New properties timeout_s (the whole wait) and socket_timeout_s (urllib's
+    per-operation timeout). Both equal jwks_timeout_s, and a unit test checks this.
+  - Behaviour change: an unexpected exception inside the fetch used to propagate as a 500.
+    It is now logged at ERROR in the fetch thread ("JWKS fetch failed unexpectedly", with
+    the request id) and the request answers 503. Alerting must therefore watch ERROR logs
+    from app.auth.jwks or the 503 rate, not only 500s (security review L2).
+  - No PRD retry rule is affected: there is still exactly one attempt per fetch.
+- The test's 3 s limit is unchanged. The temporary timing is removed (tests/test_auth.py is
+  identical to main). The two TEMPORARY commits stay in the branch history; the pull request
+  can be squash-merged.
+- Tests (tests/test_jwks.py):
+  - Updated for the bounded wait: the starting request is also 503 after the timeout, and an
+    unexpected fetch error is 503 with an ERROR log carrying the request id.
+  - New tests:
+    - The starting request is bounded and the late result is kept.
+    - The client is configured with the total timeout.
+    - All fetches share one verifying TLS context.
+    - A thread that cannot start does not block later refreshes.
+    - Eight concurrent unknown kids start one fetch thread.
+- Security review (security-reviewer, 2026-12-10): 0 high, 1 medium, 3 low.
+  - Fixed: M1, a thread start failure leaving the fetch "in progress" forever.
+  - L1: a fetch that never finishes still blocks refreshes. This predates the change and is
+    now TD-036.
+  - L2: documented above.
+  - L3: TD-017 is marked fixed.
+  - The reviewer again noted that the tests/security folder its command expects does not
+    exist; that decision is still open.

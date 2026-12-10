@@ -113,8 +113,10 @@ class FakeJwksEndpoint:
         # Set gate to hold every fetch until the test releases it; entered fires when one waits.
         self.gate: threading.Event | None = None
         self.entered = threading.Event()
+        self.handlers: list[tuple[Any, ...]] = []  # what each fetch passed to build_opener
 
-    def build_opener(self, *_: Any) -> FakeJwksEndpoint:
+    def build_opener(self, *handlers: Any) -> FakeJwksEndpoint:
+        self.handlers.append(handlers)
         return self
 
     def open(self, request: Any, timeout: float) -> io.BytesIO:
