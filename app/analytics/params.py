@@ -161,7 +161,7 @@ class DatasetContext:
         for column in self.columns:
             if column.column_name == name and name in self.frame.columns:
                 return column
-        raise ParameterError(f"Invalid parameters: column {_quoted(name)} is not in this dataset.")
+        raise ParameterError(f"Invalid parameters: column {quoted(name)} is not in this dataset.")
 
 
 @dataclass(frozen=True)
@@ -172,7 +172,7 @@ class ResolvedFilter:
     value: Any  # coerced to the column type; a tuple for in, not_in and between
 
 
-def _quoted(name: str) -> str:
+def quoted(name: str) -> str:
     """A column name safe to put in a message: no control characters, capped."""
     visible = "".join(ch for ch in name if unicodedata.category(ch) not in _HIDDEN)
     return f"'{visible[:_NAME_IN_MESSAGE]}'"
@@ -193,7 +193,7 @@ def validate_metric(
 ) -> Metric:
     """Check the column, its type for the aggregation and, if given, its role."""
     column = ctx.column(metric.column)
-    name = _quoted(column.column_name)
+    name = quoted(column.column_name)
     if metric.agg in _COUNTS:
         return metric
     allowed = _ORDERED if metric.agg in ("min", "max") else _NUMERIC
@@ -277,7 +277,7 @@ def _fold(text: str, op: FilterOp) -> str:
 
 
 def _coerce(value: FilterScalar, column: DatasetColumn, zone: ZoneInfo, op: FilterOp) -> Any:
-    name = _quoted(column.column_name)
+    name = quoted(column.column_name)
     kind = column.inferred_type
     if kind in _NUMERIC:
         return _finite_number(value, name)
@@ -300,7 +300,7 @@ def validate_filters(
     resolved: list[ResolvedFilter] = []
     for item in filters:
         column = ctx.column(item.column)
-        name = _quoted(column.column_name)
+        name = quoted(column.column_name)
         kind = column.inferred_type
         if item.op in _RANGE_OPS and kind not in _ORDERED:
             raise ParameterError(
@@ -391,7 +391,7 @@ def date_column(ctx: DatasetContext, name: str | None = None) -> DatasetColumn:
         column = ctx.column(name)
         if column.inferred_type not in _DATES:
             raise ParameterError(
-                f"Invalid parameters: column {_quoted(name)} is {column.inferred_type}, not a date."
+                f"Invalid parameters: column {quoted(name)} is {column.inferred_type}, not a date."
             )
         return column
     candidates = [
@@ -466,7 +466,7 @@ def resolve_date_range(
     name = dates_column.column_name
     dates = calendar_dates(ctx.frame[name]).dropna()
     if dates.empty:
-        raise ParameterError(f"Invalid parameters: column {_quoted(name)} has no dates.")
+        raise ParameterError(f"Invalid parameters: column {quoted(name)} has no dates.")
     first, last = dates.min().date(), dates.max().date()
     today = (now or datetime.now(UTC)).astimezone(zone).date()
     anchor_date = today if anchor == "today" else last

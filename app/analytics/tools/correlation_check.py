@@ -16,8 +16,8 @@ from pydantic import Field
 
 from app.analytics.charts import choose_chart
 from app.analytics.contract import ToolContext, ToolResult, ToolWarning
-from app.analytics.params import DateRange, Filters, ParameterError, StrictParams
-from app.analytics.tools._common import NUMERIC, Outcome, build_result, quoted, scope, values_of
+from app.analytics.params import DateRange, Filters, ParameterError, StrictParams, quoted
+from app.analytics.tools._common import NUMERIC, Outcome, build_result, scope, values_of
 
 NAME = "correlation_check"
 DESCRIPTION = (

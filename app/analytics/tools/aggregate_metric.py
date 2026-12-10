@@ -12,8 +12,8 @@ from app.analytics.tools._common import (
     aggregate,
     build_result,
     metric_column,
+    metric_fields,
     scope,
-    unit_of,
     values_of,
 )
 
@@ -39,10 +39,8 @@ def run(params: AggregateMetricParams, ctx: ToolContext) -> ToolResult:
         data={"value": value},
         rows_used=len(rows.frame),
         chart=choose_chart("value"),
-        metric=params.metric,
-        filters=params.filters,
         date_range=rows.date_range,
-        unit=unit_of(column, params.metric.agg),
+        **metric_fields(params, column),
         warnings=rows.warnings,
     )
     return build_result(NAME, ctx, started, out)

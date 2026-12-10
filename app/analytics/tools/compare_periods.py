@@ -15,28 +15,22 @@ import pandas as pd
 from pydantic import Field
 
 from app.analytics.charts import choose_chart
-from app.analytics.contract import ToolContext, ToolResult, ToolWarning, param_warnings
-from app.analytics.params import (
-    DateRange,
-    Filters,
-    Metric,
-    ResolvedDateRange,
-    StrictParams,
-    apply_filters,
-    date_mask,
-    validate_filters,
-)
+from app.analytics.contract import ToolContext, ToolResult, ToolWarning
+from app.analytics.params import DateRange, Filters, Metric, ResolvedDateRange, StrictParams
 from app.analytics.tools._common import (
+    ZERO_WHEN_EMPTY,
     Outcome,
     aggregate,
     build_result,
     dimension_column,
+    filtered,
     grouped,
+    in_range,
     metric_column,
+    metric_fields,
     records,
     resolve_range,
     sort_groups,
-    unit_of,
     values_of,
 )
 
@@ -46,7 +40,6 @@ DESCRIPTION = (
     "values, the absolute change (a - b) and the percentage change relative to b (null when b "
     "is 0). Optionally per value of a category column (dimension)."
 )
-_ZERO_WHEN_EMPTY = frozenset({"sum", "count", "count_distinct"})
 
 
 class ComparePeriodsParams(StrictParams):
@@ -77,7 +70,7 @@ def _by_dimension(
     merged = side_a[["key", "value"]].merge(
         side_b[["key", "value"]], on="key", how="outer", suffixes=("_a", "_b")
     )
-    if agg in _ZERO_WHEN_EMPTY:
+    if agg in ZERO_WHEN_EMPTY:
         merged[["value_a", "value_b"]] = merged[["value_a", "value_b"]].fillna(0)
     pairs = [
         change(None if pd.isna(x) else x, None if pd.isna(y) else y)
@@ -93,20 +86,19 @@ def run(params: ComparePeriodsParams, ctx: ToolContext) -> ToolResult:
     started = perf_counter()
     column = metric_column(ctx, params.metric)
     dimension = dimension_column(ctx, params.dimension) if params.dimension else None
-    base = apply_filters(
-        ctx.frame, validate_filters(params.filters, ctx.data, time_zone=ctx.time_zone)
-    )
+    base = filtered(ctx, params.filters)
     range_a = resolve_range(ctx, params.period_a, required=True)
     range_b = resolve_range(ctx, params.period_b, required=True)
     assert range_a is not None and range_b is not None  # noqa: S101 - required=True
-    rows_a, rows_b = base[date_mask(base, range_a)], base[date_mask(base, range_b)]
+    scope_a, scope_b = in_range(base, range_a), in_range(base, range_b)
+    rows_a, rows_b = scope_a.frame, scope_b.frame
     agg = params.metric.agg
     value_a, value_b = (
         aggregate(values_of(rows_a, column), agg),
         aggregate(values_of(rows_b, column), agg),
     )
     difference, pct = change(value_a, value_b)
-    warnings = param_warnings(range_a.warnings) + param_warnings(range_b.warnings)
+    warnings = [*scope_a.warnings, *scope_b.warnings]
     data: dict[str, Any] = {
         "period_a": _period(range_a, value_a, len(rows_a)),
         "period_b": _period(range_b, value_b, len(rows_b)),
@@ -126,14 +118,12 @@ def run(params: ComparePeriodsParams, ctx: ToolContext) -> ToolResult:
         data=data,
         rows_used=len(rows_a) + len(rows_b),
         chart=chart,
-        metric=params.metric,
-        filters=params.filters,
         grouping={
             "dimension": params.dimension,
             "period_b": {"start": range_b.start, "end": range_b.end},
         },
         date_range=range_a,
-        unit=unit_of(column, agg),
+        **metric_fields(params, column),
         warnings=warnings,
     )
     return build_result(NAME, ctx, started, out)

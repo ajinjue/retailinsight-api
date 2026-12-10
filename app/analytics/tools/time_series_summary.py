@@ -25,13 +25,14 @@ from app.analytics.params import (
     calendar_dates,
 )
 from app.analytics.tools._common import (
+    ZERO_WHEN_EMPTY,
     Outcome,
     build_result,
     grouped,
     metric_column,
+    metric_fields,
     records,
     scope,
-    unit_of,
     values_of,
 )
 
@@ -43,7 +44,6 @@ DESCRIPTION = (
 )
 Grain = Literal["day", "week", "month", "quarter"]
 _FREQ = {"day": "D", "week": "W-MON", "month": "MS", "quarter": "QS"}
-_ZERO_WHEN_EMPTY = frozenset({"sum", "count", "count_distinct"})
 
 
 class TimeSeriesSummaryParams(StrictParams):
@@ -122,7 +122,7 @@ def run(params: TimeSeriesSummaryParams, ctx: ToolContext) -> ToolResult:
     table = grouped(frame, values_of(frame, column), keys, params.metric.agg)
     table = table.set_index("key").reindex(periods)
     table["rows"] = table["rows"].fillna(0).astype(int)
-    if params.metric.agg in _ZERO_WHEN_EMPTY:
+    if params.metric.agg in ZERO_WHEN_EMPTY:
         table["value"] = table["value"].fillna(0)
     table = table.rename_axis("period_start").reset_index()
     warnings = list(rows.warnings)
@@ -131,11 +131,9 @@ def run(params: TimeSeriesSummaryParams, ctx: ToolContext) -> ToolResult:
         data={"rows": records(table), "summary": _summary(table)},
         rows_used=len(frame),
         chart=choose_chart("time_series", x="period_start", y="value"),
-        metric=params.metric,
-        filters=params.filters,
         grouping={"grain": grain, "date_column": resolved.column},
         date_range=resolved,
-        unit=unit_of(column, params.metric.agg),
+        **metric_fields(params, column),
         warnings=warnings,
     )
     return build_result(NAME, ctx, started, out)

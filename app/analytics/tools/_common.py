@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from time import perf_counter
-from typing import Any
+from typing import Any, Protocol, TypedDict
 
 import numpy as np
 import pandas as pd
@@ -29,6 +29,7 @@ from app.analytics.params import (
     date_column,
     date_mask,
     effective_role,
+    quoted,
     resolve_date_range,
     validate_filters,
     validate_metric,
@@ -37,6 +38,8 @@ from app.schemas.datasets import DatasetColumn
 
 NUMERIC = frozenset({"integer", "decimal"})
 DIMENSION_TYPES = frozenset({"category", "string", "boolean", "integer", "date"})
+# Aggregations whose value over no rows is 0 (the others are None): see aggregate().
+ZERO_WHEN_EMPTY = frozenset({"sum", "count", "count_distinct"})
 _PANDAS_AGG = {
     "sum": "sum",
     "mean": "mean",
@@ -57,10 +60,6 @@ class Scope:
     warnings: list[ToolWarning] = field(default_factory=list)
 
 
-def quoted(name: str) -> str:
-    return f"'{name[:100]}'"
-
-
 def resolve_range(
     ctx: ToolContext, date_range: DateRange | None, *, required: bool = False
 ) -> ResolvedDateRange | None:
@@ -75,6 +74,16 @@ def resolve_range(
     )
 
 
+def filtered(ctx: ToolContext, filters: Sequence[Filter]) -> pd.DataFrame:
+    """The rows matching the validated filters (no date range applied)."""
+    return apply_filters(ctx.frame, validate_filters(filters, ctx.data, time_zone=ctx.time_zone))
+
+
+def in_range(frame: pd.DataFrame, resolved: ResolvedDateRange) -> Scope:
+    """The rows of frame inside the resolved date range, with the range's warnings."""
+    return Scope(frame[date_mask(frame, resolved)], resolved, param_warnings(resolved.warnings))
+
+
 def scope(
     ctx: ToolContext,
     filters: Sequence[Filter],
@@ -82,14 +91,11 @@ def scope(
     *,
     need_dates: bool = False,
 ) -> Scope:
-    resolved_filters = validate_filters(filters, ctx.data, time_zone=ctx.time_zone)
-    frame = apply_filters(ctx.frame, resolved_filters)
+    frame = filtered(ctx, filters)
     resolved = resolve_range(ctx, date_range, required=need_dates)
-    warnings: list[ToolWarning] = []
-    if resolved is not None:
-        frame = frame[date_mask(frame, resolved)]
-        warnings = param_warnings(resolved.warnings)
-    return Scope(frame, resolved, warnings)
+    if resolved is None:
+        return Scope(frame, None, [])
+    return in_range(frame, resolved)
 
 
 def metric_column(ctx: ToolContext, metric: Metric) -> DatasetColumn:
@@ -176,6 +182,31 @@ class Outcome:
     date_range: ResolvedDateRange | None = None
     unit: Any = None
     warnings: Sequence[ToolWarning] = ()
+
+
+class MetricParams(Protocol):
+    """The parameters every metric tool has."""
+
+    @property
+    def metric(self) -> Metric: ...
+
+    @property
+    def filters(self) -> Sequence[Filter]: ...
+
+
+class MetricFields(TypedDict):
+    metric: Metric
+    filters: Sequence[Filter]
+    unit: Any
+
+
+def metric_fields(params: MetricParams, column: DatasetColumn) -> MetricFields:
+    """The Outcome fields every metric tool derives the same way: Outcome(..., **these)."""
+    return {
+        "metric": params.metric,
+        "filters": params.filters,
+        "unit": unit_of(column, params.metric.agg),
+    }
 
 
 def build_result(tool_name: str, ctx: ToolContext, started: float, out: Outcome) -> ToolResult:

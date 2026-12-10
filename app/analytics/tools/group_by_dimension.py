@@ -23,6 +23,7 @@ from app.analytics.params import (
     StrictParams,
     calendar_dates,
     date_column,
+    quoted,
 )
 from app.analytics.tools._common import (
     Outcome,
@@ -31,11 +32,10 @@ from app.analytics.tools._common import (
     dimension_column,
     grouped,
     metric_column,
-    quoted,
+    metric_fields,
     records,
     scope,
     sort_groups,
-    unit_of,
     values_of,
 )
 
@@ -104,11 +104,9 @@ def run(params: GroupByDimensionParams, ctx: ToolContext) -> ToolResult:
         data={"rows": records(table), "groups": groups},
         rows_used=used,
         chart=chart,
-        metric=params.metric,
-        filters=params.filters,
         grouping={"dimension": params.dimension, "normalise": params.normalise},
         date_range=rows.date_range,
-        unit=unit_of(column, params.metric.agg),
+        **metric_fields(params, column),
         warnings=warnings,
     )
     return build_result(NAME, ctx, started, out)
