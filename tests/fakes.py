@@ -143,6 +143,8 @@ class FakeDatasetConnection:
         self.db.statements.append(query)
         if query in self.db.fail_on:
             raise self.db.fail_on[query]()
+        if query in self.db.before:  # a one-shot change of state, as if made concurrently
+            self.db.before.pop(query)(self.db.state)
         if query.startswith("select set_config"):
             return _Result([("",)])
         handler = self.db.handlers.get(query)
@@ -403,6 +405,7 @@ class FakeDatasetDb:
         self.state = DbState()
         self.statements: list[str] = []
         self.fail_on: dict[str, Callable[[], Exception]] = {}
+        self.before: dict[str, Callable[[DbState], None]] = {}
         self.deleted_users: set[uuid.UUID] = set()
         self.checkouts = 0
 

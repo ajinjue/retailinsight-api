@@ -14,6 +14,8 @@ import logging
 import uuid
 from typing import Any
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from app.db.repositories import analysis_runs as runs_repo
@@ -242,18 +244,46 @@ def test_storage_failure_is_503(api: Api) -> None:
     assert api.db.state.runs == []
 
 
-def test_version_deleted_before_the_run_is_recorded_is_404(
-    api: Api, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_version_deleted_before_the_run_is_recorded_is_404(api: Api) -> None:
     dataset_id = api.uploaded()
-    real = runs_repo.insert_analysis_run
 
-    def vanish(conn: Any, *, user_id: uuid.UUID, run: runs_repo.NewAnalysisRun) -> uuid.UUID | None:
-        api.db.state.versions[run.version_id]["status"] = "deleted"
-        return real(conn, user_id=user_id, run=run)
+    def vanish(state: Any) -> None:  # another request deletes the version meanwhile
+        for version in state.versions.values():
+            version["status"] = "deleted"
 
-    monkeypatch.setattr("app.api.analyze.insert_analysis_run", vanish)
+    api.db.before[runs_repo._INSERT_RUN_SQL] = vanish
     assert_error_shape(analyze(api, dataset_id, TOTAL_SALES), 404, "not_found")
+    assert api.db.state.runs == []
+
+
+def test_unexpected_tool_failure_is_500_recorded_as_failed_and_logged(
+    api: Api, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Readiness review L4: a stored file Storage returns with list values (not something the
+    upload pipeline writes) makes count_distinct fail inside the tool."""
+    dataset_id = api.uploaded()
+    [key] = [k for k in api.storage.objects if k.endswith(".parquet")]
+    table = pq.read_table(io.BytesIO(api.storage.objects[key]))
+    names = pa.array([[str(v)] for v in table.column("product_name").to_pylist()])
+    index = table.schema.get_field_index("product_name")
+    corrupt = io.BytesIO()
+    pq.write_table(table.set_column(index, "product_name", names), corrupt)
+    api.storage.objects[key] = corrupt.getvalue()
+    body = {
+        "tool": "aggregate_metric",
+        "params": {"metric": {"column": "product_name", "agg": "count_distinct"}},
+    }
+    with caplog.at_level(logging.ERROR):
+        response = analyze(api, dataset_id, body)
+    error = assert_error_shape(response, 500, "internal_error")
+    assert "unhashable" not in error["message"]  # no internals in the answer
+    [run] = api.db.state.runs
+    assert (run["status"], run["result_json"], run["tool_name"]) == (
+        "failed",
+        None,
+        "aggregate_metric",
+    )
+    assert any(r.levelno == logging.ERROR and r.exc_info for r in caplog.records)
 
 
 def test_unauthenticated_request_is_401(api: Api) -> None:
