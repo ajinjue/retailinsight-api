@@ -9,6 +9,7 @@ from typing import Any
 
 import pandas as pd
 import pytest
+from babel.numbers import list_currencies
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -140,10 +141,45 @@ def test_parser_reads_formatted_values(text: str, locale: str, expected: str) ->
     assert parse_number(text, locale) == Decimal(expected)
 
 
-@pytest.mark.parametrize("text", ["abc", "$", "1.2.3", "12-3"])
-def test_parser_refuses_text_that_is_not_one_number(text: str) -> None:
+@pytest.mark.parametrize(
+    ("text", "locale"),
+    [
+        ("abc", "en-CA"),
+        ("$", "en-CA"),
+        ("1.2.3", "en-CA"),
+        ("12-3", "en-CA"),
+        ("Q3 2024", "en-CA"),  # readiness review L7: was read as 32024
+        ("Q3 2024", "fr-CA"),
+        ("Q3", "en-CA"),
+        ("2024-Q3", "en-CA"),
+        ("12 apples", "en-CA"),
+        ("Total: $12.00", "en-CA"),
+        ("1,23", "en-CA"),  # not this locale's grouping
+        ("1 2345,00", "fr-CA"),
+        ("--5", "en-CA"),
+        ("+-5%", "en-CA"),
+    ],
+)
+def test_parser_refuses_text_that_is_not_one_number(text: str, locale: str) -> None:
     with pytest.raises(ValueError, match="not a formatted number"):
-        parse_number(text, "en-CA")
+        parse_number(text, locale)
+
+
+@pytest.mark.parametrize(
+    ("text", "locale", "expected"),
+    [
+        ("CHF 1,234.50", "en-CA", "1234.50"),  # an ISO code, as Babel writes some currencies
+        ("1234.50", "en-CA", "1234.50"),  # ungrouped, as the model may write it
+        ("$1234.50", "en-US", "1234.50"),
+        ("1234,5", "fr-CA", "1234.5"),
+        ("JP¥1,234.50", "en-CA", "1234.50"),
+        ("£7.00", "en-GB", "7.00"),
+    ],
+)
+def test_parser_accepts_currency_codes_and_ungrouped_numbers(
+    text: str, locale: str, expected: str
+) -> None:
+    assert parse_number(text, locale) == Decimal(expected)
 
 
 def _rounded(value: float, step: str) -> Decimal:
@@ -309,3 +345,11 @@ def test_present_handles_every_result_shape(
     if presented.chart_spec.type == "scatter":
         assert presented.display.point_labels == []
         assert presented.display.table is None
+
+
+@pytest.mark.parametrize("locale", LOCALES)
+def test_every_currency_round_trips_through_the_stricter_parser(locale: str) -> None:
+    """A business may use any ISO currency; some symbols are letters only (FCFA, "$ US")."""
+    for code in sorted(list_currencies()):
+        text = format_currency(-1234.5, locale, code, signed=True)
+        assert parse_number(text, locale) == Decimal("-1234.50"), (code, text)
