@@ -77,6 +77,16 @@ def resolve_range(
     )
 
 
+def filtered(ctx: ToolContext, filters: Sequence[Filter]) -> pd.DataFrame:
+    """The rows matching the validated filters (no date range applied)."""
+    return apply_filters(ctx.frame, validate_filters(filters, ctx.data, time_zone=ctx.time_zone))
+
+
+def in_range(frame: pd.DataFrame, resolved: ResolvedDateRange) -> Scope:
+    """The rows of frame inside the resolved date range, with the range's warnings."""
+    return Scope(frame[date_mask(frame, resolved)], resolved, param_warnings(resolved.warnings))
+
+
 def scope(
     ctx: ToolContext,
     filters: Sequence[Filter],
@@ -84,14 +94,11 @@ def scope(
     *,
     need_dates: bool = False,
 ) -> Scope:
-    resolved_filters = validate_filters(filters, ctx.data, time_zone=ctx.time_zone)
-    frame = apply_filters(ctx.frame, resolved_filters)
+    frame = filtered(ctx, filters)
     resolved = resolve_range(ctx, date_range, required=need_dates)
-    warnings: list[ToolWarning] = []
-    if resolved is not None:
-        frame = frame[date_mask(frame, resolved)]
-        warnings = param_warnings(resolved.warnings)
-    return Scope(frame, resolved, warnings)
+    if resolved is None:
+        return Scope(frame, None, [])
+    return in_range(frame, resolved)
 
 
 def metric_column(ctx: ToolContext, metric: Metric) -> DatasetColumn:

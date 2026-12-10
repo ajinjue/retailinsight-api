@@ -15,24 +15,17 @@ import pandas as pd
 from pydantic import Field
 
 from app.analytics.charts import choose_chart
-from app.analytics.contract import ToolContext, ToolResult, ToolWarning, param_warnings
-from app.analytics.params import (
-    DateRange,
-    Filters,
-    Metric,
-    ResolvedDateRange,
-    StrictParams,
-    apply_filters,
-    date_mask,
-    validate_filters,
-)
+from app.analytics.contract import ToolContext, ToolResult, ToolWarning
+from app.analytics.params import DateRange, Filters, Metric, ResolvedDateRange, StrictParams
 from app.analytics.tools._common import (
     ZERO_WHEN_EMPTY,
     Outcome,
     aggregate,
     build_result,
     dimension_column,
+    filtered,
     grouped,
+    in_range,
     metric_column,
     records,
     resolve_range,
@@ -93,20 +86,19 @@ def run(params: ComparePeriodsParams, ctx: ToolContext) -> ToolResult:
     started = perf_counter()
     column = metric_column(ctx, params.metric)
     dimension = dimension_column(ctx, params.dimension) if params.dimension else None
-    base = apply_filters(
-        ctx.frame, validate_filters(params.filters, ctx.data, time_zone=ctx.time_zone)
-    )
+    base = filtered(ctx, params.filters)
     range_a = resolve_range(ctx, params.period_a, required=True)
     range_b = resolve_range(ctx, params.period_b, required=True)
     assert range_a is not None and range_b is not None  # noqa: S101 - required=True
-    rows_a, rows_b = base[date_mask(base, range_a)], base[date_mask(base, range_b)]
+    scope_a, scope_b = in_range(base, range_a), in_range(base, range_b)
+    rows_a, rows_b = scope_a.frame, scope_b.frame
     agg = params.metric.agg
     value_a, value_b = (
         aggregate(values_of(rows_a, column), agg),
         aggregate(values_of(rows_b, column), agg),
     )
     difference, pct = change(value_a, value_b)
-    warnings = param_warnings(range_a.warnings) + param_warnings(range_b.warnings)
+    warnings = [*scope_a.warnings, *scope_b.warnings]
     data: dict[str, Any] = {
         "period_a": _period(range_a, value_a, len(rows_a)),
         "period_b": _period(range_b, value_b, len(rows_b)),
