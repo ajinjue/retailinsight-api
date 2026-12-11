@@ -1138,3 +1138,84 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
 - Phase 4 pull requests: #19 (parameters and date anchoring), #22 (tools, charts, answer
   key), #23 (format.py and the analyze endpoint), #24 and #25 (JWKS timing), #26
   (refactoring checkpoint), #27 (readiness fixes).
+
+## 2026-12-11 - Step 5.1a: AI building blocks (branch feat/phase-5-ai-core)
+
+- Scope: Claude client, strict tool schemas, prompts and per-request context, structured
+  answer with templated fallback, grounding check, sanitize.py, TD-039, prompt versions and
+  the owner's live check. No endpoints, database code, migrations, conversations or
+  streaming (step 5.1b). No real API calls were made; tests/cassettes/ stays empty and the
+  tests run the real SDK client over a fake network transport (responses built from the
+  SDK's own types).
+- Checked against the installed SDK (anthropic 2.14.0, API version 2026-10-21) and the
+  current docs (structured outputs, refusals and fallback, pricing): strict tools need
+  additionalProperties false and required; no minLength, maxLength, minimum, maximum or
+  maxItems; per request at most 20 strict tools, 24 optional and 16 union parameters, plus
+  an unpublished grammar-size limit; forced tool_choice is a 400 on Opus 5.5 (auto is used);
+  effort goes in output_config (Opus 5.5 defaults to medium, so it is always sent);
+  thinking cannot be disabled on Opus 5.5 (the parameter is omitted); server-side fallback
+  is fallbacks "default" with beta server-side-fallback-2026-07-01, and Haiku 5.5 has none
+  (only Opus and Sonnet models send it); stop_reason is checked before content (refusal,
+  max_tokens, model_context_window_exceeded, pause_turn); cache reads cost 0.05x on Opus 5.5
+  and Sonnet 5.5, Haiku 5.5 has higher prices above 100K prompt tokens. SDK 2.x sends the
+  key as a Bearer header.
+- Decision (owner, option A): the 10 parameter models had 58 optional and 57 union
+  parameters, far over the strict limits. The tools are sent in a generated "wire" form:
+  every property required, fixed empty values for unused optional parameters ("", 0, [],
+  "none", every field empty for an object), typed {kind, text} filter values and limits in
+  the descriptions: 12 strict tools, 0 optional, 0 union parameters. decode_arguments gives
+  the canonical arguments the registry validates as before (tools, answer key and API
+  unchanged). At the owner's request, encode_arguments refuses any value that would read
+  back as "not used" (checked by decoding what it encoded), and a Hypothesis test proves
+  the round trip for every tool. Only missingness_report and duplicate_report have such a
+  value (an empty column list, which means "all columns" anyway).
+- Decisions where the PRD and the docs or rules differ: sanitising runs before grounding
+  (PRD 10.6 orders them the other way; removing a tag can join digits, and grounding must
+  check what users see); grounding needs the exact display value (PRD 10.6 allows
+  rounding; app/presentation/CLAUDE.md and the owner require verbatim); 529 overloaded is
+  llm_busy; the explanation step returns the templated answer when Claude is busy or
+  unavailable after the tool has run (the numbers exist; WARNING logged). The per-question
+  deadline against Cloud Run's 120 s (TD-041) and the three-call budget (TD-042) are left to
+  step 5.1b.
+- Grounding (app/ai/grounding.py): numbers must equal a display value of the same type
+  (currency, percent, plain) and sign; dates, months, quarters and years must be in the
+  result's periods; ranks within its rows or n; number words only for the result's
+  structure (the two periods, group counts, n, preset lengths), including "les deux" and
+  "both", as the owner asked; quantity and ratio words, abbreviations, other locales'
+  formats and non-ASCII numerals fail. Numbers and dates are trusted only where the
+  presentation layer formatted them; data labels can be named but never ground an amount,
+  a percentage or a date. Tests cover false passes and false failures, including every
+  display string of every tool in all four locales. Known gaps: TD-040.
+- Templated answers: English and French for all 10 tools, built only from display strings;
+  every tool passes the limits and grounding in all four locales.
+- To measure in step 5.3 (owner's request): the template fallback rate, that is how often
+  explain_result returns explanation_source "template" and why (Explanation.failures gives
+  the failure kinds: not_json, limits, too_many_items, grounding:<kinds>, incomplete,
+  refusal, llm_busy, llm_unavailable), next to the answer-structure score in eval/CLAUDE.md.
+- Security review (security-reviewer, prompt injection, sanitising, key handling):
+  - Round 1: 0 high, 5 medium, 6 low. Held: data tags cannot be closed; nothing untrusted
+    reaches the system prompts or tool schemas; the decoder echoes paths, never values; the
+    client logs exception types only. Fixed: M1 compound number words; M2 data labels
+    (category keys, column names, filter text) no longer ground amounts, percentages or
+    dates; M4 sanitize cuts input at 4x its cap and bounds its patterns, huge draft fields
+    are refused; L1 to L6.
+  - Round 2: 0 high, 3 medium, 5 low. Fixed: number words ground the result's structure
+    only, and compounds are never split; template labels are replaced, not shortened;
+    column names are sent exactly as stored (TD-045); the SDK is imported before logging
+    is configured. L4 is recorded in TD-040.
+  - Open for the owner (TD-044, M3 and M5): the paid-run ask rules match by prefix and
+    the local "Bash(uv run *)" allow rule lets variants through; block_secrets does not
+    cover the PowerShell tool. These are hook and permission changes, so they were not
+    made on the reviewer's finding.
+  - Owed to step 5.1b: usage caps checked before any LLM call, and sanitising of the
+    ask_clarification and report_unsupported text where they are returned.
+- Workspace lesson: the Write tool turns "\uXXXX" escapes in file content into the
+  literal characters, and Python strings inside shell heredocs lose their backslashes.
+  New files were rescanned and hidden characters written back as escapes
+  (tests/CLAUDE.md). tests/test_format.py and tests/test_analyze_api.py already had
+  literal no-break spaces on main, and were left as they are.
+- Checks: ruff, mypy, fast suite with coverage (see the CI run), check_completeness ok,
+  compute_answer_key --check up to date, openapi.json up to date; fingerprints:
+  only "Prompts and tool schemas" differs from main (the new app/ai/prompt_versions.json).
+- TD-039 fixed (dates in the medium format). TD-015's API cap applied in app/ai/context.py.
+  TD-040 to TD-045 added.
