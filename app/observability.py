@@ -186,7 +186,10 @@ def configure_logging(level: str) -> None:
     for name in ("httpx", "httpx2", "httpcore", "httpcore2"):
         logging.getLogger(name).setLevel(logging.WARNING)
     # The Anthropic SDK logs request bodies (questions, dataset metadata) at DEBUG, and
-    # ANTHROPIC_LOG=debug would turn that on: its loggers stay at WARNING whatever is set.
+    # ANTHROPIC_LOG=debug would turn that on when the SDK is imported: it is imported here
+    # first, so whatever it sets up is reset below, whichever module imports it later.
+    import anthropic  # noqa: F401  # the SDK's import-time logging setup runs now
+
     anthropic_logger = logging.getLogger("anthropic")
     anthropic_logger.setLevel(logging.WARNING)
     anthropic_logger.handlers = []

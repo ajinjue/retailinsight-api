@@ -163,3 +163,33 @@ def test_the_sdks_basic_config_handler_is_removed() -> None:
         assert stray not in root.handlers
     finally:
         root.removeHandler(stray)
+
+
+def test_anthropic_log_debug_cannot_turn_sdk_logging_on() -> None:
+    """With ANTHROPIC_LOG=debug set before the SDK is first imported (in a fresh process),
+    configure_logging still leaves the SDK at WARNING and only the JSON handler on root."""
+    import os
+    import subprocess
+    from pathlib import Path
+
+    probe = "\n".join(
+        [
+            "import logging",
+            "from app.observability import configure_logging",
+            "configure_logging('DEBUG')",
+            "import anthropic",
+            "root = logging.getLogger()",
+            "print(logging.getLogger('anthropic').isEnabledFor(logging.INFO), len(root.handlers))",
+        ]
+    )
+    done = subprocess.run(  # noqa: S603 - a fixed interpreter and probe
+        [sys.executable, "-c", probe],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        cwd=Path(__file__).resolve().parents[1],
+        env={**os.environ, "ANTHROPIC_LOG": "debug"},
+        timeout=60,
+        check=False,
+    )
+    assert done.stdout.strip() == "False 1", done.stderr

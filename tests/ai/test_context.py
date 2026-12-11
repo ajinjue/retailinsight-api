@@ -226,10 +226,12 @@ def test_the_routing_prompt_names_every_tag_it_wraps() -> None:
     assert "<result>" in load_prompt("explanation_system.md")
 
 
-def test_column_names_lose_hidden_characters_but_are_never_shortened() -> None:
-    name = "sales\ufe0f\ue000" + "x" * 95
-    sent = payload(routing_context(routing(columns=[column(name)])), "dataset")["columns"]
-    assert sent[0]["name"] == "sales" + "x" * 95
+def test_column_names_are_sent_exactly_as_stored_so_tools_can_match_them() -> None:
+    """A tool call must name the stored column; it is escaped, never altered (TD-045)."""
+    name = "Sales \u2764\ufe0f <b>" + "x" * 90
+    text = routing_context(routing(columns=[column(name)]))
+    assert payload(text, "dataset")["columns"][0]["name"] == name
+    assert "<b>" not in text
 
 
 def test_an_oversized_context_is_logged(caplog: pytest.LogCaptureFixture) -> None:

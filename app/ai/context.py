@@ -74,8 +74,11 @@ def clean(value: Any, limit: int) -> str:
 
 
 def visible_text(value: Any) -> str:
-    """value without hidden characters (sanitize.is_hidden); breaks become spaces. Never
-    shortened, so it also suits column names, which tools must match exactly."""
+    """value without hidden characters (sanitize.is_hidden); breaks become spaces.
+
+    Column names are not passed through this: tools must match the stored name exactly, so
+    they are sent as stored (escaped by data_tag). Upload removes control and format
+    characters from headers; other invisible ones are TD-045."""
     return "".join(
         " " if ch in _BREAKS else ch for ch in str(value) if ch in _BREAKS or not is_hidden(ch)
     )
@@ -162,7 +165,7 @@ def _column(
 ) -> dict[str, Any]:
     role, status = _role(column)
     out: dict[str, Any] = {
-        "name": visible_text(column.column_name),
+        "name": column.column_name,  # exact: tools must match it (escaped by data_tag)
         "type": column.inferred_type,
         "role": role,
         "role_status": status,

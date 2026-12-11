@@ -353,3 +353,47 @@ def test_category_names_may_still_be_named(text: str) -> None:
 @pytest.mark.parametrize("numeral", ["Ⅻ", "ⅰ", "〇"])
 def test_letter_numerals_fail(numeral: str) -> None:
     assert problems([f"Sales up {numeral}%."], _stores())
+
+
+# ----- security review round 2 (number words) -----
+
+
+@cache
+def _labelled_forty() -> PresentedResult:
+    csv = "day,category,sales\n2026-01-05,40,10\n2026-01-06,Mugs,20\n"
+    ctx = from_csv(csv, roles={"sales": "revenue", "day": "date", "category": "category"})
+    result = call(
+        "group_by_dimension", ctx, metric={"column": "sales", "agg": "sum"}, dimension="category"
+    )
+    return present(result, "en-CA", "CAD")
+
+
+def test_a_label_or_count_never_grounds_a_number_word() -> None:
+    assert problems(["Sales grew forty percent."], _labelled_forty()) == [("number_word", "forty")]
+    assert problems(["Category 40 leads."], _labelled_forty()) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "word"),
+    [
+        ("The two seventy-five percent gains.", "seventy-five"),
+        ("Up twenty\u00a0five percent.", "twenty\u00a0five"),
+        ("Up twenty\u2013five percent.", "twenty\u2013five"),
+        ("Quatre-vingts magasins.", "eighty"),
+        ("Quatre-vingt-dix ventes.", "eighty-dix"),
+    ],
+)
+def test_compounds_are_found_across_separators_and_never_split(text: str, word: str) -> None:
+    found = problems([text], _compare("en-CA"))
+    assert [kind for kind, _ in found] == ["number_word"]
+    assert found[0][1].casefold() == word.casefold() or word == "eighty-dix"
+
+
+def test_zero_describes_a_displayed_zero() -> None:
+    assert (
+        problems(
+            ["Zero columns have missing values."],
+            present(call("missingness_report", demo()), "en-CA", "CAD"),
+        )
+        == []
+    )

@@ -67,30 +67,54 @@ _FR_WORDS = {
     "douzaine": 12, "huit": 8, "zéro": 0,
 }  # fmt: skip
 _NUMBER_WORDS = {**_EN_WORDS, **_FR_WORDS, "zero": 0}
-_WORD_ALTERNATION = "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True))
-# A compound ("twenty-five", "forty two", "vingt-cinq", "soixante-et-onze", "dix-sept") is
-# one number, checked as a whole; hyphens no longer hide either part.
-_NUMBER_WORD = re.compile(
-    rf"(?<!\w)({_WORD_ALTERNATION})"
-    rf"(?:(?:[- ]et)?[- ]({_WORD_ALTERNATION}|un|one|neuf|nine))?(?!\w)",
+# Only as the second part of a compound ("twenty-one", "vingt-neuf"): alone they are too
+# common ("one of", "un magasin", "neuf" meaning new).
+_TAIL_ONLY = {"one": 1, "nine": 9, "un": 1, "neuf": 9}
+_SEPARATOR = "[\\s  ‐-―-]"
+_EIGHTY = re.compile(rf"(?<!\w)quatre{_SEPARATOR}vingts?(?!\w)", re.IGNORECASE)
+_WORD = re.compile(
+    "(?<!\\w)("
+    + "|".join(sorted([*_NUMBER_WORDS, *_TAIL_ONLY], key=len, reverse=True))
+    + ")(?!\\w)",
     re.IGNORECASE,
 )
+_JOIN = re.compile(rf"{_SEPARATOR}{{1,8}}(?:et{_SEPARATOR}{{1,8}})?")
 _TENS = frozenset({20, 30, 40, 50, 60, 70, 80, 90})
 
 
-def _word_value(first: str, second: str | None) -> tuple[int, bool]:
-    """The number a word or compound names, and whether the compound is one number."""
-    head = _NUMBER_WORDS[first.casefold()]
-    if second is None:
-        return head, True
-    tail = {"un": 1, "one": 1, "neuf": 9, "nine": 9}.get(
-        second.casefold(), _NUMBER_WORDS.get(second.casefold(), 0)
-    )
+def _value(word: str) -> int:
+    folded = word.casefold()
+    return _NUMBER_WORDS.get(folded, _TAIL_ONLY.get(folded, 0))
+
+
+def _compound(head: int, tail: int) -> int | None:
+    """head and tail as one number ("twenty-five", "dix-sept", "soixante-et-onze")."""
     if head in _TENS and 1 <= tail <= 9 or head == 10 and 7 <= tail <= 9:
-        return head + tail, True  # twenty-five, dix-sept
-    if head == 60 and 10 <= tail <= 19:
-        return head + tail, True  # soixante-dix, soixante-et-onze
-    return head, False  # two words side by side ("two six-packs"): check the first only
+        return head + tail
+    if head in (60, 80) and 10 <= tail <= 19:
+        return head + tail
+    return None
+
+
+def _number_words(text: str) -> Iterator[tuple[int, str]]:
+    """Each number named in words, compounds as one: (value, the words as written)."""
+    text = _EIGHTY.sub(lambda m: "eighty" + " " * (len(m.group()) - 6), text)
+    found = list(_WORD.finditer(text))
+    i = 0
+    while i < len(found):
+        word = found[i]
+        value = _value(word[1])
+        if i + 1 < len(found):
+            following = found[i + 1]
+            joined = _JOIN.fullmatch(text[word.end() : following.start()])
+            total = _compound(value, _value(following[1])) if joined else None
+            if total is not None:
+                yield total, text[word.start() : following.end()]
+                i += 2
+                continue
+        if word[1].casefold() not in _TAIL_ONLY:
+            yield value, word.group()
+        i += 1
 
 
 # Words that state a quantity or ratio the tools did not compute.
@@ -293,6 +317,8 @@ def _trusted(allowed: _Allowed, text: str, locale: str) -> None:
     number = _display_number(text, locale)
     if number is not None:
         allowed.numbers.add(number)
+        if number.value == 0:
+            allowed.structural.add(0)  # "zero duplicate rows" when 0 is shown
     elif _has(text, str.isdigit) and _has(text, str.isalpha):
         allowed.phrases.append(text)
 
@@ -445,6 +471,8 @@ def _allow_structure(
     allowed.structural.update(
         sizes, _preset_days(result), [len(result.filters)] if result.filters else []
     )
+    if any(w.code == "zero_base" for w in result.warnings):
+        allowed.structural.add(0)  # "a base of zero"
     if result.tool_name == "compare_periods":
         allowed.structural.add(2)
     allowed.numbers.update(_Number(Decimal(v), "plain", False) for v in allowed.structural)
@@ -568,13 +596,13 @@ def _ranks(text: str, allowed: _Allowed, problems: list[Problem]) -> str:
 def _words(text: str, allowed: _Allowed, problems: list[Problem]) -> None:
     for found in _UNGROUNDED_WORDS.finditer(text):
         problems.append(Problem("quantity_word", found.group()))
-    for found in _NUMBER_WORD.finditer(text):
-        value, whole = _word_value(found[1], found[2])
-        if value == 2 and not found[2] and _BOTH.search(text[: found.start()]):
+    # Number words describe the result's structure only (never an amount or percentage:
+    # "forty percent" must not pass because some label or count is 40).
+    for value, words in _number_words(text):
+        if words.casefold() == "deux" and _BOTH.search(text[: text.find(words)]):
             continue  # "les deux", "tous les deux": both
-        number = _Number(Decimal(value), "plain", False)
-        if value not in allowed.structural and number not in allowed.numbers:
-            problems.append(Problem("number_word", found.group() if whole else found[1]))
+        if value not in allowed.structural:
+            problems.append(Problem("number_word", words))
 
 
 def _numbers(text: str, allowed: _Allowed, locale: str, problems: list[Problem]) -> None:
