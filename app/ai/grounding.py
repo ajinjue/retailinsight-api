@@ -73,11 +73,12 @@ _NUMBER_WORD = re.compile(
 )
 # Words that state a quantity or ratio the tools did not compute.
 _UNGROUNDED_WORDS = re.compile(
-    r"(?<!\w)(hundreds?|thousands?|millions?|billions?|trillions?|twice|thrice|doubled?|"
-    r"doubling|tripled?|tripling|quadrupled?|halved|cent|cents|milles?|milliards?|"
+    r"(?<!\w)(hundreds?|thousands?|millions?|billions?|trillions?|twice|thrice|doubled|"
+    r"doubling|tripled|tripling|quadrupled|halved|cent|cents|milles?|milliards?|"
     r"doublée?s?|triplée?s?|deux fois|trois fois)(?!\w)",
     re.IGNORECASE,
 )
+_BOTH = re.compile(r"(?<!\w)(?:les|tous|toutes|des)\s+$", re.IGNORECASE)
 _RANK = re.compile(
     r"(?:(?<![\w#])#\s?(\d{1,4})(?!\d))|(?:(?<![\w.,])(\d{1,4})(st|nd|rd|th|er|re|ère|ème|eme|e)(?!\w))",
     re.IGNORECASE,
@@ -449,6 +450,8 @@ def _words(text: str, allowed: _Allowed, problems: list[Problem]) -> None:
     for found in _UNGROUNDED_WORDS.finditer(text):
         problems.append(Problem("quantity_word", found.group()))
     for found in _NUMBER_WORD.finditer(text):
+        if _BOTH.search(text[: found.start()]) and found[1].casefold() == "deux":
+            continue  # "les deux", "tous les deux": both
         if _NUMBER_WORDS[found[1].casefold()] not in allowed.structural:
             problems.append(Problem("number_word", found.group()))
 

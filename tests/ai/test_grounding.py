@@ -266,3 +266,15 @@ def test_no_display_string_of_any_tool_is_a_false_failure(
     if result.display.date_range:
         texts.append(f"Period: {result.display.date_range}.")
     assert problems(texts, result) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Les deux périodes; tous les deux magasins.",
+        "Lignes en double et ventes en double.",
+        "A double-digit list of double entries.",
+    ],
+)
+def test_ordinary_words_that_look_like_quantities_pass(text: str) -> None:
+    assert problems([text], _stores()) == []

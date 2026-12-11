@@ -1,0 +1,304 @@
+"""The templated answer (FR-38): used when the AI explanation fails its checks twice.
+
+Same structure as an AI answer (headline, details, caveats) and the same limits, for every
+tool, in English or French by the business locale. Every number is a display string from the
+result (app/presentation/format.py), so a templated answer always passes grounding; tests run
+each tool in all four locales through the limits and the grounding check.
+
+Labels from the data (category names, column names) are used whole or not at all: a label
+too long for the word limits is replaced by a generic phrase, never cut, so a name such as
+"USB-C Cable 2m" is never shortened into a stray number.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from typing import Any
+
+from app.presentation.answer import (
+    CAVEAT_WORDS,
+    DETAIL_WORDS,
+    HEADLINE_WORDS,
+    MAX_CAVEATS,
+    StructuredAnswer,
+    count_words,
+)
+from app.presentation.format import DASH, format_count
+from app.schemas.analysis import PresentedResult
+
+LABEL_WORDS = 5
+LABEL_CHARS = 60
+
+_TEXT: Mapping[str, Mapping[str, str]] = {
+    "en": {
+        "agg.sum": "Total {column}",
+        "agg.mean": "Average {column}",
+        "agg.median": "Median {column}",
+        "agg.count": "Count of {column}",
+        "agg.count_distinct": "Number of different {column} values",
+        "agg.min": "Lowest {column}",
+        "agg.max": "Highest {column}",
+        "metric": "the metric",
+        "column": "the column",
+        "group": "the first group",
+        "period": "Period: {period}.",
+        "rows_used": "Based on {rows} rows.",
+        "empty": "No rows matched the filters and period, so there is nothing to show.",
+        "aggregate.headline": "{metric}: {value}.",
+        "group.headline": "{metric} by {dimension}: {key} comes first with {value}.",
+        "group.detail": "{groups} groups compared.",
+        "top.headline": "{metric} by {dimension}: {key} ranks first with {value}.",
+        "top.detail": "{shown} of {groups} groups shown.",
+        "series.headline": "{metric} by {grain}: average {mean}, from {min} to {max}.",
+        "series.detail": "Highest in the period starting {max_period}; lowest in the period "
+        "starting {min_period}.",
+        "compare.headline": "{metric}: {value_a} against {value_b}.",
+        "compare.detail": "Change: {change} ({pct_change}).",
+        "compare.periods": "Period of interest: {period}; base period: {base}.",
+        "correlation.headline": "Correlation between {x} and {y}: {coefficient}.",
+        "correlation.detail": "Method: {method}, over {n} rows with both values.",
+        "outlier.headline": "{flagged} unusual values found for {metric}.",
+        "outlier.detail": "Usual range: {lower} to {upper}.",
+        "missing.headline": "{columns} columns have missing values.",
+        "missing.detail": "{rows} rows checked.",
+        "duplicate.headline": "{duplicates} duplicate rows ({percent}).",
+        "duplicate.detail": "{rows} rows checked.",
+        "overview.headline": "The dataset has {rows} rows and {columns} columns.",
+        "overview.detail": "{missing} missing cells and {duplicates} duplicate rows.",
+        "overview.dates": "Dates from {start} to {end}.",
+        "grain.day": "day",
+        "grain.week": "week",
+        "grain.month": "month",
+        "grain.quarter": "quarter",
+        "warning.partial_period": "Part of the period has no data or is not finished yet.",
+        "warning.empty_period": "No data falls in the requested period.",
+        "warning.unknown_time_zone": "The business time zone was not recognised; dates use "
+        "the default zone.",
+        "warning.zero_base": "A base of zero has no percentage change.",
+        "warning.not_causation": "A correlation does not show that one causes the other.",
+        "warning.constant_values": "A column with a single value has no correlation.",
+        "warning.too_few_values": "There are too few values to flag unusual ones reliably.",
+        "warning.truncated": "Only part of a long list is shown.",
+        "warning.missing_values": "Some rows have no value in a column used here.",
+    },
+    "fr": {
+        "agg.sum": "Total de {column}",
+        "agg.mean": "Moyenne de {column}",
+        "agg.median": "Médiane de {column}",
+        "agg.count": "Nombre de valeurs de {column}",
+        "agg.count_distinct": "Nombre de valeurs différentes de {column}",
+        "agg.min": "Minimum de {column}",
+        "agg.max": "Maximum de {column}",
+        "metric": "la mesure",
+        "column": "la colonne",
+        "group": "le premier groupe",
+        "period": "Période : {period}.",
+        "rows_used": "Calculé sur {rows} lignes.",
+        "empty": "Aucune ligne ne correspond aux filtres et à la période.",
+        "aggregate.headline": "{metric} : {value}.",
+        "group.headline": "{metric} par {dimension} : {key} arrive en tête avec {value}.",
+        "group.detail": "{groups} groupes comparés.",
+        "top.headline": "{metric} par {dimension} : {key} est premier avec {value}.",
+        "top.detail": "{shown} groupes affichés sur {groups}.",
+        "series.headline": "{metric} par {grain} : moyenne {mean}, de {min} à {max}.",
+        "series.detail": "Le plus haut dans la période commençant le {max_period}; le plus bas "
+        "dans celle commençant le {min_period}.",
+        "compare.headline": "{metric} : {value_a} contre {value_b}.",
+        "compare.detail": "Variation : {change} ({pct_change}).",
+        "compare.periods": "Période étudiée : {period}; période de référence : {base}.",
+        "correlation.headline": "Corrélation entre {x} et {y} : {coefficient}.",
+        "correlation.detail": "Méthode : {method}, sur {n} lignes ayant les deux valeurs.",
+        "outlier.headline": "{flagged} valeurs inhabituelles trouvées pour {metric}.",
+        "outlier.detail": "Plage habituelle : de {lower} à {upper}.",
+        "missing.headline": "{columns} colonnes ont des valeurs manquantes.",
+        "missing.detail": "{rows} lignes vérifiées.",
+        "duplicate.headline": "{duplicates} lignes en double ({percent}).",
+        "duplicate.detail": "{rows} lignes vérifiées.",
+        "overview.headline": "Le jeu de données compte {rows} lignes et {columns} colonnes.",
+        "overview.detail": "{missing} cellules vides et {duplicates} lignes en double.",
+        "overview.dates": "Dates du {start} au {end}.",
+        "grain.day": "jour",
+        "grain.week": "semaine",
+        "grain.month": "mois",
+        "grain.quarter": "trimestre",
+        "warning.partial_period": "Une partie de la période n'a pas de données ou n'est pas "
+        "terminée.",
+        "warning.empty_period": "Aucune donnée dans la période demandée.",
+        "warning.unknown_time_zone": "Le fuseau horaire de l'entreprise est inconnu; les dates "
+        "utilisent le fuseau par défaut.",
+        "warning.zero_base": "Une base nulle n'a pas de variation en pourcentage.",
+        "warning.not_causation": "Une corrélation ne montre pas qu'une valeur cause l'autre.",
+        "warning.constant_values": "Une colonne à valeur unique n'a pas de corrélation.",
+        "warning.too_few_values": "Trop peu de valeurs pour repérer des valeurs inhabituelles.",
+        "warning.truncated": "Seule une partie d'une longue liste est affichée.",
+        "warning.missing_values": "Certaines lignes n'ont pas de valeur dans une colonne utilisée.",
+    },
+}
+
+
+class _Writer:
+    def __init__(self, result: PresentedResult) -> None:
+        self.result = result
+        self.locale = result.display.locale
+        self.lang = "fr" if self.locale.startswith("fr") else "en"
+        self.values = result.display.values
+        self.grouping = result.grouping or {}
+
+    def t(self, name: str, **fields: str) -> str:
+        return _TEXT[self.lang][name].format(**fields)
+
+    def v(self, key: str) -> str:
+        return self.values.get(key, DASH)
+
+    def label(self, text: Any, fallback: str) -> str:
+        """A label from the data, whole, or the fallback phrase if it is too long."""
+        value = str(text) if text is not None else ""
+        if not value or len(value) > LABEL_CHARS or count_words(value) > LABEL_WORDS:
+            return self.t(fallback)
+        return value
+
+    def metric(self) -> str:
+        metric = self.result.metric
+        if metric is None:
+            return self.t("metric")
+        column = self.label(metric.column, "column")
+        return self.t(f"agg.{metric.agg}", column=column)
+
+    def count(self, value: int) -> str:
+        return format_count(value, self.locale)
+
+    def first_row(self, column: str) -> str | None:
+        table = self.result.display.table
+        if table is None or not table.rows or column not in table.columns:
+            return None
+        return table.rows[0][table.columns.index(column)]
+
+    def rows_shown(self) -> int:
+        table = self.result.display.table
+        return len(table.rows) if table is not None else 0
+
+
+def _aggregate(w: _Writer) -> tuple[str, list[str]]:
+    return w.t("aggregate.headline", metric=w.metric(), value=w.v("value")), []
+
+
+def _grouped(w: _Writer, kind: str) -> tuple[str, list[str]]:
+    key = w.label(w.first_row("key"), "group")
+    value = w.first_row("value") or DASH
+    dimension = w.label(w.grouping.get("dimension"), "column")
+    headline = w.t(f"{kind}.headline", metric=w.metric(), dimension=dimension, key=key, value=value)
+    if kind == "top":
+        detail = w.t("top.detail", shown=w.count(w.rows_shown()), groups=w.v("groups"))
+    else:
+        detail = w.t("group.detail", groups=w.v("groups"))
+    return headline, [detail]
+
+
+def _series(w: _Writer) -> tuple[str, list[str]]:
+    grain = w.t(f"grain.{w.grouping.get('grain', 'month')}")
+    headline = w.t(
+        "series.headline",
+        metric=w.metric(),
+        grain=grain,
+        mean=w.v("summary.mean"),
+        min=w.v("summary.min"),
+        max=w.v("summary.max"),
+    )
+    detail = w.t(
+        "series.detail", max_period=w.v("summary.max_period"), min_period=w.v("summary.min_period")
+    )
+    return headline, [detail]
+
+
+def _compare(w: _Writer) -> tuple[str, list[str]]:
+    headline = w.t(
+        "compare.headline",
+        metric=w.metric(),
+        value_a=w.v("period_a.value"),
+        value_b=w.v("period_b.value"),
+    )
+    details = [w.t("compare.detail", change=w.v("change"), pct_change=w.v("pct_change"))]
+    kpi = w.result.display.kpi
+    if kpi is not None and kpi.period and kpi.base_period:
+        details.append(w.t("compare.periods", period=kpi.period, base=kpi.base_period))
+    return headline, details
+
+
+def _correlation(w: _Writer) -> tuple[str, list[str]]:
+    x = w.label(w.grouping.get("x"), "column")
+    y = w.label(w.grouping.get("y"), "column")
+    headline = w.t("correlation.headline", x=x, y=y, coefficient=w.v("coefficient"))
+    detail = w.t("correlation.detail", method=w.v("method"), n=w.v("n"))
+    return headline, [detail]
+
+
+def _outlier(w: _Writer) -> tuple[str, list[str]]:
+    data = w.result.data if isinstance(w.result.data, Mapping) else {}
+    flagged = w.count(len(data.get("flagged") or []))
+    headline = w.t("outlier.headline", flagged=flagged, metric=w.metric())
+    details = []
+    if w.v("bounds.lower") != DASH:
+        details.append(w.t("outlier.detail", lower=w.v("bounds.lower"), upper=w.v("bounds.upper")))
+    return headline, details
+
+
+def _missing(w: _Writer) -> tuple[str, list[str]]:
+    headline = w.t("missing.headline", columns=w.v("columns_with_missing"))
+    return headline, [w.t("missing.detail", rows=w.v("rows"))]
+
+
+def _duplicate(w: _Writer) -> tuple[str, list[str]]:
+    headline = w.t(
+        "duplicate.headline", duplicates=w.v("duplicate_rows"), percent=w.v("duplicate_pct")
+    )
+    return headline, [w.t("duplicate.detail", rows=w.v("rows"))]
+
+
+def _overview(w: _Writer) -> tuple[str, list[str]]:
+    headline = w.t("overview.headline", rows=w.v("row_count"), columns=w.v("column_count"))
+    details = [
+        w.t("overview.detail", missing=w.v("missing_cells"), duplicates=w.v("duplicate_rows"))
+    ]
+    if w.v("date_coverage.start") != DASH:
+        details.append(
+            w.t("overview.dates", start=w.v("date_coverage.start"), end=w.v("date_coverage.end"))
+        )
+    return headline, details
+
+
+_BUILDERS: Mapping[str, Callable[[_Writer], tuple[str, list[str]]]] = {
+    "aggregate_metric": _aggregate,
+    "group_by_dimension": lambda w: _grouped(w, "group"),
+    "top_bottom_n": lambda w: _grouped(w, "top"),
+    "time_series_summary": _series,
+    "compare_periods": _compare,
+    "correlation_check": _correlation,
+    "outlier_check": _outlier,
+    "missingness_report": _missing,
+    "duplicate_report": _duplicate,
+    "dataset_overview": _overview,
+}
+
+
+def _within(text: str, words: int) -> bool:
+    return count_words(text) <= words
+
+
+def templated_answer(result: PresentedResult) -> StructuredAnswer:
+    """The templated answer for a presented result (explanation_source = "template")."""
+    w = _Writer(result)
+    headline, details = _BUILDERS[result.tool_name](w)
+    if result.status == "empty":
+        details = [w.t("empty")]
+    if result.date_range is not None and result.display.date_range:
+        details.append(w.t("period", period=result.display.date_range))
+    details.append(w.t("rows_used", rows=w.count(result.row_count_used)))
+    if not _within(headline, HEADLINE_WORDS):
+        headline = w.t("aggregate.headline", metric=w.t("metric"), value=DASH)
+    details = [d for d in details if _within(d, DETAIL_WORDS)][:3]
+    codes = list(dict.fromkeys(warning.code for warning in result.warnings))
+    caveats = [w.t(f"warning.{code}") for code in codes][:MAX_CAVEATS]
+    caveats = [c for c in caveats if _within(c, CAVEAT_WORDS)]
+    return StructuredAnswer(
+        headline=headline, details=details, caveats=caveats, explanation_source="template"
+    )
