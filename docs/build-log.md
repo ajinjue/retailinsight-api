@@ -1115,3 +1115,26 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   date; fingerprints --base main unchanged). openapi.json unchanged.
 - Checks: ruff, mypy, fast suite with coverage 780 passed (91 db-marked deselected), 97.5%
   overall, app/analytics 99.4%; check_completeness ok.
+
+## 2026-12-10 - Phase 4 passed (branch docs/phase-4-passed)
+
+- Checklist (docs/phase-checklists.md, Phase 4), all passed:
+  - Display values: tests/test_format.py checks $1,234.50 (en-CA), 1 234,50 $ with no-break
+    spaces (fr-CA) and CA$1,234.50 (en-US); the parse-back property now covers every finite
+    float.
+  - Refactoring checkpoint: step 4.3, pull request #26.
+  - Tool tests and the independent answer key: green in CI on main.
+  - POST /analyze, probed through TestClient with demo_retail_clean.csv (only Storage and
+    PostgreSQL faked): top_bottom_n gives ranks 1-5 and a horizontal, sorted bar chart;
+    last_month gives 2026-10-01 to 2026-10-31 (anchor 2026-11-30, 1,172 rows); a missing
+    column, a text value for a number filter and an unknown operator are 422
+    invalid_parameters with a clear message.
+- Readiness review: not ready, 0 high/4 medium/9 low; fixed on fix/phase-4-readiness (pull
+  request #27, see the entry above). CI on main after the merge (run 48603229399): ubuntu
+  and windows green.
+- db-marked tests on dev (owner, 2026-12-10): 91 passed.
+- Tech debt: TD-009 and TD-017 fixed in this phase; TD-037 to TD-039 added; 14 items open
+  (docs/tech-debt.md), none blocking Phase 5.
+- Phase 4 pull requests: #19 (parameters and date anchoring), #22 (tools, charts, answer
+  key), #23 (format.py and the analyze endpoint), #24 and #25 (JWKS timing), #26
+  (refactoring checkpoint), #27 (readiness fixes).
