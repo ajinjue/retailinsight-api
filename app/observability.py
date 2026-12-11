@@ -185,6 +185,12 @@ def configure_logging(level: str) -> None:
     # HTTP clients log full URLs at INFO (Storage object keys, query strings): warnings only.
     for name in ("httpx", "httpx2", "httpcore", "httpcore2"):
         logging.getLogger(name).setLevel(logging.WARNING)
+    # The Anthropic SDK logs request bodies (questions, dataset metadata) at DEBUG, and
+    # ANTHROPIC_LOG=debug would turn that on: its loggers stay at WARNING whatever is set.
+    anthropic_logger = logging.getLogger("anthropic")
+    anthropic_logger.setLevel(logging.WARNING)
+    anthropic_logger.handlers = []
+    anthropic_logger.propagate = True
 
 
 def route_template(scope: Scope) -> str:

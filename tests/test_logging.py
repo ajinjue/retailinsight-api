@@ -137,3 +137,15 @@ def test_exception_passed_as_log_argument_is_reduced_to_its_type() -> None:
     assert "alice@example.com" not in formatter.format(record)
     plain = logging.LogRecord("app", logging.INFO, __file__, 1, "n=%d", (3,), None)
     assert json.loads(formatter.format(plain))["message"] == "n=3"
+
+
+def test_anthropic_sdk_debug_logs_stay_off() -> None:
+    """The SDK logs request bodies (questions) at DEBUG; ANTHROPIC_LOG must not enable it."""
+    from app.observability import configure_logging
+
+    sdk = logging.getLogger("anthropic")
+    sdk.setLevel(logging.DEBUG)  # what ANTHROPIC_LOG=debug does at import
+    configure_logging("DEBUG")
+    assert not sdk.isEnabledFor(logging.INFO)
+    assert not logging.getLogger("anthropic._base_client").isEnabledFor(logging.DEBUG)
+    assert sdk.isEnabledFor(logging.WARNING)

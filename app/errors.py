@@ -98,6 +98,22 @@ class DailyLimitError(AppError):
     message = "You've reached today's limit. It resets at midnight UTC."
 
 
+class LlmBusyError(AppError):
+    """Anthropic rate limit or overload after the SDK's retries (carries retry_after)."""
+
+    status_code = 503
+    code = "llm_busy"
+    message = "The AI analyst is busy right now. Your question is saved; please try again soon."
+
+
+class LlmUnavailableError(AppError):
+    """Anthropic outage, timeout, connection failure or a request the API refused."""
+
+    status_code = 503
+    code = "llm_unavailable"
+    message = "The AI analyst is temporarily unavailable. Please try again shortly."
+
+
 def error_response(
     status_code: int,
     code: ErrorCode,
