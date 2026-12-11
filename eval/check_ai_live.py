@@ -164,7 +164,7 @@ def run() -> int:
     answer, reason = check_draft(explanation.text(), presented)
     if answer is None:
         _out(f"The draft failed its checks ({reason}); the app would regenerate once.")
-        _out(f"Raw draft: {explanation.text()[:1500]}")
+        _out(f"Raw draft: {explanation.text()[:1500]!r}")
         return 1
     _out("Answer (sanitised, within the limits, grounded):")
     _out(json.dumps(answer.model_dump(), indent=2, ensure_ascii=False))

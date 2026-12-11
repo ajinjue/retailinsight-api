@@ -24,6 +24,7 @@ from app.presentation.answer import (
     count_words,
 )
 from app.presentation.format import DASH, format_count
+from app.presentation.sanitize import sanitize_text
 from app.schemas.analysis import PresentedResult
 
 LABEL_WORDS = 5
@@ -151,8 +152,12 @@ class _Writer:
         return self.values.get(key, DASH)
 
     def label(self, text: Any, fallback: str) -> str:
-        """A label from the data, whole, or the fallback phrase if it is too long."""
-        value = str(text) if text is not None else ""
+        """A label from the data, whole, or the fallback phrase if it is too long.
+
+        Data labels are cleaned like AI text (bidi overrides, zero-width characters, markup)
+        before they are measured, so a category name cannot reorder the sentence around it.
+        """
+        value = sanitize_text(str(text), max_chars=LABEL_CHARS + 1) if text is not None else ""
         if not value or len(value) > LABEL_CHARS or count_words(value) > LABEL_WORDS:
             return self.t(fallback)
         return value

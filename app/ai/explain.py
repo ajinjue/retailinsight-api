@@ -33,7 +33,7 @@ from app.presentation.answer import (
     StructuredAnswer,
     draft_schema,
 )
-from app.presentation.sanitize import sanitize_list, sanitize_text
+from app.presentation.sanitize import INPUT_FACTOR, sanitize_list, sanitize_text
 from app.presentation.templates import templated_answer
 from app.schemas.analysis import PresentedResult
 
@@ -60,6 +60,12 @@ def check_draft(text: str, result: PresentedResult) -> tuple[StructuredAnswer | 
     # explains a number in the details.
     if len(draft.details) > MAX_DETAILS or len(draft.caveats) > MAX_CAVEATS:
         return None, "too_many_items"
+    # Far over any limit: refused before any pattern runs on it.
+    items = [*draft.details, *draft.caveats]
+    if len(draft.headline) > HEADLINE_CHARS * INPUT_FACTOR or any(
+        len(item) > ITEM_CHARS * INPUT_FACTOR for item in items
+    ):
+        return None, "limits"
     try:
         answer = StructuredAnswer(
             headline=sanitize_text(draft.headline, max_chars=HEADLINE_CHARS),

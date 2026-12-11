@@ -101,3 +101,16 @@ def test_long_or_numbered_labels_are_used_whole_or_replaced_never_cut() -> None:
             assert expected in answer.headline
         else:
             assert "USB-C Cable 2m" in answer.headline
+
+
+def test_labels_are_cleaned_of_bidi_and_zero_width_characters() -> None:
+    csv = "day,product,sales\n2026-01-05,Mug\u202e\u200bgum,12.50\n"
+    ctx = from_csv(csv, roles={"sales": "revenue", "day": "date", "product": "product"})
+    result = present(
+        call("top_bottom_n", ctx, metric={"column": "sales", "agg": "sum"}, dimension="product"),
+        "en-CA",
+        "CAD",
+    )
+    answer = templated_answer(result)
+    assert "\u202e" not in answer.headline and "\u200b" not in answer.headline
+    assert "Muggum" in answer.headline

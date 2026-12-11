@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -147,3 +149,23 @@ def test_output_never_contains_tags_or_hidden_characters(text: str) -> None:
 @pytest.mark.parametrize("brk", ["\u2028", "\u2029", "\u0085", "\u000b", "\u000c"])
 def test_line_breaks_of_any_kind_never_join_numbers(brk: str) -> None:
     assert sanitize_text(f"1{brk}2 and a{brk}b") == "1 2 and a b"
+
+
+# ----- security review 2026-12-11 (M4, L4) -----
+
+
+@pytest.mark.parametrize("payload", ["[" * 50_000, "![" * 25_000, "<!--" * 12_500, "[a](" * 12_500])
+def test_pathological_markup_is_handled_in_linear_time(payload: str) -> None:
+    started = time.perf_counter()
+    out = sanitize_text(payload, max_chars=400)
+    assert time.perf_counter() - started < 1.0
+    assert len(out) <= 401
+
+
+@pytest.mark.parametrize("selector", ["️", "︀", "\U000e0100", "\U000e0041"])
+def test_variation_selectors_and_tag_characters_are_stripped(selector: str) -> None:
+    assert sanitize_text(f"Sa{selector}les") == "Sales"
+
+
+def test_emphasis_marks_do_not_join_numbers() -> None:
+    assert sanitize_text("1**2**3") == "1 2 3"

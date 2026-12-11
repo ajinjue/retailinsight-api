@@ -149,3 +149,17 @@ def test_anthropic_sdk_debug_logs_stay_off() -> None:
     assert not sdk.isEnabledFor(logging.INFO)
     assert not logging.getLogger("anthropic._base_client").isEnabledFor(logging.DEBUG)
     assert sdk.isEnabledFor(logging.WARNING)
+
+
+def test_the_sdks_basic_config_handler_is_removed() -> None:
+    """ANTHROPIC_LOG makes the SDK add a plain stderr handler to the root logger."""
+    from app.observability import configure_logging
+
+    root = logging.getLogger()
+    stray = logging.StreamHandler(sys.stderr)
+    root.addHandler(stray)
+    try:
+        configure_logging("INFO")
+        assert stray not in root.handlers
+    finally:
+        root.removeHandler(stray)

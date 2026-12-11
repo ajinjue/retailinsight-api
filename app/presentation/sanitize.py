@@ -10,8 +10,12 @@ What must not change: numbers as format.py writes them, including the no-break s
 and narrow no-break space (U+202F) that French-Canadian formats use, signs, %, currency
 symbols, and ordinary punctuation. A lone "<" or ">" in a comparison ("sales < $500") stays.
 
-Removing markup can never join two numbers: every removed span is replaced by a space, and
-grounding runs on the sanitised text, so it checks exactly what the user sees.
+Removed markup is replaced by a space, so it cannot join two numbers. Removed invisible
+characters (zero-width, bidi, variation selectors) are not: "1<zero-width>2" reads as "12" on
+screen already. Grounding runs on the sanitised text, so it checks exactly what the user sees.
+
+Input longer than INPUT_FACTOR x max_chars is cut before any pattern runs, so pathological
+input (tens of thousands of "[" or "<!--") costs linear time; the output is capped anyway.
 """
 
 from __future__ import annotations
@@ -28,13 +32,17 @@ _KEPT_SPACES = frozenset({"\u00a0", "\u202f"})
 
 # Named or numeric entities that end with ";" (so "R&D" and "AT&T" stay as they are).
 _ENTITY = re.compile(r"&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});")
-_HTML_COMMENT = re.compile(r"<!--.*?(?:-->|$)", re.DOTALL)
+INPUT_FACTOR = 4
+_HTML_COMMENT = re.compile(r"<!--(?:(?!-->).){0,4000}(?:-->|$)", re.DOTALL)
 # A tag: "<" followed by a letter, "/", "!" or "?" and anything up to ">" (or the end, for
 # an unclosed tag). "<5" and "a < b" are not tags.
 _HTML_TAG = re.compile(r"<[A-Za-z/!?][^<>]*(?:>|$)")
-_MD_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
-_MD_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
-_MD_REF_LINK = re.compile(r"\[([^\]]*)\]\[[^\]]*\]")
+# Bounded spans: a "[" without its "]" is given up on quickly instead of scanning to the end.
+_MD_IMAGE = re.compile(r"!\[[^\[\]]{0,500}\]\([^()]{0,2000}\)")
+_MD_LINK = re.compile(r"\[([^\[\]]{0,500})\]\([^()]{0,2000}\)")
+_MD_REF_LINK = re.compile(r"\[([^\[\]]{0,500})\]\[[^\[\]]{0,200}\]")
+# Variation selectors and their supplement: invisible, a known way to hide text.
+_SELECTORS = ((0xFE00, 0xFE0F), (0xE0100, 0xE01EF))
 _MD_REF_DEF = re.compile(r"^[ \t]*\[[^\]]+\]:[ \t]*\S+.*$", re.MULTILINE)
 _URL = re.compile(
     r"(?:\b(?:https?|ftp|file|javascript|data|vbscript|mailto|tel):|\bwww\.|(?<![\w.])//[\w-])"
@@ -53,12 +61,22 @@ _MAX_ROUNDS = 5  # nested payloads such as "<scr<script>ipt>" unwrap one level p
 _BREAKS = frozenset("\n\r\t\x0b\x0c\x85\u2028\u2029")
 
 
+def is_hidden(ch: str) -> bool:
+    """Control, format, private-use, unassigned or separator characters, and variation
+    selectors (the number separators U+00A0 and U+202F are kept)."""
+    if ch in _KEPT_SPACES:
+        return False
+    if unicodedata.category(ch) in _HIDDEN:
+        return True
+    return any(low <= ord(ch) <= high for low, high in _SELECTORS)
+
+
 def _visible(text: str) -> str:
     out = []
     for ch in text:
         if ch in _BREAKS:
             out.append(" ")
-        elif ch in _KEPT_SPACES or unicodedata.category(ch) not in _HIDDEN:
+        elif not is_hidden(ch):
             out.append(ch)
     return "".join(out)
 
@@ -77,7 +95,7 @@ def _strip_markup(text: str) -> str:
     text = _MD_LINK.sub(r" \1 ", text)
     text = _MD_REF_LINK.sub(r" \1 ", text)
     text = _URL.sub(" ", text)
-    return _MD_MARKS.sub("", text)
+    return _MD_MARKS.sub(" ", text)
 
 
 def _cap(text: str, max_chars: int) -> str:
@@ -92,6 +110,7 @@ def _cap(text: str, max_chars: int) -> str:
 
 def sanitize_text(text: str, *, max_chars: int = 600) -> str:
     """The text as safe, single-line plain text of at most max_chars characters."""
+    text = text[: max_chars * INPUT_FACTOR]
     previous = None
     rounds = 0
     while previous != text and rounds < _MAX_ROUNDS:

@@ -224,3 +224,18 @@ def test_the_routing_prompt_names_every_tag_it_wraps() -> None:
     for tag in TAGS[:4]:
         assert f"<{tag}>" in prompt
     assert "<result>" in load_prompt("explanation_system.md")
+
+
+def test_column_names_lose_hidden_characters_but_are_never_shortened() -> None:
+    name = "sales\ufe0f\ue000" + "x" * 95
+    sent = payload(routing_context(routing(columns=[column(name)])), "dataset")["columns"]
+    assert sent[0]["name"] == "sales" + "x" * 95
+
+
+def test_an_oversized_context_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    columns = [column(f"{i:03d}" + "<" * 97, position=i) for i in range(100)]
+    with caplog.at_level("WARNING"):
+        text = routing_context(routing(columns=columns))
+    assert len(text) > MAX_CONTEXT_CHARS
+    assert "routing context over its cap" in caplog.text
+    assert "<<" not in text  # still escaped

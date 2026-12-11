@@ -22,8 +22,8 @@ model is checked against exactly the display strings it was shown.
 from __future__ import annotations
 
 import json
+import logging
 import re
-import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -32,8 +32,11 @@ from typing import Any, Literal
 
 from app.analytics.contract import ToolWarning
 from app.presentation.format import format_count, format_date, format_period
+from app.presentation.sanitize import is_hidden
 from app.schemas.analysis import PresentedResult
 from app.schemas.datasets import DatasetColumn
+
+logger = logging.getLogger(__name__)
 
 PROMPTS = Path(__file__).resolve().parent / "prompts"
 
@@ -52,7 +55,6 @@ QUESTION = 1000
 RESULT_TEXT = 200  # a category or other text value inside the result
 MAX_CONTEXT_CHARS = 24_000  # the routing context as a whole; samples go first, then the rest
 
-_HIDDEN = frozenset({"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"})
 _RUNS_OF_SPACES = re.compile(" {2,}")
 # Line and paragraph breaks of any kind become spaces, so words (and digits) never join.
 _BREAKS = frozenset("\n\r\t\x0b\x0c\x85\u2028\u2029")
@@ -67,14 +69,16 @@ def load_prompt(name: str) -> str:
 
 def clean(value: Any, limit: int) -> str:
     """Untrusted text: visible characters only (newlines become spaces), at most limit."""
-    text = str(value)
-    visible = "".join(
-        " " if ch in _BREAKS else ch
-        for ch in text
-        if unicodedata.category(ch) not in _HIDDEN or ch in _BREAKS
-    )
-    visible = _RUNS_OF_SPACES.sub(" ", visible).strip()  # no-break spaces are kept
+    visible = _RUNS_OF_SPACES.sub(" ", visible_text(value)).strip()  # no-break spaces kept
     return visible if len(visible) <= limit else visible[: limit - 1].rstrip() + "…"
+
+
+def visible_text(value: Any) -> str:
+    """value without hidden characters (sanitize.is_hidden); breaks become spaces. Never
+    shortened, so it also suits column names, which tools must match exactly."""
+    return "".join(
+        " " if ch in _BREAKS else ch for ch in str(value) if ch in _BREAKS or not is_hidden(ch)
+    )
 
 
 def data_tag(name: str, payload: Any) -> str:
@@ -158,7 +162,7 @@ def _column(
 ) -> dict[str, Any]:
     role, status = _role(column)
     out: dict[str, Any] = {
-        "name": column.column_name,
+        "name": visible_text(column.column_name),
         "type": column.inferred_type,
         "role": role,
         "role_status": status,
@@ -224,7 +228,10 @@ def routing_context(inp: RoutingInput) -> str:
             )
         )
         if len(text) <= MAX_CONTEXT_CHARS:
-            break
+            return text
+    # Still over the cap with only names, types and roles left (escaping makes "<" six
+    # characters): sent anyway, since the columns are needed, and logged (size only).
+    logger.warning("routing context over its cap", extra={"fields": {"chars": len(text)}})
     return text
 
 

@@ -191,6 +191,12 @@ def configure_logging(level: str) -> None:
     anthropic_logger.setLevel(logging.WARNING)
     anthropic_logger.handlers = []
     anthropic_logger.propagate = True
+    # With ANTHROPIC_LOG set, the SDK calls logging.basicConfig() on import, which adds a
+    # plain stderr handler to the root logger (unscrubbed, no request id): removed here.
+    # Only exact StreamHandlers on stderr go, so test-capture handlers are kept.
+    for other in list(root.handlers):
+        if type(other) is logging.StreamHandler and other.stream is sys.stderr:
+            root.removeHandler(other)
 
 
 def route_template(scope: Scope) -> str:

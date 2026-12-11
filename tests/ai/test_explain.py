@@ -113,3 +113,10 @@ def test_claude_unavailable_gives_the_template_without_more_calls() -> None:
     assert explained.answer.explanation_source == "template"
     assert explained.failures == ["llm_unavailable"]
     assert len(api.requests) == 3  # the SDK's own retries only, no regeneration
+
+
+def test_a_huge_field_is_refused_before_sanitising() -> None:
+    api = FakeApi([reply(draft(headline="[" * 5000)), reply(draft())])
+    explained = explain_result(api.client(), QUESTION, result())
+    assert explained.failures == ["limits"]
+    assert explained.answer.explanation_source == "ai"

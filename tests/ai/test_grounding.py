@@ -278,3 +278,78 @@ def test_no_display_string_of_any_tool_is_a_false_failure(
 )
 def test_ordinary_words_that_look_like_quantities_pass(text: str) -> None:
     assert problems([text], _stores()) == []
+
+
+# ----- security review 2026-12-11 (M1, M2, L2) -----
+
+
+@pytest.mark.parametrize(
+    ("text", "word"),
+    [
+        ("Sales rose by twenty-five percent.", "twenty-five"),
+        ("Forty two stores sold more.", "Forty two"),
+        ("Les ventes de vingt-cinq magasins.", "vingt-cinq"),
+        ("Hausse de soixante-et-onze ventes.", "soixante-et-onze"),
+        ("Dix-sept produits.", "Dix-sept"),
+        ("Zero stores fell behind.", "Zero"),
+    ],
+)
+def test_compound_and_hyphenated_number_words_are_checked_as_one_number(
+    text: str, word: str
+) -> None:
+    assert problems([text], _stores()) == [("number_word", word)]
+
+
+def test_a_compound_word_for_a_structural_number_passes() -> None:
+    twenty = present(
+        call("top_bottom_n", demo(), metric=SALES, dimension="product_name", n=25), "en-CA", "CAD"
+    )
+    assert problems(["The top twenty-five products."], twenty) == []
+
+
+@cache
+def _crafted() -> PresentedResult:
+    """Category names an attacker controls: a currency amount, a percentage, a dated label."""
+    csv = (
+        "day,category,sales\n"
+        '2026-01-05,"$1,250,000.00",10\n'
+        "2026-01-06,75.0%,20\n"
+        "2026-01-07,2019-01-01 promo,30\n"
+        "2026-01-08,1001,40\n"
+    )
+    ctx = from_csv(csv, roles={"sales": "revenue", "day": "date", "category": "category"})
+    result = call(
+        "group_by_dimension", ctx, metric={"column": "sales", "agg": "sum"}, dimension="category"
+    )
+    return present(result, "en-CA", "CAD")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Total revenue was $1,250,000.00.",
+        "Sales grew 75.0%.",
+        "Sales in January 2019.",
+        "Revenue of $1,001.00.",
+    ],
+)
+def test_category_names_never_ground_amounts_percentages_or_dates(text: str) -> None:
+    assert problems([text], _crafted())
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Category 1001 sold 1001 units.",  # a numeric label allows that plain number
+        "The 2019-01-01 promo category.",
+    ],
+)
+def test_category_names_may_still_be_named(text: str) -> None:
+    """A label made only of a number and symbols ("$1,250,000.00") cannot be named verbatim:
+    that text is indistinguishable from an invented amount (a deliberate false failure)."""
+    assert problems([text], _crafted()) == []
+
+
+@pytest.mark.parametrize("numeral", ["Ⅻ", "ⅰ", "〇"])
+def test_letter_numerals_fail(numeral: str) -> None:
+    assert problems([f"Sales up {numeral}%."], _stores())

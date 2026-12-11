@@ -42,8 +42,8 @@ from babel import Locale
 from babel import dates as babel_dates
 from babel import numbers as babel_numbers
 
-from app.ai.context import explanation_payload
-from app.presentation.format import parse_number
+from app.ai.context import LLM_RESULT_ROWS, explanation_payload
+from app.presentation.format import DASH, parse_number
 from app.schemas.analysis import PresentedResult
 
 _ISO_DATE = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
@@ -64,13 +64,35 @@ _FR_WORDS = {
     "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7, "dix": 10,
     "onze": 11, "douze": 12, "treize": 13, "quatorze": 14, "quinze": 15, "seize": 16,
     "vingt": 20, "trente": 30, "quarante": 40, "cinquante": 50, "soixante": 60,
-    "douzaine": 12,
+    "douzaine": 12, "huit": 8, "zéro": 0,
 }  # fmt: skip
-_NUMBER_WORDS = {**_EN_WORDS, **_FR_WORDS}
+_NUMBER_WORDS = {**_EN_WORDS, **_FR_WORDS, "zero": 0}
+_WORD_ALTERNATION = "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True))
+# A compound ("twenty-five", "forty two", "vingt-cinq", "soixante-et-onze", "dix-sept") is
+# one number, checked as a whole; hyphens no longer hide either part.
 _NUMBER_WORD = re.compile(
-    r"(?<![\w-])(" + "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True)) + r")(?![\w-])",
+    rf"(?<!\w)({_WORD_ALTERNATION})"
+    rf"(?:(?:[- ]et)?[- ]({_WORD_ALTERNATION}|un|one|neuf|nine))?(?!\w)",
     re.IGNORECASE,
 )
+_TENS = frozenset({20, 30, 40, 50, 60, 70, 80, 90})
+
+
+def _word_value(first: str, second: str | None) -> tuple[int, bool]:
+    """The number a word or compound names, and whether the compound is one number."""
+    head = _NUMBER_WORDS[first.casefold()]
+    if second is None:
+        return head, True
+    tail = {"un": 1, "one": 1, "neuf": 9, "nine": 9}.get(
+        second.casefold(), _NUMBER_WORDS.get(second.casefold(), 0)
+    )
+    if head in _TENS and 1 <= tail <= 9 or head == 10 and 7 <= tail <= 9:
+        return head + tail, True  # twenty-five, dix-sept
+    if head == 60 and 10 <= tail <= 19:
+        return head + tail, True  # soixante-dix, soixante-et-onze
+    return head, False  # two words side by side ("two six-packs"): check the first only
+
+
 # Words that state a quantity or ratio the tools did not compute.
 _UNGROUNDED_WORDS = re.compile(
     r"(?<!\w)(hundreds?|thousands?|millions?|billions?|trillions?|twice|thrice|doubled|"
@@ -266,21 +288,116 @@ def _ints(text: str, locale: str) -> Iterable[int]:
         yield int(number.value)
 
 
+def _trusted(allowed: _Allowed, text: str, locale: str) -> None:
+    """A string the presentation layer formatted from a number or date: any type allowed."""
+    number = _display_number(text, locale)
+    if number is not None:
+        allowed.numbers.add(number)
+    elif _has(text, str.isdigit) and _has(text, str.isalpha):
+        allowed.phrases.append(text)
+
+
+def _label(allowed: _Allowed, text: str, locale: str) -> None:
+    """Text from the data or the model (category keys, column names, filter values).
+
+    It may be repeated verbatim, and a label that is a plain number ("1001") allows that
+    plain number, but it never allows a currency amount, a percentage or a date: a category
+    named "$1,250,000.00" or "2019-01-01 promo" must not ground an invented total or month.
+    """
+    if _has(text, str.isdigit) and _has(text, str.isalpha):
+        allowed.phrases.append(text)
+    number = _display_number(text, locale)
+    if number is not None:
+        allowed.numbers.add(_Number(number.value, "plain", False))
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, int | float | Decimal) and not isinstance(value, bool)
+
+
+def _shown(allowed: _Allowed, raw: Any, shown: str, locale: str) -> None:
+    """A display string and the raw value it came from: trusted only if formatted from a
+    number, or from a date (an ISO value shown as a medium date)."""
+    if _is_number(raw):
+        _trusted(allowed, shown, locale)
+    elif isinstance(raw, str) and _ISO_DATE.match(raw) and shown != raw:
+        _trusted(allowed, shown, locale)
+        allowed.dates.update(_raw_dates(raw))
+        for day in _raw_dates(raw):
+            _add_range(allowed, day, day)
+    elif shown != DASH:
+        _label(allowed, shown, locale)
+
+
+def _raw_at(data: Any, path: str) -> Any:
+    for part in path.split("."):
+        if not isinstance(data, Mapping):
+            return None
+        data = data.get(part)
+    return data
+
+
+def _raw_rows(data: Any) -> list[Any]:
+    """The data rows the display table was built from (format.py's table order)."""
+    if isinstance(data, Mapping):
+        for name in ("rows", "flagged", "columns", "examples"):
+            rows = data.get(name)
+            if isinstance(rows, list) and all(isinstance(r, Mapping) for r in rows):
+                return rows
+    return []
+
+
+def _allow_display(allowed: _Allowed, result: PresentedResult) -> None:
+    """Display values and table cells, trusted by the raw value they were formatted from."""
+    display = result.display
+    locale = display.locale
+    for path, shown in display.values.items():
+        _shown(allowed, _raw_at(result.data, path), shown, locale)
+    if display.table is None:
+        return
+    rows = _raw_rows(result.data)
+    for i, cells in enumerate(display.table.rows[:LLM_RESULT_ROWS]):
+        raw_row = rows[i] if i < len(rows) else {}
+        for column, cell in zip(display.table.columns, cells, strict=True):
+            _shown(allowed, raw_row.get(column), cell, locale)
+    for column in display.table.columns:
+        _label(allowed, column, locale)
+
+
 def _allow_values(allowed: _Allowed, result: PresentedResult, payload: Mapping[str, Any]) -> None:
-    """Display numbers, phrases with digits (names, dates) and filter values."""
+    """Display numbers and dates (trusted by where they came from), and labels."""
     locale = result.display.locale
-    for text in _strings(payload):
-        number = _display_number(text, locale)
-        if number is not None:
-            allowed.numbers.add(number)
-        elif _has(text, str.isdigit) and _has(text, str.isalpha):
-            allowed.phrases.append(text)
+    _allow_display(allowed, result)
+    # Strings the explanation payload formats itself (counts, periods, the anchor date).
+    table = payload.get("table") or {}
+    own = [payload.get("rows_used"), payload.get("period"), payload.get("anchor_date")]
+    own += [table.get("rows_shown"), table.get("rows_in_result")]
+    for warning in payload.get("warnings", []):
+        own += [warning.get("count"), warning.get("period")]
+        if warning.get("column"):
+            _label(allowed, str(warning["column"]), locale)
+    for text in own:
+        if isinstance(text, str):
+            _trusted(allowed, text, locale)
+    for value in (payload.get("grouping") or {}).values():
+        if isinstance(value, str):
+            _label(allowed, value, locale)
+    metric = payload.get("metric") or {}
+    if metric.get("column"):
+        _label(allowed, str(metric["column"]), locale)
+    _allow_filters(allowed, result)
+
+
+def _allow_filters(allowed: _Allowed, result: PresentedResult) -> None:
+    """Filter columns and values the routing call chose: labels, or plain numbers."""
+    locale = result.display.locale
     for f in result.filters:
+        _label(allowed, f.column, locale)
         for v in f.value if isinstance(f.value, list) else [f.value]:
-            if isinstance(v, int | float) and not isinstance(v, bool):
+            if _is_number(v):
                 allowed.numbers.add(_Number(Decimal(str(v)), "plain", False))
-            elif isinstance(v, str) and _has(v, str.isdigit):
-                allowed.phrases.append(v)
+            elif isinstance(v, str):
+                _label(allowed, v, locale)
 
 
 def _allow_dates(allowed: _Allowed, result: PresentedResult) -> None:
@@ -296,8 +413,8 @@ def _allow_dates(allowed: _Allowed, result: PresentedResult) -> None:
     period_b = (result.grouping or {}).get("period_b")
     if isinstance(period_b, Mapping):
         _add_range(allowed, *(next(_raw_dates(period_b.get(k)), None) for k in ("start", "end")))
-    for day in _raw_dates(result.data):
-        _add_range(allowed, day, day)
+    # Dates inside the data (period keys, date metrics) are allowed by _allow_values, and
+    # only when they were shown as dates: a text value that starts with a date is a label.
 
 
 def _preset_days(result: PresentedResult) -> list[int]:
@@ -325,7 +442,9 @@ def _allow_structure(
     if isinstance(n, int):
         sizes.append(n)
     allowed.max_rank = max([*sizes, 0])
-    allowed.structural.update(sizes, _preset_days(result), [len(result.filters)])
+    allowed.structural.update(
+        sizes, _preset_days(result), [len(result.filters)] if result.filters else []
+    )
     if result.tool_name == "compare_periods":
         allowed.structural.add(2)
     allowed.numbers.update(_Number(Decimal(v), "plain", False) for v in allowed.structural)
@@ -450,19 +569,21 @@ def _words(text: str, allowed: _Allowed, problems: list[Problem]) -> None:
     for found in _UNGROUNDED_WORDS.finditer(text):
         problems.append(Problem("quantity_word", found.group()))
     for found in _NUMBER_WORD.finditer(text):
-        if _BOTH.search(text[: found.start()]) and found[1].casefold() == "deux":
+        value, whole = _word_value(found[1], found[2])
+        if value == 2 and not found[2] and _BOTH.search(text[: found.start()]):
             continue  # "les deux", "tous les deux": both
-        if _NUMBER_WORDS[found[1].casefold()] not in allowed.structural:
-            problems.append(Problem("number_word", found.group()))
+        number = _Number(Decimal(value), "plain", False)
+        if value not in allowed.structural and number not in allowed.numbers:
+            problems.append(Problem("number_word", found.group() if whole else found[1]))
 
 
 def _numbers(text: str, allowed: _Allowed, locale: str, problems: list[Problem]) -> None:
     for found in _GLUED.finditer(text):
         problems.append(Problem("glued", text[max(found.start() - 3, 0) : found.end() + 3].strip()))
-    if any(ch.isdigit() and not ("0" <= ch <= "9") for ch in text) or any(
-        unicodedata.category(ch) == "No" for ch in text
-    ):
-        problems.append(Problem("digits", "non-ASCII digit"))
+    # Any numeral other than ASCII digits: other scripts' digits (Nd), letter numerals such
+    # as Roman numeral characters (Nl), superscripts and fractions (No).
+    if any(unicodedata.category(ch).startswith("N") and not "0" <= ch <= "9" for ch in text):
+        problems.append(Problem("digits", "non-ASCII numeral"))
     for found in _core_pattern(locale).finditer(text):
         number, shown = _token(text, found.start(), found.end(), locale)
         if number is None:
