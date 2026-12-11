@@ -142,3 +142,8 @@ def test_output_never_contains_tags_or_hidden_characters(text: str) -> None:
     assert not any(ch in out for ch in ("\u0000", "\u200b", "\u202e", "\u2028", "\ufeff"))
     lowered = out.lower()
     assert "<script" not in lowered and "javascript:" not in lowered and "http://" not in lowered
+
+
+@pytest.mark.parametrize("brk", ["\u2028", "\u2029", "\u0085", "\u000b", "\u000c"])
+def test_line_breaks_of_any_kind_never_join_numbers(brk: str) -> None:
+    assert sanitize_text(f"1{brk}2 and a{brk}b") == "1 2 and a b"

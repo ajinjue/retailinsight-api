@@ -49,12 +49,14 @@ _MD_HEADING = re.compile(r"^\s{0,3}#{1,6}\s+", re.MULTILINE)
 _MD_QUOTE_OR_BULLET = re.compile(r"^[ \t]*(?:>+[ \t]*|[-*+][ \t]+(?=\D))", re.MULTILINE)
 _SPACES = re.compile(r"[^\S\u00a0\u202f]+")  # whitespace except the kept number separators
 _MAX_ROUNDS = 5  # nested payloads such as "<scr<script>ipt>" unwrap one level per round
+# Line and paragraph breaks of any kind become spaces, so words (and digits) never join.
+_BREAKS = frozenset("\n\r\t\x0b\x0c\x85\u2028\u2029")
 
 
 def _visible(text: str) -> str:
     out = []
     for ch in text:
-        if ch in "\n\r\t":
+        if ch in _BREAKS:
             out.append(" ")
         elif ch in _KEPT_SPACES or unicodedata.category(ch) not in _HIDDEN:
             out.append(ch)
