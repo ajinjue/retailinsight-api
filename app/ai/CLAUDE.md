@@ -21,6 +21,7 @@
 - Tests use the recorded mock client. Real API calls happen only through eval/run_eval.py
   --live,
   with the owner's permission.
+- eval/check_ai_live.py --live is the other real-call script; only the owner runs it.
 - The explanation call uses structured outputs (headline, details, caveats); see
   app/presentation/CLAUDE.md for
   limits, sanitising, grounding against display strings and the templated fallback.

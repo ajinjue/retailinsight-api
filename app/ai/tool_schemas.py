@@ -27,6 +27,7 @@ the prompt cache and the API's compiled grammar, are the same for every request.
 from __future__ import annotations
 
 import json
+from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -58,21 +59,24 @@ def _wire_error(path: str, problem: str) -> ParameterError:
 
 
 @dataclass(frozen=True)
-class _Node:
+class _Node(ABC):
     description: str
 
+    @abstractmethod
     def schema(self) -> dict[str, Any]:
-        raise NotImplementedError
+        """The wire JSON schema of this node."""
 
+    @abstractmethod
     def empty(self) -> Any:
         """The wire value meaning "not used" when this node is optional."""
-        raise NotImplementedError
 
+    @abstractmethod
     def encode(self, value: Any) -> Any:
-        raise NotImplementedError
+        """The wire form of a canonical value."""
 
+    @abstractmethod
     def decode(self, wire: Any, path: str) -> Any:
-        raise NotImplementedError
+        """The canonical value of a wire value (ParameterError naming path if malformed)."""
 
     def is_empty(self, wire: Any) -> bool:
         """Whether wire is this node's "not used" value (choices compared without case)."""

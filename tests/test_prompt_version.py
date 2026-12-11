@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -49,3 +50,36 @@ def test_hashes_ignore_line_endings_of_the_prompt_files(
     monkeypatch.setattr(prompt_version, "PROMPTS", tmp_path)
     assert b"\r\n" in next(tmp_path.glob("*.md")).read_bytes()
     assert current_hashes() == before
+
+
+def test_write_records_a_new_version_and_refuses_to_overwrite_a_changed_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from app.ai import prompt_version
+
+    target = tmp_path / "prompt_versions.json"
+    monkeypatch.setattr(prompt_version, "VERSIONS_FILE", target)
+    monkeypatch.setattr("sys.argv", ["prompt_version", "--write"])
+    assert prompt_version.main() == 0
+    version = Settings.model_fields["prompt_version"].default
+    assert prompt_version.recorded() == {version: current_hashes()}
+    assert target.read_bytes().endswith(b"}\n")
+    # Same hashes again: fine. Different recorded hashes: refused, file unchanged.
+    assert prompt_version.main() == 0
+    stale = {version: {"prompts": "old", "schemas": "old"}}
+    target.write_text(json.dumps(stale) + "\n", encoding="utf-8")
+    assert prompt_version.main() == 1
+    assert "bump it first" in capsys.readouterr().err
+    assert prompt_version.recorded()[version]["prompts"] == "old"
+
+
+def test_without_write_it_only_prints_the_hashes(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from app.ai import prompt_version
+
+    monkeypatch.setattr("sys.argv", ["prompt_version"])
+    before = VERSIONS_FILE.read_bytes()
+    assert prompt_version.main() == 0
+    assert current_hashes()["prompts"] in capsys.readouterr().out
+    assert VERSIONS_FILE.read_bytes() == before
