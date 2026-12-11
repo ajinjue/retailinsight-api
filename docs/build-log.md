@@ -1203,10 +1203,16 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
     only, and compounds are never split; template labels are replaced, not shortened;
     column names are sent exactly as stored (TD-045); the SDK is imported before logging
     is configured. L4 is recorded in TD-040.
-  - Open for the owner (TD-044, M3 and M5): the paid-run ask rules match by prefix and
-    the local "Bash(uv run *)" allow rule lets variants through; block_secrets does not
-    cover the PowerShell tool. These are hook and permission changes, so they were not
-    made on the reviewer's finding.
+  - Round 3: 0 high, 2 medium (M3 and M5 again), 2 low. Fixed: "nine" on its own is checked
+    again; the SDK is imported before the HTTP-client loggers are reset, so ANTHROPIC_LOG
+    cannot turn on httpx2 request logging.
+  - M3 and M5 (TD-044) were first held for the owner as hook and permission changes; the
+    owner then asked for every high and medium finding to be fixed on this branch: the
+    paid-run ask rules matched by prefix, so variants fell through to the local
+    "Bash(uv run *)" allow rule (now .claude/hooks/guard_paid_runs.py asks for any command
+    that runs a paid script with --live or calls the API inline, in Bash and PowerShell);
+    block_secrets did not cover the PowerShell tool (now it does, including $env: keys and
+    the env: drive). tests/test_hooks.py. Final state: 0 high, 0 medium open.
   - Owed to step 5.1b: usage caps checked before any LLM call, and sanitising of the
     ask_clarification and report_unsupported text where they are returned.
 - Workspace lesson: the Write tool turns "\uXXXX" escapes in file content into the

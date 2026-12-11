@@ -179,7 +179,8 @@ def test_anthropic_log_debug_cannot_turn_sdk_logging_on() -> None:
             "configure_logging('DEBUG')",
             "import anthropic",
             "root = logging.getLogger()",
-            "print(logging.getLogger('anthropic').isEnabledFor(logging.INFO), len(root.handlers))",
+            "print(logging.getLogger('anthropic').isEnabledFor(logging.INFO),"
+            " logging.getLogger('httpx2').isEnabledFor(logging.INFO), len(root.handlers))",
         ]
     )
     done = subprocess.run(  # noqa: S603 - a fixed interpreter and probe
@@ -192,4 +193,4 @@ def test_anthropic_log_debug_cannot_turn_sdk_logging_on() -> None:
         timeout=60,
         check=False,
     )
-    assert done.stdout.strip() == "False 1", done.stderr
+    assert done.stdout.strip() == "False False 1", done.stderr

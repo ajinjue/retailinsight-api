@@ -26,8 +26,20 @@ SECRET_PRINT = re.compile(
     re.IGNORECASE,
 )
 
+# PowerShell's ways to print secrets from the environment: $env:NAME, ${env:NAME}, the env:
+# drive (Get-ChildItem, gci, dir, ls, Get-Item, Get-Content), [Environment]::...Variable(s).
+POWERSHELL_PRINT = re.compile(
+    r"\$\{?env:\w*(KEY|SECRET|TOKEN|PASSWORD)"
+    r"|\b(Get-ChildItem|gci|dir|ls|Get-Item|gi|Get-Content|gc|cat|type)\s+(-\w+\s+)*env:"
+    r"|\[(System\.)?Environment\]::GetEnvironmentVariables?\b",
+    re.IGNORECASE,
+)
+
 command = str(args.get("command", ""))
-if SECRET_FILES.search(text) or (tool == "Bash" and SECRET_PRINT.search(command)):
+shell_print = (tool == "Bash" and SECRET_PRINT.search(command)) or (
+    tool == "PowerShell" and POWERSHELL_PRINT.search(command)
+)
+if SECRET_FILES.search(text) or shell_print:
     print(
         f"Blocked by block_secrets hook: {tool} would expose a secret. "
         "Use .env.example or app/config.py instead.",

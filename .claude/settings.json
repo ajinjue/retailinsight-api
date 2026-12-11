@@ -44,10 +44,17 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Read|Edit|Write|MultiEdit|Grep|Bash",
+        "matcher": "Read|Edit|Write|MultiEdit|Grep|Bash|PowerShell",
         "hooks": [
           { "type": "command",
             "command": "uv run --no-project --python 3.12 python \"$CLAUDE_PROJECT_DIR/.claude/hooks/block_secrets.py\"" }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          { "type": "command",
+            "command": "uv run --no-project --python 3.12 python \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_paid_runs.py\"" }
         ]
       }
     ],

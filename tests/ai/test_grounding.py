@@ -397,3 +397,7 @@ def test_zero_describes_a_displayed_zero() -> None:
         )
         == []
     )
+
+
+def test_nine_on_its_own_is_checked() -> None:
+    assert problems(["Sales rose nine percent."], _stores()) == [("number_word", "nine")]

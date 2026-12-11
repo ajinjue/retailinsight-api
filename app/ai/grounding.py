@@ -69,7 +69,7 @@ _FR_WORDS = {
 _NUMBER_WORDS = {**_EN_WORDS, **_FR_WORDS, "zero": 0}
 # Only as the second part of a compound ("twenty-one", "vingt-neuf"): alone they are too
 # common ("one of", "un magasin", "neuf" meaning new).
-_TAIL_ONLY = {"one": 1, "nine": 9, "un": 1, "neuf": 9}
+_TAIL_ONLY = {"one": 1, "un": 1, "neuf": 9}
 _SEPARATOR = "[\\s  ‐-―-]"
 _EIGHTY = re.compile(rf"(?<!\w)quatre{_SEPARATOR}vingts?(?!\w)", re.IGNORECASE)
 _WORD = re.compile(
