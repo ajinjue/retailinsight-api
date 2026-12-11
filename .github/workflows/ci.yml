@@ -102,11 +102,9 @@ jobs:
       - name: Answer key is reproducible
         run: uv run python scripts/compute_answer_key.py --check
 
-      # PLACEHOLDER (Phase 5): prompt-version test. Enable once tests/test_prompt_version.py and
-      # app/ai/prompt_versions.json exist (it also runs inside pytest above; this step makes a
-      # failure visible on its own line):
-      # - name: Prompt versions match prompts and tool schemas
-      #   run: uv run pytest -q tests/test_prompt_version.py
+      # Also runs inside pytest above; this step makes a failure visible on its own line.
+      - name: Prompt versions match prompts and tool schemas
+        run: uv run pytest -q tests/test_prompt_version.py
 
   windows-tests:
     name: fast tests (windows)
