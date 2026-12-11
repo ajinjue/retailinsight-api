@@ -11,8 +11,8 @@ from app.presentation.answer import StructuredAnswer, count_words, draft_schema
 
 
 def test_a_french_number_with_no_break_spaces_is_one_word() -> None:
-    assert count_words("Ventes de 1 234,50 $ en octobre") == 4
-    assert count_words("Ventes de 1 234 articles") == 4
+    assert count_words("Ventes de 1\u00a0234,50\u00a0$ en octobre") == 5
+    assert count_words("Ventes de 1\u202f234 articles") == 4
     assert count_words("  a\tb\nc  ") == 3
 
 
