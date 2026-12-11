@@ -27,10 +27,11 @@ the prompt cache and the API's compiled grammar, are the same for every request.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from anthropic.types.beta import BetaToolParam
 from pydantic import BaseModel
 
 from app.analytics.params import ParameterError
@@ -464,7 +465,7 @@ class WireTool:
     params: type[BaseModel]
     root: _Object
 
-    def definition(self) -> dict[str, Any]:
+    def definition(self) -> BetaToolParam:
         """The tool definition sent to the API (strict, every property required)."""
         return {
             "name": self.name,
@@ -509,7 +510,7 @@ def encode_arguments(tool: WireTool, arguments: Mapping[str, Any]) -> dict[str, 
     return wire
 
 
-def schema_counts(definitions: list[dict[str, Any]]) -> dict[str, int]:
+def schema_counts(definitions: Sequence[Mapping[str, Any]]) -> dict[str, int]:
     """What the API's strict-mode limits count, over all tool definitions of a request."""
     counts = {"strict_tools": 0, "optional": 0, "unions": 0}
 
@@ -533,7 +534,7 @@ def schema_counts(definitions: list[dict[str, Any]]) -> dict[str, int]:
     return counts
 
 
-def unsupported_keywords(definitions: list[dict[str, Any]]) -> set[str]:
+def unsupported_keywords(definitions: Sequence[Mapping[str, Any]]) -> set[str]:
     """Schema keywords outside ALLOWED_KEYWORDS (property names are not keywords)."""
     found: set[str] = set()
 

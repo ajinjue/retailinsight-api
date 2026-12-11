@@ -50,7 +50,7 @@ class Explanation:
     failures: list[str] = field(default_factory=list)  # one reason per failed attempt
 
 
-def _checked(text: str, result: PresentedResult) -> tuple[StructuredAnswer | None, str]:
+def check_draft(text: str, result: PresentedResult) -> tuple[StructuredAnswer | None, str]:
     """The sanitised, limited and grounded answer in a draft, or why there is none."""
     try:
         draft = ExplanationDraft.model_validate(json.loads(text))
@@ -103,7 +103,7 @@ def explain_result(
         if reply.kind != "ok":
             failures.append(reply.kind)
             continue
-        answer, reason = _checked(reply.text(), result)
+        answer, reason = check_draft(reply.text(), result)
         if answer is not None:
             return Explanation(answer, calls, failures)
         failures.append(reason)

@@ -10,7 +10,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from functools import cache
 from types import MappingProxyType
-from typing import Any
+
+from anthropic.types.beta import BetaToolParam
 
 from app.ai.control_tools import (
     ASK_CLARIFICATION,
@@ -75,6 +76,6 @@ def wire_tools() -> Mapping[str, WireTool]:
     return MappingProxyType({tool.name: tool for tool in tools})
 
 
-def tool_definitions() -> list[dict[str, Any]]:
+def tool_definitions() -> list[BetaToolParam]:
     """The tool definitions sent with the routing call, in the fixed order."""
     return [tool.definition() for tool in wire_tools().values()]
