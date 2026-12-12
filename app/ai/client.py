@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import logging
 import math
+import random
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
@@ -37,6 +38,7 @@ from anthropic.types.beta import (
     BetaToolUseBlock,
 )
 
+from app.ai.deadline import Deadline
 from app.config import MODEL_PRICES, ModelPrice, Settings
 from app.errors import LlmBusyError, LlmUnavailableError
 
@@ -50,6 +52,12 @@ DEFAULT_RETRY_AFTER_S = 30
 MAX_RETRY_AFTER_S = 300
 _MILLION = Decimal(1_000_000)
 _COST_STEP = Decimal("0.000001")  # analysis_runs.est_cost_usd is numeric(10,6)
+# Deadline-bound calls (TD-041): an attempt with less time than this is not started, and the
+# client's own backoff (no Retry-After) is BASE_BACKOFF_S * 2^attempt with jitter, capped.
+MIN_ATTEMPT_S = 5.0
+BASE_BACKOFF_S = 0.5
+MAX_BACKOFF_S = 8.0
+_RETRY_STATUSES = frozenset({408, 409, 429})
 
 ReplyKind = Literal["ok", "refusal", "incomplete"]
 
@@ -193,6 +201,31 @@ def _fields(exc: anthropic.APIError) -> dict[str, Any]:
     }
 
 
+def _retry_wait(exc: anthropic.APIError, attempt: int) -> float | None:
+    """Seconds to wait before retrying, or None when the failure is not worth retrying."""
+    if isinstance(exc, anthropic.APIStatusError):
+        headers = exc.response.headers
+        should = headers.get("x-should-retry")
+        status = exc.status_code
+        if should == "false" or (
+            should != "true" and status not in _RETRY_STATUSES and status < 500
+        ):
+            return None
+        for name, scale in (("retry-after-ms", 0.001), ("retry-after", 1.0)):
+            value = headers.get(name)
+            seconds: float
+            try:
+                seconds = float(value) * scale if value is not None else math.nan
+            except ValueError:
+                seconds = math.nan
+            if math.isfinite(seconds) and seconds >= 0:
+                return seconds
+    elif not isinstance(exc, anthropic.APIConnectionError):  # timeouts are connection errors
+        return None
+    jitter = 1 - 0.25 * random.random()  # noqa: S311 - backoff jitter, not security
+    return min(BASE_BACKOFF_S * 2.0**attempt, MAX_BACKOFF_S) * jitter
+
+
 def _translate(exc: anthropic.APIError) -> Exception:
     """The Appendix C error for an SDK failure (after the SDK's retries)."""
     if isinstance(exc, anthropic.RateLimitError | anthropic.OverloadedError):
@@ -214,6 +247,8 @@ class ClaudeClient:
         self.effort = settings.llm_effort
         self.max_tokens = settings.llm_max_tokens
         self.explain_max_tokens = settings.llm_explain_max_tokens
+        self.timeout_s = settings.anthropic_timeout_s
+        self.max_retries = settings.anthropic_max_retries
         self._sdk = anthropic.Anthropic(
             api_key=settings.anthropic_api_key.get_secret_value(),
             base_url=API_BASE_URL,
@@ -230,11 +265,13 @@ class ClaudeClient:
         tools: Sequence[BetaToolParam] = (),
         output_schema: dict[str, Any] | None = None,
         max_tokens: int | None = None,
-        timeout_s: float | None = None,
+        deadline: Deadline | None = None,
     ) -> LlmReply:
         """One Messages call. The system prompt (and the tools before it) is cached.
 
-        timeout_s overrides the per-attempt timeout (for a per-question deadline).
+        Without a deadline the SDK's own timeout and retries apply (settings). With one (per
+        question, TD-041) the client retries by itself instead of the SDK, so every attempt
+        and every wait fits inside it (see _create_within).
         """
         system_blocks: list[BetaTextBlockParam] = [
             {"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}
@@ -243,23 +280,63 @@ class ClaudeClient:
         if output_schema is not None:
             output_config["format"] = {"type": "json_schema", "schema": output_schema}
         fallback = uses_fallback(self.model)
-        sdk = self._sdk if timeout_s is None else self._sdk.with_options(timeout=timeout_s)
+        request: dict[str, Any] = {
+            "model": self.model,
+            "max_tokens": max_tokens or self.max_tokens,
+            "system": system_blocks,
+            "messages": list(messages),
+            "output_config": output_config,
+            "tools": list(tools) if tools else anthropic.omit,
+            "tool_choice": {"type": "auto"} if tools else anthropic.omit,
+            "betas": [FALLBACK_BETA] if fallback else anthropic.omit,
+            "fallbacks": "default" if fallback else anthropic.omit,
+        }
+        if deadline is not None:
+            return self._create_within(request, deadline)
         started = perf_counter()
         try:
-            message = sdk.beta.messages.create(
-                model=self.model,
-                max_tokens=max_tokens or self.max_tokens,
-                system=system_blocks,
-                messages=list(messages),
-                output_config=output_config,
-                tools=list(tools) if tools else anthropic.omit,
-                tool_choice={"type": "auto"} if tools else anthropic.omit,
-                betas=[FALLBACK_BETA] if fallback else anthropic.omit,
-                fallbacks="default" if fallback else anthropic.omit,
-            )
+            message = self._sdk.beta.messages.create(**request)
         except anthropic.APIError as exc:
             raise _translate(exc) from exc
         return self._reply(message, int((perf_counter() - started) * 1000))
+
+    def _create_within(self, request: dict[str, Any], deadline: Deadline) -> LlmReply:
+        """The call with this client's own retries, bounded by the deadline.
+
+        The SDK's backoff follows Retry-After for up to 60 s, so SDK retries cannot be kept
+        inside a deadline; here the SDK runs with max_retries=0. Each attempt gets
+        min(anthropic_timeout_s, time left), so one hung call cannot use the whole deadline.
+        A retry (429, 529, 5xx, 408, 409, connection failure or timeout; x-should-retry
+        wins) is made only when its wait plus MIN_ATTEMPT_S still fits; otherwise the last
+        failure is returned at once (llm_busy with retry_after, or llm_unavailable).
+        """
+        started = perf_counter()
+        sdk = self._sdk.with_options(max_retries=0)
+        attempt = 0
+        while True:
+            left = deadline.remaining()
+            if left < MIN_ATTEMPT_S:
+                logger.warning("no time left for a Claude call", extra={"fields": {"left_s": left}})
+                raise LlmUnavailableError
+            try:
+                message = sdk.with_options(timeout=min(self.timeout_s, left)).beta.messages.create(
+                    **request
+                )
+            except anthropic.APIError as exc:
+                wait = _retry_wait(exc, attempt)
+                if (
+                    attempt >= self.max_retries
+                    or wait is None
+                    or wait + MIN_ATTEMPT_S > deadline.remaining()
+                ):
+                    raise _translate(exc) from exc
+                logger.warning(
+                    "retrying a Claude call", extra={"fields": {**_fields(exc), "wait_s": wait}}
+                )
+                deadline.sleep(wait)
+                attempt += 1
+                continue
+            return self._reply(message, int((perf_counter() - started) * 1000))
 
     def _reply(self, message: BetaMessage, llm_ms: int) -> LlmReply:
         counts = token_counts(message, self.model)
