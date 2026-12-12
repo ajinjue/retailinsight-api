@@ -98,6 +98,25 @@ class DailyLimitError(AppError):
     message = "You've reached today's limit. It resets at midnight UTC."
 
 
+class GlobalLimitError(AppError):
+    """The demo's daily question cap across all users (PRD 14)."""
+
+    status_code = 429
+    code = "global_limit"
+    message = "The demo is busy today. Please come back tomorrow (it resets at midnight UTC)."
+
+
+class QuestionInProgressError(AppError):
+    """The same question (client_message_id) is still being answered."""
+
+    status_code = 409
+    code = "question_in_progress"
+    message = "This question is still being answered. Send it again in a moment to get the answer."
+
+    def __init__(self, message: str | None = None, *, retry_after: int = 5) -> None:
+        super().__init__(message, retry_after=retry_after)
+
+
 class LlmBusyError(AppError):
     """Anthropic rate limit or overload after the SDK's retries (carries retry_after)."""
 

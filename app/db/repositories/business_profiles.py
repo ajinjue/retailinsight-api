@@ -23,6 +23,13 @@ _SETTINGS_SQL = (
     " join public.business_profiles bp on bp.user_id = d.user_id"
     " where d.id = %s and (d.user_id = %s or d.is_demo)"
 )
+_PROFILE_SQL = (
+    "select bp.business_name, bp.business_type, bp.industry, bp.sales_channels, bp.country,"
+    " bp.region, bp.currency, bp.locale, bp.timezone, bp.product_categories, bp.goals"
+    " from public.datasets d"
+    " join public.business_profiles bp on bp.user_id = d.user_id"
+    " where d.id = %s and (d.user_id = %s or d.is_demo)"
+)
 _LOCALES: frozenset[str] = frozenset(get_args(BusinessLocale))
 
 
@@ -47,3 +54,44 @@ def get_business_settings(
     if locale not in _LOCALES:  # pragma: no cover - the column check allows only these
         locale = DEFAULT_BUSINESS_SETTINGS.locale
     return BusinessSettings(time_zone=time_zone, locale=locale, currency=str(currency).strip())
+
+
+@dataclass(frozen=True)
+class ProfileText:
+    """The whole profile of the dataset's owner, for the routing context. Every field is
+    untrusted text (the browser writes it); app/ai/context.py caps and escapes it."""
+
+    business_name: str | None
+    business_type: str | None
+    industry: str | None
+    sales_channels: tuple[str, ...]
+    country: str | None
+    region: str | None
+    currency: str
+    locale: str
+    time_zone: str
+    product_categories: tuple[str, ...]
+    goals: str | None
+
+
+def get_business_profile(
+    conn: psycopg.Connection, *, user_id: UUID, dataset_id: UUID
+) -> ProfileText | None:
+    """The profile of the dataset's owner (the demo account's for a demo dataset, never the
+    visitor's); None without a profile or for a dataset the user may not read."""
+    row = conn.execute(_PROFILE_SQL, (dataset_id, user_id)).fetchone()
+    if row is None:
+        return None
+    return ProfileText(
+        business_name=row[0],
+        business_type=row[1],
+        industry=row[2],
+        sales_channels=tuple(row[3] or ()),
+        country=row[4],
+        region=row[5],
+        currency=str(row[6]).strip(),
+        locale=row[7],
+        time_zone=row[8],
+        product_categories=tuple(row[9] or ()),
+        goals=row[10],
+    )

@@ -65,11 +65,17 @@ class Database:
             return self._pool
 
     @contextmanager
-    def connection(self) -> Iterator[psycopg.Connection]:
-        """Yield a connection inside a transaction; map database failures to a 503."""
-        statement_timeout_ms = str(int(self._settings.db_statement_timeout_s * 1000))
+    def connection(
+        self, *, wait_s: float | None = None, statement_timeout_s: float | None = None
+    ) -> Iterator[psycopg.Connection]:
+        """Yield a connection inside a transaction; map database failures to a 503.
+
+        wait_s and statement_timeout_s shorten the settings' limits (used at shutdown).
+        """
+        statement_s = statement_timeout_s or self._settings.db_statement_timeout_s
+        statement_timeout_ms = str(int(statement_s * 1000))
         try:
-            with self._get_pool().connection() as conn:
+            with self._get_pool().connection(timeout=wait_s) as conn:
                 conn.execute(
                     "select set_config('statement_timeout', %s, true)", (statement_timeout_ms,)
                 )
@@ -84,8 +90,8 @@ class Database:
             logger.warning("database operational error: %s", type(exc).__name__)
             raise ServiceUnavailableError from exc
 
-    def close(self) -> None:
+    def close(self, timeout_s: float | None = None) -> None:
         with self._lock:
             if self._pool is not None:
-                self._pool.close(timeout=self._settings.db_pool_timeout_s)
+                self._pool.close(timeout=timeout_s or self._settings.db_pool_timeout_s)
                 self._pool = None

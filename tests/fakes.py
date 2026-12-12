@@ -12,11 +12,12 @@ from __future__ import annotations
 
 import copy
 import json
+import threading
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -25,7 +26,9 @@ from psycopg import errors as pg_errors
 
 from app.db.repositories import analysis_runs as runs_repo
 from app.db.repositories import business_profiles as profiles_repo
+from app.db.repositories import conversations as conversations_repo
 from app.db.repositories import datasets as repo
+from app.db.repositories import messages as messages_repo
 from app.db.repositories import usage as usage_repo
 
 STORAGE_PREFIX = "/storage/v1/object/"
@@ -98,6 +101,11 @@ class FakeStorage:
 @dataclass
 class _Result:
     rows: list[tuple[Any, ...]] = field(default_factory=list)
+    rowcount: int = -1
+
+    def __post_init__(self) -> None:
+        if self.rowcount == -1:
+            self.rowcount = len(self.rows)
 
     def fetchone(self) -> tuple[Any, ...] | None:
         return self.rows[0] if self.rows else None
@@ -116,6 +124,10 @@ class DbState:
     # user id -> (timezone, locale, currency) of their business profile
     business: dict[uuid.UUID, tuple[str, str, str]] = field(default_factory=dict)
     runs: list[dict[str, Any]] = field(default_factory=list)
+    conversations: dict[uuid.UUID, dict[str, Any]] = field(default_factory=dict)
+    messages: list[dict[str, Any]] = field(default_factory=list)
+    # user id -> the whole business profile row, for the routing context
+    profile_text: dict[uuid.UUID, tuple[Any, ...]] = field(default_factory=dict)
 
 
 def _json(value: Any) -> Any:
@@ -352,16 +364,33 @@ class FakeDatasetConnection:
         return _Result([row] if row else [])
 
     def insert_run(self, *p: Any) -> _Result:
-        conv, uid, tool, params, result, chart, status, tool_ms, vid, uid2, conv2, conv3, uid3 = p
+        conv, uid, tool, params, result, chart, status, tool_ms = p[:8]
+        telemetry = p[8:18]
+        vid, uid2, conv2, conv3, uid3 = p[18:]
         assert uid == uid2 == uid3 and conv == conv2 == conv3
-        assert conv is None, "the fake models runs without a conversation only"
         d = self._dataset_of_version(vid)
         v = self.state.versions.get(vid)
         if d is None or v is None or v["status"] != "ready":
             return _Result()
         if not (d["user_id"] == uid or d["is_demo"]):
             return _Result()
+        if conv is not None:
+            c = self.state.conversations.get(conv)
+            if c is None or c["user_id"] != uid or c["dataset_id"] != v["dataset_id"]:
+                return _Result()
         run_id = uuid.uuid4()
+        names = (
+            "model",
+            "effort",
+            "prompt_version",
+            "input_tokens",
+            "output_tokens",
+            "est_cost_usd",
+            "llm_ms",
+            "validation_retries",
+            "grounding_passed",
+            "explanation_source",
+        )
         self.state.runs.append(
             {
                 "id": run_id,
@@ -374,9 +403,196 @@ class FakeDatasetConnection:
                 "chart_spec_json": None if chart is None else _json(chart),
                 "status": status,
                 "tool_ms": tool_ms,
+                **dict(zip(names, telemetry, strict=True)),
             }
         )
         return _Result([(run_id,)])
+
+    # ----- conversations and messages -----
+
+    def _now(self) -> datetime:
+        return self.db.now()
+
+    def insert_conversation(
+        self, uid: uuid.UUID, title: str, did: uuid.UUID, uid2: uuid.UUID
+    ) -> _Result:
+        d = self.state.datasets.get(did)
+        if d is None or not (d["user_id"] == uid2 or d["is_demo"]) or d["status"] != "ready":
+            return _Result()
+        if uid in self.db.deleted_users:
+            raise pg_errors.ForeignKeyViolation("conversations_user_id_fkey")
+        cid = uuid.uuid4()
+        now = self._now()
+        self.state.conversations[cid] = {
+            "id": cid,
+            "user_id": uid,
+            "dataset_id": did,
+            "title": title,
+            "created_at": now,
+            "updated_at": now,
+        }
+        return _Result([(cid,)])
+
+    def conversation_info(self, cid: uuid.UUID, uid: uuid.UUID) -> _Result:
+        c = self.state.conversations.get(cid)
+        if c is None or c["user_id"] != uid:
+            return _Result()
+        return _Result([(c["title"], c["created_at"])])
+
+    def owned_conversation(self, cid: uuid.UUID, uid: uuid.UUID) -> _Result:
+        c = self.state.conversations.get(cid)
+        if c is None or c["user_id"] != uid:
+            return _Result()
+        return _Result([(c["id"], c["dataset_id"])])
+
+    def touch_conversation(self, cid: uuid.UUID, uid: uuid.UUID) -> _Result:
+        c = self.state.conversations.get(cid)
+        if c is None or c["user_id"] != uid:
+            return _Result(rowcount=0)
+        c["updated_at"] = self._now()
+        return _Result(rowcount=1)
+
+    def lock_questions(self) -> _Result:
+        return _Result([("",)])  # every fake checkout is already serialised
+
+    def find_question(
+        self, lease_s: float, cid: uuid.UUID, cmid: uuid.UUID, uid: uuid.UUID
+    ) -> _Result:
+        for m in self.state.messages:
+            if (
+                m["conversation_id"] == cid
+                and m["client_message_id"] == cmid
+                and m["user_id"] == uid
+                and m["role"] == "user"
+            ):
+                abandoned = (self._now() - m["created_at"]).total_seconds() > lease_s
+                return _Result(
+                    [
+                        (
+                            m["id"],
+                            m["status"],
+                            m["content"],
+                            m["created_at"],
+                            m["analysis_run_id"],
+                            abandoned,
+                        )
+                    ]
+                )
+        return _Result()
+
+    def insert_question(
+        self, content: str, cmid: uuid.UUID, cid: uuid.UUID, uid: uuid.UUID
+    ) -> _Result:
+        c = self.state.conversations.get(cid)
+        if c is None or c["user_id"] != uid:
+            return _Result()
+        if any(
+            m["conversation_id"] == cid and m["client_message_id"] == cmid
+            for m in self.state.messages
+        ):
+            return _Result()
+        mid = uuid.uuid4()
+        now = self._now()
+        self.state.messages.append(
+            {
+                "id": mid,
+                "conversation_id": cid,
+                "user_id": uid,
+                "role": "user",
+                "content": content,
+                "analysis_run_id": None,
+                "answer_json": None,
+                "status": "pending",
+                "client_message_id": cmid,
+                "created_at": now,
+            }
+        )
+        return _Result([(mid, now)])
+
+    def _message(self, mid: uuid.UUID, uid: uuid.UUID) -> dict[str, Any] | None:
+        return next(
+            (m for m in self.state.messages if m["id"] == mid and m["user_id"] == uid), None
+        )
+
+    def reclaim_question(self, mid: uuid.UUID, uid: uuid.UUID) -> _Result:
+        m = self._message(mid, uid)
+        if m is None or m["role"] != "user" or m["status"] == "complete":
+            return _Result()
+        m["status"] = "pending"
+        m["created_at"] = self._now()
+        return _Result([(m["created_at"],)])
+
+    def saved_answer(self, rid: uuid.UUID, uid: uuid.UUID) -> _Result:
+        found = [
+            m
+            for m in self.state.messages
+            if m["analysis_run_id"] == rid and m["user_id"] == uid and m["role"] == "assistant"
+        ]
+        found.sort(key=lambda m: m["created_at"], reverse=True)
+        return _Result([(m["id"], copy.deepcopy(m["answer_json"])) for m in found[:1]])
+
+    def complete_question(
+        self, rid: uuid.UUID, mid: uuid.UUID, uid: uuid.UUID, claimed: datetime
+    ) -> _Result:
+        m = self._message(mid, uid)
+        if m is None or m["status"] != "pending" or m["created_at"] != claimed:
+            return _Result(rowcount=0)
+        assert any(r["id"] == rid and r["user_id"] == uid for r in self.state.runs)
+        m.update(status="complete", analysis_run_id=rid)
+        return _Result(rowcount=1)
+
+    def fail_question(self, mid: uuid.UUID, uid: uuid.UUID, claimed: datetime) -> _Result:
+        m = self._message(mid, uid)
+        if m is None or m["status"] != "pending" or m["created_at"] != claimed:
+            return _Result(rowcount=0)
+        m["status"] = "failed"
+        return _Result(rowcount=1)
+
+    def insert_answer(self, *p: Any) -> _Result:
+        aid, content, rid, answer, claimed, cid, uid = p
+        c = self.state.conversations.get(cid)
+        if c is None or c["user_id"] != uid:
+            return _Result()
+        created = max(self._now(), claimed + timedelta(microseconds=1))
+        self.state.messages.append(
+            {
+                "id": aid,
+                "conversation_id": cid,
+                "user_id": uid,
+                "role": "assistant",
+                "content": content,
+                "analysis_run_id": rid,
+                "answer_json": _json(answer),
+                "status": "complete",
+                "client_message_id": None,
+                "created_at": created,
+            }
+        )
+        return _Result([(aid,)])
+
+    def recent_turns(self, cid: uuid.UUID, uid: uuid.UUID, limit: int) -> _Result:
+        rows = [
+            m
+            for m in self.state.messages
+            if m["conversation_id"] == cid
+            and m["user_id"] == uid
+            and m["status"] == "complete"
+            and m["analysis_run_id"] is not None
+        ]
+        rows.sort(key=lambda m: (m["created_at"], m["role"]), reverse=True)
+        return _Result(
+            [(m["role"], m["content"], copy.deepcopy(m["answer_json"])) for m in rows[:limit]]
+        )
+
+    def total_questions(self, _day: Any) -> _Result:
+        return _Result([(sum(q for q, _ in self.state.usage.values()),)])
+
+    def business_profile(self, did: uuid.UUID, uid: uuid.UUID) -> _Result:
+        d = self.state.datasets.get(did)
+        if d is None or not (d["user_id"] == uid or d["is_demo"]):
+            return _Result()
+        row = self.state.profile_text.get(d["user_id"])
+        return _Result([row] if row else [])
 
 
 class FakeDatasetDb:
@@ -399,6 +615,21 @@ class FakeDatasetDb:
         repo._DELETE_DATASET_SQL: FakeDatasetConnection.delete_dataset,
         profiles_repo._SETTINGS_SQL: FakeDatasetConnection.business_settings,
         runs_repo._INSERT_RUN_SQL: FakeDatasetConnection.insert_run,
+        conversations_repo._INSERT_CONVERSATION_SQL: FakeDatasetConnection.insert_conversation,
+        conversations_repo._CREATED_SQL: FakeDatasetConnection.conversation_info,
+        conversations_repo._OWNED_CONVERSATION_SQL: FakeDatasetConnection.owned_conversation,
+        conversations_repo._TOUCH_SQL: FakeDatasetConnection.touch_conversation,
+        messages_repo.LOCK_QUESTIONS_SQL: FakeDatasetConnection.lock_questions,
+        messages_repo._FIND_QUESTION_SQL: FakeDatasetConnection.find_question,
+        messages_repo._INSERT_QUESTION_SQL: FakeDatasetConnection.insert_question,
+        messages_repo._RECLAIM_QUESTION_SQL: FakeDatasetConnection.reclaim_question,
+        messages_repo._SAVED_ANSWER_SQL: FakeDatasetConnection.saved_answer,
+        messages_repo._COMPLETE_QUESTION_SQL: FakeDatasetConnection.complete_question,
+        messages_repo._FAIL_QUESTION_SQL: FakeDatasetConnection.fail_question,
+        messages_repo._INSERT_ANSWER_SQL: FakeDatasetConnection.insert_answer,
+        messages_repo._RECENT_TURNS_SQL: FakeDatasetConnection.recent_turns,
+        usage_repo._TOTAL_QUESTIONS_SQL: FakeDatasetConnection.total_questions,
+        profiles_repo._PROFILE_SQL: FakeDatasetConnection.business_profile,
     }
 
     def __init__(self) -> None:
@@ -408,6 +639,19 @@ class FakeDatasetDb:
         self.before: dict[str, Callable[[DbState], None]] = {}
         self.deleted_users: set[uuid.UUID] = set()
         self.checkouts = 0
+        # Every checkout is one serialisable transaction (threads take turns), so tests of
+        # simultaneous requests see what the advisory lock gives the real database.
+        self._tx = threading.RLock()
+        self.clock_offset = timedelta(0)  # tests move the database clock forward
+
+    def now(self) -> datetime:
+        # Strictly increasing, like clock_timestamp() between statements.
+        stamp = datetime.now(UTC) + self.clock_offset
+        last = getattr(self, "_last_now", None)
+        if last is not None and stamp <= last:
+            stamp = last + timedelta(microseconds=1)
+        self._last_now = stamp
+        return stamp
 
     def __call__(self, *_: Any, **__: Any) -> FakeDatasetDb:  # the pool constructor
         return self
@@ -419,14 +663,15 @@ class FakeDatasetDb:
         pass
 
     @contextmanager
-    def connection(self) -> Iterator[FakeDatasetConnection]:
-        self.checkouts += 1
-        snapshot = copy.deepcopy(self.state)
-        try:
-            yield FakeDatasetConnection(self)
-        except BaseException:
-            self.state = snapshot  # rollback
-            raise
+    def connection(self, timeout: float | None = None) -> Iterator[FakeDatasetConnection]:
+        with self._tx:
+            self.checkouts += 1
+            snapshot = copy.deepcopy(self.state)
+            try:
+                yield FakeDatasetConnection(self)
+            except BaseException:
+                self.state = snapshot  # rollback
+                raise
 
     def fail_with_operational_error(self, query: str) -> None:
         self.fail_on[query] = lambda: psycopg.OperationalError("connection lost")

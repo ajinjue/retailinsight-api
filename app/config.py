@@ -15,7 +15,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1"})
@@ -145,6 +145,20 @@ class Settings(BaseSettings):
     http_timeout_s: float = Field(default=10.0, gt=0)
     anthropic_timeout_s: float = Field(default=60.0, gt=0)
 
+    # Questions (step 5.1b). Cloud Run stops a request at 120 s (PRD 14): each question gets
+    # QUESTION_DEADLINE_S from its claim for every Claude call (TD-041); an endpoint waits at
+    # most QUESTION_WAIT_S, then answers question_in_progress while the work goes on. A
+    # pending question older than deadline + margin (the lease) may be run again.
+    question_deadline_s: float = Field(default=100.0, gt=0)
+    question_wait_s: float = Field(default=110.0, gt=0, lt=120)
+    question_lease_margin_s: float = Field(default=30.0, gt=0)
+    max_concurrent_questions: int = Field(default=2, ge=1, le=16)
+    sse_heartbeat_s: float = Field(default=10.0, gt=0)
+    # Shutdown (best effort; the lease is the guarantee): wait this long for running
+    # questions, then mark the rest failed. With --timeout-graceful-shutdown 4 the whole
+    # sequence fits Cloud Run's 10 s (build log 2026-12-12).
+    shutdown_wait_s: float = Field(default=2.0, ge=0)
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _parse_origins(cls, value: object) -> object:
@@ -178,6 +192,16 @@ class Settings(BaseSettings):
         if not parts.netloc or (parts.scheme != "https" and not local_http):
             raise ValueError("SUPABASE_URL must be an https URL (http only for localhost)")
         return value
+
+    @model_validator(mode="after")
+    def _check_question_times(self) -> Settings:
+        if self.question_wait_s <= self.question_deadline_s:
+            raise ValueError("QUESTION_WAIT_S must be longer than QUESTION_DEADLINE_S")
+        return self
+
+    @property
+    def question_lease_s(self) -> float:
+        return self.question_deadline_s + self.question_lease_margin_s
 
     @property
     def jwt_issuer(self) -> str:

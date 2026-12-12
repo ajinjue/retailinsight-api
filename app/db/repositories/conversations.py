@@ -8,6 +8,8 @@ if the dataset changes between a read and the write (TD-009).
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 import psycopg
@@ -22,6 +24,24 @@ _INSERT_CONVERSATION_SQL = (
     " returning id"
 )
 
+_CREATED_SQL = "select title, created_at from public.conversations where id = %s and user_id = %s"
+_OWNED_CONVERSATION_SQL = (
+    "select c.id, c.dataset_id from public.conversations c where c.id = %s and c.user_id = %s"
+)
+_TOUCH_SQL = "update public.conversations set updated_at = now() where id = %s and user_id = %s"
+
+
+@dataclass(frozen=True)
+class OwnedConversation:
+    id: UUID
+    dataset_id: UUID
+
+
+@dataclass(frozen=True)
+class ConversationInfo:
+    title: str
+    created_at: datetime
+
 
 def create_conversation(
     conn: psycopg.Connection, *, user_id: UUID, dataset_id: UUID, title: str = DEFAULT_TITLE
@@ -32,3 +52,22 @@ def create_conversation(
         return None
     conversation_id: UUID = row[0]
     return conversation_id
+
+
+def get_conversation_info(
+    conn: psycopg.Connection, *, user_id: UUID, conversation_id: UUID
+) -> ConversationInfo | None:
+    row = conn.execute(_CREATED_SQL, (conversation_id, user_id)).fetchone()
+    return None if row is None else ConversationInfo(title=row[0], created_at=row[1])
+
+
+def get_owned_conversation(
+    conn: psycopg.Connection, *, user_id: UUID, conversation_id: UUID
+) -> OwnedConversation | None:
+    """The user's own conversation; another user's answers None, like a missing one."""
+    row = conn.execute(_OWNED_CONVERSATION_SQL, (conversation_id, user_id)).fetchone()
+    return None if row is None else OwnedConversation(id=row[0], dataset_id=row[1])
+
+
+def touch_conversation(conn: psycopg.Connection, *, user_id: UUID, conversation_id: UUID) -> None:
+    conn.execute(_TOUCH_SQL, (conversation_id, user_id))
