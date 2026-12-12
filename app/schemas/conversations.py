@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, RootModel, StringConstraints
 
 from app.presentation.answer import ExplanationSource, StructuredAnswer
 from app.schemas.analysis import PresentedResult
@@ -105,3 +105,7 @@ class ErrorEvent(BaseModel):
 
 
 StreamEvent = Annotated[StageEvent | ResultEvent | ErrorEvent, Field(discriminator="event")]
+
+
+class StreamEventDoc(RootModel[StreamEvent]):
+    """One Server-Sent Event of the stream route: its data line is this JSON (OpenAPI only)."""
