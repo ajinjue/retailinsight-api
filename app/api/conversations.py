@@ -61,7 +61,14 @@ _QUESTION_ERRORS: dict[int | str, dict[str, Any]] = {
 }
 
 
-@router.post("", status_code=201, responses=_NOT_FOUND)
+@router.post(
+    "",
+    status_code=201,
+    responses={
+        **_NOT_FOUND,
+        422: {"model": ErrorResponse, "description": "Invalid request"},
+    },
+)
 def start_conversation(
     user: CurrentUser, request: Request, body: CreateConversationRequest
 ) -> ConversationResponse:
@@ -150,6 +157,9 @@ def ask(
         **_QUESTION_ERRORS,
         200: {
             "model": StreamEventDoc,
+            "content": {
+                "text/event-stream": {"schema": {"$ref": "#/components/schemas/StreamEventDoc"}}
+            },
             "description": "text/event-stream: stage events, then one result or error event; "
             "each data line is one of these JSON objects; comment lines are heartbeats",
         },
