@@ -6,7 +6,7 @@ eval/run_eval.py --live", a script piped into "python -") could fall through to 
 allow rule and run without a prompt (security review of step 5.1a, M3). This hook looks at
 the whole command, for Bash and PowerShell alike, and answers "ask" when it may make a real
 API call:
-- either paid script (run_eval, check_ai_live) together with --live anywhere in the command;
+- any paid script (run_eval, check_ai_live, ask_live) with --live anywhere in the command;
 - inline Python that builds an Anthropic client or calls the Messages API.
 Everything else passes untouched. Fails closed: unreadable input asks too.
 """
@@ -17,7 +17,7 @@ import sys
 
 sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-PAID_SCRIPT = re.compile(r"(?:run_eval|check_ai_live)(?:\.py)?\b", re.IGNORECASE)
+PAID_SCRIPT = re.compile(r"(?:run_eval|check_ai_live|ask_live)(?:\.py)?\b", re.IGNORECASE)
 LIVE_FLAG = re.compile(r"(?<![\w-])--live\b")
 INLINE_CALL = re.compile(
     r"\banthropic\.(?:Anthropic|AsyncAnthropic)\s*\(|\bClaudeClient\s*\(|"
