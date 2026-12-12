@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from pydantic import ValidationError
@@ -92,6 +93,7 @@ def explain_result(
     result: PresentedResult,
     *,
     deadline: Deadline | None = None,
+    on_check: Callable[[], None] | None = None,
 ) -> Explanation:
     """A checked AI explanation of the result, or its templated answer.
 
@@ -118,6 +120,8 @@ def explain_result(
             failures.append(exc.code)
             break  # the client already retried; the template answers now
         calls.append(reply.usage)
+        if on_check is not None:
+            on_check()  # progress: the draft is being checked (stage "checking")
         if reply.kind != "ok":
             failures.append(reply.kind)
             continue

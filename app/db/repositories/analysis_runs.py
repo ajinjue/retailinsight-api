@@ -21,7 +21,13 @@ from uuid import UUID
 import psycopg
 from psycopg.types.json import Jsonb
 
+from app.analytics.contract import ToolResult
+
 RunStatus = Literal["success", "failed", "clarification", "unsupported"]
+
+# Each run stores its result; lists inside data keep at most this many items (the LLM sees at
+# most 50 rows too). The full result is rebuilt from the version and the parameters when needed.
+STORED_ROWS = 50
 
 _strict_dumps = partial(json.dumps, allow_nan=False, ensure_ascii=False)
 
@@ -117,3 +123,16 @@ def insert_analysis_run(
         return None
     run_id: UUID = row[0]
     return run_id
+
+
+def stored_result(result: ToolResult) -> dict[str, Any]:
+    """The raw, locale-free result as stored with a run, with bounded lists."""
+    stored = result.model_dump(mode="json", exclude={"chart_spec"})
+    data = stored.get("data")
+    if isinstance(data, dict):
+        long = [k for k, v in data.items() if isinstance(v, list) and len(v) > STORED_ROWS]
+        for key in long:
+            data[key] = data[key][:STORED_ROWS]
+        if long:
+            stored["stored_lists_truncated"] = sorted(long)
+    return stored

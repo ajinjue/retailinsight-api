@@ -42,7 +42,7 @@ def test_defaults_match_appendix_b() -> None:
         "claude-opus-5-5",
         "medium",
     )
-    assert (s.llm_max_tokens, s.prompt_version) == (16000, "v3")
+    assert (s.llm_max_tokens, s.prompt_version) == (16000, "v4")
     assert (s.llm_explain_max_tokens, s.anthropic_max_retries) == (8000, 2)
     assert (s.max_csv_mb, s.max_xlsx_mb, s.max_rows, s.max_columns) == (10, 5, 50000, 100)
     assert (s.daily_questions_registered, s.daily_questions_guest, s.daily_uploads) == (30, 15, 10)
@@ -107,3 +107,16 @@ def test_env_example_loads_as_written(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.demo_dataset_id is None
     assert settings.admin_user_ids == []
     assert settings.jwks_timeout_s == 5
+
+
+def test_question_times_default_inside_cloud_runs_120_seconds() -> None:
+    s = make_settings()
+    assert (s.question_deadline_s, s.question_wait_s, s.question_lease_s) == (100, 110, 130)
+    assert s.max_concurrent_questions == 2 and s.sse_heartbeat_s == 10
+
+
+def test_the_wait_must_outlast_the_deadline_and_stay_under_120_seconds() -> None:
+    with pytest.raises(ValidationError, match="QUESTION_WAIT_S"):
+        make_settings(question_deadline_s=110, question_wait_s=105)
+    with pytest.raises(ValidationError):
+        make_settings(question_wait_s=120)

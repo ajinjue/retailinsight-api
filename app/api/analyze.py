@@ -16,17 +16,16 @@ from __future__ import annotations
 import logging
 import re
 from time import perf_counter
-from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Request
 
-from app.analytics.contract import ToolContext, ToolResult
+from app.analytics.contract import ToolContext
 from app.analytics.params import DatasetContext
 from app.analytics.registry import validate_arguments
 from app.auth import CurrentUser
 from app.db import Database
-from app.db.repositories.analysis_runs import NewAnalysisRun, insert_analysis_run
+from app.db.repositories.analysis_runs import NewAnalysisRun, insert_analysis_run, stored_result
 from app.errors import NotFoundError
 from app.frames import FrameCache, load_dataset
 from app.presentation.format import present
@@ -40,9 +39,6 @@ logger = logging.getLogger(__name__)
 # own limit, MAX_PARAMS_CHARS, only runs after parsing).
 ANALYZE_PATH = re.compile(r"/api/datasets/[^/]+/analyze")
 MAX_JSON_BODY = 64 * 1024
-# Each run stores its result; lists inside data keep at most this many items (the LLM sees at
-# most 50 rows too). The full result is rebuilt from the version and the parameters when needed.
-STORED_ROWS = 50
 
 router = APIRouter(
     prefix="/datasets",
@@ -57,19 +53,6 @@ def _record(database: Database, *, user_id: UUID, run: NewAnalysisRun) -> UUID:
     if run_id is None:  # the version was deleted (or lost its access) since it was loaded
         raise NotFoundError
     return run_id
-
-
-def _stored_result(result: ToolResult) -> dict[str, Any]:
-    """The raw, locale-free result as stored with the run, with bounded lists."""
-    stored = result.model_dump(mode="json", exclude={"chart_spec"})
-    data = stored.get("data")
-    if isinstance(data, dict):
-        long = [k for k, v in data.items() if isinstance(v, list) and len(v) > STORED_ROWS]
-        for key in long:
-            data[key] = data[key][:STORED_ROWS]
-        if long:
-            stored["stored_lists_truncated"] = sorted(long)
-    return stored
 
 
 def _elapsed_ms(started: float) -> int:
@@ -129,7 +112,7 @@ def analyze_dataset(
         tool_name=spec.name,
         parameters=parameters,
         status="success",
-        result=_stored_result(result),
+        result=stored_result(result),
         chart_spec=presented.chart_spec.model_dump(mode="json"),
         tool_ms=tool_ms,
     )
