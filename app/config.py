@@ -7,7 +7,10 @@ Secrets are SecretStr and never logged.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from decimal import Decimal
 from functools import lru_cache
+from types import MappingProxyType
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -25,6 +28,49 @@ JWKS_UNKNOWN_KID_COOLDOWN_SECONDS = 60
 # While refreshing keeps failing, the last good set is still used for up to this long after its
 # cache lifetime ends (a Supabase blip must not sign everyone out).
 JWKS_STALE_GRACE_SECONDS = 3600
+
+
+@dataclass(frozen=True)
+class ModelPrice:
+    """US dollars per million tokens (platform.claude.com/docs/en/about-claude/pricing)."""
+
+    input: Decimal
+    cache_write_5m: Decimal
+    cache_write_1h: Decimal
+    cache_read: Decimal
+    output: Decimal
+    # Prompts over this many tokens (input + cache reads + cache writes) use long_prices.
+    long_above: int | None = None
+    long_prices: ModelPrice | None = None
+
+
+def _price(
+    prices: str, *, long_above: int | None = None, long_prices: ModelPrice | None = None
+) -> ModelPrice:
+    """From "input write_5m write_1h read output" (US dollars per million tokens)."""
+    i, w5, w1, r, o = (Decimal(part) for part in prices.split())
+    return ModelPrice(i, w5, w1, r, o, long_above=long_above, long_prices=long_prices)
+
+
+# List prices checked on 2026-12-11. Used only for est_cost_usd (FR-29); the Anthropic Console
+# spend limit is the real ceiling (PRD 14). A model not listed gets no cost estimate and a
+# WARNING. Server-side fallback can serve a turn on another model, so each model that can
+# answer a fallback is listed too.
+MODEL_PRICES = MappingProxyType(
+    {
+        "claude-opus-5-5": _price("4 5 8 0.20 20"),
+        "claude-opus-5": _price("5 6.25 10 0.50 25"),
+        "claude-opus-4-8": _price("5 6.25 10 0.50 25"),
+        "claude-sonnet-5-5": _price("2 2.50 4 0.10 10"),
+        "claude-sonnet-5": _price("2 2.50 4 0.20 10"),
+        "claude-haiku-5-5": _price(
+            "0.10 0.125 0.20 0.01 0.50",
+            long_above=100_000,
+            long_prices=_price("0.50 0.625 1 0.05 2.50"),
+        ),
+        "claude-haiku-4-5": _price("1 1.25 2 0.10 5"),
+    }
+)
 
 
 def _split_csv(value: object) -> object:
@@ -69,7 +115,10 @@ class Settings(BaseSettings):
     anthropic_model: str = "claude-opus-5-5"
     llm_effort: Literal["low", "medium", "high"] = "medium"
     llm_max_tokens: int = Field(default=16000, gt=0)
-    prompt_version: str = "v1"
+    # The explanation call writes at most ~200 words; the rest of its budget is thinking.
+    llm_explain_max_tokens: int = Field(default=8000, gt=0)
+    anthropic_max_retries: int = Field(default=2, ge=0, le=5)
+    prompt_version: str = "v3"
 
     max_csv_mb: int = Field(default=10, gt=0)
     max_xlsx_mb: int = Field(default=5, gt=0)

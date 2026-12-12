@@ -122,7 +122,8 @@ def analyze_dataset(
             "unknown business time zone; dates anchored in the fallback zone",
             extra={"fields": {"tool": spec.name}},
         )
-    presented = present(result, loaded.business.locale, loaded.business.currency)
+    types = {c.column_name: c.inferred_type for c in loaded.columns}
+    presented = present(result, loaded.business.locale, loaded.business.currency, types)
     success = NewAnalysisRun(
         version_id=version.version_id,
         tool_name=spec.name,

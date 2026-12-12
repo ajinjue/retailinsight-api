@@ -1,0 +1,45 @@
+"""The two control tools (PRD 10.2): ask one focused question, or decline honestly.
+
+They compute nothing. Their text is AI-written, so it is sanitised before anyone sees it
+(app/presentation/sanitize.py); the limits here bound what is accepted at all.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field
+
+ASK_CLARIFICATION = "ask_clarification"
+REPORT_UNSUPPORTED = "report_unsupported"
+MAX_OPTIONS = 4
+MAX_MISSING_FIELDS = 5
+
+ASK_DESCRIPTION = (
+    "Ask the user one focused question when the request is ambiguous (for example which "
+    "column means sales, or which period). Nothing is computed. Give up to 4 short options "
+    "the user can pick, or an empty list."
+)
+UNSUPPORTED_DESCRIPTION = (
+    "Decline a request that no analytical tool can answer with this dataset (missing columns "
+    "such as cost or profit, forecasts, external data, recommendations without a defined "
+    "method). Name the missing fields and suggest a supported analysis. Nothing is computed."
+)
+
+_Short = Annotated[str, Field(min_length=1, max_length=300)]
+_Label = Annotated[str, Field(min_length=1, max_length=120)]
+
+
+class AskClarificationParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    question: _Short
+    options: Annotated[list[_Label], Field(max_length=MAX_OPTIONS)]
+
+
+class ReportUnsupportedParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    reason: _Short
+    missing_fields: Annotated[list[_Label], Field(max_length=MAX_MISSING_FIELDS)]
+    suggested_alternative: Annotated[str, Field(max_length=300)]

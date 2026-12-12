@@ -182,9 +182,24 @@ def configure_logging(level: str) -> None:
         logging.getLogger(name).propagate = True
     # Our middleware writes the one line per request; uvicorn's access log would duplicate it.
     logging.getLogger("uvicorn.access").disabled = True
+    # The Anthropic SDK logs request bodies (questions, dataset metadata) at DEBUG, and
+    # ANTHROPIC_LOG=debug turns that on (for "anthropic" and "httpx2") when the SDK is first
+    # imported: it is imported here, before the resets below, whoever imports it later.
+    import anthropic  # noqa: F401  # the SDK's import-time logging setup runs now
+
     # HTTP clients log full URLs at INFO (Storage object keys, query strings): warnings only.
     for name in ("httpx", "httpx2", "httpcore", "httpcore2"):
         logging.getLogger(name).setLevel(logging.WARNING)
+    anthropic_logger = logging.getLogger("anthropic")
+    anthropic_logger.setLevel(logging.WARNING)
+    anthropic_logger.handlers = []
+    anthropic_logger.propagate = True
+    # With ANTHROPIC_LOG set, the SDK calls logging.basicConfig() on import, which adds a
+    # plain stderr handler to the root logger (unscrubbed, no request id): removed here.
+    # Only exact StreamHandlers on stderr go, so test-capture handlers are kept.
+    for other in list(root.handlers):
+        if type(other) is logging.StreamHandler and other.stream is sys.stderr:
+            root.removeHandler(other)
 
 
 def route_template(scope: Scope) -> str:

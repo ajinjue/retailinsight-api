@@ -137,3 +137,60 @@ def test_exception_passed_as_log_argument_is_reduced_to_its_type() -> None:
     assert "alice@example.com" not in formatter.format(record)
     plain = logging.LogRecord("app", logging.INFO, __file__, 1, "n=%d", (3,), None)
     assert json.loads(formatter.format(plain))["message"] == "n=3"
+
+
+def test_anthropic_sdk_debug_logs_stay_off() -> None:
+    """The SDK logs request bodies (questions) at DEBUG; ANTHROPIC_LOG must not enable it."""
+    from app.observability import configure_logging
+
+    sdk = logging.getLogger("anthropic")
+    sdk.setLevel(logging.DEBUG)  # what ANTHROPIC_LOG=debug does at import
+    configure_logging("DEBUG")
+    assert not sdk.isEnabledFor(logging.INFO)
+    assert not logging.getLogger("anthropic._base_client").isEnabledFor(logging.DEBUG)
+    assert sdk.isEnabledFor(logging.WARNING)
+
+
+def test_the_sdks_basic_config_handler_is_removed() -> None:
+    """ANTHROPIC_LOG makes the SDK add a plain stderr handler to the root logger."""
+    from app.observability import configure_logging
+
+    root = logging.getLogger()
+    stray = logging.StreamHandler(sys.stderr)
+    root.addHandler(stray)
+    try:
+        configure_logging("INFO")
+        assert stray not in root.handlers
+    finally:
+        root.removeHandler(stray)
+
+
+def test_anthropic_log_debug_cannot_turn_sdk_logging_on() -> None:
+    """With ANTHROPIC_LOG=debug set before the SDK is first imported (in a fresh process),
+    configure_logging still leaves the SDK at WARNING and only the JSON handler on root."""
+    import os
+    import subprocess
+    from pathlib import Path
+
+    probe = "\n".join(
+        [
+            "import logging",
+            "from app.observability import configure_logging",
+            "configure_logging('DEBUG')",
+            "import anthropic",
+            "root = logging.getLogger()",
+            "print(logging.getLogger('anthropic').isEnabledFor(logging.INFO),"
+            " logging.getLogger('httpx2').isEnabledFor(logging.INFO), len(root.handlers))",
+        ]
+    )
+    done = subprocess.run(  # noqa: S603 - a fixed interpreter and probe
+        [sys.executable, "-c", probe],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        cwd=Path(__file__).resolve().parents[1],
+        env={**os.environ, "ANTHROPIC_LOG": "debug"},
+        timeout=60,
+        check=False,
+    )
+    assert done.stdout.strip() == "False False 1", done.stderr

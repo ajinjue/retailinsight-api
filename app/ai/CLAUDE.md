@@ -1,6 +1,9 @@
 # AI orchestration rules
 - Use the official anthropic SDK. Model, effort and limits come only from settings.
-- tool_choice auto with strict schemas generated from the Pydantic models; never force a tool.
+- tool_choice auto; never force a tool. Tool schemas are generated from the Pydantic models,
+  and STRICT_LEVEL in app/ai/tools.py decides which tools are strict (D, none: the API
+  refused A to C as too large to compile, TD-043). The decoder and the parameter models
+  check every call either way.
 - Recorded responses in tests/cassettes/ come from real calls (eval/run_eval.py --live
   --record, run by
   the owner), never written by hand. /release runs the three smoke items for real.
@@ -21,6 +24,7 @@
 - Tests use the recorded mock client. Real API calls happen only through eval/run_eval.py
   --live,
   with the owner's permission.
+- eval/check_ai_live.py --live is the other real-call script; only the owner runs it.
 - The explanation call uses structured outputs (headline, details, caveats); see
   app/presentation/CLAUDE.md for
   limits, sanitising, grounding against display strings and the templated fallback.

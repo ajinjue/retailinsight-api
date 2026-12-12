@@ -14,6 +14,12 @@
       "Bash(git push:*)",
       "Bash(uv run python eval/run_eval.py --live:*)",
       "Bash(python eval/run_eval.py --live:*)",
+      "Bash(uv run python eval/check_ai_live.py --live:*)",
+      "Bash(python eval/check_ai_live.py --live:*)",
+      "PowerShell(uv run python eval/run_eval.py --live:*)",
+      "PowerShell(python eval/run_eval.py --live:*)",
+      "PowerShell(uv run python eval/check_ai_live.py --live:*)",
+      "PowerShell(python eval/check_ai_live.py --live:*)",
       "Bash(gh pr merge:*)",
       "Bash(gh pr edit:*)",
       "Bash(gh workflow run:*)",
@@ -38,10 +44,17 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Read|Edit|Write|MultiEdit|Grep|Bash",
+        "matcher": "Read|Edit|Write|MultiEdit|Grep|Bash|PowerShell",
         "hooks": [
           { "type": "command",
             "command": "uv run --no-project --python 3.12 python \"$CLAUDE_PROJECT_DIR/.claude/hooks/block_secrets.py\"" }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          { "type": "command",
+            "command": "uv run --no-project --python 3.12 python \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_paid_runs.py\"" }
         ]
       }
     ],

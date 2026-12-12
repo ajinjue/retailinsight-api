@@ -455,3 +455,16 @@ def test_failed_record_warning_carries_no_request_values(
     [record] = [r for r in caplog.records if r.name == "app.api.analyze"]
     assert record.getMessage() == "could not record a failed analysis run"
     assert "secret_col" not in record.getMessage()
+
+
+def test_a_date_metric_is_shown_as_a_date_through_the_api(api: Api) -> None:
+    """TD-039: the endpoint passes the column types, so a max date is a medium date."""
+    dataset_id = api.uploaded()
+    body = {
+        "tool": "aggregate_metric",
+        "params": {"metric": {"column": "transaction_date", "agg": "max"}},
+    }
+    response = analyze(api, dataset_id, body)
+    assert response.status_code == 200, response.text
+    shown = strict_json(response.text)["display"]["values"]["value"]
+    assert shown.count(",") == 1 and not shown[:4].isdigit()  # "Nov 30, 2026", not ISO text

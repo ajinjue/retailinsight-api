@@ -8,7 +8,9 @@ values users or the LLM see.
 - Counts: whole numbers with grouping. A non-whole value of a count metric (a mean, a per-day
   value) keeps up to 2 decimals instead of being rounded to a whole number.
 - Percentages and % change: 1 decimal; changes carry a sign (+ or -, nothing for zero).
-- Dates: the locale's medium format. None is a dash, never a number.
+- Dates: the locale's medium format, also for a date metric (min, max or mean of a date
+  column) and for group keys of a date dimension (present() is given the column types).
+  None is a dash, never a number.
 
 Values are rounded half-up here (Babel alone rounds half-even), from the decimal text of the
 number, so 0.125 shows as 0.13 and 2.675 as 2.68. Any finite value formats exactly, however
@@ -293,13 +295,35 @@ _TABLE_KEYS = ("rows", "flagged", "columns", "examples")
 _POINT_CHARTS = frozenset({"line", "bar", "donut"})
 
 
+_DATE_TYPES = frozenset({"date", "datetime"})
+_COUNT_AGGS = frozenset({"count", "count_distinct"})
+
+
 class _Formatter:
-    def __init__(self, result: ToolResult, locale: str, currency: str) -> None:
+    def __init__(
+        self,
+        result: ToolResult,
+        locale: str,
+        currency: str,
+        column_types: Mapping[str, str],
+    ) -> None:
         self.locale = locale
         self.currency = currency
         self.unit: Unit | None = result.unit
         grouping = result.grouping or {}
-        self.keys_are_periods = "grain" in grouping  # outlier_check per period
+        metric = result.metric
+        # Min, max or mean of a date column is a date (counts of it are numbers).
+        self.metric_is_date = (
+            metric is not None
+            and metric.agg not in _COUNT_AGGS
+            and column_types.get(metric.column) in _DATE_TYPES
+        )
+        dimension = grouping.get("dimension")
+        self.keys_are_dates = "grain" in grouping or (  # periods, or a date dimension
+            isinstance(dimension, str) and column_types.get(dimension) in _DATE_TYPES
+        )
+        data = result.data if isinstance(result.data, Mapping) else {}
+        self.change_in_days = data.get("change_unit") == "days"
 
     def metric(self, value: Any, *, signed: bool = False) -> str:
         if self.unit == "currency":
@@ -310,6 +334,11 @@ class _Formatter:
             return format_number(value, self.locale, decimals=2, fixed=True, signed=signed)
         return format_number(value, self.locale, signed=signed)
 
+    def _is_date(self, key: str, value: Any) -> bool:
+        if key in _DATE_KEYS or (key == "key" and self.keys_are_dates):
+            return True
+        return self.metric_is_date and key in _METRIC_KEYS and isinstance(value, str)
+
     def leaf(self, key: str, value: Any) -> str:
         if value is None:
             return DASH
@@ -317,13 +346,15 @@ class _Formatter:
             return format_bool(value, self.locale)
         if isinstance(value, list | tuple):
             return ", ".join(self.leaf("", v) for v in value)
-        if key in _DATE_KEYS or (key == "key" and self.keys_are_periods):
+        if self._is_date(key, value):
             return format_date(str(value), self.locale)
         if not _is_number(value):
             return str(value)
         return self._number(key, value)
 
     def _number(self, key: str, value: Any) -> str:
+        if self.change_in_days and key in _CHANGE_KEYS:
+            return format_count(value, self.locale, signed=True)
         kinds: tuple[tuple[frozenset[str], Callable[[Any], str]], ...] = (
             (_METRIC_KEYS, self.metric),
             (_CHANGE_KEYS, lambda v: self.metric(v, signed=True)),
@@ -396,9 +427,18 @@ class _Formatter:
         return [self.leaf(chart.y, r.get(chart.y)) for r in rows if isinstance(r, Mapping)]
 
 
-def present(result: ToolResult, locale: BusinessLocale, currency: str) -> PresentedResult:
-    """The result with display strings for the business locale and currency."""
-    fmt = _Formatter(result, locale, currency)
+def present(
+    result: ToolResult,
+    locale: BusinessLocale,
+    currency: str,
+    column_types: Mapping[str, str] | None = None,
+) -> PresentedResult:
+    """The result with display strings for the business locale and currency.
+
+    column_types (column name to inferred type) lets date metrics and date group keys show
+    as dates; without it they show as their ISO text.
+    """
+    fmt = _Formatter(result, locale, currency, column_types or {})
     values = fmt.values(result.data)
     date_range = None
     if result.date_range is not None:

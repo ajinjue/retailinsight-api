@@ -353,3 +353,76 @@ def test_every_currency_round_trips_through_the_stricter_parser(locale: str) -> 
     for code in sorted(list_currencies()):
         text = format_currency(-1234.5, locale, code, signed=True)
         assert parse_number(text, locale) == Decimal("-1234.50"), (code, text)
+
+
+# ----- TD-039: date metrics and date group keys in the locale's medium format -----
+
+
+def _types() -> dict[str, str]:
+    return {c.column_name: c.inferred_type for c in demo().data.columns}
+
+
+@pytest.mark.parametrize(
+    ("locale", "expected"),
+    [
+        ("en-CA", "Nov 30, 2026"),
+        ("fr-CA", "30 nov. 2026"),
+        ("en-US", "Nov 30, 2026"),
+        ("en-GB", "30 Nov 2026"),
+    ],
+)
+def test_a_date_metric_shows_as_a_medium_date(locale: str, expected: str) -> None:
+    result = call("aggregate_metric", demo(), metric={"column": "transaction_date", "agg": "max"})
+    display = present(result, locale, "CAD", _types()).display
+    assert display.values["value"] == expected
+    assert display.kpi is not None and display.kpi.value == expected
+    # Without the column types the old ISO text stays (the caller decides).
+    assert present(result, locale, "CAD").display.values["value"] == "2026-11-30"
+
+
+def test_a_date_comparison_shows_dates_and_the_change_in_days() -> None:
+    result = call(
+        "compare_periods",
+        demo(),
+        metric={"column": "transaction_date", "agg": "max"},
+        period_a={"preset": "last_month"},
+        period_b={"start": "2025-10-01", "end": "2025-10-31"},
+    )
+    display = present(result, "en-CA", "CAD", _types()).display
+    assert display.values["period_a.value"] == "Oct 31, 2026"
+    assert display.values["period_b.value"] == "Oct 31, 2025"
+    assert display.values["change"] == "+365"
+    assert display.values["pct_change"] == DASH
+
+
+def test_counting_a_date_column_stays_a_number() -> None:
+    result = call("aggregate_metric", demo(), metric={"column": "transaction_date", "agg": "count"})
+    assert present(result, "en-CA", "CAD", _types()).display.values["value"] == "19,883"
+
+
+def test_group_keys_of_a_date_dimension_show_as_dates() -> None:
+    result = call(
+        "top_bottom_n",
+        demo(),
+        metric={"column": "sales_amount", "agg": "sum"},
+        dimension="transaction_date",
+        n=3,
+    )
+    table = present(result, "fr-CA", "CAD", _types()).display.table
+    assert table is not None
+    first_key = table.rows[0][table.columns.index("key")]
+    assert first_key == format_date(result.data["rows"][0]["key"], "fr-CA")
+    assert "-" not in first_key  # not ISO text
+
+
+def test_time_series_of_a_date_metric_shows_dates() -> None:
+    result = call(
+        "time_series_summary",
+        demo(),
+        metric={"column": "transaction_date", "agg": "min"},
+        grain="quarter",
+    )
+    display = present(result, "en-GB", "CAD", _types()).display
+    assert display.values["summary.min"] == "1 Jun 2025"
+    assert display.table is not None
+    assert display.table.rows[0][display.table.columns.index("value")] == "1 Jun 2025"
