@@ -6,8 +6,10 @@ maximum or maxItems, and a compiled grammar of limited (unpublished) size. The p
 models have far more (every optional date range, filter value and dimension), so the schema
 the model sees is a flat "wire" form of the same parameters (TD-043):
 
-- Every property is required. An optional parameter that is not used has a fixed empty value:
-  "" for text, 0 for a whole number, [] for a list and "none" for a choice.
+- Every property is listed as required. An optional parameter that is not used has a fixed
+  empty value: "" for text, 0 for a whole number, [] for a list and "none" for a choice. A
+  tool that is not strict may also leave such a parameter out, which means the same; leaving
+  out a parameter the model requires is a ParameterError (STRICT_LEVEL is "D", TD-043).
 - The metric and date-range objects are flattened into top-level fields (_GROUPS): metric and
   agg; start, end, preset and days; a_* and b_* for compare_periods. An optional date range
   is "not used" when all its fields are empty.
@@ -254,7 +256,8 @@ class _Field:
     wire: str  # the property name the model sees
     name: str  # the canonical name
     node: _Node
-    optional: bool
+    optional: bool  # may be None: its empty value means "not used"
+    required: bool  # no default in the parameter model: it may not be left out
 
 
 @dataclass(frozen=True)
@@ -264,6 +267,7 @@ class _Group:
     name: str
     fields: tuple[_Field, ...]
     optional: bool
+    required: bool
 
 
 _Member = _Field | _Group
@@ -280,10 +284,18 @@ def _encode_field(f: _Field, value: Any) -> Any:
     return f.node.empty() if f.optional and value is None else f.node.encode(value)
 
 
+def _at(path: str, name: str) -> str:
+    return f"{path}.{name}" if path else name
+
+
 def _decode_field(f: _Field, wire: Mapping[str, Any], path: str) -> Any:
-    sub = f"{path}.{f.wire}" if path else f.wire
     item = wire[f.wire]
-    return None if f.optional and f.node.is_empty(item) else f.node.decode(item, sub)
+    return None if f.optional and f.node.is_empty(item) else f.node.decode(item, _at(path, f.wire))
+
+
+def _missing(path: str, fields: Sequence[_Field]) -> ParameterError:
+    names = ", ".join(f.wire for f in fields)
+    return _wire_error(_at(path, names), "is missing" if len(fields) == 1 else "are missing")
 
 
 @dataclass(frozen=True)
@@ -316,20 +328,44 @@ class _Object(_Node):
         return out
 
     def decode(self, wire: Any, path: str) -> Any:
+        """A tool that is not strict may leave fields out: a missing field that the parameter
+        model does not require means "not used" (the model's default applies); a missing
+        required field, an unknown field or a wrong type is a ParameterError."""
         if not isinstance(wire, Mapping):
             raise _wire_error(path, "must be an object")
         names = {f.wire for f in _wire_fields(self.members)}
-        if set(wire) != names:
-            raise _wire_error(path, "has missing or unknown fields")
+        if any(key not in names for key in wire):
+            raise _wire_error(path, "has unknown fields")
+        absent = [
+            m for m in self.members if isinstance(m, _Field) and m.required and m.wire not in wire
+        ]
+        if absent:
+            raise _missing(path, absent)
         out: dict[str, Any] = {}
         for member in self.members:
             if isinstance(member, _Group):
-                inner = {f.name: _decode_field(f, wire, path) for f in member.fields}
-                unused = member.optional and all(v is None for v in inner.values())
-                out[member.name] = None if unused else inner
-            else:
+                group = self._decode_group(member, wire, path)
+                if group is not _LEFT_OUT:
+                    out[member.name] = group
+            elif member.wire in wire:
                 out[member.name] = _decode_field(member, wire, path)
         return out
+
+    @staticmethod
+    def _decode_group(group: _Group, wire: Mapping[str, Any], path: str) -> Any:
+        if not any(f.wire in wire for f in group.fields):
+            if group.required:
+                raise _missing(path, group.fields)
+            return _LEFT_OUT
+        absent = [f for f in group.fields if f.wire not in wire and f.required]
+        if absent:
+            raise _missing(path, absent)
+        inner = {f.name: _decode_field(f, wire, path) for f in group.fields if f.wire in wire}
+        unused = group.optional and all(v is None for v in inner.values())
+        return None if unused else inner
+
+
+_LEFT_OUT = object()  # a group whose fields were all left out (not used)
 
 
 @dataclass(frozen=True)
@@ -352,7 +388,10 @@ def _same(wire: Any, empty: Any) -> bool:
     """Wire value equal to the empty value (choices compared without case)."""
     if isinstance(wire, str) and isinstance(empty, str):
         return wire.casefold() == empty.casefold()
-    return json.dumps(wire, sort_keys=True) == json.dumps(empty, sort_keys=True)
+    if isinstance(empty, list):
+        return isinstance(wire, list) and not wire and not empty
+    # Exact type, so False and 0.0 never count as 0; nothing is serialised.
+    return type(wire) is type(empty) and bool(wire == empty)
 
 
 # ----- building nodes from a Pydantic JSON schema -----
@@ -424,7 +463,9 @@ class _Builder:
         outer = {k: v for k, v in schema.items() if k not in ("anyOf", "default")}
         return {**inner, **outer}, True
 
-    def field(self, wire: str, name: str, schema: Mapping[str, Any], optional: bool) -> _Field:
+    def field(
+        self, wire: str, name: str, schema: Mapping[str, Any], optional: bool, required: bool
+    ) -> _Field:
         node = self.node(wire, schema)
         if optional:
             empty = json.dumps(node.empty())  # raises TypeError for an unsupported shape
@@ -433,23 +474,24 @@ class _Builder:
                 if NONE in node.values:
                     raise TypeError(f"{wire}: optional choice already has {NONE!r}")
                 node = _Choice(node.description, (*node.values, NONE))
-        return _Field(wire, name, node, optional)
+        return _Field(wire, name, node, optional, required)
 
-    def member(self, name: str, schema: Mapping[str, Any]) -> _Member:
+    def member(self, name: str, schema: Mapping[str, Any], required: bool) -> _Member:
         resolved, optional = self.unwrap(schema)
         names = _GROUPS.get(name)
         if names is None:
-            return self.field(name, name, resolved, optional)
+            return self.field(name, name, resolved, optional, required)
         properties = resolved.get("properties", {})
         if set(properties) != set(names):
             raise TypeError(f"{name}: group fields {sorted(properties)} do not match _GROUPS")
+        inner_required = set(resolved.get("required", []))
         fields = []
         for key, sub in properties.items():
             inner, inner_optional = self.unwrap(sub)
             if optional and not inner_optional:
                 raise TypeError(f"{name}: an optional group needs every field optional")
-            fields.append(self.field(names[key], key, inner, inner_optional))
-        return _Group(name, tuple(fields), optional)
+            fields.append(self.field(names[key], key, inner, inner_optional, key in inner_required))
+        return _Group(name, tuple(fields), optional, required)
 
     def node(self, name: str, schema: Mapping[str, Any]) -> _Node:
         schema = self.resolve(schema)
@@ -474,7 +516,11 @@ class _Builder:
 
     def object(self, schema: Mapping[str, Any], help_text: str) -> _Object:
         description = _join(help_text, str(schema.get("description", "")))
-        members = tuple(self.member(key, sub) for key, sub in schema.get("properties", {}).items())
+        required = set(schema.get("required", []))
+        members = tuple(
+            self.member(key, sub, key in required)
+            for key, sub in schema.get("properties", {}).items()
+        )
         wires = [f.wire for f in _wire_fields(members)]
         if len(wires) != len(set(wires)):
             raise TypeError(f"duplicate wire field names in {wires}")
@@ -484,7 +530,8 @@ class _Builder:
         if [m.name for m in values] != ["value"] or "op" not in wires:
             raise TypeError("filter values need a field named value next to op")
         renamed = tuple(
-            _Field("values", m.name, m.node, m.optional) if m in values else m for m in members
+            _Field("values", m.name, m.node, m.optional, m.required) if m in values else m
+            for m in members
         )
         return _Filter(description, renamed)
 
@@ -537,8 +584,8 @@ def decode_arguments(
     """The canonical arguments of a wire-form tool call (ParameterError if malformed).
 
     column_types maps each column name of the dataset to its inferred_type; it gives filter
-    values their kind. "Not used" values become None; the result is then validated by the
-    parameter model and the registry, whatever the tool's strictness.
+    values their kind. "Not used" values become None. The result is not validated yet: use
+    app/ai/tools.parse_tool_call, which decodes and validates every tool call.
     """
     decoded = _decode(tool, wire)
     filters = decoded.get("filters")

@@ -32,7 +32,7 @@ from tests.conftest import make_settings
 USER = [{"role": "user", "content": "What were total sales last month?"}]
 
 
-def test_a_routing_call_sends_cached_system_strict_tools_auto_choice_and_fallback() -> None:
+def test_a_routing_call_sends_cached_system_tools_auto_choice_and_fallback() -> None:
     api = FakeApi(
         [
             json_response(
@@ -48,7 +48,7 @@ def test_a_routing_call_sends_cached_system_strict_tools_auto_choice_and_fallbac
         {"type": "text", "text": "SYSTEM", "cache_control": {"type": "ephemeral"}}
     ]
     assert sent["tool_choice"] == {"type": "auto"}
-    assert all(t["strict"] is True for t in sent["tools"])
+    assert sent["tools"] == tool_definitions()  # strict as STRICT_LEVEL says (none at D)
     assert sent["output_config"] == {"effort": "medium"}
     assert sent["fallbacks"] == "default"
     assert FALLBACK_BETA in api.headers[0]["anthropic-beta"]

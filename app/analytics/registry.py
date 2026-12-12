@@ -74,11 +74,16 @@ def validate_arguments(name: str, arguments: Mapping[str, Any]) -> tuple[ToolSpe
     try:
         params = spec.params.model_validate(dict(arguments))
     except ValidationError as exc:
-        fields = sorted(
-            {".".join(str(p)[:40] for p in err.get("loc", ())[:3]) or name for err in exc.errors()}
-        )[:5]
-        raise ParameterError(f"Invalid parameters: check {', '.join(fields)}.") from exc
+        raise invalid_parameters(exc, name) from exc
     return spec, params
+
+
+def invalid_parameters(exc: ValidationError, name: str) -> ParameterError:
+    """A ParameterError naming the failing fields (locations only, never values)."""
+    fields = sorted(
+        {".".join(str(p)[:40] for p in err.get("loc", ())[:3]) or name for err in exc.errors()}
+    )[:5]
+    return ParameterError(f"Invalid parameters: check {', '.join(fields)}.")
 
 
 def run_tool(name: str, arguments: Mapping[str, Any], ctx: ToolContext) -> ToolResult:

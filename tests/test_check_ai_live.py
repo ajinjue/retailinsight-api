@@ -154,3 +154,39 @@ def test_a_connection_failure_has_no_status() -> None:
     with pytest.raises(LlmUnavailableError) as caught:
         _client(api).create(system="S", messages=[{"role": "user", "content": "x"}])
     assert script.error_line(caught.value).startswith("API error - (APIConnectionError): ")
+
+
+def test_terminal_escapes_in_an_api_message_are_removed() -> None:
+    script = _script()
+    api = FakeApi([_refusal(400, "bad \u001b[2K\u009b31m\u202eforged\u0007 line")])
+    with pytest.raises(LlmUnavailableError) as caught:
+        _client(api).create(system="S", messages=[{"role": "user", "content": "x"}])
+    line = script.error_line(caught.value)
+    assert line == "API error 400 (BadRequestError): bad [2K31mforged line"
+    for hidden in ("\u001b", "\u009b", "\u202e", "\u0007"):
+        assert hidden not in line
+
+
+def test_a_refused_tool_call_prints_one_line_and_exits_1(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from app.ai.tools import parse_tool_call
+
+    script = _script()
+    bad = {"metric": "sales", "agg": "sum", "filters": [{"column": "c\u001b", "op": "eq"}]}
+    assert script.guarded(lambda: parse_tool_call("aggregate_metric", bad, {})[0] and 0) == 1
+    out = capsys.readouterr().out
+    assert out == "Tool call refused: Invalid parameters: filters.0.values is missing.\n"
+
+
+def test_an_api_error_inside_the_run_prints_one_line_and_exits_1(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    script = _script()
+    api = FakeApi([_refusal(401, "invalid x-api-key")])
+    client = _client(api)
+    code = script.guarded(
+        lambda: client.create(system="S", messages=[{"role": "user", "content": "x"}]) and 0
+    )
+    assert code == 1
+    assert capsys.readouterr().out == "API error 401 (AuthenticationError): invalid x-api-key\n"

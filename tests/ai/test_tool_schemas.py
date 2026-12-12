@@ -3,6 +3,9 @@ trip of every argument that keeps its meaning."""
 
 from __future__ import annotations
 
+import contextlib
+import json
+import re
 from typing import Any
 
 import pandas as pd
@@ -11,6 +14,7 @@ from hypothesis import HealthCheck, assume, given, settings
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
+from app.ai.control_tools import AskClarificationParams
 from app.ai.tool_schemas import (
     ALLOWED_KEYWORDS,
     ToolEncodingError,
@@ -25,6 +29,7 @@ from app.ai.tools import (
     LEVELS,
     STRICT_LEVEL,
     STRICT_TOOLS,
+    parse_tool_call,
     tool_definitions,
     wire_tools,
 )
@@ -36,10 +41,10 @@ from app.schemas.datasets import DatasetColumn
 MAX_STRICT_TOOLS = 20
 MAX_OPTIONAL = 24
 MAX_UNIONS = 16
-# grammar_size of the strict tools at STRICT_LEVEL that the API accepted. Provisional: the
-# size of level A after flattening (prompt v2), until the owner's live check
-# (eval/check_ai_live.py --live --find-level) reports the accepted level and size (TD-043).
-ACCEPTED_GRAMMAR_SIZE = 7190
+# Characters of all 12 tool definitions as compact JSON (names, descriptions and schemas):
+# they are sent, and paid for, with every routing call. 18,453 at prompt v3; the owner's live
+# check wrote 8,550 tokens to the cache for the routing system prompt and the tools.
+MAX_TOOL_DEFINITION_CHARS = 19_000
 
 COLUMN_TYPES = ("integer", "decimal", "boolean", "date", "datetime", "category", "string")
 
@@ -71,7 +76,7 @@ def test_the_levels_are_the_ones_the_owner_chose() -> None:
         "compare_periods",
     }
     assert STRICT_TOOLS["D"] == set()
-    assert STRICT_LEVEL == "A"
+    assert STRICT_LEVEL == "D"
 
 
 @pytest.mark.parametrize("level", LEVELS)
@@ -83,13 +88,21 @@ def test_every_level_sends_the_same_schemas_only_strictness_differs(level: Any) 
         }
 
 
-def test_the_strict_schemas_have_not_grown_beyond_the_accepted_size() -> None:
-    size = grammar_size(tool_definitions())
-    assert size <= ACCEPTED_GRAMMAR_SIZE, (
-        f"grammar_size grew to {size} (accepted: {ACCEPTED_GRAMMAR_SIZE}); the API may refuse "
-        "the schemas as too large. Shrink them or re-run the owner's live check (TD-043)."
+def test_the_app_sends_level_d_with_no_strict_tool() -> None:
+    """The owner's live check: A, B and C were refused as too large to compile (TD-043)."""
+    assert STRICT_LEVEL == "D"
+    assert all("strict" not in d for d in tool_definitions())
+    assert schema_counts(tool_definitions())["strict_tools"] == 0
+    assert grammar_size(tool_definitions()) == len("[]")
+
+
+def test_the_tool_definitions_stay_within_their_size_cap() -> None:
+    size = len(json.dumps(tool_definitions(), sort_keys=True, separators=(",", ":")))
+    assert size <= MAX_TOOL_DEFINITION_CHARS, (
+        f"The tool definitions grew to {size} characters (cap {MAX_TOOL_DEFINITION_CHARS}); "
+        "every routing call pays for them. Shorten descriptions, or raise the cap with a "
+        "build-log entry."
     )
-    assert grammar_size(tool_definitions("D")) == len("[]")
 
 
 def test_descriptions_do_not_count_toward_the_grammar_size() -> None:
@@ -271,26 +284,123 @@ def test_a_list_operator_with_no_values_is_refused_by_validation_not_dropped() -
         validate_arguments("aggregate_metric", decoded)
 
 
+# ----- a call that is not strict may leave fields out -----
+
+
+def _args(tool: str, wire: dict[str, Any]) -> Any:
+    decoded = decode_arguments(wire_tools()[tool], wire, TYPES)
+    return validate_arguments(tool, decoded)[1] if tool in TOOLS else decoded
+
+
+def test_left_out_optional_fields_mean_not_used() -> None:
+    minimal = _args("aggregate_metric", {"metric": "sales", "agg": "sum"})
+    assert minimal == _args("aggregate_metric", {**BASE, "filters": []})
+    assert minimal.filters == [] and minimal.date_range is None
+    group = _args("group_by_dimension", {"metric": "sales", "agg": "sum", "dimension": "store"})
+    assert (group.sort, group.normalise, group.share) == ("desc", "none", False)
+    top = _args("top_bottom_n", {"metric": "sales", "agg": "sum", "dimension": "store"})
+    assert (top.n, top.direction) == (10, "top")
+    assert _args("missingness_report", {}).columns is None
+
+
+def test_a_partly_given_date_range_keeps_what_was_given() -> None:
+    params = _args("aggregate_metric", {"metric": "sales", "agg": "sum", "preset": "last_month"})
+    assert params.date_range.preset == "last_month" and params.date_range.n is None
+    params = _args(
+        "aggregate_metric",
+        {"metric": "sales", "agg": "sum", "preset": "last_n_days", "days": 14},
+    )
+    assert params.date_range.n == 14
+    compare = _args(
+        "compare_periods",
+        {"metric": "sales", "agg": "sum", "a_preset": "last_month", "b_preset": "full"},
+    )
+    assert (compare.period_a.preset, compare.period_b.preset) == ("last_month", "full")
+    assert compare.dimension is None and compare.filters == []
+
+
 @pytest.mark.parametrize(
-    "wire",
+    ("tool", "wire", "missing"),
     [
-        {"metric": "s", "agg": "sum", "filters": []},  # date range fields missing
-        {**BASE, "filters": [], "x": 1},
-        {**BASE, "agg": "average", "filters": []},
-        {**BASE, "days": "7", "filters": []},
+        ("aggregate_metric", {"agg": "sum"}, "metric is missing"),
+        ("aggregate_metric", {"metric": "sales"}, "agg is missing"),
+        ("aggregate_metric", {}, "metric, agg are missing"),
+        ("group_by_dimension", {"metric": "sales", "agg": "sum"}, "dimension is missing"),
+        ("correlation_check", {"x": "sales"}, "y is missing"),
+        (
+            "compare_periods",
+            {"metric": "sales", "agg": "sum", "b_preset": "full"},
+            "a_start, a_end, a_preset, a_days are missing",
+        ),
+        ("ask_clarification", {"options": []}, "question is missing"),
+        (
+            "report_unsupported",
+            {},
+            "reason, missing_fields, suggested_alternative are missing",
+        ),
     ],
 )
-def test_missing_unknown_or_invalid_fields_are_refused(wire: dict[str, Any]) -> None:
-    with pytest.raises(ParameterError):
+def test_a_left_out_required_field_is_a_clear_error(
+    tool: str, wire: dict[str, Any], missing: str
+) -> None:
+    with pytest.raises(ParameterError, match=re.escape(missing)):
+        decode_arguments(wire_tools()[tool], wire, TYPES)
+
+
+@pytest.mark.parametrize(
+    ("item", "where"),
+    [
+        ({"op": "eq", "values": ["x"]}, "filters.0.column is missing"),
+        ({"column": "store", "values": ["x"]}, "filters.0.op is missing"),
+        ({"column": "store", "op": "eq"}, "filters.0.values is missing"),
+        ({}, "filters.0.column, op, values are missing"),
+    ],
+)
+def test_a_filter_with_a_missing_part_is_refused_never_dropped(
+    item: dict[str, Any], where: str
+) -> None:
+    wire = {
+        "metric": "sales",
+        "agg": "sum",
+        "filters": [{"column": "store", "op": "eq", "values": ["a"]}, item],
+    }
+    with pytest.raises(ParameterError, match=re.escape(where.replace("0", "1"))):
+        decode_arguments(wire_tools()["aggregate_metric"], wire, TYPES)
+
+
+@pytest.mark.parametrize(
+    ("wire", "problem"),
+    [
+        ({**BASE, "filters": [], "x": 1}, "has unknown fields"),
+        ({"metric": "sales", "agg": "sum", "date_range": {}}, "has unknown fields"),
+        ({**BASE, "agg": "average", "filters": []}, "agg is not one of the allowed values"),
+        ({**BASE, "days": "7", "filters": []}, "days must be a whole number"),
+        ({"metric": "sales", "agg": "sum", "filters": None}, "filters must be a list"),
+        ({"metric": 5, "agg": "sum"}, "metric must be text"),
+        ({"metric": "sales", "agg": "sum", "start": None}, "start must be text"),
+        (
+            {
+                "metric": "sales",
+                "agg": "sum",
+                "filters": [{"column": "store", "op": "eq", "values": "a"}],
+            },
+            "filters.0.values must be a list of text values",
+        ),
+    ],
+)
+def test_unknown_fields_and_wrong_types_are_clear_errors(
+    wire: dict[str, Any], problem: str
+) -> None:
+    with pytest.raises(ParameterError, match=re.escape(problem)):
         decode_arguments(wire_tools()["aggregate_metric"], wire, TYPES)
 
 
 def test_a_tool_that_is_not_strict_is_checked_the_same_way() -> None:
     """Strictness only changes the API's guarantee; decoding does not depend on the level."""
-    assert "dataset_overview" not in STRICT_TOOLS["B"]
+    assert "dataset_overview" not in STRICT_TOOLS[STRICT_LEVEL]
     tool = wire_tools()["dataset_overview"]
     assert decode_arguments(tool, {}, TYPES) == {}
-    with pytest.raises(ParameterError, match="missing or unknown fields"):
+    with pytest.raises(ParameterError, match="has unknown fields"):
         decode_arguments(tool, {"columns": []}, TYPES)
 
 
@@ -523,3 +633,114 @@ def test_real_values_equal_to_empty_markers_survive() -> None:
     assert decoded["date_range"] == {"start": None, "end": None, "preset": "full", "n": None}
     canonical = tool.params.model_validate(arguments)
     assert _meaning(tool.params.model_validate(decoded), types) == _meaning(canonical, types)
+
+
+# ----- parse_tool_call: the one entry point, decode then validate every tool -----
+
+
+def test_parse_tool_call_validates_analytical_and_control_tools() -> None:
+    name, params = parse_tool_call("aggregate_metric", {"metric": "sales", "agg": "sum"}, TYPES)
+    assert name == "aggregate_metric" and isinstance(params, wire_tools()[name].params)
+    name, params = parse_tool_call(
+        "ask_clarification", {"question": "Which sales?", "options": ["Net", "Gross"]}, TYPES
+    )
+    assert isinstance(params, AskClarificationParams) and params.options == ["Net", "Gross"]
+
+
+@pytest.mark.parametrize(
+    ("name", "wire", "where"),
+    [
+        ("ask_clarification", {"question": "q" * 20_000, "options": []}, "check question"),
+        ("ask_clarification", {"question": "", "options": []}, "check question"),
+        ("ask_clarification", {"question": "Which?", "options": ["a"] * 200}, "check options"),
+        ("ask_clarification", {"question": "Which?", "options": ["x" * 121]}, "check options.0"),
+        (
+            "report_unsupported",
+            {"reason": "", "missing_fields": ["m"] * 6, "suggested_alternative": "s" * 301},
+            "check missing_fields, reason, suggested_alternative",
+        ),
+        ("aggregate_metric", {"metric": "", "agg": "sum"}, "check metric.column"),
+        ("no_such_tool", {}, "unknown tool"),
+        ("aggregate_metric", ["metric"], "arguments must be an object"),
+    ],
+)
+def test_parse_tool_call_refuses_what_the_models_refuse_naming_paths_only(
+    name: str, wire: Any, where: str
+) -> None:
+    with pytest.raises(ParameterError, match=re.escape(where)) as caught:
+        parse_tool_call(name, wire, TYPES)
+    assert "qqq" not in str(caught.value) and "xxx" not in str(caught.value)
+
+
+@pytest.mark.parametrize("value", [{"a": [1, {"b": 2}]}, [[["deep"]]], 0.0, False, None])
+def test_an_optional_field_with_a_value_of_the_wrong_type_is_refused(value: Any) -> None:
+    with pytest.raises(ParameterError, match="dimension must be text"):
+        parse_tool_call(
+            "compare_periods",
+            {
+                "metric": "sales",
+                "agg": "sum",
+                "a_preset": "full",
+                "b_preset": "full",
+                "dimension": value,
+            },
+            TYPES,
+        )
+    with pytest.raises(ParameterError, match="days must be a whole number"):
+        parse_tool_call("aggregate_metric", {"metric": "s", "agg": "sum", "days": value}, TYPES)
+
+
+def test_a_huge_digit_string_on_a_numeric_column_is_refused() -> None:
+    wire = {
+        "metric": "sales",
+        "agg": "sum",
+        "filters": [{"column": "units", "op": "eq", "values": ["9" * 5000]}],
+    }
+    with pytest.raises(ParameterError, match=r"filters\.0\.values\.0 must be a finite number"):
+        parse_tool_call("aggregate_metric", wire, TYPES)
+
+
+_json = st.recursive(
+    st.none() | st.booleans() | st.integers() | st.floats() | st.text(max_size=8),
+    lambda inner: (
+        st.lists(inner, max_size=4) | st.dictionaries(st.text(max_size=8), inner, max_size=4)
+    ),
+    max_leaves=12,
+)
+_wire_keys = st.sampled_from(
+    [
+        "metric",
+        "agg",
+        "filters",
+        "start",
+        "end",
+        "preset",
+        "days",
+        "dimension",
+        "a_preset",
+        "b_preset",
+        "n",
+        "x",
+        "y",
+        "columns",
+        "question",
+        "options",
+        "reason",
+        "column",
+        "op",
+        "values",
+        "grain",
+        "share",
+        "sort",
+    ]
+)
+
+
+@settings(suppress_health_check=[HealthCheck.too_slow])
+@given(
+    name=st.sampled_from(sorted(ARGUMENTS)),
+    wire=st.one_of(_json, st.dictionaries(_wire_keys, _json, max_size=6)),
+)
+def test_any_json_input_is_parsed_or_refused_with_a_parameter_error(name: str, wire: Any) -> None:
+    with contextlib.suppress(ParameterError):
+        parse_tool_call(name, wire, TYPES)

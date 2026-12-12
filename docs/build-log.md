@@ -1277,3 +1277,59 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
 - Checks: ruff, mypy, fast suite 1201 passed (coverage 96.5% overall), check_completeness
   ok, compute_answer_key --check up to date; fingerprints: only "Prompts and tool schemas"
   differs (v2 recorded).
+
+## 2026-12-12 - Tools sent without strict mode (TD-043 closed, prompt v3, branch feat/phase-5-ai-core)
+- Change from the PRD: 10.9 says "tool_choice auto with strict: true schemas" (also 11.3 and
+  FR-14 "strict, schema-validated arguments"). The routing call now sends no strict tool:
+  STRICT_LEVEL = "D" in app/ai/tools.py. tool_choice stays auto. The PRD text itself is
+  unchanged; this entry records the deviation.
+- Reason: the API refuses every strict level as too large to compile, even after the
+  schemas were flattened (prompt v2). Live result from the owner (eval/check_ai_live.py
+  --live --find-level, claude-opus-5-5):
+  - A (12 strict tools, grammar_size 7,190), B (7, 6,407) and C (5, 4,686): 400 "The
+    compiled grammar is too large".
+  - D (none strict): accepted. S01 chose aggregate_metric with preset last_month, the tool
+    gave $185,445.03, and the first explanation draft passed sanitising, limits and
+    grounding.
+  - Cost: probe US$0.0437 (8,550 tokens written to the cache), routing US$0.0092 (cache
+    read), explanation US$0.0074.
+- What strict mode gave and what replaces it: strict guaranteed the call matched the
+  schema. Without it, the decoder and the parameter models are the only gate, and they
+  already checked everything: unknown fields, wrong types, enum values (compared without
+  case), filter values against the column type, then Pydantic limits and the registry's
+  dataset checks. New in the decoder: Claude may leave out unused fields, so a missing field
+  that the parameter model does not require means "not used" (its default applies); a
+  missing required field is a ParameterError naming every missing field ("metric, agg are
+  missing", "filters.1.values is missing"). A filter with a missing part is refused, never
+  dropped. A partly given date range keeps what was given; a required period with all its
+  fields left out is an error. The control tools' fields have no defaults in their models,
+  so leaving out options, missing_fields or suggested_alternative is an error too (the
+  routing prompt still asks for every field).
+- Tests: the ACCEPTED_GRAMMAR_SIZE test meant nothing at level D. It is replaced by one that
+  pins level D (no "strict" key in any definition, grammar_size 0) and one that caps all 12
+  tool definitions at 19,000 characters of compact JSON (18,453 at v3), since they are sent
+  and paid for with every routing call. New cases: left-out optional fields, a partly given
+  date range, left-out required fields per tool, filters missing column, op or values,
+  unknown fields and wrong types.
+- PROMPT_VERSION v3 (the tool definitions changed: no strict key). .env.example no longer
+  sets PROMPT_VERSION: the default in app/config.py is the source of truth, and
+  tests/test_prompt_version.py checks that the example leaves it unset.
+- --find-level stays in eval/check_ai_live.py for a later model or API change. app/ai/CLAUDE.md
+  now names STRICT_LEVEL.
+- Security review (security-reviewer, decoder and live-check script): 0 high, 1 medium,
+  4 low, all fixed:
+  - M1: the control tools (ask_clarification, report_unsupported) are not in the registry,
+    so nothing validated their lengths and counts after decoding, and strict mode no longer
+    did either. New app/ai/tools.parse_tool_call is the one entry point: decode, then
+    validate analytical tools through registry.validate_arguments and control tools
+    through their own models; ValidationError becomes a ParameterError naming locations
+    only (registry.invalid_parameters, shared). eval/check_ai_live.py uses it; the
+    orchestrator (step 5.1b) must too.
+  - L1: the empty-value check no longer serialises the raw value (exact type and value).
+  - L2: the live script removes control, format and separator characters (ANSI, C1, bidi)
+    from Anthropic's messages and the printed tool line.
+  - L3: a refused tool call in the live script prints one line and exits 1, no traceback.
+  - L4: a 5,000-digit number text on a numeric column is refused (test added); "1_000"
+    and Unicode digits stay accepted, as in params._finite_number.
+  - Added property test: any JSON-like input to parse_tool_call, for every tool, returns
+    parameters or raises ParameterError, never another exception.

@@ -118,7 +118,7 @@ class Settings(BaseSettings):
     # The explanation call writes at most ~200 words; the rest of its budget is thinking.
     llm_explain_max_tokens: int = Field(default=8000, gt=0)
     anthropic_max_retries: int = Field(default=2, ge=0, le=5)
-    prompt_version: str = "v2"
+    prompt_version: str = "v3"
 
     max_csv_mb: int = Field(default=10, gt=0)
     max_xlsx_mb: int = Field(default=5, gt=0)

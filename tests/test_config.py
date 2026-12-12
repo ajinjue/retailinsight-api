@@ -42,7 +42,7 @@ def test_defaults_match_appendix_b() -> None:
         "claude-opus-5-5",
         "medium",
     )
-    assert (s.llm_max_tokens, s.prompt_version) == (16000, "v2")
+    assert (s.llm_max_tokens, s.prompt_version) == (16000, "v3")
     assert (s.llm_explain_max_tokens, s.anthropic_max_retries) == (8000, 2)
     assert (s.max_csv_mb, s.max_xlsx_mb, s.max_rows, s.max_columns) == (10, 5, 50000, 100)
     assert (s.daily_questions_registered, s.daily_questions_guest, s.daily_uploads) == (30, 15, 10)

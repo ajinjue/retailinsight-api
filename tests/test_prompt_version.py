@@ -19,15 +19,21 @@ def test_the_current_prompts_and_schemas_match_the_recorded_version() -> None:
     assert version in versions, f"{version} is not in {VERSIONS_FILE.name}"
     assert versions[version] == current_hashes(), (
         f"Prompt text or tool schemas changed under {version}. Bump PROMPT_VERSION "
-        "(app/config.py and .env.example), run `uv run python -m app.ai.prompt_version "
+        "(app/config.py), run `uv run python -m app.ai.prompt_version "
         "--write`, and re-run the affected evaluation items with /run-eval."
     )
 
 
-def test_the_env_example_names_the_same_version() -> None:
-    example = (ROOT / ".env.example").read_text(encoding="utf-8")
-    version = Settings.model_fields["prompt_version"].default
-    assert f"PROMPT_VERSION={version}\n" in example
+def test_the_env_example_leaves_the_version_to_the_code_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    example = ROOT / ".env.example"
+    lines = example.read_text(encoding="utf-8").splitlines()
+    assert not [line for line in lines if line.strip().startswith("PROMPT_VERSION")]
+    assert "# PROMPT_VERSION=" in lines
+    monkeypatch.delenv("PROMPT_VERSION", raising=False)
+    settings = Settings(_env_file=example)  # type: ignore[call-arg]
+    assert settings.prompt_version == Settings.model_fields["prompt_version"].default
 
 
 def test_the_versions_file_is_lf_sorted_and_ends_with_a_newline() -> None:

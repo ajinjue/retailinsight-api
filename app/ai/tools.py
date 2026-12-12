@@ -20,6 +20,7 @@ from types import MappingProxyType
 from typing import Literal, get_args
 
 from anthropic.types.beta import BetaToolParam
+from pydantic import BaseModel, ValidationError
 
 from app.ai.control_tools import (
     ASK_CLARIFICATION,
@@ -29,8 +30,9 @@ from app.ai.control_tools import (
     AskClarificationParams,
     ReportUnsupportedParams,
 )
-from app.ai.tool_schemas import WireTool, build_tool
-from app.analytics.registry import TOOLS
+from app.ai.tool_schemas import WireTool, build_tool, decode_arguments
+from app.analytics.params import ParameterError
+from app.analytics.registry import TOOLS, invalid_parameters, validate_arguments
 
 CONTROL_TOOLS = frozenset({ASK_CLARIFICATION, REPORT_UNSUPPORTED})
 
@@ -54,9 +56,11 @@ STRICT_TOOLS: Mapping[StrictLevel, frozenset[str]] = MappingProxyType(
         "D": frozenset(),
     }
 )
-# The level the app sends. Level A until the owner's live check (eval/check_ai_live.py --live
-# --find-level) reports the first level the API accepts (TD-043).
-STRICT_LEVEL: StrictLevel = "A"
+# The level the app sends. The owner's live check (eval/check_ai_live.py --live --find-level,
+# 2026-12-11) found A, B and C refused as "compiled grammar too large" and D accepted
+# (TD-043, build log): no tool is strict, so a call may leave out unused fields, and the
+# decoder and the parameter models do all the checking.
+STRICT_LEVEL: StrictLevel = "D"
 
 _PERIOD = "A named period counted back from the anchor date; none with {s} and {e} for dates."
 FIELD_HELP: Mapping[str, str] = MappingProxyType(
@@ -120,3 +124,24 @@ def tool_definitions(level: StrictLevel | None = None) -> list[BetaToolParam]:
     level says (STRICT_LEVEL when not given)."""
     strict = STRICT_TOOLS[level or STRICT_LEVEL]
     return [tool.definition(strict=tool.name in strict) for tool in wire_tools().values()]
+
+
+def parse_tool_call(
+    name: str, wire: object, column_types: Mapping[str, str]
+) -> tuple[str, BaseModel]:
+    """The only way a tool call from Claude becomes parameters: decode the wire form, then
+    validate it, analytical tools through the registry and control tools through their own
+    models (lengths, counts). No tool is strict (STRICT_LEVEL), so nothing else checks the
+    call. ParameterError (paths only, never values) for anything malformed."""
+    tool = wire_tools().get(name)
+    if tool is None:
+        raise ParameterError("Invalid parameters: unknown tool.")
+    if not isinstance(wire, Mapping):
+        raise ParameterError("Invalid parameters: arguments must be an object.")
+    arguments = decode_arguments(tool, wire, column_types)
+    if name in TOOLS:
+        return name, validate_arguments(name, arguments)[1]
+    try:
+        return name, tool.params.model_validate(arguments)
+    except ValidationError as exc:
+        raise invalid_parameters(exc, name) from exc

@@ -8,8 +8,8 @@ so Windows and Linux compute the same hashes. tests/test_prompt_version.py fails
 changes without a new version (app/ai/CLAUDE.md): any wording or schema change is a prompt
 change.
 
-To record a new version: set the PROMPT_VERSION default in app/config.py (and
-.env.example), then run
+To record a new version: set the PROMPT_VERSION default in app/config.py (the source of
+truth; .env.example leaves it unset), then run
     uv run python -m app.ai.prompt_version --write
 and re-run the affected evaluation items with /run-eval.
 """

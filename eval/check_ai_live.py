@@ -31,6 +31,8 @@ from __future__ import annotations
 import json
 import re
 import sys
+import unicodedata
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +47,7 @@ PROBE_MESSAGE = "Reply with the single word ready."
 GRAMMAR_REFUSAL = re.compile(r"grammar|too complex|complexity", re.IGNORECASE)
 _KEY_LIKE = re.compile(r"sk-ant-[A-Za-z0-9_\-]+")
 _MESSAGE_CHARS = 500
+_HIDDEN = frozenset({"Cc", "Cf", "Cs", "Zl", "Zp"})  # as app/analytics/params.quoted
 
 
 def _out(text: str = "") -> None:
@@ -61,6 +64,11 @@ def _usage(label: str, usage: Any) -> None:
     )
 
 
+def visible(text: str) -> str:
+    """Text without control, format or separator characters (no terminal escapes)."""
+    return "".join(ch for ch in text if unicodedata.category(ch) not in _HIDDEN)
+
+
 def api_error(exc: BaseException) -> tuple[int | None, str]:
     """The HTTP status and Anthropic's message of a failed call, as one line, keys masked.
 
@@ -72,7 +80,7 @@ def api_error(exc: BaseException) -> tuple[int | None, str]:
     message = error.get("message") if isinstance(error, dict) else None
     if not isinstance(message, str):
         message = str(getattr(cause, "message", "") or type(cause).__name__)
-    message = _KEY_LIKE.sub("[key]", " ".join(message.split()))
+    message = visible(_KEY_LIKE.sub("[key]", " ".join(message.split())))
     return status if isinstance(status, int) else None, message[:_MESSAGE_CHARS]
 
 
@@ -154,12 +162,21 @@ def _demo() -> tuple[Any, Any, dict[str, list[Any]]]:
 
 
 def run(*, find: bool = False) -> int:
+    return guarded(lambda: _check(find=find))
+
+
+def guarded(action: Callable[[], int]) -> int:
+    """Run action; an API error or a refused tool call becomes one line and exit code 1."""
+    from app.analytics.params import ParameterError
     from app.errors import LlmBusyError, LlmUnavailableError
 
     try:
-        return _check(find=find)
+        return action()
     except (LlmBusyError, LlmUnavailableError) as exc:
         _out(error_line(exc))
+        return 1
+    except ParameterError as exc:  # a tool call that does not decode or validate
+        _out(f"Tool call refused: {visible(str(exc))}")
         return 1
 
 
@@ -203,8 +220,7 @@ def _check(*, find: bool) -> int:
 def _route_and_explain(client: Any, system: str, tools: list[Any], costs: list[Any]) -> int:
     """The routing call for S01, the chosen tool on the demo data, then the explanation."""
     from app.ai.context import BusinessProfile, RoutingInput, routing_context
-    from app.ai.tool_schemas import decode_arguments
-    from app.ai.tools import CONTROL_TOOLS, wire_tools
+    from app.ai.tools import CONTROL_TOOLS, parse_tool_call
     from app.analytics.params import calendar_dates, date_column
     from app.analytics.registry import run_tool
     from app.presentation.format import present
@@ -242,12 +258,13 @@ def _route_and_explain(client: Any, system: str, tools: list[Any], costs: list[A
         )
         return 1
     tool_call = routing.tool_calls()[0]
-    arguments = decode_arguments(wire_tools()[tool_call.name], dict(tool_call.input), types)
-    _out(f"Tool: {tool_call.name} {json.dumps(arguments, default=str)}")
-    if tool_call.name in CONTROL_TOOLS:
+    name, params = parse_tool_call(tool_call.name, tool_call.input, types)
+    arguments = params.model_dump(mode="json")
+    _out(visible(f"Tool: {name} {json.dumps(arguments)}"))
+    if name in CONTROL_TOOLS:
         _out("A control tool was chosen; no explanation call is made.")
         return 0
-    presented = present(run_tool(tool_call.name, arguments, ctx), "en-CA", "CAD", types)
+    presented = present(run_tool(name, arguments, ctx), "en-CA", "CAD", types)
     _out(f"Result values: {json.dumps(presented.display.values, ensure_ascii=False)}")
     return _explain(client, presented, costs)
 
