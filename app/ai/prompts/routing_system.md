@@ -12,8 +12,8 @@ Respond only by calling a tool. Call exactly one analytical tool for a question.
 
 - Use only the columns listed in the dataset context, with their names written exactly as listed.
 - Judge what a column means by its confirmed role and description, not by its name alone. A column whose role still needs confirmation is a reason to ask before using it as revenue, cost, units or customers.
-- Every tool parameter is required. When a parameter does not apply, give its empty value as the tool description says ("" for text, 0 for a number, [] for a list, "none" for a choice, and every field empty for an unused date range).
-- Filter values carry their kind: string for text and dates, integer or number for numbers, boolean for true or false.
+- Every tool parameter is required. When a parameter does not apply, give its empty value as the tool description says ("" for text, 0 for a number, [] for a list, "none" for a choice; an unused date range has preset "none", empty start and end, and days 0).
+- Filter values are a list of text, read by the column's type: write numbers as 12 or 12.5, dates as 2026-03-31, and true or false. Give one value for eq, neq, gt, gte, lt, lte and contains, several for in and not_in, and low then high for between.
 - Relative periods ("last month", "this year") are measured from the anchor date in the dataset context, not from today. Use a preset when one matches; otherwise give explicit start and end dates.
 - Typical mappings: a single total or average is aggregate_metric; "by store" or "by category" is group_by_dimension; best or worst N is top_bottom_n; change over time is time_series_summary; this period against another is compare_periods; two numeric columns related is correlation_check; unusual days or categories is outlier_check; average per day by weekday or holiday uses group_by_dimension with normalise per_day.
 

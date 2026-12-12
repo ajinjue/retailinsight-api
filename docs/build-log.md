@@ -1225,3 +1225,55 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   only "Prompts and tool schemas" differs from main (the new app/ai/prompt_versions.json).
 - TD-039 fixed (dates in the medium format). TD-015's API cap applied in app/ai/context.py.
   TD-040 to TD-045 added.
+
+## 2026-12-11 - Flat tool schemas and strictness levels (TD-043, branch feat/phase-5-ai-core)
+- Trigger: the owner's live check reached the API and got a 400, "The compiled grammar is
+  too large, which would cause performance issues. Simplify your tool schemas or reduce the
+  number of strict tools." The published limits (12 strict tools, 0 optional, 0 unions)
+  were all met; the unpublished grammar-size limit was not.
+- Owner's decisions: flatten the wire schemas without changing the tools, Pydantic models,
+  answer key or API; make strictness a setting per tool with four levels; find the level
+  with a probe in eval/check_ai_live.py; stay on level A until the owner reports the result.
+- Wire form (app/ai/tool_schemas.py, PROMPT_VERSION v2):
+  - A filter is {column, op, values}, values a list of strings. The decoder takes one value
+    or a list from op (in, not_in and between take a list) and the kind from the column's
+    type: integer and decimal columns get numbers (an int when the text is a whole number),
+    boolean columns true or false, every other or unknown column the text. Text that does
+    not fit (abc, nan or 1e999 on a numeric column, yes on a boolean one) and a wrong number
+    of values for op are ParameterErrors naming the path; a filter is never dropped.
+    decode_arguments now takes the dataset's column types.
+  - metric becomes metric and agg; date_range becomes start, end, preset and days (n was
+    taken by top_bottom_n); period_a and period_b become a_* and b_*. An optional date range
+    is "not used" when all four fields are empty, as before.
+  - Descriptions shortened: limits as "Max 200 characters." or "1 to 50.", empty values as
+    '"" if unused.'; repeated help lives in FIELD_HELP keyed by wire name.
+  - Size: all 12 tools as compact JSON 23,910 -> 15,395 characters; grammar_size (strict
+    input schemas without descriptions, a stable proxy for what the API compiles) at level
+    A is 7,190 (B 6,407, C 4,686, D 0 tools).
+  - Routing prompt: the empty date-range line and the filter-values line rewritten.
+- Strictness (app/ai/tools.py): STRICT_TOOLS A (all 12), B (the 7 tools with filters),
+  C (aggregate_metric, group_by_dimension, top_bottom_n, time_series_summary,
+  compare_periods), D (none); STRICT_LEVEL = "A". Every level sends the same schemas; a tool
+  that is not strict is decoded and validated exactly like a strict one, so it is still
+  fully checked; only the API's guarantee is lost. Changing the level changes the tool
+  definitions, so it needs a new PROMPT_VERSION.
+- eval/check_ai_live.py --live --find-level: one probe call per level (max_tokens 32, no
+  retries, real routing system prompt) in the order A, B, C, D; only a 400 whose message
+  mentions grammar or complexity moves on; any other error stops. It then runs the normal
+  two calls at that level and prints the level, grammar_size, tokens and cost. API errors
+  print as one line (status, error class, Anthropic's message with newlines collapsed and
+  anything shaped like a key masked); the script never reads the key itself.
+- Tests: round trip by meaning, not by value: Hypothesis draws arguments and column types,
+  and the resolved filters (app/analytics/params.validate_filters) must match, or the
+  decoder may refuse only what validation would refuse too (12 and "12" on an integer
+  column are the same filter). test_the_strict_schemas_have_not_grown_beyond_the_accepted_
+  size holds grammar_size at or below ACCEPTED_GRAMMAR_SIZE (provisionally 7,190, level A)
+  until the owner reports the accepted level and size. --find-level is tested against the
+  fake API at the network edge (grammar refusals, other 400s, 401, 413, all refused, key
+  masking).
+- Workspace note: the block_secrets hook stopped two shell commands whose text quoted the
+  script's existing docstring (it names the env file); the edits were made with the Edit
+  tool instead, without touching that line. Nothing was worked around.
+- Checks: ruff, mypy, fast suite 1201 passed (coverage 96.5% overall), check_completeness
+  ok, compute_answer_key --check up to date; fingerprints: only "Prompts and tool schemas"
+  differs (v2 recorded).

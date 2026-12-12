@@ -2,7 +2,14 @@
 
 The order is fixed (registry order, then the control tools), so the rendered tool list, and
 with it the prompt cache, is byte-identical on every request. Field help text below is part
-of the prompt: changing it changes the tool schemas, so it needs a new PROMPT_VERSION.
+of the prompt (keyed by wire field name, app/ai/tool_schemas.py): changing it changes the
+tool schemas, so it needs a new PROMPT_VERSION.
+
+Strictness is a setting per tool (TD-043): STRICT_LEVEL picks one of STRICT_TOOLS. A tool that
+is not strict gets the same schema, and its call is decoded and validated exactly like a
+strict one (app/ai/tool_schemas.decode_arguments, then the parameter model and the registry);
+only the API's guarantee that the call matches the schema is lost. Changing the level changes
+the tool definitions, so it needs a new PROMPT_VERSION too.
 """
 
 from __future__ import annotations
@@ -10,6 +17,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from functools import cache
 from types import MappingProxyType
+from typing import Literal, get_args
 
 from anthropic.types.beta import BetaToolParam
 
@@ -26,22 +34,53 @@ from app.analytics.registry import TOOLS
 
 CONTROL_TOOLS = frozenset({ASK_CLARIFICATION, REPORT_UNSUPPORTED})
 
+StrictLevel = Literal["A", "B", "C", "D"]
+LEVELS: tuple[StrictLevel, ...] = get_args(StrictLevel)
+_CORE = frozenset(
+    {
+        "aggregate_metric",
+        "group_by_dimension",
+        "top_bottom_n",
+        "time_series_summary",
+        "compare_periods",
+    }
+)
+_WITH_FILTERS = _CORE | {"correlation_check", "outlier_check"}
+STRICT_TOOLS: Mapping[StrictLevel, frozenset[str]] = MappingProxyType(
+    {
+        "A": frozenset({*TOOLS, *CONTROL_TOOLS}),  # all 12
+        "B": _WITH_FILTERS,  # the 7 tools with filters
+        "C": _CORE,  # the 5 most used analytical tools
+        "D": frozenset(),
+    }
+)
+# The level the app sends. Level A until the owner's live check (eval/check_ai_live.py --live
+# --find-level) reports the first level the API accepts (TD-043).
+STRICT_LEVEL: StrictLevel = "A"
+
+_PERIOD = "A named period counted back from the anchor date; none with {s} and {e} for dates."
 FIELD_HELP: Mapping[str, str] = MappingProxyType(
     {
-        "metric": "What to compute: a column of the dataset and an aggregation.",
-        "column": "A column name exactly as listed in the dataset context.",
+        "metric": "The column to compute, exactly as listed.",
         "agg": "count counts non-empty values; count_distinct counts different values.",
-        "filters": "Conditions every row must meet (all of them). Use [] for none.",
-        "op": "eq, neq, in, not_in, gt, gte, lt, lte, between or contains.",
-        "value": "The value to compare with; a list for in and not_in, [low, high] for between.",
-        "date_range": "Which dates to include. Relative presets count back from the anchor "
-        "date given in the context. preset none with start and end gives explicit dates.",
-        "period_a": "The period of interest (a date range).",
-        "period_b": "The base period it is compared with (a date range).",
+        "column": "A column name exactly as listed.",
+        "filters": "Conditions every row must meet (all of them).",
+        "op": "How to compare the column with values.",
+        "values": "Values as text (12.5, 2026-03-31, true): one for eq, neq, gt, gte, lt, lte "
+        "and contains; several for in and not_in; low and high for between.",
+        "preset": _PERIOD.format(s="start", e="end"),
         "start": "First date included.",
         "end": "Last date included.",
-        "preset": "A named period; last_n_days needs n.",
-        "n": "For top_bottom_n: how many rows. For last_n_days: how many days.",
+        "days": "Days for last_n_days.",
+        "a_preset": "period_a, the period of interest. " + _PERIOD.format(s="a_start", e="a_end"),
+        "a_start": "period_a: first date included.",
+        "a_end": "period_a: last date included.",
+        "a_days": "period_a: days for last_n_days.",
+        "b_preset": "period_b, the base period. " + _PERIOD.format(s="b_start", e="b_end"),
+        "b_start": "period_b: first date included.",
+        "b_end": "period_b: last date included.",
+        "b_days": "period_b: days for last_n_days.",
+        "n": "How many rows.",
         "dimension": "A category, text, true/false, whole-number or date column to group by.",
         "direction": "top for the highest values, bottom for the lowest.",
         "sort": "desc for largest first, asc for smallest first.",
@@ -51,7 +90,7 @@ FIELD_HELP: Mapping[str, str] = MappingProxyType(
         "method": "The statistical method.",
         "x": "First numeric column.",
         "y": "Second numeric column.",
-        "columns": "Columns to report on; [] for all columns.",
+        "columns": "Columns to report on (all columns when unused).",
         "subset": "Columns that define a duplicate; [] for whole rows.",
         "question": "One short question in the user's language.",
         "options": "Up to 4 short answers the user can pick; [] for none.",
@@ -76,6 +115,8 @@ def wire_tools() -> Mapping[str, WireTool]:
     return MappingProxyType({tool.name: tool for tool in tools})
 
 
-def tool_definitions() -> list[BetaToolParam]:
-    """The tool definitions sent with the routing call, in the fixed order."""
-    return [tool.definition() for tool in wire_tools().values()]
+def tool_definitions(level: StrictLevel | None = None) -> list[BetaToolParam]:
+    """The tool definitions sent with the routing call, in the fixed order, strict as the
+    level says (STRICT_LEVEL when not given)."""
+    strict = STRICT_TOOLS[level or STRICT_LEVEL]
+    return [tool.definition(strict=tool.name in strict) for tool in wire_tools().values()]
