@@ -34,12 +34,14 @@ class AskClarificationParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     question: _Short
-    options: Annotated[list[_Label], Field(max_length=MAX_OPTIONS)]
+    # Optional (step 5.1b): a clarification without options is still a valid question.
+    options: Annotated[list[_Label], Field(max_length=MAX_OPTIONS)] = []
 
 
 class ReportUnsupportedParams(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     reason: _Short
-    missing_fields: Annotated[list[_Label], Field(max_length=MAX_MISSING_FIELDS)]
-    suggested_alternative: Annotated[str, Field(max_length=300)]
+    # Optional (step 5.1b): a decline may name no missing field and suggest nothing.
+    missing_fields: Annotated[list[_Label], Field(max_length=MAX_MISSING_FIELDS)] = []
+    suggested_alternative: Annotated[str, Field(max_length=300)] = ""

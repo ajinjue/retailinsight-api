@@ -14,7 +14,7 @@ from hypothesis import HealthCheck, assume, given, settings
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from app.ai.control_tools import AskClarificationParams
+from app.ai.control_tools import AskClarificationParams, ReportUnsupportedParams
 from app.ai.tool_schemas import (
     ALLOWED_KEYWORDS,
     ToolEncodingError,
@@ -333,11 +333,7 @@ def test_a_partly_given_date_range_keeps_what_was_given() -> None:
             "a_start, a_end, a_preset, a_days are missing",
         ),
         ("ask_clarification", {"options": []}, "question is missing"),
-        (
-            "report_unsupported",
-            {},
-            "reason, missing_fields, suggested_alternative are missing",
-        ),
+        ("report_unsupported", {}, "reason is missing"),
     ],
 )
 def test_a_left_out_required_field_is_a_clear_error(
@@ -645,6 +641,14 @@ def test_parse_tool_call_validates_analytical_and_control_tools() -> None:
         "ask_clarification", {"question": "Which sales?", "options": ["Net", "Gross"]}, TYPES
     )
     assert isinstance(params, AskClarificationParams) and params.options == ["Net", "Gross"]
+
+
+def test_control_tools_accept_their_optional_fields_left_out() -> None:
+    _, ask = parse_tool_call("ask_clarification", {"question": "Which period?"}, TYPES)
+    assert isinstance(ask, AskClarificationParams) and ask.options == []
+    _, unsupported = parse_tool_call("report_unsupported", {"reason": "No cost column."}, TYPES)
+    assert isinstance(unsupported, ReportUnsupportedParams)
+    assert unsupported.missing_fields == [] and unsupported.suggested_alternative == ""
 
 
 @pytest.mark.parametrize(
