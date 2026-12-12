@@ -287,15 +287,23 @@ def test_readable_version_allows_the_owner_and_the_demo_only(conn: psycopg.Conne
 def test_conversation_needs_a_readable_dataset(conn: psycopg.Connection) -> None:
     owner, stranger = new_user(conn), new_user(conn)
     own = register(conn, owner)
-    assert create_conversation(conn, user_id=owner, dataset_id=own.dataset_id) is not None
-    assert create_conversation(conn, user_id=stranger, dataset_id=own.dataset_id) is None
-    assert create_conversation(conn, user_id=owner, dataset_id=uuid.uuid4()) is None
+    assert (
+        create_conversation(conn, user_id=owner, dataset_id=own.dataset_id, is_guest=False)
+        is not None
+    )
+    assert (
+        create_conversation(conn, user_id=stranger, dataset_id=own.dataset_id, is_guest=False)
+        is None
+    )
+    assert create_conversation(conn, user_id=owner, dataset_id=uuid.uuid4(), is_guest=False) is None
 
 
 def test_user_bs_version_in_user_as_conversation_is_refused(conn: psycopg.Connection) -> None:
     user_a, user_b = new_user(conn), new_user(conn)
     dataset_a, dataset_b = register(conn, user_a), register(conn, user_b)
-    conversation = create_conversation(conn, user_id=user_a, dataset_id=dataset_a.dataset_id)
+    conversation = create_conversation(
+        conn, user_id=user_a, dataset_id=dataset_a.dataset_id, is_guest=False
+    )
     assert conversation is not None
 
     # A cannot point their conversation at B's version...
@@ -329,7 +337,9 @@ def test_demo_version_in_a_guest_conversation_works(conn: psycopg.Connection) ->
     demo_owner, guest = new_user(conn), new_user(conn, anonymous=True)
     demo = register(conn, demo_owner)
     make_demo(conn, demo)
-    conversation = create_conversation(conn, user_id=guest, dataset_id=demo.dataset_id)
+    conversation = create_conversation(
+        conn, user_id=guest, dataset_id=demo.dataset_id, is_guest=True
+    )
     assert conversation is not None
     run_id = insert_analysis_run(conn, user_id=guest, run=run_for(demo.version_id, conversation))
     assert run_id is not None

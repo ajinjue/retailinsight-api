@@ -74,7 +74,9 @@ def setup(conn: psycopg.Connection, *, demo: bool = False) -> tuple[uuid.UUID, A
     if demo:
         make_demo(conn, new)
     asker = new_user(conn, anonymous=demo) if demo else owner
-    conversation_id = create_conversation(conn, user_id=asker, dataset_id=new.dataset_id)
+    conversation_id = create_conversation(
+        conn, user_id=asker, dataset_id=new.dataset_id, is_guest=demo
+    )
     assert conversation_id is not None
     return asker, new, conversation_id
 
@@ -288,7 +290,7 @@ def committed() -> Iterator[dict[str, Any]]:
         user = new_user(c)
         users.append(user)
         new = register(c, user)
-        cid = create_conversation(c, user_id=user, dataset_id=new.dataset_id)
+        cid = create_conversation(c, user_id=user, dataset_id=new.dataset_id, is_guest=False)
         c.commit()
     settings = make_settings(database_url=TEST_DATABASE_URL)
     database = Database(settings)

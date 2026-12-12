@@ -160,10 +160,10 @@ class DbQuestionStore:
     def _claim_locked(self, req: QuestionRequest) -> ClaimResult:
         with self._db.connection() as conn:
             lock_questions(conn, user_id=req.user_id, wait_s=LOCK_WAIT_S)
-            decided = self._decide(conn, req)
+            decided = self._decide(conn, req, locked=True)
             if decided is not None:
                 return decided
-            saved = self._find(conn, req)
+            saved = self._find(conn, req, lock=True)
             self._check_caps(conn, req)
             record_question(conn, user_id=req.user_id)
             if saved is None:
@@ -184,23 +184,26 @@ class DbQuestionStore:
             assert conversation is not None  # noqa: S101 - checked by _decide in this transaction
         return ClaimResult("run", claim=claim, dataset_id=conversation.dataset_id)
 
-    def _find(self, conn: Any, req: QuestionRequest) -> SavedQuestion | None:
+    def _find(self, conn: Any, req: QuestionRequest, *, lock: bool = False) -> SavedQuestion | None:
         return find_question(
             conn,
             user_id=req.user_id,
             conversation_id=req.conversation_id,
             client_message_id=req.client_message_id,
             lease_s=self._settings.question_lease_s,
+            lock=lock,
         )
 
-    def _decide(self, conn: Any, req: QuestionRequest) -> ClaimResult | None:
+    def _decide(
+        self, conn: Any, req: QuestionRequest, *, locked: bool = False
+    ) -> ClaimResult | None:
         """The answer for every case that needs no run; None when a run is needed."""
         conversation = get_owned_conversation(
             conn, user_id=req.user_id, conversation_id=req.conversation_id
         )
         if conversation is None:
             raise NotFoundError
-        saved = self._find(conn, req)
+        saved = self._find(conn, req, lock=locked)
         if saved is None:
             return None
         if saved.content != req.content:

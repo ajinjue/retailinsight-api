@@ -40,8 +40,8 @@ _FIND_QUESTION_SQL = (
     "select id, status, content, created_at, analysis_run_id,"
     " created_at < now() - make_interval(secs => %s) from public.messages"
     " where conversation_id = %s and client_message_id = %s and user_id = %s and role = 'user'"
-    " for update"
 )
+_FIND_QUESTION_LOCKED_SQL = _FIND_QUESTION_SQL + " for update"
 _INSERT_QUESTION_SQL = (
     "insert into public.messages"
     " (conversation_id, user_id, role, content, status, client_message_id)"
@@ -137,12 +137,13 @@ def find_question(
     conversation_id: UUID,
     client_message_id: UUID,
     lease_s: float,
+    lock: bool = False,
 ) -> SavedQuestion | None:
-    """The user's earlier question with this client_message_id, locked for this transaction;
-    abandoned when its claim is older than lease_s (database clock)."""
-    row = conn.execute(
-        _FIND_QUESTION_SQL, (lease_s, conversation_id, client_message_id, user_id)
-    ).fetchone()
+    """The user's earlier question with this client_message_id; abandoned when its claim is
+    older than lease_s (database clock). With lock, the row is locked for this transaction
+    (only under the question locks: plain reads never queue on a row lock)."""
+    sql = _FIND_QUESTION_LOCKED_SQL if lock else _FIND_QUESTION_SQL
+    row = conn.execute(sql, (lease_s, conversation_id, client_message_id, user_id)).fetchone()
     if row is None:
         return None
     return SavedQuestion(

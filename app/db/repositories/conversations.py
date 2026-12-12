@@ -49,8 +49,8 @@ def create_conversation(
     *,
     user_id: UUID,
     dataset_id: UUID,
+    is_guest: bool,
     title: str = DEFAULT_TITLE,
-    is_guest: bool = False,
 ) -> UUID | None:
     """The new conversation's id, or None when the dataset is missing or not readable.
     A guest may only start one on a demo dataset (security review L1)."""

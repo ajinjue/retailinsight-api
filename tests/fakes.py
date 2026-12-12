@@ -625,6 +625,7 @@ class FakeDatasetDb:
         messages_repo.LOCK_USER_SQL: FakeDatasetConnection.lock_questions,
         messages_repo.LOCK_GLOBAL_SQL: FakeDatasetConnection.lock_questions,
         messages_repo._FIND_QUESTION_SQL: FakeDatasetConnection.find_question,
+        messages_repo._FIND_QUESTION_LOCKED_SQL: FakeDatasetConnection.find_question,
         messages_repo._INSERT_QUESTION_SQL: FakeDatasetConnection.insert_question,
         messages_repo._RECLAIM_QUESTION_SQL: FakeDatasetConnection.reclaim_question,
         messages_repo._SAVED_ANSWER_SQL: FakeDatasetConnection.saved_answer,

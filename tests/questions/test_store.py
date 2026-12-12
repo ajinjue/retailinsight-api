@@ -529,3 +529,61 @@ def test_a_dataset_deleted_before_the_save_fails_the_question_with_404(world: Wo
         world.store.finish(req, result.claim, world.run(), build)
     [row] = message_rows(world.db, client_message_id=req.client_message_id)
     assert row["status"] == "failed" and world.db.state.runs == []
+
+
+def test_a_question_answered_between_the_two_phases_is_returned_not_run(world: World) -> None:
+    from app.db.repositories import messages as messages_repo
+
+    other = world.request("Total sales?")
+    world.answer(other)
+    req = world.request("Total sales?")
+    counted = world.questions_counted()
+
+    def answered_meanwhile(state: Any) -> None:  # another request finished this question
+        for m in state.messages:
+            if m["client_message_id"] == other.client_message_id:
+                m["client_message_id"] = req.client_message_id
+
+    world.db.before[messages_repo.LOCK_USER_SQL] = answered_meanwhile
+    result = world.store.claim(req, world.slots)
+    assert result.kind == "answered" and result.answer is not None
+    assert world.slots.in_use == 0 and world.questions_counted() == counted
+
+
+def test_a_question_claimed_between_the_two_phases_is_409_not_run(world: World) -> None:
+    from app.db.repositories import messages as messages_repo
+
+    req = world.request()
+
+    def claimed_meanwhile(state: Any) -> None:  # another request claimed it first
+        state.messages.append(
+            {
+                "id": uuid.uuid4(),
+                "conversation_id": world.conversation_id,
+                "user_id": USER,
+                "role": "user",
+                "content": req.content,
+                "analysis_run_id": None,
+                "answer_json": None,
+                "status": "pending",
+                "client_message_id": req.client_message_id,
+                "created_at": world.db.now(),
+            }
+        )
+
+    world.db.before[messages_repo.LOCK_USER_SQL] = claimed_meanwhile
+    with pytest.raises(QuestionInProgressError):
+        world.store.claim(req, world.slots)
+    assert world.slots.in_use == 0 and world.questions_counted() == 0
+
+
+def test_only_the_locked_phase_locks_the_question_row(world: World) -> None:
+    from app.db.repositories import messages as messages_repo
+
+    answered = world.request()
+    world.answer(answered)
+    world.db.statements.clear()
+    world.store.claim(answered, world.slots)  # a replay
+    assert messages_repo._FIND_QUESTION_LOCKED_SQL not in world.db.statements
+    world.store.claim(world.request("new?"), world.slots)  # a counted claim
+    assert messages_repo._FIND_QUESTION_LOCKED_SQL in world.db.statements

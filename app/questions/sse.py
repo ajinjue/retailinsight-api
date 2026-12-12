@@ -33,9 +33,7 @@ HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
 
 # JSON leaves these unescaped; the SSE spec ends lines only at CR and LF (both escaped by JSON),
 # but a hand-written client may split on them too, so each data line stays one line anywhere.
-_LINE_BREAKS = str.maketrans(
-    {"\u2028": "\\u2028", "\u2029": "\\u2029", "\x85": "\\u0085"}
-)
+_LINE_BREAKS = str.maketrans({"\u2028": "\\u2028", "\u2029": "\\u2029", "\x85": "\\u0085"})
 
 
 def frame(event: BaseModel) -> str:

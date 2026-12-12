@@ -46,7 +46,9 @@ def seed_dataset(
 
 def seed_conversation(database: Database, user_id: uuid.UUID, dataset_id: uuid.UUID) -> uuid.UUID:
     with database.connection() as conn:
-        conversation_id = create_conversation(conn, user_id=user_id, dataset_id=dataset_id)
+        conversation_id = create_conversation(
+            conn, user_id=user_id, dataset_id=dataset_id, is_guest=False
+        )
     assert conversation_id is not None
     return conversation_id
 
