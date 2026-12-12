@@ -414,10 +414,12 @@ class FakeDatasetConnection:
         return self.db.now()
 
     def insert_conversation(
-        self, uid: uuid.UUID, title: str, did: uuid.UUID, uid2: uuid.UUID
+        self, uid: uuid.UUID, title: str, did: uuid.UUID, uid2: uuid.UUID, guest: bool
     ) -> _Result:
         d = self.state.datasets.get(did)
         if d is None or not (d["user_id"] == uid2 or d["is_demo"]) or d["status"] != "ready":
+            return _Result()
+        if guest and not d["is_demo"]:
             return _Result()
         if uid in self.db.deleted_users:
             raise pg_errors.ForeignKeyViolation("conversations_user_id_fkey")
@@ -452,7 +454,7 @@ class FakeDatasetConnection:
         c["updated_at"] = self._now()
         return _Result(rowcount=1)
 
-    def lock_questions(self) -> _Result:
+    def lock_questions(self, *_: Any) -> _Result:
         return _Result([("",)])  # every fake checkout is already serialised
 
     def find_question(
@@ -619,7 +621,9 @@ class FakeDatasetDb:
         conversations_repo._CREATED_SQL: FakeDatasetConnection.conversation_info,
         conversations_repo._OWNED_CONVERSATION_SQL: FakeDatasetConnection.owned_conversation,
         conversations_repo._TOUCH_SQL: FakeDatasetConnection.touch_conversation,
-        messages_repo.LOCK_QUESTIONS_SQL: FakeDatasetConnection.lock_questions,
+        messages_repo.LOCK_TIMEOUT_SQL: FakeDatasetConnection.lock_questions,
+        messages_repo.LOCK_USER_SQL: FakeDatasetConnection.lock_questions,
+        messages_repo.LOCK_GLOBAL_SQL: FakeDatasetConnection.lock_questions,
         messages_repo._FIND_QUESTION_SQL: FakeDatasetConnection.find_question,
         messages_repo._INSERT_QUESTION_SQL: FakeDatasetConnection.insert_question,
         messages_repo._RECLAIM_QUESTION_SQL: FakeDatasetConnection.reclaim_question,

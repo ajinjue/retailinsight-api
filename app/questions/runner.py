@@ -65,7 +65,7 @@ class Job:
             try:
                 loop.call_soon_threadsafe(queue.put_nowait, event)
             except RuntimeError:  # the event loop has closed (shutdown): nobody is listening
-                self.unsubscribe()
+                self.unsubscribe(queue)
         if isinstance(event, Outcome):
             self._done.set()
 
@@ -78,9 +78,12 @@ class Job:
             self._subscriber = (loop, queue)
         return queue
 
-    def unsubscribe(self) -> None:
+    def unsubscribe(self, queue: asyncio.Queue[Event] | None = None) -> None:
+        """Stop sending events (only to this queue's stream, when given: a newer stream that
+        subscribed meanwhile keeps its events)."""
         with self._lock:
-            self._subscriber = None
+            if queue is None or (self._subscriber is not None and self._subscriber[1] is queue):
+                self._subscriber = None
 
     def wait(self, timeout_s: float) -> Outcome | None:
         """The outcome, or None if the job is still running after timeout_s."""

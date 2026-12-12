@@ -271,3 +271,29 @@ def test_secret_keys_go_only_in_the_apikey_header_of_admin_calls() -> None:
         uses_secret = SECRET in request.headers.get("apikey", "")
         assert uses_secret == request.url.path.startswith("/auth/v1/admin/")
         assert SECRET not in request.headers.get("authorization", "")
+
+
+def test_a_created_user_without_an_id_is_reported_and_nothing_else_runs() -> None:
+    fake = Fake()
+    original = fake._answer
+
+    def no_id(key: tuple[str, str]) -> httpx.Response:
+        if key == ("POST", "/auth/v1/admin/users"):
+            return httpx.Response(200, json={"user": "?"})
+        return original(key)
+
+    fake._answer = no_id  # type: ignore[method-assign]
+    code, output = run(fake)
+    assert code == 1 and "reply had no id" in output and "ask-live-..." in output
+    assert ("POST", "/api/datasets") not in fake.calls
+    assert "@example.com" not in output and SECRET not in output
+
+
+def test_ctrl_c_during_clean_up_still_reports_what_is_left() -> None:
+    fake = Fake()
+    fake.interrupt_on = ("DELETE", "/api/datasets/{id}")
+    code, output = run(fake)
+    assert "Clean-up step failed: KeyboardInterrupt" in output
+    assert ("DELETE", "/auth/v1/admin/users/{id}") in fake.calls  # the next step still ran
+    assert f"dataset {fake.dataset_id}" in output
+    assert code == 0

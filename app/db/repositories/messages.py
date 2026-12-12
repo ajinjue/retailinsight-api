@@ -6,9 +6,10 @@ claim: it is set when the question is saved or re-run, and finish and fail chang
 only while created_at still equals the claim they were given (a fence), so a run whose claim
 was taken over writes nothing.
 
-Callers serialise question starts with lock_questions() (a transaction-scoped advisory lock:
-it works through the transaction pooler and across server instances), so the client_message_id
-cases and the daily caps cannot race. See app/questions/store.py for the rules.
+Callers serialise counted question starts with lock_questions() (transaction-scoped advisory
+locks, a per-user key then a global key: they work through the transaction pooler and across
+server instances), so the client_message_id cases and the daily caps cannot race. See
+app/questions/store.py for the rules.
 """
 
 from __future__ import annotations
@@ -27,7 +28,14 @@ QuestionStatus = Literal["pending", "complete", "failed"]
 
 _strict_dumps = partial(json.dumps, allow_nan=False, ensure_ascii=False)
 
-LOCK_QUESTIONS_SQL = "select pg_advisory_xact_lock(hashtextextended('retailinsight:questions', 0))"
+# Waits for the question locks end with LockNotAvailable (55P03) after the given time.
+LOCK_TIMEOUT_SQL = "select set_config('lock_timeout', %s, true)"
+# The user's key first (their client_message_id cases and daily cap), then the global key
+# (the global cap); always in this order, so two claims never wait on each other in a cycle.
+LOCK_USER_SQL = (
+    "select pg_advisory_xact_lock(hashtextextended('retailinsight:questions:' || %s::text, 0))"
+)
+LOCK_GLOBAL_SQL = "select pg_advisory_xact_lock(hashtextextended('retailinsight:questions', 0))"
 _FIND_QUESTION_SQL = (
     "select id, status, content, created_at, analysis_run_id,"
     " created_at < now() - make_interval(secs => %s) from public.messages"
@@ -114,9 +122,12 @@ class SavedTurn:
     answer_json: dict[str, Any] | None
 
 
-def lock_questions(conn: psycopg.Connection) -> None:
-    """Serialise question starts until this transaction ends."""
-    conn.execute(LOCK_QUESTIONS_SQL)
+def lock_questions(conn: psycopg.Connection, *, user_id: UUID, wait_s: float) -> None:
+    """Serialise this user's question starts, then everyone's counting, until the
+    transaction ends; waits at most wait_s for each lock (then LockNotAvailable)."""
+    conn.execute(LOCK_TIMEOUT_SQL, (f"{int(wait_s * 1000)}ms",))
+    conn.execute(LOCK_USER_SQL, (user_id,))
+    conn.execute(LOCK_GLOBAL_SQL)
 
 
 def find_question(

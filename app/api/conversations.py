@@ -69,7 +69,11 @@ def start_conversation(
     try:
         with database.connection() as conn:
             conversation_id = create_conversation(
-                conn, user_id=user.id, dataset_id=body.dataset_id, title=body.title
+                conn,
+                user_id=user.id,
+                dataset_id=body.dataset_id,
+                title=body.title,
+                is_guest=user.is_anonymous,
             )
             info = (
                 get_conversation_info(conn, user_id=user.id, conversation_id=conversation_id)

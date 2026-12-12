@@ -95,7 +95,7 @@ def run(new: Any, conversation_id: uuid.UUID, tool: str = "aggregate_metric") ->
 
 def test_question_lifecycle_saves_run_answer_and_order(conn: psycopg.Connection) -> None:
     user, new, cid = setup(conn)
-    lock_questions(conn)
+    lock_questions(conn, user_id=user, wait_s=2)
     cmid = uuid.uuid4()
     claim = insert_question(
         conn, user_id=user, conversation_id=cid, client_message_id=cmid, content="Sales?"
@@ -400,3 +400,29 @@ def test_finish_is_one_transaction(committed: dict[str, Any]) -> None:
             "select status from public.messages where id = %s", (result.claim.message_id,)
         ).fetchone()
     assert runs == (0,) and status == ("pending",)
+
+
+def test_a_guest_starts_conversations_on_demo_datasets_only(conn: psycopg.Connection) -> None:
+    guest = new_user(conn, anonymous=True)
+    own = register(conn, guest)  # not possible through the API; the SQL must refuse it anyway
+    assert (
+        create_conversation(conn, user_id=guest, dataset_id=own.dataset_id, is_guest=True) is None
+    )
+    owner = new_user(conn)
+    demo = register(conn, owner)
+    make_demo(conn, demo)
+    assert create_conversation(conn, user_id=guest, dataset_id=demo.dataset_id, is_guest=True)
+
+
+def test_the_question_locks_give_up_after_their_wait(committed: dict[str, Any]) -> None:
+    """A claim waits at most LOCK_WAIT_S for another claim's locks, then 503."""
+    from app.errors import ServiceUnavailableError
+
+    store = DbQuestionStore(committed["database"], committed["settings"])
+    slots = SlotPool(16)
+    with psycopg.connect(TEST_DATABASE_URL, prepare_threshold=None, autocommit=False) as holder:
+        lock_questions(holder, user_id=committed["user"], wait_s=5)  # another claim holds them
+        with pytest.raises(ServiceUnavailableError) as caught:
+            store.claim(_request(committed), slots)
+        holder.rollback()
+    assert caught.value.retry_after == 5 and slots.in_use == 0

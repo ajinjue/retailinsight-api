@@ -21,6 +21,7 @@ _INSERT_CONVERSATION_SQL = (
     " select %s::uuid, d.id, %s::text"
     " from public.datasets d"
     " where d.id = %s and (d.user_id = %s or d.is_demo) and d.status = 'ready'"
+    " and (d.is_demo or not %s::boolean)"
     " returning id"
 )
 
@@ -44,10 +45,18 @@ class ConversationInfo:
 
 
 def create_conversation(
-    conn: psycopg.Connection, *, user_id: UUID, dataset_id: UUID, title: str = DEFAULT_TITLE
+    conn: psycopg.Connection,
+    *,
+    user_id: UUID,
+    dataset_id: UUID,
+    title: str = DEFAULT_TITLE,
+    is_guest: bool = False,
 ) -> UUID | None:
-    """The new conversation's id, or None when the dataset is missing or not readable."""
-    row = conn.execute(_INSERT_CONVERSATION_SQL, (user_id, title, dataset_id, user_id)).fetchone()
+    """The new conversation's id, or None when the dataset is missing or not readable.
+    A guest may only start one on a demo dataset (security review L1)."""
+    row = conn.execute(
+        _INSERT_CONVERSATION_SQL, (user_id, title, dataset_id, user_id, is_guest)
+    ).fetchone()
     if row is None:
         return None
     conversation_id: UUID = row[0]

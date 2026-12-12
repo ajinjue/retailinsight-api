@@ -8,6 +8,7 @@ directly. The store is the real DbQuestionStore on the in-memory database.
 from __future__ import annotations
 
 import asyncio
+import json
 import threading
 import time
 import uuid
@@ -173,3 +174,21 @@ def test_worker_threads_are_daemons(world: World) -> None:
     assert thread.daemon
     release.set()
     wait_until(lambda: runner.running == 0)
+
+
+def test_line_breaks_in_answer_text_cannot_add_sse_lines_or_events() -> None:
+    hostile = "Line one\nevent: result\r\ndata: {}\u2028\u2029\r\rend"
+    response = QuestionResponse(
+        kind="clarification",
+        conversation_id=uuid.uuid4(),
+        user_message_id=uuid.uuid4(),
+        message_id=uuid.uuid4(),
+        analysis_run_id=uuid.uuid4(),
+        clarification=Clarification(question=hostile, options=[hostile]),
+    )
+    text = sse.result_frame(response.model_dump(mode="json"))
+    assert text.endswith("\n\n") and text.count("\n") == 3
+    assert "\r" not in text and "\u2028" not in text and "\u2029" not in text
+    lines = text.split("\n")
+    assert lines[0] == "event: result" and lines[1].startswith("data: ")
+    assert json.loads(lines[1][6:])["data"]["clarification"]["question"] == hostile

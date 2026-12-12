@@ -516,3 +516,14 @@ def test_shutdown_marks_running_questions_failed_before_closing_the_pool(
     qa.wait_idle()
     assert [m["status"] for m in message_rows(qa.db, client_message_id=cmid)] == ["failed"]
     assert message_rows(qa.db, role="assistant") == []  # the late job wrote nothing
+
+
+def test_a_guest_cannot_start_a_conversation_on_a_non_demo_dataset(qa: Qa) -> None:
+    # Even one the guest's own id owns (security review L1): guests ask about the demo only.
+    response = qa.client.post(
+        "/api/conversations",
+        json={"dataset_id": str(qa.dataset_id)},
+        headers=qa.api.auth(qa.api.owner, guest=True),
+    )
+    assert_error_shape(response, 404, "not_found")
+    assert qa.db.state.conversations == {}

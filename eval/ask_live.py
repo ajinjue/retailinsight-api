@@ -153,6 +153,17 @@ def _fail(step: str, response: httpx.Response) -> StepError:
     return StepError(f"{step} failed: HTTP {response.status_code} ({code})")
 
 
+def _field(response: httpx.Response, name: str, step: str) -> str:
+    """A field of a JSON reply, or a StepError (clean-up still runs; security review L6)."""
+    try:
+        value = response.json().get(name)
+    except (ValueError, AttributeError):
+        value = None
+    if not isinstance(value, str) or not value:
+        raise StepError(f"{step}: the reply had no {name}")
+    return value
+
+
 class Run:
     """One live run and everything it created."""
 
@@ -176,7 +187,14 @@ class Run:
         )
         if response.status_code not in (200, 201):
             raise _fail("Creating the temporary user", response)
-        self.user_id = str(response.json()["id"])
+        try:
+            self.user_id = _field(response, "id", "Creating the temporary user")
+        except StepError:
+            self.out(
+                "A user may have been created without an id in the reply: look for an "
+                "ask-live-... address under Authentication, Users on the dev project."
+            )
+            raise
         self.out(f"Temporary user created: {self.user_id}")
         response = self.http.post(
             f"{self.c.supabase_url}/auth/v1/token",
@@ -186,7 +204,7 @@ class Run:
         )
         if response.status_code != 200:
             raise _fail("Signing in", response)
-        self.token = str(response.json()["access_token"])
+        self.token = _field(response, "access_token", "Signing in")
 
     def delete_user(self) -> None:
         if self.user_id is None:
@@ -214,7 +232,7 @@ class Run:
         )
         if response.status_code != 201:
             raise _fail("Uploading the demo CSV", response)
-        self.dataset_id = str(response.json()["dataset_id"])
+        self.dataset_id = _field(response, "dataset_id", "Uploading the demo CSV")
         self.out(f"Dataset uploaded: {self.dataset_id}")
 
     def delete_dataset(self) -> None:
@@ -336,7 +354,8 @@ def _cleaned(run: Run) -> Iterator[None]:
         for step in (run.delete_dataset, run.delete_user):
             try:
                 step()
-            except (StepError, httpx.HTTPError) as exc:
+            except (StepError, httpx.HTTPError, KeyboardInterrupt) as exc:
+                # Ctrl+C during clean-up skips only this step; the ids are still printed.
                 reason = str(exc) if isinstance(exc, StepError) else type(exc).__name__
                 run.out(f"Clean-up step failed: {reason}")
         if run.dataset_id or run.user_id:

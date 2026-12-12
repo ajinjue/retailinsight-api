@@ -68,6 +68,7 @@ from app.errors import (
     InvalidParametersError,
     LlmBusyError,
     LlmUnavailableError,
+    NotFoundError,
     QuestionInProgressError,
 )
 from app.frames import FrameCache, LoadedDataset, load_dataset
@@ -350,6 +351,8 @@ class _Question:
             saved = store.finish(
                 self.req, self.job.claim, run, lambda r, a: self._response(answer, r, a)
             )
+        except NotFoundError as exc:  # the dataset was deleted meanwhile; question failed
+            return Outcome(error=exc)
         except Exception as exc:
             logger.exception("could not save the answer")
             self._record_failure(None)

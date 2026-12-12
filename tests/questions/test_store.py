@@ -5,6 +5,7 @@ tests/test_db_questions.py runs the same rules against the development database 
 
 from __future__ import annotations
 
+import logging
 import threading
 import uuid
 from collections.abc import Iterator
@@ -31,6 +32,7 @@ from app.errors import (
 )
 from app.questions.slots import SlotPool
 from app.questions.store import ANSWER_GONE_MESSAGE, DbQuestionStore, QuestionRequest
+from app.schemas.conversations import Clarification, QuestionResponse
 from tests.conftest import make_settings
 from tests.fakes import FakeDatasetDb
 from tests.questions.helpers import message_rows, seed_conversation, seed_dataset
@@ -85,11 +87,16 @@ class World:
 
 
 def build(run_id: uuid.UUID, answer_id: uuid.UUID) -> tuple[str, dict[str, Any]]:
-    return "Total sales were $10.00.", {
-        "schema_version": 1,
-        "analysis_run_id": str(run_id),
-        "message_id": str(answer_id),
-    }
+    """A valid saved answer (a clarification; the ids are what the tests check)."""
+    response = QuestionResponse(
+        kind="clarification",
+        conversation_id=uuid.uuid4(),
+        user_message_id=uuid.uuid4(),
+        message_id=answer_id,
+        analysis_run_id=run_id,
+        clarification=Clarification(question="Which period?"),
+    )
+    return "Total sales were $10.00.", response.model_dump(mode="json")
 
 
 def make_world(monkeypatch: pytest.MonkeyPatch, **settings: Any) -> World:
@@ -451,3 +458,74 @@ def test_fail_claims_marks_running_questions_failed(world: World) -> None:
         claims.append((req, result.claim))
     assert world.store.fail_claims(claims) == 2
     assert {m["status"] for m in world.db.state.messages} == {"failed"}
+
+
+# ----- security review fixes (M1, L3, L4) -----
+
+
+def _locks(world: World) -> list[str]:
+    from app.db.repositories import messages as messages_repo
+
+    lock_sql = {messages_repo.LOCK_USER_SQL, messages_repo.LOCK_GLOBAL_SQL}
+    return [s for s in world.db.statements if s in lock_sql]
+
+
+def test_404s_replays_409s_and_422s_take_no_question_lock(world: World) -> None:
+    answered, running = world.request("a?"), world.request("b?")
+    world.answer(answered)
+    world.store.claim(running, world.slots)
+    world.db.statements.clear()
+    with pytest.raises(NotFoundError):
+        world.store.claim(world.request(user_id=OTHER), world.slots)
+    assert world.store.claim(answered, world.slots).kind == "answered"
+    with pytest.raises(QuestionInProgressError):
+        world.store.claim(running, world.slots)
+    with pytest.raises(InvalidParametersError):
+        world.store.claim(replace(answered, content="changed?"), world.slots)
+    assert _locks(world) == []
+
+
+def test_a_counted_claim_takes_the_users_lock_then_the_global_lock(world: World) -> None:
+    from app.db.repositories import messages as messages_repo
+
+    world.db.statements.clear()
+    world.store.claim(world.request(), world.slots)
+    assert _locks(world) == [messages_repo.LOCK_USER_SQL, messages_repo.LOCK_GLOBAL_SQL]
+
+
+def test_a_lock_wait_over_the_limit_is_503_with_retry_after(world: World) -> None:
+    from app.db.repositories import messages as messages_repo
+
+    world.db.fail_on[messages_repo.LOCK_GLOBAL_SQL] = lambda: psycopg.errors.LockNotAvailable(
+        "lock timeout"
+    )
+    with pytest.raises(ServiceUnavailableError) as caught:
+        world.store.claim(world.request(), world.slots)
+    assert caught.value.retry_after == 5
+    assert world.slots.in_use == 0 and world.db.state.messages == []
+    assert world.questions_counted() == 0
+
+
+def test_a_saved_answer_in_an_old_shape_is_a_clear_404_without_its_text_logged(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    req = world.request()
+    world.answer(req)
+    for m in world.db.state.messages:
+        if m["role"] == "assistant":
+            m["answer_json"] = {"schema_version": 1, "kind": "answer", "secret": "Acme margin"}
+    with caplog.at_level(logging.DEBUG), pytest.raises(NotFoundError) as caught:
+        world.store.claim(req, world.slots)
+    assert caught.value.message == ANSWER_GONE_MESSAGE
+    assert "Acme" not in caplog.text and world.slots.in_use == 0
+
+
+def test_a_dataset_deleted_before_the_save_fails_the_question_with_404(world: World) -> None:
+    req = world.request()
+    result = world.store.claim(req, world.slots)
+    assert result.claim is not None
+    world.db.state.versions[world.version_id]["status"] = "failed"  # no longer readable
+    with pytest.raises(NotFoundError):
+        world.store.finish(req, result.claim, world.run(), build)
+    [row] = message_rows(world.db, client_message_id=req.client_message_id)
+    assert row["status"] == "failed" and world.db.state.runs == []
