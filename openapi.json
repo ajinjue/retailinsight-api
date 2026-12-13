@@ -1807,6 +1807,14 @@
             "title": "Conversation Id",
             "type": "string"
           },
+          "data_lists_truncated": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Data Lists Truncated",
+            "type": "array"
+          },
           "explanation_source": {
             "anyOf": [
               {

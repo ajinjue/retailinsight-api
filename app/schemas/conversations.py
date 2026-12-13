@@ -20,7 +20,7 @@ from app.schemas.errors import ErrorDetail
 
 ANSWER_SCHEMA_VERSION: Literal[1] = 1
 QUESTION_CHARS = 1000  # app/ai/context.QUESTION: the routing call sees the whole question
-TABLE_ROWS = 50  # display-table rows kept in an answer (the CSV export has them all)
+TABLE_ROWS = 50  # display-table rows and result.data list items kept in an answer
 
 # app/presentation/CLAUDE.md: never stream AI text, only these stage names.
 Stage = Literal["understanding", "choosing", "validating", "calculating", "explaining", "checking"]
@@ -84,6 +84,9 @@ class QuestionResponse(BaseModel):
     result: PresentedResult | None = None
     # The display table keeps at most TABLE_ROWS rows; this is its full row count.
     table_rows_total: int | None = None
+    # Lists in result.data longer than TABLE_ROWS items keep their first TABLE_ROWS; these
+    # are their names (sorted). The lists a chart is drawn from are never shortened.
+    data_lists_truncated: list[str] = []
     explanation_source: ExplanationSource | None = None
 
 

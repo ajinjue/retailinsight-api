@@ -205,6 +205,7 @@ class _Question:
         self.progress("choosing")
         while True:
             reply = self._call(system=system, messages=messages, tools=tools)
+            self._new_attempt()
             if reply.kind == "refusal":
                 return _Routed("refusal")
             retry = self.tally.validation_retries == 0
@@ -218,7 +219,10 @@ class _Question:
                 if not retry:
                     return _Routed("text", text=reply.text())
                 self.tally.validation_retries = 1
-                messages += [_assistant(reply), _user_text(load_prompt(ROUTING_RETRY))]
+                # A reply with no text or tool call is not sent back: the API rejects an
+                # empty assistant turn, so the nudge follows the question directly.
+                turn = _assistant(reply)
+                messages += [*([turn] if _has_content(reply) else []), _nudge()]
                 continue
             first = calls[0]
             if first.name in wire_tools():
@@ -230,6 +234,12 @@ class _Question:
                     return _Routed("invalid", name=first.name)
                 self.tally.validation_retries = 1
                 messages += [_assistant(reply), _tool_errors(calls, exc.message)]
+
+    def _new_attempt(self) -> None:
+        """Forget the previous routing attempt, so a run never mixes two tool calls."""
+        self.tally.tool_name = NO_TOOL
+        self.tally.parameters = {}
+        self.tally.tool_ms = None
 
     def _use(self, call: BetaToolUseBlock, types: dict[str, str]) -> _Routed:
         self.progress("validating")
@@ -370,6 +380,7 @@ class _Question:
         self, answer: _Answer, run_id: UUID, answer_id: UUID
     ) -> tuple[str, dict[str, Any]]:
         result, total = _capped_table(answer.result)
+        result, truncated = _capped_data(result)
         response = QuestionResponse(
             kind=answer.kind,
             conversation_id=self.req.conversation_id,
@@ -381,6 +392,7 @@ class _Question:
             unsupported=answer.unsupported,
             result=result,
             table_rows_total=total,
+            data_lists_truncated=truncated,
             explanation_source=answer.answer.explanation_source if answer.answer else None,
         )
         return _plain_text(answer), response.model_dump(mode="json")
@@ -521,7 +533,7 @@ def _assistant(reply: LlmReply) -> BetaMessageParam:
             )
         elif block.type == "redacted_thinking":
             content.append({"type": "redacted_thinking", "data": block.data})
-        elif block.type == "text":
+        elif block.type == "text" and block.text.strip():  # the API rejects empty text
             content.append({"type": "text", "text": block.text})
         elif block.type == "tool_use":
             content.append(
@@ -530,8 +542,16 @@ def _assistant(reply: LlmReply) -> BetaMessageParam:
     return {"role": "assistant", "content": content}
 
 
-def _user_text(text: str) -> BetaMessageParam:
-    return {"role": "user", "content": text}
+def _has_content(reply: LlmReply) -> bool:
+    """Whether a reply has non-empty text or a tool call (thinking alone may be dropped)."""
+    return any(
+        block.type == "tool_use" or (block.type == "text" and block.text.strip())
+        for block in reply.message.content
+    )
+
+
+def _nudge() -> BetaMessageParam:
+    return {"role": "user", "content": load_prompt(ROUTING_RETRY)}
 
 
 def _tool_errors(calls: list[BetaToolUseBlock], message: str) -> BetaMessageParam:
@@ -595,6 +615,44 @@ def _capped_table(result: PresentedResult | None) -> tuple[PresentedResult | Non
         update={"table": table.model_copy(update={"rows": table.rows[:TABLE_ROWS]})}
     )
     return result.model_copy(update={"display": display}), total
+
+
+def _chart_lists(result: PresentedResult) -> set[str]:
+    """The data lists a chart is drawn from: rows holding its x and y keys, or scatter points."""
+    chart = result.chart_spec
+    data = result.data
+    if chart.type in ("kpi", "table") or not isinstance(data, dict):
+        return set()
+    if chart.type == "scatter":
+        return {"points"}
+    keys = {k for k in (chart.x, chart.y) if k is not None}
+    if not keys:  # nothing names the chart's rows: no list is exempt (security review L3)
+        return set()
+    return {
+        name
+        for name, value in data.items()
+        if isinstance(value, list)
+        and any(isinstance(item, dict) and keys <= item.keys() for item in value)
+    }
+
+
+def _capped_data(result: PresentedResult | None) -> tuple[PresentedResult | None, list[str]]:
+    """The result with its long data lists cut to TABLE_ROWS items, as stored runs keep them.
+
+    The lists a chart is drawn from stay whole. Returns the names of the shortened lists.
+    """
+    if result is None or not isinstance(result.data, dict):
+        return result, []
+    whole = _chart_lists(result)
+    long = sorted(
+        name
+        for name, value in result.data.items()
+        if isinstance(value, list) and len(value) > TABLE_ROWS and name not in whole
+    )
+    if not long:
+        return result, []
+    data = {k: v[:TABLE_ROWS] if k in long else v for k, v in result.data.items()}
+    return result.model_copy(update={"data": data}), long
 
 
 __all__ = ["Deps", "LlmBusyError", "Outcome", "QuestionJob", "answer_question"]

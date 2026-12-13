@@ -32,6 +32,7 @@ from app.presentation.templates import fallback_text
 from app.profiling import profile_table
 from app.questions.slots import SlotPool
 from app.questions.store import DbQuestionStore, QuestionRequest
+from app.schemas.conversations import QuestionResponse
 from app.storage import StorageClient
 from tests.ai.fakes import (
     FakeApi,
@@ -344,6 +345,60 @@ def test_a_question_never_makes_more_than_four_calls(world_factory: Any) -> None
     assert run["input_tokens"] == 4000
 
 
+@pytest.mark.parametrize(
+    "blocks",
+    [[], [text("")], [text("  \n")], [thinking(), text("")], [thinking()]],
+    ids=["no-content", "empty-text", "blank-text", "thinking-and-empty-text", "thinking-only"],
+)
+def test_an_empty_routing_reply_is_retried_with_the_nudge_alone(
+    world_factory: Any, blocks: list[Any]
+) -> None:
+    empty = json_response(message(blocks, stop_reason="end_turn"))
+    w = world_factory([empty, routed("aggregate_metric", SUM), good_draft()])
+    outcome, _ = w.ask()
+    assert outcome.response is not None and outcome.response["kind"] == "answer"
+    retry = w.api.requests[1]["messages"]
+    assert [m["role"] for m in retry] == ["user", "user"]  # no empty assistant turn
+    assert retry[1]["content"] == load_prompt("routing_retry.md")
+    assert w.runs()[0]["validation_retries"] == 1
+
+
+def test_empty_text_blocks_are_dropped_from_the_assistant_turn(world_factory: Any) -> None:
+    reply = json_response(message([thinking(), text(""), text("Let me think.")]))
+    w = world_factory([reply, routed("aggregate_metric", SUM), good_draft()])
+    outcome, _ = w.ask()
+    assert outcome.response is not None and outcome.response["kind"] == "answer"
+    turn = w.api.requests[1]["messages"][1]
+    assert turn["role"] == "assistant"
+    assert [b["type"] for b in turn["content"]] == ["thinking", "text"]
+    assert turn["content"][1]["text"] == "Let me think."
+
+
+def test_a_second_call_that_fails_to_parse_never_keeps_the_first_calls_parameters(
+    world_factory: Any,
+) -> None:
+    on_text = {"metric": "store", "agg": "sum"}  # parses, then the tool refuses it
+    bad = {**SUM, "dimension": "store", "n": 999}  # does not parse (n is at most 50)
+    w = world_factory([routed("aggregate_metric", on_text), routed("top_bottom_n", bad, "toolu_2")])
+    outcome, _ = w.ask()
+    assert outcome.response is not None
+    assert outcome.response["clarification"]["question"] == fallback_text("rephrase", "en-CA")
+    [run] = w.runs()
+    assert (run["tool_name"], run["status"]) == ("top_bottom_n", "clarification")
+    assert run["parameters_json"] == {} and run["tool_ms"] is None
+
+
+def test_text_on_the_retry_after_a_refused_tool_keeps_nothing_of_the_tool(
+    world_factory: Any,
+) -> None:
+    on_text = {"metric": "store", "agg": "sum"}  # parsed and run, then the tool refuses it
+    w = world_factory([routed("aggregate_metric", on_text), said("Which sales do you mean?")])
+    outcome, _ = w.ask()
+    assert outcome.response is not None and outcome.response["kind"] == "clarification"
+    [run] = w.runs()
+    assert (run["tool_name"], run["parameters_json"], run["tool_ms"]) == (NO_TOOL, {}, None)
+
+
 # ----- stop reasons and API failures -----
 
 
@@ -587,3 +642,70 @@ def test_a_dataset_deleted_while_explaining_fails_the_question_with_404(
     assert outcome.response is None and outcome.error is not None
     assert outcome.error.code == "not_found"
     assert the_question(w, req)["status"] == "failed" and w.runs() == []
+
+
+# ----- saved answers: bounded result data -----
+
+STORES = 60
+
+
+def stores_csv() -> str:
+    lines = ["order_date,store,sales_amount"]
+    lines += [
+        f"2026-{9 + i // 30:02d}-{1 + i % 30:02d},S{i:02d},{10 + i}.00" for i in range(STORES)
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def test_long_data_lists_are_capped_in_the_answer_and_named(world_factory: Any) -> None:
+    csv = stores_csv()
+    arguments = {**SUM, "dimension": "store"}  # 60 stores: a table, not a chart
+    w = world_factory(
+        [routed("outlier_check", arguments), draft("Most stores are in the usual range.")],
+        csv=csv,
+    )
+    outcome, req = w.ask()
+    assert outcome.response is not None and outcome.response["kind"] == "answer"
+    body = outcome.response
+    assert body["result"]["chart_spec"]["type"] == "table"
+    assert len(body["result"]["data"]["values"]) == 50
+    assert body["data_lists_truncated"] == ["values"]
+    assert body["result"]["data"]["values_checked"] == STORES  # scalars are kept
+    # The live answer and the replay are the same object, with no new Claude call.
+    calls = len(w.api.requests)
+    replay = w.deps.store.claim(req, SlotPool(4))
+    assert replay.kind == "answered" and replay.answer == body
+    assert len(w.api.requests) == calls
+    assert message_rows(w.db, role="assistant")[0]["answer_json"] == body
+    [run] = w.runs()
+    assert len(run["result_json"]["data"]["values"]) == 50
+
+
+def test_the_list_a_chart_is_drawn_from_stays_whole(world_factory: Any) -> None:
+    csv = stores_csv()
+    arguments = {**SUM, "grain": "day"}  # 60 days: a line chart over data.rows
+    w = world_factory(
+        [routed("time_series_summary", arguments), draft("Sales rose over the period.")],
+        csv=csv,
+    )
+    outcome, _ = w.ask()
+    assert outcome.response is not None and outcome.response["kind"] == "answer"
+    body = outcome.response
+    assert body["result"]["chart_spec"]["type"] == "line"
+    assert len(body["result"]["data"]["rows"]) == STORES
+    assert len(body["result"]["display"]["point_labels"]) == STORES
+    assert body["data_lists_truncated"] == []
+
+
+def test_a_short_result_is_not_marked_as_capped(world_factory: Any) -> None:
+    w = world_factory([routed("aggregate_metric", SUM), good_draft()])
+    outcome, _ = w.ask()
+    assert outcome.response is not None and outcome.response["data_lists_truncated"] == []
+
+
+def test_an_answer_saved_before_data_lists_truncated_still_validates(world_factory: Any) -> None:
+    w = world_factory([routed("aggregate_metric", SUM), good_draft()])
+    outcome, _ = w.ask()
+    assert outcome.response is not None
+    old = {k: v for k, v in outcome.response.items() if k != "data_lists_truncated"}
+    assert QuestionResponse.model_validate(old).data_lists_truncated == []
