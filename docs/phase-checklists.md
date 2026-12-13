@@ -85,6 +85,8 @@ Copied from the Build Guide. Used by /phase-check.
 - [ ] The security test suite passes in CI.
 - [ ] SELECT * FROM cron.job shows the purge job; ops views return rows in the SQL editor.
 - [ ] The security-reviewer subagent has reviewed guest rules and usage caps; no high or medium findings remain.
+- [ ] Cloud Run question settings (step 5.1b, build log 2026-12-12): the start command uses `--timeout-graceful-shutdown 4` (with SHUTDOWN_WAIT_S 2 and the 1 s mark-failed and pool-close limits, the shutdown fits Cloud Run's 10 s); the owner has decided on CPU allocation: with request-based billing, CPU is throttled once a response ends, so a question whose browser disconnected may stall until its 130 s lease passes and a retry runs it again (counted again); "CPU always allocated" avoids that at a cost while instances are warm. The decision is recorded in the build log.
+- [ ] After step 7.1 seeds the demo: a guest asks S01 on the demo end to end (eval/ask_live.py covers a registered user's own upload until then).
 
 ## Release (Phase 8)
 

@@ -307,3 +307,28 @@ def templated_answer(result: PresentedResult) -> StructuredAnswer:
     return StructuredAnswer(
         headline=headline, details=details, caveats=caveats, explanation_source="template"
     )
+
+
+# ----- fallback texts when routing gives no usable tool call (step 5.1b) -----
+
+_FALLBACK: Mapping[str, Mapping[str, str]] = {
+    "en": {
+        "rephrase": "I couldn't match this question to an analysis. Could you rephrase it, "
+        "naming the measure (for example sales) and the period?",
+        "decline": "I can't help with this request.",
+        "decline.alternative": "Try a question about totals, trends or rankings in this dataset.",
+    },
+    "fr": {
+        "rephrase": "Je n'ai pas pu associer cette question à une analyse. Pouvez-vous la "
+        "reformuler en précisant la mesure (par exemple les ventes) et la période?",
+        "decline": "Je ne peux pas répondre à cette demande.",
+        "decline.alternative": "Essayez une question sur des totaux, des tendances ou des "
+        "classements dans ce jeu de données.",
+    },
+}
+
+
+def fallback_text(key: str, locale: str) -> str:
+    """A fixed message in the business locale's language (English or French)."""
+    language = "fr" if locale.startswith("fr") else "en"
+    return _FALLBACK[language][key]

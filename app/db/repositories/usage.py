@@ -50,3 +50,16 @@ def increment_usage(
     if row is None:  # an upsert with RETURNING always returns its row
         raise RuntimeError("usage upsert returned no row")
     return UsageCounts(questions=row[0], uploads=row[1])
+
+
+# The global cap (PRD 14) is a total over every user for the day, so this read alone is not
+# scoped to one user; it returns a number only, never another user's row.
+_TOTAL_QUESTIONS_SQL = (
+    "select coalesce(sum(questions), 0) from public.usage_counters where usage_date = %s"
+)
+
+
+def total_questions_for_day(conn: psycopg.Connection, *, usage_date: date) -> int:
+    """Questions counted today across all users (for the global daily cap)."""
+    row = conn.execute(_TOTAL_QUESTIONS_SQL, (usage_date,)).fetchone()
+    return int(row[0]) if row is not None else 0

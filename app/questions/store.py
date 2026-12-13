@@ -1,0 +1,334 @@
+"""Questions in the database: claim, history, finish and fail (step 5.1b).
+
+Every method opens its own short transaction and returns before any Claude call, file
+download or tool run, so the 4-connection pool is never held while the slow work happens.
+
+Claim: first an unlocked read decides every case that needs no run; a question that will be
+counted then takes a slot and is decided again in one transaction under lock_questions (the
+user's key, then the global key, so simultaneous requests and both server instances are
+serialised; a wait over LOCK_WAIT_S is 503):
+- the conversation is not the user's -> 404 (another user's conversation looks missing);
+- the client_message_id was used for different text -> 422;
+- it was answered -> the saved answer (no count, no Claude call); its run is gone -> 404;
+- it is pending and younger than the lease (deadline + margin) -> 409 question_in_progress;
+- it failed, or it is pending and older than the lease -> run it again (counted again);
+- it is new -> save it as pending and count it.
+A new run needs a slot (MAX_CONCURRENT_QUESTIONS) and passes the caps (the user's
+registered or guest cap, then the global cap) before anything is saved or counted; a refusal
+rolls the transaction back. The slot is released whenever the claim does not end in a run.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, Literal, Protocol
+from uuid import UUID, uuid4
+
+from psycopg import errors as pg_errors
+from pydantic import ValidationError
+
+from app.config import Settings
+from app.db import Database
+from app.db.repositories.analysis_runs import NewAnalysisRun, insert_analysis_run
+from app.db.repositories.business_profiles import ProfileText, get_business_profile
+from app.db.repositories.conversations import get_owned_conversation, touch_conversation
+from app.db.repositories.messages import (
+    Claim,
+    NewAnswer,
+    SavedQuestion,
+    SavedTurn,
+    complete_question,
+    fail_question,
+    find_question,
+    get_saved_answer,
+    insert_answer,
+    insert_question,
+    lock_questions,
+    recent_turns,
+    reclaim_question,
+)
+from app.db.repositories.usage import get_usage_for_day, total_questions_for_day
+from app.errors import (
+    DailyLimitError,
+    GlobalLimitError,
+    InvalidParametersError,
+    NotFoundError,
+    QuestionInProgressError,
+    ServiceUnavailableError,
+)
+from app.schemas.conversations import QuestionResponse
+from app.usage import record_question, utc_today
+
+logger = logging.getLogger(__name__)
+
+TURNS = 6  # completed turns sent as follow-up context (PRD 9.4)
+LOCK_WAIT_S = 2.0  # a claim waits at most this long for the question locks, then 503
+BUSY_RETRY_AFTER_S = 5
+SHUTDOWN_DB_WAIT_S = 1.0
+SHUTDOWN_STATEMENT_S = 1.0
+
+DIFFERENT_TEXT_MESSAGE = "This message id was already used for a different question."
+ANSWER_GONE_MESSAGE = "This answer is no longer available."
+BUSY_MESSAGE = "Too many questions are being answered right now. Please try again in a moment."
+
+
+class Slots(Protocol):
+    def try_acquire(self) -> bool: ...
+
+    def release(self) -> None: ...
+
+
+@dataclass(frozen=True)
+class QuestionRequest:
+    user_id: UUID
+    is_guest: bool
+    conversation_id: UUID
+    client_message_id: UUID
+    content: str
+
+
+@dataclass(frozen=True)
+class ClaimResult:
+    """Either a saved answer to return, or a claim to run (holding one slot)."""
+
+    kind: Literal["answered", "run"]
+    answer: dict[str, Any] | None = None
+    claim: Claim | None = None
+    dataset_id: UUID | None = None
+
+
+@dataclass(frozen=True)
+class History:
+    turns: list[SavedTurn]
+    profile: ProfileText | None
+
+
+@dataclass(frozen=True)
+class SavedAnswer:
+    answer_json: dict[str, Any]
+
+
+class _LostClaimError(Exception):
+    """Raised inside the finish transaction to roll it back."""
+
+
+class _GoneError(Exception):
+    """The dataset or conversation was deleted while the question ran."""
+
+
+AnswerBuilder = Callable[[UUID, UUID], tuple[str, dict[str, Any]]]
+
+
+class DbQuestionStore:
+    def __init__(self, database: Database, settings: Settings) -> None:
+        self._db = database
+        self._settings = settings
+
+    # ----- claim -----
+
+    def claim(self, req: QuestionRequest, slots: Slots) -> ClaimResult:
+        """Decide the question, then (only when it needs a run) count and save it.
+
+        The ownership and client_message_id cases are read first without any lock, so 404s,
+        replays, 409s and 422s never queue behind other users' claims (security review M1).
+        Only a question that will be counted takes a slot and the locks: the user's own key
+        (their id cases and daily cap), then the global key (the global cap), each waiting
+        at most LOCK_WAIT_S; every case is decided again under them.
+        """
+        with self._db.connection() as conn:
+            decided = self._decide(conn, req)
+        if decided is not None:
+            return decided
+        if not slots.try_acquire():
+            raise ServiceUnavailableError(BUSY_MESSAGE, retry_after=BUSY_RETRY_AFTER_S)
+        try:
+            result = self._claim_locked(req)
+        except ServiceUnavailableError as exc:
+            slots.release()
+            if isinstance(exc.__cause__, pg_errors.LockNotAvailable):
+                raise ServiceUnavailableError(BUSY_MESSAGE, retry_after=BUSY_RETRY_AFTER_S) from exc
+            raise
+        except BaseException:
+            slots.release()
+            raise
+        if result.kind != "run":  # decided otherwise meanwhile (for example answered)
+            slots.release()
+        return result
+
+    def _claim_locked(self, req: QuestionRequest) -> ClaimResult:
+        with self._db.connection() as conn:
+            lock_questions(conn, user_id=req.user_id, wait_s=LOCK_WAIT_S)
+            decided = self._decide(conn, req, locked=True)
+            if decided is not None:
+                return decided
+            saved = self._find(conn, req, lock=True)
+            self._check_caps(conn, req)
+            record_question(conn, user_id=req.user_id)
+            if saved is None:
+                claim = insert_question(
+                    conn,
+                    user_id=req.user_id,
+                    conversation_id=req.conversation_id,
+                    client_message_id=req.client_message_id,
+                    content=req.content,
+                )
+            else:
+                claim = reclaim_question(conn, user_id=req.user_id, message_id=saved.id)
+            if claim is None:  # pragma: no cover - the lock and the checks above prevent it
+                raise QuestionInProgressError
+            conversation = get_owned_conversation(
+                conn, user_id=req.user_id, conversation_id=req.conversation_id
+            )
+            assert conversation is not None  # noqa: S101 - checked by _decide in this transaction
+        return ClaimResult("run", claim=claim, dataset_id=conversation.dataset_id)
+
+    def _find(self, conn: Any, req: QuestionRequest, *, lock: bool = False) -> SavedQuestion | None:
+        return find_question(
+            conn,
+            user_id=req.user_id,
+            conversation_id=req.conversation_id,
+            client_message_id=req.client_message_id,
+            lease_s=self._settings.question_lease_s,
+            lock=lock,
+        )
+
+    def _decide(
+        self, conn: Any, req: QuestionRequest, *, locked: bool = False
+    ) -> ClaimResult | None:
+        """The answer for every case that needs no run; None when a run is needed."""
+        conversation = get_owned_conversation(
+            conn, user_id=req.user_id, conversation_id=req.conversation_id
+        )
+        if conversation is None:
+            raise NotFoundError
+        saved = self._find(conn, req, lock=locked)
+        if saved is None:
+            return None
+        if saved.content != req.content:
+            raise InvalidParametersError(DIFFERENT_TEXT_MESSAGE)
+        if saved.status == "complete":
+            return ClaimResult("answered", answer=self._saved(conn, req, saved))
+        if saved.status == "pending" and not saved.abandoned:
+            raise QuestionInProgressError
+        return None
+
+    def _saved(self, conn: Any, req: QuestionRequest, saved: SavedQuestion) -> dict[str, Any]:
+        answer = (
+            get_saved_answer(conn, user_id=req.user_id, analysis_run_id=saved.analysis_run_id)
+            if saved.analysis_run_id is not None
+            else None
+        )
+        if answer is None:
+            raise NotFoundError(ANSWER_GONE_MESSAGE)
+        try:  # an answer saved in an older shape is refused here, never mid-stream (L3)
+            QuestionResponse.model_validate(answer)
+        except ValidationError as exc:
+            logger.warning(
+                "saved answer no longer valid", extra={"fields": {"errors": exc.error_count()}}
+            )
+            raise NotFoundError(ANSWER_GONE_MESSAGE) from None
+        return answer
+
+    def _check_caps(self, conn: Any, req: QuestionRequest) -> None:
+        s = self._settings
+        today = utc_today()
+        cap = s.daily_questions_guest if req.is_guest else s.daily_questions_registered
+        if get_usage_for_day(conn, user_id=req.user_id, usage_date=today).questions >= cap:
+            raise DailyLimitError
+        if total_questions_for_day(conn, usage_date=today) >= s.global_daily_questions:
+            raise GlobalLimitError
+
+    # ----- reads -----
+
+    def lookup(self, req: QuestionRequest) -> dict[str, Any] | None:
+        """The saved answer of this question if it has one (after a lost claim)."""
+        with self._db.connection() as conn:
+            saved = find_question(
+                conn,
+                user_id=req.user_id,
+                conversation_id=req.conversation_id,
+                client_message_id=req.client_message_id,
+                lease_s=self._settings.question_lease_s,
+            )
+            if saved is None or saved.status != "complete" or saved.analysis_run_id is None:
+                return None
+            return get_saved_answer(
+                conn, user_id=req.user_id, analysis_run_id=saved.analysis_run_id
+            )
+
+    def history(self, req: QuestionRequest, dataset_id: UUID) -> History:
+        with self._db.connection() as conn:
+            turns = recent_turns(
+                conn, user_id=req.user_id, conversation_id=req.conversation_id, turns=TURNS
+            )
+            profile = get_business_profile(conn, user_id=req.user_id, dataset_id=dataset_id)
+        return History(turns=turns, profile=profile)
+
+    # ----- finish and fail -----
+
+    def finish(
+        self, req: QuestionRequest, claim: Claim, run: NewAnalysisRun, build: AnswerBuilder
+    ) -> SavedAnswer | None:
+        """Save run, answer and the question's status in one transaction.
+
+        build(run_id, answer_id) gives the plain-text copy and answer_json. None when the
+        claim was lost (nothing is written); NotFoundError when the dataset or conversation
+        was deleted meanwhile (the question is failed). Database errors propagate (the caller
+        fails the question and returns an error, never the unsaved answer).
+        """
+        try:
+            with self._db.connection() as conn:
+                run_id = insert_analysis_run(conn, user_id=req.user_id, run=run)
+                if run_id is None:  # the dataset or conversation is gone
+                    raise _GoneError
+                if not complete_question(
+                    conn, user_id=req.user_id, claim=claim, analysis_run_id=run_id
+                ):
+                    raise _LostClaimError
+                answer_id = uuid4()
+                content, answer_json = build(run_id, answer_id)
+                saved_id = insert_answer(
+                    conn,
+                    user_id=req.user_id,
+                    claim=claim,
+                    answer=NewAnswer(
+                        id=answer_id,
+                        conversation_id=req.conversation_id,
+                        analysis_run_id=run_id,
+                        content=content,
+                        answer_json=answer_json,
+                    ),
+                )
+                if saved_id is None:  # pragma: no cover - the conversation was checked above
+                    raise _LostClaimError
+                touch_conversation(conn, user_id=req.user_id, conversation_id=req.conversation_id)
+        except _LostClaimError:
+            logger.warning("question claim lost; answer not saved")
+            return None
+        except _GoneError:
+            # Never left pending (security review L4): failed if it still exists, then 404.
+            self.fail(req, claim, None)
+            raise NotFoundError from None
+        return SavedAnswer(answer_json)
+
+    def fail(self, req: QuestionRequest, claim: Claim, run: NewAnalysisRun | None) -> bool:
+        """Record a failed question (and its run, when Claude was reached). False when the
+        claim was lost meanwhile."""
+        with self._db.connection() as conn:
+            if not fail_question(conn, user_id=req.user_id, claim=claim):
+                return False
+            if run is not None:
+                insert_analysis_run(conn, user_id=req.user_id, run=run)
+        return True
+
+    def fail_claims(self, claims: list[tuple[QuestionRequest, Claim]]) -> int:
+        """At shutdown: mark these still-running questions failed, with short limits."""
+        failed = 0
+        with self._db.connection(
+            wait_s=SHUTDOWN_DB_WAIT_S, statement_timeout_s=SHUTDOWN_STATEMENT_S
+        ) as conn:
+            for req, claim in claims:
+                failed += fail_question(conn, user_id=req.user_id, claim=claim)
+        return failed

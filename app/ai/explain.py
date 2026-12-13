@@ -6,6 +6,9 @@ grounded. A draft that fails any of these, a cut-off reply or a refusal is regen
 if the second attempt fails too, the templated answer is used (explanation_source =
 "template", a handled degradation logged as a WARNING).
 
+Each question's deadline (TD-041) bounds both attempts; when too little time is left, the
+template answers without another call.
+
 If Claude is busy or unavailable at this point the numbers are already computed, so the
 templated answer is returned rather than an error (also logged as a WARNING); the caller
 still learns which attempts failed and why from Explanation.failures. Reasons are kinds of
@@ -16,12 +19,14 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from pydantic import ValidationError
 
 from app.ai.client import ClaudeClient, LlmUsage
 from app.ai.context import explanation_context, load_prompt
+from app.ai.deadline import Deadline
 from app.ai.grounding import check_grounding
 from app.errors import LlmBusyError, LlmUnavailableError
 from app.presentation.answer import (
@@ -40,6 +45,7 @@ from app.schemas.analysis import PresentedResult
 logger = logging.getLogger(__name__)
 
 ATTEMPTS = 2  # the first answer and one regeneration
+MIN_EXPLAIN_S = 8.0  # time an explanation attempt needs; less left -> the template
 SYSTEM_PROMPT = "explanation_system.md"
 
 
@@ -86,26 +92,36 @@ def explain_result(
     question: str,
     result: PresentedResult,
     *,
-    timeout_s: float | None = None,
+    deadline: Deadline | None = None,
+    on_check: Callable[[], None] | None = None,
 ) -> Explanation:
-    """A checked AI explanation of the result, or its templated answer."""
+    """A checked AI explanation of the result, or its templated answer.
+
+    With a deadline, an attempt is started only while MIN_EXPLAIN_S is left; otherwise the
+    template answers at once (failure kind "deadline"), since the numbers already exist.
+    """
     system = load_prompt(SYSTEM_PROMPT)
     content = explanation_context(question, result)
     calls: list[LlmUsage] = []
     failures: list[str] = []
     for _ in range(ATTEMPTS):
+        if deadline is not None and deadline.remaining() < MIN_EXPLAIN_S:
+            failures.append("deadline")
+            break
         try:
             reply = client.create(
                 system=system,
                 messages=[{"role": "user", "content": content}],
                 output_schema=draft_schema(),
                 max_tokens=client.explain_max_tokens,
-                timeout_s=timeout_s,
+                deadline=deadline,
             )
         except (LlmBusyError, LlmUnavailableError) as exc:
             failures.append(exc.code)
             break  # the client already retried; the template answers now
         calls.append(reply.usage)
+        if on_check is not None:
+            on_check()  # progress: the draft is being checked (stage "checking")
         if reply.kind != "ok":
             failures.append(reply.kind)
             continue

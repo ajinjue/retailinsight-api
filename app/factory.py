@@ -13,8 +13,11 @@ import anyio
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import ERROR_RESPONSES, analyze, datasets, health, me
+from app.ai.client import ClaudeClient
+from app.api import ERROR_RESPONSES, analyze, conversations, datasets, health, me
 from app.api.analyze import ANALYZE_PATH, MAX_JSON_BODY
+from app.api.conversations import CONVERSATIONS_PATH
+from app.api.conversations import MAX_JSON_BODY as MAX_QUESTION_BODY
 from app.auth import TokenVerifier, get_current_user
 from app.config import Settings, get_settings
 from app.db import Database
@@ -23,12 +26,16 @@ from app.errors import register_error_handlers
 from app.frames import FrameCache
 from app.ingestion.validate import MB
 from app.observability import REQUEST_ID_HEADER, RequestContextMiddleware, configure_logging
+from app.questions.runner import QuestionRunner
+from app.questions.store import DbQuestionStore
 from app.storage import StorageClient
 from app.upload_limit import (
     MULTIPART_OVERHEAD,
     REQUEST_TOO_LARGE_MESSAGE,
     UploadSizeLimitMiddleware,
 )
+
+POOL_CLOSE_S = 1.0  # at shutdown; see the lifespan
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -37,10 +44,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     database = Database(settings)
 
     @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
-        # Closing the pool can block for up to DB_POOL_TIMEOUT_S: keep it off the event loop.
-        await anyio.to_thread.run_sync(database.close)
+        # Best effort, in this order (build log 2026-12-12): uvicorn has already waited up to
+        # --timeout-graceful-shutdown 4 for open connections; wait up to SHUTDOWN_WAIT_S for
+        # running questions, mark the rest failed (1 s pool wait, 1 s statement), and only
+        # then close the pool (1 s). 4 + 2 + 2 + 1 s fits Cloud Run's 10 s. Kept off the loop.
+        runner: QuestionRunner = app.state.question_runner
+        await anyio.to_thread.run_sync(runner.shutdown, settings.shutdown_wait_s)
+        await anyio.to_thread.run_sync(database.close, POOL_CLOSE_S)
 
     app = FastAPI(
         title="RetailInsight AI API",
@@ -57,6 +69,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.token_verifier = TokenVerifier(settings)
     app.state.storage = StorageClient(settings)  # no connection until the first call
     app.state.frame_cache = FrameCache()  # a few parsed versions (Render has 512 MB)
+    # Questions: the Claude client is created without contacting anything (startup rule).
+    app.state.claude_client = ClaudeClient(settings)
+    app.state.question_store = DbQuestionStore(database, settings)
+    app.state.question_runner = QuestionRunner(settings, app.state.question_store)
 
     register_error_handlers(app)
     # Added first = innermost. CORS is outermost so error responses carry CORS headers too.
@@ -70,6 +86,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         UploadSizeLimitMiddleware,
         path=ANALYZE_PATH,
         max_bytes=MAX_JSON_BODY,
+        message=REQUEST_TOO_LARGE_MESSAGE,
+    )
+    app.add_middleware(
+        UploadSizeLimitMiddleware,
+        path=CONVERSATIONS_PATH,
+        max_bytes=MAX_QUESTION_BODY,
         message=REQUEST_TOO_LARGE_MESSAGE,
     )
     app.add_middleware(RequestContextMiddleware)
@@ -90,5 +112,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(me.router)
     api.include_router(datasets.router)
     api.include_router(analyze.router)
+    api.include_router(conversations.router)
     app.include_router(api)
     return app

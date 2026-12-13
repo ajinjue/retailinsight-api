@@ -13,6 +13,7 @@ ErrorCode = Literal[
     "invalid_parameters",
     "daily_limit",
     "global_limit",
+    "question_in_progress",
     "llm_busy",
     "llm_unavailable",
     "service_unavailable",

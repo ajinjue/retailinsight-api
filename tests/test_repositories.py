@@ -124,15 +124,16 @@ def test_readable_version_is_scoped_and_returns_an_issued_ref() -> None:
 def test_conversation_insert_checks_access_in_the_statement() -> None:
     user_id, dataset_id, new_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
     conn = RecordingConnection(row=(new_id,))
-    assert create_conversation(conn, user_id=user_id, dataset_id=dataset_id) == new_id  # type: ignore[arg-type]
+    created = create_conversation(conn, user_id=user_id, dataset_id=dataset_id, is_guest=False)  # type: ignore[arg-type]
+    assert created == new_id
     [(query, params)] = conn.queries
     assert query.startswith("insert into public.conversations")
     assert "(d.user_id = %s or d.is_demo)" in query
-    assert params == (user_id, "New conversation", dataset_id, user_id)
-    assert (
-        create_conversation(RecordingConnection(row=None), user_id=user_id, dataset_id=dataset_id)
-        is None
-    )  # type: ignore[arg-type]
+    assert "(d.is_demo or not %s::boolean)" in query  # guests: the demo only
+    assert params == (user_id, "New conversation", dataset_id, user_id, False)
+    guest = RecordingConnection(row=None)
+    assert create_conversation(guest, user_id=user_id, dataset_id=dataset_id, is_guest=True) is None  # type: ignore[arg-type]
+    assert guest.queries[0][1] == (user_id, "New conversation", dataset_id, user_id, True)
 
 
 def test_run_insert_checks_version_and_conversation_in_the_statement() -> None:

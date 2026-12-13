@@ -61,11 +61,8 @@ def test_a_routing_call_sends_cached_system_tools_auto_choice_and_fallback() -> 
 def test_an_explanation_call_sends_the_output_schema_and_no_tools() -> None:
     api = FakeApi([json_response(message([text('{"headline": "x"}')]))])
     schema = {"type": "object", "properties": {}, "required": [], "additionalProperties": False}
-    reply = api.client().create(
-        system="S", messages=USER, output_schema=schema, max_tokens=8000, timeout_s=5.0
-    )
+    reply = api.client().create(system="S", messages=USER, output_schema=schema, max_tokens=8000)
     sent = api.requests[0]
-    assert api.headers[0]["x-stainless-read-timeout"] == "5.0"
     assert sent["output_config"] == {
         "effort": "medium",
         "format": {"type": "json_schema", "schema": schema},
@@ -144,7 +141,7 @@ def test_a_retry_that_succeeds_returns_the_answer() -> None:
 def test_a_timeout_is_llm_unavailable() -> None:
     api = FakeApi([httpx2.ReadTimeout("slow") for _ in range(3)])
     with pytest.raises(LlmUnavailableError):
-        api.client().create(system="S", messages=USER, timeout_s=0.01)
+        api.client().create(system="S", messages=USER)
 
 
 def test_a_connection_failure_is_llm_unavailable() -> None:

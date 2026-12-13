@@ -1333,3 +1333,151 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
     and Unicode digits stay accepted, as in params._finite_number.
   - Added property test: any JSON-like input to parse_tool_call, for every tool, returns
     parameters or raises ParameterError, never another exception.
+
+## 2026-12-12 - Step 5.1b: questions end to end (branch feat/phase-5-ask)
+- Scope: POST /api/conversations, POST /api/conversations/{id}/messages (JSON) and
+  .../messages/stream (Server-Sent Events) on one orchestrator (app/ai/orchestrator.py),
+  the claim and caps in SQL (app/db/repositories/messages.py, app/questions/store.py), a
+  background runner (app/questions/runner.py) and the owner's live check eval/ask_live.py.
+  No migration, no new dependency. No real API calls were made; tests use the fake API.
+- Owner's decisions (plan approved with corrections):
+  - Call budget (TD-042, fixed): at most 4 Claude calls per question: routing, one routing
+    retry (no tool call, a cut-off reply or invalid arguments, whichever comes first), the
+    explanation and one regeneration. PRD 10.6 says three; this entry records the change.
+    SDK-level retries are separate and inside the deadline.
+  - Deadline (TD-041, fixed): QUESTION_DEADLINE_S 100 s from the claim. With a deadline the
+    client runs the SDK with max_retries 0 and retries by itself, because the SDK's backoff
+    follows Retry-After for up to 60 s; each attempt gets min(ANTHROPIC_TIMEOUT_S, time
+    left), a retry only when its wait plus 5 s fits. Once the tool has a result, a slow or
+    failed explanation gives the templated answer.
+  - Waiting: the JSON route waits at most QUESTION_WAIT_S (110 s, under Cloud Run's 120 s)
+    from the claim, then answers 409 question_in_progress while the job goes on; the stream
+    ends with the same error event. The lease stays deadline + 30 s = 130 s.
+  - Caps: 30 registered, 15 guest, 150 global per UTC day, checked and counted in the claim
+    transaction under pg_advisory_xact_lock (works through the transaction pooler and across
+    instances). Over a cap: 429 daily_limit or global_limit, nothing saved, no Claude call.
+  - client_message_id: answered -> the saved answer (no call, no count); running -> 409;
+    failed, or pending past the lease -> run again on the same message, counted again, one
+    winner among simultaneous retries; different text -> 422; another user's conversation
+    -> 404. messages.created_at is the claim time and the fence (owner approved): finish and
+    fail change the row only while created_at still equals the claim, so a run whose claim
+    was taken over writes nothing; a re-run question moves to the end of the conversation,
+    and its answer is inserted at greatest(clock_timestamp(), claim + 1 microsecond).
+  - A failure before an allowlisted tool was chosen is recorded with tool_name no_tool (an
+    invented tool name is never stored); clarification and unsupported runs use the control
+    tool's name with empty parameters.
+- Slots: MAX_CONCURRENT_QUESTIONS (2 per instance). Ownership and the client_message_id
+  cases are decided first, so only a question that needs a new run gets 503 when no slot is
+  free; the slot is released on every path (claim errors, caps, thread start failure, job
+  end), tested.
+- Streaming: the route is a plain def (it claims the question in the thread pool) that
+  returns a StreamingResponse over an async generator. This departs from the build guide's
+  "plain def" for pandas endpoints on purpose: heartbeats and disconnect handling need the
+  event loop, and the generator only forwards events (no pandas, no blocking). Stages follow
+  app/presentation/CLAUDE.md (understanding, choosing, validating, calculating, explaining,
+  checking), then exactly one result or error event; a heartbeat comment every
+  SSE_HEARTBEAT_S; Cache-Control no-cache. AI text is never streamed.
+- Disconnects and shutdown: questions run in daemon threads (never joined at exit), so a
+  browser that goes away loses nothing and a retry returns the saved answer. uvicorn waits
+  for open connections before the lifespan shutdown, so the hook is best effort and the
+  lease is the guarantee: start with --timeout-graceful-shutdown 4; the hook waits
+  SHUTDOWN_WAIT_S 2 s, marks still-running claims failed (1 s pool wait, 1 s statement),
+  then closes the pool (1 s): 9 s at most, within Cloud Run's 10 s. Tested with a job still
+  running, including that the claims are marked before the pool closes.
+- Cloud Run CPU (for the deployment step, Phase 7 checklist): with request-based billing the
+  CPU is throttled once a response ends, and a disconnect ends it, so such a question may
+  stall until its lease passes and a retry runs it again. "CPU always allocated" avoids it
+  at a cost while warm. The owner decides at deployment; nothing changes now. Render has no
+  throttling.
+- Saved answers: messages.answer_json holds the whole QuestionResponse (schema_version 1),
+  which Lovable reads when a conversation is reopened; the live response and a replay are
+  the same object. The display table keeps 50 rows (table_rows_total gives the count); data
+  and the chart are whole. A replay whose run is gone is a clear 404.
+- Lost claims: if the fenced finish matches no row, nothing is written and the client gets
+  the saved answer (another run finished it) or question_in_progress, never the unsaved
+  answer; a failed finish transaction is an error, never the answer.
+- Follow-up context: the last 6 completed turns of this conversation (failed and pending
+  questions left out) and a short summary of the latest answer, through context.py's caps.
+- ask_clarification works without options and report_unsupported without missing_fields
+  or suggested_alternative (defaults in the models; the schema hash did not change). The
+  routing retry nudge is a new prompt file, so PROMPT_VERSION is v4.
+- Live end-to-end check (owner's revision): supabase-dev showed no demo dataset on dev
+  (seeded in step 7.1), so eval/ask_live.py --live creates a temporary confirmed user with
+  the admin API, uploads the demo CSV to a local server, asks S01 (expects $185,445.03),
+  repeats the same id, streams one question and always deletes what it created. It needs
+  SUPABASE_PUBLISHABLE_KEY for the dev project (Project Settings, API Keys). The live guest
+  check follows step 7.1; until then the db-marked tests cover guests on the demo.
+- TD-046 added (only the first of two data-quality tool calls runs). TD-019 notes that
+  POST /api/conversations is a new uncapped write path; the question routes are capped.
+- Security review (security-reviewer):
+  - Round 1: 0 high, 1 medium, 6 low. M1: the claim took the single global lock before the
+    ownership check, with no lock timeout, so any signed-in user could queue every claim on
+    both instances (and 404s and replays behind them). Fixed: an unlocked first read decides
+    every case that needs no run; only a counted question takes a slot and the locks (the
+    user's key, then the global key, lock_timeout 2 s, then 503 with Retry-After) and is
+    decided again under them. Lows fixed: guests can start conversations on demo datasets
+    only, in the SQL (L1); a saved answer that no longer validates is a 404 at the claim,
+    never a broken stream, and SSE data lines escape U+2028, U+2029 and U+0085 (L3); a
+    dataset deleted while the question runs fails it with 404 instead of leaving it
+    pending (L4); a closed event loop unsubscribes only its own stream (L5); ask_live reads
+    reply fields defensively and keeps cleaning up after Ctrl+C (L6). L2 (conversation
+    creation is uncapped) is recorded in TD-019.
+  - Round 2: 0 high, 0 medium, 3 low, all fixed: a repository test still expected the old
+    parameters; is_guest is a required argument (no fail-open default); the unlocked phase
+    reads the question without FOR UPDATE. Final state: 0 high, 0 medium open.
+- Checks: ruff, mypy, fast suite with coverage (96.4% overall, every target met; one
+  Hypothesis test in tests/test_ingestion.py failed once while the reviewer's tests ran in
+  parallel and passed alone and in the next full run; ingestion is unchanged on this
+  branch), check_completeness ok, compute_answer_key --check up to date; fingerprints: only
+  "API contract" differs (openapi.json regenerated with the new routes and schemas).
+- Workspace lesson, again: Python written through shell heredocs lost backslashes (newline
+  escapes in strings, a doubled backslash in a test path); those lines were fixed with the
+  Edit tool. The secrets hook stopped one shell command whose text named the env file; the
+  edit was made with the Edit tool instead.
+
+## 2026-12-13 - Step 5.1b fixes after the owner's live run (branch feat/phase-5-ask)
+- Owner's run: 106 db-marked tests passed; eval/ask_live.py --live answered S01 correctly
+  ($185,445.03, explanation_source ai, 13.8 s) and cleaned up, then crashed with
+  KeyError 'questions_used'. Fixes (owner's list):
+  1. ask_live read questions_used at the top level of /api/me; it is usage.questions_used.
+     The test's fake had the same wrong shape. Now every local API reply is read with the
+     API's own response models (DatasetUploadResponse, ConversationResponse, MeResponse,
+     QuestionResponse, the stream event union), and the test builds every fake reply from
+     those models. A reply of another shape gives one line naming the step and the first
+     field path (never a value), and clean-up still runs; an upload reply of the wrong shape
+     keeps its dataset_id so the dataset is still deleted. The new test fails on the old
+     script with the owner's KeyError.
+  2. Routing retry: empty and whitespace-only text blocks are dropped from the assistant
+     turn; a reply with no text and no tool call (thinking alone included) is not sent back
+     at all, so the nudge follows the question as a second user message. Thinking blocks
+     may be omitted here because the turn has no tool call.
+  3. Each routing attempt starts with tool_name no_tool, empty parameters and no tool_ms, so
+     a run never stores one call's name with another call's parameters. This also covers a
+     refusal or plain text on the retry after a refused first call (previously recorded
+     with the first call's tool and parameters).
+  4. answer_json and the live answer keep at most 50 items (TABLE_ROWS) of each list in
+     result.data, like stored runs; the new QuestionResponse.data_lists_truncated names the
+     shortened lists. Decision: the list a chart is drawn from stays whole (rows holding the
+     chart's x and y keys, or scatter points), because the frontend draws the chart from
+     data and "keep the chart whole" would otherwise break line charts of long daily
+     series. So outlier_check by dimension (a table) is capped, while a daily outlier or
+     time-series line chart keeps all its points (about 45 KB of data for 548 demo days).
+     The live answer and the replay are the same saved object (tested).
+  5. The API returns neither llm_ms, tool_ms nor cost, so ask_live prints none of them; the
+     API is unchanged for this.
+- eval/CLAUDE.md: the ask_live rule the owner approved.
+- openapi.json regenerated: QuestionResponse gains data_lists_truncated (default []), so
+  saved answers from before still validate; schema_version stays 1.
+- Security review (security-reviewer): 0 high, 0 medium, 3 low, all fixed. L1: an id from a
+  wrong-shaped reply (dataset_id of the upload, id of the created user) is used and printed
+  only if it is a UUID; otherwise the owner is told to check the dev project. L2: a
+  shape-error line prints list positions and the model's own field names only; any other
+  path part (a dictionary key, which may be dataset text) shows as <key>. L3: a chart with
+  neither x nor y exempts no list from the cap. Noted, not changed: no tool builds such a
+  chart, so L3 has no end-to-end test. display.values formats a list of scalars as one
+  string and is not capped; the long lists seen so far are lists of rows (skipped there),
+  so this is left as it is and named here for step 5.3's size check.
+  Added the reviewer's other missing tests: the replay of a capped answer through the
+  claim (same object, no Claude call), a saved answer without data_lists_truncated still
+  validates, and text on the retry after a refused tool keeps no tool name, parameters or
+  tool_ms.

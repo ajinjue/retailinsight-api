@@ -195,7 +195,7 @@ class FakeConnectionPool:
         pass
 
     @contextmanager
-    def connection(self) -> Iterator[FakeDbConnection]:
+    def connection(self, timeout: float | None = None) -> Iterator[FakeDbConnection]:
         self.checkouts += 1
         yield self.connection_obj
 

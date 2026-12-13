@@ -24,6 +24,7 @@ from anthropic.types.beta import (
 )
 
 from app.ai.client import ClaudeClient
+from app.ai.deadline import Deadline
 from app.config import Settings
 from tests.conftest import make_settings
 
@@ -123,3 +124,32 @@ class FakeApi:
     def client(self, settings: Settings | None = None, **overrides: Any) -> ClaudeClient:
         http = anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(self.handle))
         return ClaudeClient(settings or make_settings(**overrides), http_client=http)
+
+
+class FakeTime:
+    """A monotonic clock and sleep for Deadline: nothing really waits in tests."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+        self.sleeps: list[float] = []
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+    def deadline(self, budget_s: float = 100.0) -> Deadline:
+        return Deadline(budget_s, clock=self, sleep=self.sleep)
+
+    def slow(self, seconds: float, answer: httpx2.Response | Exception) -> Answer:
+        """An API answer that takes this long (the clock moves) before it arrives or fails."""
+
+        def respond(_: httpx2.Request) -> httpx2.Response:
+            self.now += seconds
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        return respond

@@ -50,11 +50,16 @@ PAID = [
     "anthropic.Anthropic().messages.create(model='x')\nEOF",
     'uv run python -c "from app.ai.client import ClaudeClient; ClaudeClient(s)"',
     "curl https://api.anthropic.com/v1/messages",
+    "uv run python eval/ask_live.py --live",
+    "uv run eval/ask_live.py --live --api http://127.0.0.1:8001",
+    "uv run python eval\\ask_live.py --live",
 ]
 FREE = [
     "uv run python eval/check_ai_live.py",
     "uv run python eval/run_eval.py --filter smoke",
     "uv run pytest -q tests/test_check_ai_live.py",
+    "uv run python eval/ask_live.py",
+    "uv run pytest -q tests/test_ask_live.py",
     "uv run pytest -q tests/ai",
     "git status",
     "uv run ruff check .",
