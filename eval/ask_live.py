@@ -21,6 +21,11 @@ server answers /health. Then:
    (which removes its files), then the user this run created, and nothing else. If clean-up
    fails it prints the user id and dataset id so the owner can remove them.
 
+Every reply of the local API is read with the API's own response models (app/schemas), so a
+reply of an unexpected shape stops the run with one line naming the step and the field path
+(never a value), and clean-up still runs. The API does not return llm_ms, tool_ms or the
+cost of a run, so the script prints only its own wall-clock time per question.
+
 It prints kinds, headlines, ids, timings and error codes only: never a key, token, password
 or email address. A guest asking about the demo is checked after step 7.1 seeds the demo;
 until then the db-marked tests cover it. Expected cost on claude-opus-5-5: about US$0.02 per
@@ -42,8 +47,19 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr, TypeAdapter, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.schemas.conversations import (
+    ConversationResponse,
+    ErrorEvent,
+    QuestionResponse,
+    ResultEvent,
+    StageEvent,
+    StreamEvent,
+)
+from app.schemas.datasets import DatasetUploadResponse
+from app.schemas.me import MeResponse
 
 ROOT = Path(__file__).resolve().parent.parent
 DEMO_CSV = ROOT / "sample-data" / "demo_retail_clean.csv"
@@ -60,6 +76,7 @@ HTTP_TIMEOUT_S = 30.0
 QUESTION_TIMEOUT_S = 130.0  # the server answers within QUESTION_WAIT_S (110 s)
 
 Out = Callable[[str], None]
+EVENTS: TypeAdapter[StageEvent | ResultEvent | ErrorEvent] = TypeAdapter(StreamEvent)
 
 
 class LiveSettings(BaseSettings):
@@ -155,13 +172,60 @@ def _fail(step: str, response: httpx.Response) -> StepError:
 
 def _field(response: httpx.Response, name: str, step: str) -> str:
     """A field of a JSON reply, or a StepError (clean-up still runs; security review L6)."""
-    try:
-        value = response.json().get(name)
-    except (ValueError, AttributeError):
-        value = None
-    if not isinstance(value, str) or not value:
+    value = _optional_field(response, name)
+    if value is None:
         raise StepError(f"{step}: the reply had no {name}")
     return value
+
+
+def _field_names(schema: Any) -> frozenset[str]:
+    """Every property name in a JSON schema (the model's own field names, never data)."""
+    names: set[str] = set()
+    stack = [schema]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            properties = node.get("properties")
+            if isinstance(properties, dict):
+                names.update(properties)
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+    return frozenset(names)
+
+
+def _shape(step: str, what: str, exc: ValidationError, names: frozenset[str]) -> StepError:
+    """One line naming the first field path that did not match.
+
+    Only list positions and the model's own field names are printed; any other part of the
+    path (a dictionary key, which may come from the data) shows as <key> (security review).
+    """
+    where = ""
+    if exc.errors():
+        first = exc.errors()[0]
+        parts = [
+            str(part) if isinstance(part, int) or part in names else "<key>"
+            for part in first["loc"]
+        ]
+        where = f": {'.'.join(parts) or '(the whole reply)'} {first['type']}"[:120]
+    return StepError(f"{step}: the reply is not a {what}{where}")
+
+
+def _parsed[Model: BaseModel](response: httpx.Response, model: type[Model], step: str) -> Model:
+    """A local API reply read with the API's own response model, or a one-line StepError."""
+    try:
+        return model.model_validate_json(response.content)
+    except ValidationError as exc:
+        names = _field_names(model.model_json_schema())
+        raise _shape(step, model.__name__, exc, names) from None
+
+
+def _uuid_or_none(value: str | None) -> str | None:
+    """The value if it is a UUID; reply text never goes into a URL or the output otherwise."""
+    try:
+        return str(uuid.UUID(value)) if value else None
+    except ValueError:
+        return None
 
 
 class Run:
@@ -188,7 +252,9 @@ class Run:
         if response.status_code not in (200, 201):
             raise _fail("Creating the temporary user", response)
         try:
-            self.user_id = _field(response, "id", "Creating the temporary user")
+            self.user_id = _uuid_or_none(_field(response, "id", "Creating the temporary user"))
+            if self.user_id is None:
+                raise StepError("Creating the temporary user: the reply had no id")
         except StepError:
             self.out(
                 "A user may have been created without an id in the reply: look for an "
@@ -232,7 +298,19 @@ class Run:
         )
         if response.status_code != 201:
             raise _fail("Uploading the demo CSV", response)
-        self.dataset_id = _field(response, "dataset_id", "Uploading the demo CSV")
+        try:
+            uploaded = _parsed(response, DatasetUploadResponse, "Uploading the demo CSV")
+        except StepError:
+            # Keep the id if the reply has a valid one, so clean-up can still delete the
+            # dataset; anything else is never used in a URL or printed (security review L1).
+            self.dataset_id = _uuid_or_none(_optional_field(response, "dataset_id"))
+            if self.dataset_id is None:
+                self.out(
+                    "A dataset may have been created: check Datasets of the temporary user "
+                    "on the dev project before it is deleted."
+                )
+            raise
+        self.dataset_id = str(uploaded.dataset_id)
         self.out(f"Dataset uploaded: {self.dataset_id}")
 
     def delete_dataset(self) -> None:
@@ -254,15 +332,15 @@ class Run:
         )
         if response.status_code != 201:
             raise _fail("Starting a conversation", response)
-        return str(response.json()["id"])
+        return str(_parsed(response, ConversationResponse, "Starting a conversation").id)
 
     def questions_used(self) -> int:
         response = self.http.get(f"{self.c.api}/api/me", headers=self._auth())
         if response.status_code != 200:
             raise _fail("Reading /api/me", response)
-        return int(response.json()["questions_used"])
+        return _parsed(response, MeResponse, "Reading /api/me").usage.questions_used
 
-    def ask(self, conversation_id: str, content: str, cmid: str) -> dict[str, Any]:
+    def ask(self, conversation_id: str, content: str, cmid: str) -> QuestionResponse:
         started = time.monotonic()
         response = self.http.post(
             f"{self.c.api}/api/conversations/{conversation_id}/messages",
@@ -272,12 +350,12 @@ class Run:
         )
         if response.status_code != 200:
             raise _fail("Asking", response)
-        body: dict[str, Any] = response.json()
+        body = _parsed(response, QuestionResponse, "Asking")
         self.out(f"  answered in {time.monotonic() - started:.1f} s")
         return body
 
-    def stream(self, conversation_id: str, content: str) -> dict[str, Any]:
-        last: dict[str, Any] = {}
+    def stream(self, conversation_id: str, content: str) -> ResultEvent | ErrorEvent | None:
+        last: ResultEvent | ErrorEvent | None = None
         stages: list[str] = []
         heartbeats = 0
         with self.http.stream(
@@ -294,26 +372,38 @@ class Run:
                 if line.startswith(":"):
                     heartbeats += 1
                 elif line.startswith("data: "):
-                    event = json.loads(line[6:])
-                    if event.get("event") == "stage":
-                        stages.append(str(event.get("stage")))
+                    try:
+                        event = EVENTS.validate_json(line[6:])
+                    except ValidationError as exc:
+                        names = _field_names(EVENTS.json_schema())
+                        raise _shape("Streaming", "stream event", exc, names) from None
+                    if isinstance(event, StageEvent):
+                        stages.append(event.stage)
                     else:
                         last = event
         self.out(f"  stages: {', '.join(stages)}; heartbeats: {heartbeats}")
         return last
 
 
-def _describe(body: dict[str, Any]) -> str:
-    kind = body.get("kind")
-    if kind == "answer":
-        answer = body.get("answer") or {}
+def _optional_field(response: httpx.Response, name: str) -> str | None:
+    try:
+        value = response.json().get(name)
+    except (ValueError, AttributeError):
+        return None
+    return value if isinstance(value, str) and value else None
+
+
+def _describe(body: QuestionResponse) -> str:
+    if body.answer is not None:
         return (
-            f"answer ({body.get('explanation_source')}): {answer.get('headline')!r}; "
-            f"run {body.get('analysis_run_id')}"
+            f"answer ({body.explanation_source}): {body.answer.headline!r}; "
+            f"run {body.analysis_run_id}"
         )
-    if kind == "clarification":
-        return f"clarification: {(body.get('clarification') or {}).get('question')!r}"
-    return f"unsupported: {(body.get('unsupported') or {}).get('reason')!r}"
+    if body.clarification is not None:
+        return f"clarification: {body.clarification.question!r}"
+    if body.unsupported is not None:
+        return f"unsupported: {body.unsupported.reason!r}"
+    return f"{body.kind} without its content"
 
 
 def _steps(run: Run) -> int:
@@ -325,8 +415,8 @@ def _steps(run: Run) -> int:
     out(f"{QUESTION_ID}: {QUESTION}")
     first = run.ask(conversation_id, QUESTION, cmid)
     out(f"  {_describe(first)}")
-    shown = json.dumps(first.get("result") or {}) + json.dumps(first.get("answer") or {})
-    ok = first.get("kind") == "answer" and EXPECTED in shown
+    shown = json.dumps(first.model_dump(mode="json", include={"result", "answer"}))
+    ok = first.kind == "answer" and EXPECTED in shown
     out(f"  shows {EXPECTED}: {'yes' if ok else 'NO'}")
     before = run.questions_used()
     again = run.ask(conversation_id, QUESTION, cmid)
@@ -336,11 +426,13 @@ def _steps(run: Run) -> int:
     ok = ok and same and before == after
     out(f"Stream: {STREAM_QUESTION}")
     final = run.stream(conversation_id, STREAM_QUESTION)
-    if final.get("event") == "result":
-        out(f"  {_describe(final['data'])}")
+    if isinstance(final, ResultEvent):
+        out(f"  {_describe(final.data)}")
+    elif isinstance(final, ErrorEvent):
+        out(f"  error event: {final.error.code}")
+        ok = False
     else:
-        error = final.get("error") or {}
-        out(f"  error event: {error.get('code')}")
+        out("  the stream ended without a result or error event")
         ok = False
     out("PASSED" if ok else "FAILED")
     return 0 if ok else 1

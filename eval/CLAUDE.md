@@ -11,3 +11,6 @@
   questions, and only after the owner chooses them; strip any personal information.
 - The evaluation also scores answer structure (valid without the templated fallback) and
   formatting (numbers in the answer match the display strings).
+- eval/ask_live.py --live is the owner's end-to-end check of the question routes (real calls,
+  a temporary dev user, always cleaned up); only the owner runs it, never Claude Code. Its
+  test fakes are built from the API's response models, so a wrong reply shape fails pytest.
