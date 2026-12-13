@@ -1434,3 +1434,50 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   escapes in strings, a doubled backslash in a test path); those lines were fixed with the
   Edit tool. The secrets hook stopped one shell command whose text named the env file; the
   edit was made with the Edit tool instead.
+
+## 2026-12-13 - Step 5.1b fixes after the owner's live run (branch feat/phase-5-ask)
+- Owner's run: 106 db-marked tests passed; eval/ask_live.py --live answered S01 correctly
+  ($185,445.03, explanation_source ai, 13.8 s) and cleaned up, then crashed with
+  KeyError 'questions_used'. Fixes (owner's list):
+  1. ask_live read questions_used at the top level of /api/me; it is usage.questions_used.
+     The test's fake had the same wrong shape. Now every local API reply is read with the
+     API's own response models (DatasetUploadResponse, ConversationResponse, MeResponse,
+     QuestionResponse, the stream event union), and the test builds every fake reply from
+     those models. A reply of another shape gives one line naming the step and the first
+     field path (never a value), and clean-up still runs; an upload reply of the wrong shape
+     keeps its dataset_id so the dataset is still deleted. The new test fails on the old
+     script with the owner's KeyError.
+  2. Routing retry: empty and whitespace-only text blocks are dropped from the assistant
+     turn; a reply with no text and no tool call (thinking alone included) is not sent back
+     at all, so the nudge follows the question as a second user message. Thinking blocks
+     may be omitted here because the turn has no tool call.
+  3. Each routing attempt starts with tool_name no_tool, empty parameters and no tool_ms, so
+     a run never stores one call's name with another call's parameters. This also covers a
+     refusal or plain text on the retry after a refused first call (previously recorded
+     with the first call's tool and parameters).
+  4. answer_json and the live answer keep at most 50 items (TABLE_ROWS) of each list in
+     result.data, like stored runs; the new QuestionResponse.data_lists_truncated names the
+     shortened lists. Decision: the list a chart is drawn from stays whole (rows holding the
+     chart's x and y keys, or scatter points), because the frontend draws the chart from
+     data and "keep the chart whole" would otherwise break line charts of long daily
+     series. So outlier_check by dimension (a table) is capped, while a daily outlier or
+     time-series line chart keeps all its points (about 45 KB of data for 548 demo days).
+     The live answer and the replay are the same saved object (tested).
+  5. The API returns neither llm_ms, tool_ms nor cost, so ask_live prints none of them; the
+     API is unchanged for this.
+- eval/CLAUDE.md: the ask_live rule the owner approved.
+- openapi.json regenerated: QuestionResponse gains data_lists_truncated (default []), so
+  saved answers from before still validate; schema_version stays 1.
+- Security review (security-reviewer): 0 high, 0 medium, 3 low, all fixed. L1: an id from a
+  wrong-shaped reply (dataset_id of the upload, id of the created user) is used and printed
+  only if it is a UUID; otherwise the owner is told to check the dev project. L2: a
+  shape-error line prints list positions and the model's own field names only; any other
+  path part (a dictionary key, which may be dataset text) shows as <key>. L3: a chart with
+  neither x nor y exempts no list from the cap. Noted, not changed: no tool builds such a
+  chart, so L3 has no end-to-end test. display.values formats a list of scalars as one
+  string and is not capped; the long lists seen so far are lists of rows (skipped there),
+  so this is left as it is and named here for step 5.3's size check.
+  Added the reviewer's other missing tests: the replay of a capped answer through the
+  claim (same object, no Claude call), a saved answer without data_lists_truncated still
+  validates, and text on the retry after a refused tool keeps no tool name, parameters or
+  tool_ms.
