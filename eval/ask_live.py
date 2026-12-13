@@ -50,7 +50,12 @@ import httpx
 from pydantic import BaseModel, SecretStr, TypeAdapter, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.schemas.conversations import (
+# Run as a script, Python puts eval/ (not the project root) on sys.path; the app models need
+# the root, as in scripts/export_openapi.py.
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from app.schemas.conversations import (  # noqa: E402
     ConversationResponse,
     ErrorEvent,
     QuestionResponse,
@@ -58,10 +63,9 @@ from app.schemas.conversations import (
     StageEvent,
     StreamEvent,
 )
-from app.schemas.datasets import DatasetUploadResponse
-from app.schemas.me import MeResponse
+from app.schemas.datasets import DatasetUploadResponse  # noqa: E402
+from app.schemas.me import MeResponse  # noqa: E402
 
-ROOT = Path(__file__).resolve().parent.parent
 DEMO_CSV = ROOT / "sample-data" / "demo_retail_clean.csv"
 DEV_PROJECT_REF = "dyrbtcuxbcrwyreuhrih"  # the development project (supabase-dev MCP)
 DEFAULT_API = "http://127.0.0.1:8000"
