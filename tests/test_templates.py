@@ -39,14 +39,15 @@ def _check(answer: StructuredAnswer, result: Any) -> None:
     assert report.ok, report.problems
 
 
+@pytest.mark.parametrize("currency", ["CAD", "XAF", "XOF"])
 @pytest.mark.parametrize("locale", LOCALES)
 @pytest.mark.parametrize(
     ("tool", "arguments"), CASES, ids=[f"{c[0]}-{i}" for i, c in enumerate(CASES)]
 )
 def test_every_tool_has_a_grounded_template_within_the_limits(
-    tool: str, arguments: dict[str, Any], locale: str
+    tool: str, arguments: dict[str, Any], locale: str, currency: str
 ) -> None:
-    result = present(call(tool, demo(), **arguments), locale, "CAD")  # type: ignore[arg-type]
+    result = present(call(tool, demo(), **arguments), locale, currency)  # type: ignore[arg-type]
     _check(templated_answer(result), result)
 
 
