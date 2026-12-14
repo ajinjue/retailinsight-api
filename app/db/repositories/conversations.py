@@ -10,6 +10,10 @@ a missing one. Deleting removes its messages and analysis runs, and through the 
 insights and ratings saved from them (foreign keys; TD-047). It takes the conversation row
 (FOR UPDATE, implicitly) and nothing else first, so it simply waits for a question that holds
 the row FOR KEY SHARE (lock_owned_conversation) and cannot form a lock cycle with it.
+
+The update trigger (migration 006) sets updated_at only when the title is unchanged, so a
+rename keeps the conversation's place in the list. An UPDATE that changes the title never sets
+updated_at: set it explicitly if the same update also changes other columns.
 """
 
 from __future__ import annotations

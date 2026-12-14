@@ -451,8 +451,7 @@ class FakeDatasetConnection:
         c = self.state.conversations.get(cid)
         if c is None or c["user_id"] != uid or c["title"] == same:
             return _Result()
-        c["title"] = title
-        c["updated_at"] = self._now()  # the trigger of migration 001 (006 keeps it)
+        c["title"] = title  # migration 006: a title change keeps updated_at
         return _Result([(c["id"], c["dataset_id"], c["title"], c["created_at"])])
 
     def conversation_row(self, cid: uuid.UUID, uid: uuid.UUID) -> _Result:

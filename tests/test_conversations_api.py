@@ -569,6 +569,14 @@ def test_a_rename_trims_the_title_and_returns_the_conversation(qa: Qa) -> None:
     assert body["created_at"].startswith(created.isoformat()[:19])
 
 
+def test_a_rename_keeps_the_conversations_place(qa: Qa) -> None:
+    """Migration 006: the list is ordered by updated_at, and a rename does not change it."""
+    cid = qa.conversation()
+    before = qa.db.state.conversations[cid]["updated_at"]
+    assert _rename(qa, cid, {"title": "Q4 review"}).status_code == 200
+    assert qa.db.state.conversations[cid]["updated_at"] == before
+
+
 def test_the_same_title_after_trimming_writes_nothing(qa: Qa) -> None:
     cid = qa.conversation()
     assert _rename(qa, cid, {"title": "Q4 review"}).status_code == 200

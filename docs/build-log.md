@@ -1544,3 +1544,23 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   possible deadlock between a dataset delete and a question's save: the save locks the
   conversation and then the dataset version; the dataset delete's cascades lock the versions
   (constraint created first) and then the conversations. Not changed now (owner).
+
+## 2026-12-14 - Migration 006: a rename keeps the conversation's place (branch fix/currency-and-delete-conversation)
+- db/migrations/006_conversation_rename_order.sql recreates trg_conv_updated on
+  public.conversations with WHEN (old.title IS NOT DISTINCT FROM new.title): a rename keeps
+  updated_at (and so the list order), while the API's touch after a question still moves the
+  conversation up. CREATE OR REPLACE TRIGGER (no ACCESS EXCLUSIVE lock, so reads are not
+  blocked) with SET LOCAL lock_timeout = '5s', in one transaction that records itself.
+  No entity or field changes (PRD 9.1 unchanged); no API model changes (openapi.json unchanged).
+- Security review (security-reviewer): 0 high, 0 medium, 3 low, all addressed: L1 DROP plus
+  CREATE took an exclusive lock (now CREATE OR REPLACE with a lock timeout); L2 the test fake
+  still moved updated_at on a rename (fixed, plus an API test that a rename keeps updated_at);
+  L3 any title-changing UPDATE skips updated_at, not just renames (rule written in the
+  migration header and the conversations repository docstring).
+- Applied to dev through Lovable (owner) and verified with supabase-dev: the trigger definition
+  has the WHEN clause, is enabled and is the only trigger on conversations; 006 is recorded in
+  ops.applied_migrations (12:43 UTC, after 001, 004 and 005); scripts/check_migrations.py
+  reports only 002 and 003 missing (expected until step 7.2). Security advisors: the accepted
+  set only (13 anonymous-access policy notices and leaked password protection); nothing new.
+- Owner to do: run the db-marked tests (tests/test_db_conversations.py covers the rename order),
+  and apply 006 to the demo project before the next release.
