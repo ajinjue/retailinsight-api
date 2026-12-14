@@ -4,9 +4,9 @@ Every method opens its own short transaction and returns before any Claude call,
 download or tool run, so the 4-connection pool is never held while the slow work happens.
 
 Claim: first an unlocked read decides every case that needs no run; a question that will be
-counted then takes a slot and is decided again in one transaction under lock_questions (the
-user's key, then the global key, so simultaneous requests and both server instances are
-serialised; a wait over LOCK_WAIT_S is 503):
+counted then takes a slot and is decided again in one transaction under the question locks
+(the user's key, the conversation row, then the global key, so simultaneous requests and both
+server instances are serialised; a wait over LOCK_WAIT_S is 503):
 - the conversation is not the user's -> 404 (another user's conversation looks missing);
 - the client_message_id was used for different text -> 422;
 - it was answered -> the saved answer (no count, no Claude call); its run is gone -> 404;
@@ -33,7 +33,11 @@ from app.config import Settings
 from app.db import Database
 from app.db.repositories.analysis_runs import NewAnalysisRun, insert_analysis_run
 from app.db.repositories.business_profiles import ProfileText, get_business_profile
-from app.db.repositories.conversations import get_owned_conversation, touch_conversation
+from app.db.repositories.conversations import (
+    get_owned_conversation,
+    lock_owned_conversation,
+    touch_conversation,
+)
 from app.db.repositories.messages import (
     Claim,
     NewAnswer,
@@ -45,7 +49,8 @@ from app.db.repositories.messages import (
     get_saved_answer,
     insert_answer,
     insert_question,
-    lock_questions,
+    lock_global_questions,
+    lock_user_questions,
     recent_turns,
     reclaim_question,
 )
@@ -136,6 +141,12 @@ class DbQuestionStore:
         Only a question that will be counted takes a slot and the locks: the user's own key
         (their id cases and daily cap), then the global key (the global cap), each waiting
         at most LOCK_WAIT_S; every case is decided again under them.
+
+        Lock order in that transaction: the user's advisory key, the conversation row FOR KEY
+        SHARE, the global advisory key, then the question's message row FOR UPDATE. A delete
+        of the conversation takes only the conversation row, so it waits for this claim (and
+        then removes the new question with it), or this claim waits for the delete and finds
+        no conversation: 404, before anything is counted.
         """
         with self._db.connection() as conn:
             decided = self._decide(conn, req)
@@ -159,7 +170,17 @@ class DbQuestionStore:
 
     def _claim_locked(self, req: QuestionRequest) -> ClaimResult:
         with self._db.connection() as conn:
-            lock_questions(conn, user_id=req.user_id, wait_s=LOCK_WAIT_S)
+            lock_user_questions(conn, user_id=req.user_id, wait_s=LOCK_WAIT_S)
+            # The conversation before the global key, so waiting for a delete never holds
+            # up other users' claims (security review L3).
+            if (
+                lock_owned_conversation(
+                    conn, user_id=req.user_id, conversation_id=req.conversation_id
+                )
+                is None
+            ):
+                raise NotFoundError
+            lock_global_questions(conn)
             decided = self._decide(conn, req, locked=True)
             if decided is not None:
                 return decided
@@ -197,10 +218,10 @@ class DbQuestionStore:
     def _decide(
         self, conn: Any, req: QuestionRequest, *, locked: bool = False
     ) -> ClaimResult | None:
-        """The answer for every case that needs no run; None when a run is needed."""
-        conversation = get_owned_conversation(
-            conn, user_id=req.user_id, conversation_id=req.conversation_id
-        )
+        """The answer for every case that needs no run; None when a run is needed.
+        Locked: the conversation row is held FOR KEY SHARE until the claim commits."""
+        owned = lock_owned_conversation if locked else get_owned_conversation
+        conversation = owned(conn, user_id=req.user_id, conversation_id=req.conversation_id)
         if conversation is None:
             raise NotFoundError
         saved = self._find(conn, req, lock=locked)
@@ -277,9 +298,19 @@ class DbQuestionStore:
         claim was lost (nothing is written); NotFoundError when the dataset or conversation
         was deleted meanwhile (the question is failed). Database errors propagate (the caller
         fails the question and returns an error, never the unsaved answer).
+
+        The conversation row is taken FOR KEY SHARE first, so a delete either waits for the
+        saved answer (and removes it with the conversation) or has already removed it (gone).
         """
         try:
             with self._db.connection() as conn:
+                if (
+                    lock_owned_conversation(
+                        conn, user_id=req.user_id, conversation_id=req.conversation_id
+                    )
+                    is None
+                ):
+                    raise _GoneError
                 run_id = insert_analysis_run(conn, user_id=req.user_id, run=run)
                 if run_id is None:  # the dataset or conversation is gone
                     raise _GoneError
@@ -315,8 +346,21 @@ class DbQuestionStore:
 
     def fail(self, req: QuestionRequest, claim: Claim, run: NewAnalysisRun | None) -> bool:
         """Record a failed question (and its run, when Claude was reached). False when the
-        claim was lost meanwhile."""
+        claim was lost meanwhile, or the conversation was deleted.
+
+        With a run, the conversation row is taken FOR KEY SHARE first, as in finish: the run
+        insert needs it, and taking it after the message row could deadlock with a delete
+        (which holds the conversation, then removes the messages; security review M2).
+        """
         with self._db.connection() as conn:
+            if (
+                run is not None
+                and lock_owned_conversation(
+                    conn, user_id=req.user_id, conversation_id=req.conversation_id
+                )
+                is None
+            ):
+                return False  # deleted: its messages are gone with it
             if not fail_question(conn, user_id=req.user_id, claim=claim):
                 return False
             if run is not None:

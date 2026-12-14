@@ -709,3 +709,49 @@ def test_an_answer_saved_before_data_lists_truncated_still_validates(world_facto
     assert outcome.response is not None
     old = {k: v for k, v in outcome.response.items() if k != "data_lists_truncated"}
     assert QuestionResponse.model_validate(old).data_lists_truncated == []
+
+
+# ----- the conversation deleted or renamed while its question runs -----
+
+
+def test_a_conversation_deleted_while_explaining_saves_nothing_and_logs_no_error(
+    world_factory: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    from app.db.repositories.conversations import delete_conversation
+
+    w = world_factory([routed("aggregate_metric", SUM)])
+
+    def delete_then_answer(_: Any) -> httpx2.Response:
+        with w.database.connection() as conn:
+            assert delete_conversation(conn, user_id=USER, conversation_id=w.conversation_id)
+        return good_draft()
+
+    w.api.responses.append(delete_then_answer)
+    with caplog.at_level(logging.WARNING):
+        outcome, _ = w.ask()
+    assert outcome.response is None and outcome.error is not None
+    assert outcome.error.code == "not_found"
+    assert w.runs() == [] and w.db.state.messages == []
+    assert w.db.state.usage[USER][0] == 1  # counted at the claim, never lowered
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+
+
+def test_a_conversation_renamed_while_explaining_still_saves_the_answer(
+    world_factory: Any,
+) -> None:
+    from app.db.repositories.conversations import rename_conversation
+
+    w = world_factory([routed("aggregate_metric", SUM)])
+
+    def rename_then_answer(_: Any) -> httpx2.Response:
+        with w.database.connection() as conn:
+            rename_conversation(
+                conn, user_id=USER, conversation_id=w.conversation_id, title="Renamed"
+            )
+        return good_draft()
+
+    w.api.responses.append(rename_then_answer)
+    outcome, req = w.ask()
+    assert outcome.response is not None and outcome.response["kind"] == "answer"
+    assert w.db.state.conversations[w.conversation_id]["title"] == "Renamed"
+    assert the_question(w, req)["status"] == "complete"

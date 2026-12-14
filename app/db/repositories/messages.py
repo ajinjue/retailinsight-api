@@ -122,12 +122,22 @@ class SavedTurn:
     answer_json: dict[str, Any] | None
 
 
-def lock_questions(conn: psycopg.Connection, *, user_id: UUID, wait_s: float) -> None:
-    """Serialise this user's question starts, then everyone's counting, until the
-    transaction ends; waits at most wait_s for each lock (then LockNotAvailable)."""
+def lock_user_questions(conn: psycopg.Connection, *, user_id: UUID, wait_s: float) -> None:
+    """Serialise this user's question starts until the transaction ends; every lock in the
+    transaction then waits at most wait_s (then LockNotAvailable)."""
     conn.execute(LOCK_TIMEOUT_SQL, (f"{int(wait_s * 1000)}ms",))
     conn.execute(LOCK_USER_SQL, (user_id,))
+
+
+def lock_global_questions(conn: psycopg.Connection) -> None:
+    """Serialise everyone's counting until the transaction ends (after lock_user_questions)."""
     conn.execute(LOCK_GLOBAL_SQL)
+
+
+def lock_questions(conn: psycopg.Connection, *, user_id: UUID, wait_s: float) -> None:
+    """Both locks: this user's question starts, then everyone's counting."""
+    lock_user_questions(conn, user_id=user_id, wait_s=wait_s)
+    lock_global_questions(conn)
 
 
 def find_question(

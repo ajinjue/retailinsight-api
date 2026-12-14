@@ -238,6 +238,16 @@ def test_oversized_bodies_are_413_before_parsing(qa: Qa, path: str) -> None:
     assert_error_shape(response, 413, "file_too_large")
 
 
+def test_an_oversized_rename_is_413_and_one_without_a_token_401_before_parsing(qa: Qa) -> None:
+    path = f"/api/conversations/{uuid.uuid4()}"
+    body = b'{"title": "' + b"a" * 20_000 + b'"}'
+    json_type = {"Content-Type": "application/json"}
+    large = qa.client.patch(path, content=body, headers={**qa.api.auth(qa.api.owner), **json_type})
+    assert_error_shape(large, 413, "file_too_large")
+    anonymous = qa.client.patch(path, content=body, headers=json_type)
+    assert_error_shape(anonymous, 401, "unauthorized")
+
+
 # ----- POST /api/conversations/{id}/messages -----
 
 
@@ -527,3 +537,149 @@ def test_a_guest_cannot_start_a_conversation_on_a_non_demo_dataset(qa: Qa) -> No
     )
     assert_error_shape(response, 404, "not_found")
     assert qa.db.state.conversations == {}
+
+
+# ----- PATCH and DELETE /api/conversations/{id} -----
+
+
+def _rename(qa: Qa, cid: uuid.UUID, body: Any, **auth: Any) -> Any:
+    user = auth.pop("user", qa.api.owner)
+    return qa.client.patch(
+        f"/api/conversations/{cid}", json=body, headers=qa.api.auth(user, **auth)
+    )
+
+
+def _runs_of(qa: Qa, cid: uuid.UUID) -> list[dict[str, Any]]:
+    return [r for r in qa.db.state.runs if r["conversation_id"] == cid]
+
+
+def _delete(qa: Qa, cid: uuid.UUID, **auth: Any) -> Any:
+    user = auth.pop("user", qa.api.owner)
+    return qa.client.delete(f"/api/conversations/{cid}", headers=qa.api.auth(user, **auth))
+
+
+def test_a_rename_trims_the_title_and_returns_the_conversation(qa: Qa) -> None:
+    cid = qa.conversation()
+    created = qa.db.state.conversations[cid]["created_at"]
+    response = _rename(qa, cid, {"title": "  Q4 review  "})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["id"] == str(cid) and body["dataset_id"] == str(qa.dataset_id)
+    assert body["title"] == "Q4 review" and qa.db.state.conversations[cid]["title"] == "Q4 review"
+    assert body["created_at"].startswith(created.isoformat()[:19])
+
+
+def test_the_same_title_after_trimming_writes_nothing(qa: Qa) -> None:
+    cid = qa.conversation()
+    assert _rename(qa, cid, {"title": "Q4 review"}).status_code == 200
+    before = dict(qa.db.state.conversations[cid])
+    response = _rename(qa, cid, {"title": "  Q4 review "})
+    assert response.status_code == 200 and response.json()["title"] == "Q4 review"
+    assert qa.db.state.conversations[cid] == before
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{"title": ""}, {"title": "   "}, {"title": "x" * 201}, {}, {"title": "ok", "pinned": True}],
+    ids=["empty", "blank", "too-long", "missing", "unknown-field"],
+)
+def test_a_bad_rename_body_is_422_and_changes_nothing(qa: Qa, body: Any) -> None:
+    cid = qa.conversation()
+    assert_error_shape(_rename(qa, cid, body), 422, "invalid_parameters")
+    assert qa.db.state.conversations[cid]["title"] == "New conversation"
+
+
+def test_a_title_of_200_characters_is_accepted(qa: Qa) -> None:
+    cid = qa.conversation()
+    assert _rename(qa, cid, {"title": "x" * 200}).status_code == 200
+
+
+def test_renaming_another_users_or_a_missing_conversation_is_404(qa: Qa) -> None:
+    cid = qa.conversation()
+    assert_error_shape(_rename(qa, cid, {"title": "Mine"}, user=qa.api.stranger), 404, "not_found")
+    assert_error_shape(_rename(qa, uuid.uuid4(), {"title": "Mine"}), 404, "not_found")
+    assert qa.db.state.conversations[cid]["title"] == "New conversation"
+
+
+def test_guests_rename_and_delete_their_own_conversations(qa: Qa) -> None:
+    qa.db.mark_demo(qa.dataset_id)
+    guest = uuid.uuid4()
+    cid = qa.conversation(guest, guest=True)
+    assert _rename(qa, cid, {"title": "Demo"}, user=guest, guest=True).status_code == 200
+    assert _delete(qa, cid, user=guest, guest=True).status_code == 204
+    assert cid not in qa.db.state.conversations
+
+
+def test_rename_and_delete_need_a_token(qa: Qa) -> None:
+    cid = qa.conversation()
+    patch = qa.client.patch(f"/api/conversations/{cid}", json={"title": "x"})
+    assert_error_shape(patch, 401, "unauthorized")
+    assert_error_shape(qa.client.delete(f"/api/conversations/{cid}"), 401, "unauthorized")
+
+
+def test_a_delete_removes_messages_and_runs_but_never_lowers_the_count(
+    build_qa: QaFactory,
+) -> None:
+    qa = build_qa()
+    qa.claude.responses += [routed(), qa.good_draft()]
+    cid, keep = qa.conversation(), qa.conversation()
+    assert qa.ask(cid).status_code == 200
+    assert qa.db.state.messages and _runs_of(qa, cid)
+    counted = qa.db.state.usage[qa.api.owner][0]
+    response = _delete(qa, cid)
+    assert response.status_code == 204 and response.content == b""
+    assert cid not in qa.db.state.conversations and keep in qa.db.state.conversations
+    assert qa.db.state.messages == [] and _runs_of(qa, cid) == []
+    assert qa.db.state.usage[qa.api.owner][0] == counted == 1
+    assert_error_shape(qa.ask(cid), 404, "not_found")  # the conversation is gone
+    assert qa.db.state.usage[qa.api.owner][0] == 1  # a 404 claim is never counted
+    assert_error_shape(_delete(qa, cid), 404, "not_found")  # and a second delete is a 404
+
+
+def test_deleting_another_users_or_a_missing_conversation_is_404(qa: Qa) -> None:
+    cid = qa.conversation()
+    assert_error_shape(_delete(qa, cid, user=qa.api.stranger), 404, "not_found")
+    assert_error_shape(_delete(qa, uuid.uuid4()), 404, "not_found")
+    assert cid in qa.db.state.conversations
+
+
+def test_a_delete_while_the_question_is_answered_saves_nothing(build_qa: QaFactory) -> None:
+    qa = build_qa()
+    release = threading.Event()
+    qa.claude.responses += [routed(), blocked(release, qa.good_draft())]
+    cid = qa.conversation()
+    answer: list[Any] = []
+    asking = threading.Thread(target=lambda: answer.append(qa.ask(cid)))
+    asking.start()
+    end = time.monotonic() + 10
+    while len(qa.claude.requests) < 2 and time.monotonic() < end:  # explaining now
+        time.sleep(0.01)
+    assert _delete(qa, cid).status_code == 204
+    release.set()
+    asking.join(10)
+    assert_error_shape(answer[0], 404, "not_found")
+    qa.wait_idle()
+    assert qa.db.state.messages == [] and _runs_of(qa, cid) == []
+    assert qa.db.state.usage[qa.api.owner][0] == 1  # counted once, never lowered
+    # Nothing is left behind for the next question.
+    qa.claude.responses += [routed(), qa.good_draft()]
+    assert qa.ask(qa.conversation()).status_code == 200
+
+
+def test_a_rename_while_the_question_is_answered_does_not_affect_it(build_qa: QaFactory) -> None:
+    qa = build_qa()
+    release = threading.Event()
+    qa.claude.responses += [routed(), blocked(release, qa.good_draft())]
+    cid = qa.conversation()
+    answer: list[Any] = []
+    asking = threading.Thread(target=lambda: answer.append(qa.ask(cid)))
+    asking.start()
+    end = time.monotonic() + 10
+    while len(qa.claude.requests) < 2 and time.monotonic() < end:
+        time.sleep(0.01)
+    assert _rename(qa, cid, {"title": "Renamed"}).status_code == 200
+    release.set()
+    asking.join(10)
+    assert answer[0].status_code == 200 and answer[0].json()["kind"] == "answer"
+    assert qa.db.state.conversations[cid]["title"] == "Renamed"
+    assert len(message_rows(qa.db, role="assistant")) == 1

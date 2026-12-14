@@ -77,3 +77,14 @@ def test_settings_reject_non_exact_origins(origins: str) -> None:
 def test_disallowed_method_preflight(client: TestClient) -> None:
     headers = {"Origin": ALLOWED_ORIGIN, "Access-Control-Request-Method": "PUT"}
     assert client.options("/api/me", headers=headers).status_code == 400
+
+
+@pytest.mark.parametrize("method", ["PATCH", "DELETE"])
+def test_the_website_may_rename_and_delete(client: TestClient, method: str) -> None:
+    response = client.options(
+        "/api/conversations/00000000-0000-0000-0000-000000000000",
+        headers={**PREFLIGHT, "Origin": ALLOWED_ORIGIN, "Access-Control-Request-Method": method},
+    )
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == ALLOWED_ORIGIN
+    assert method in response.headers["access-control-allow-methods"]
