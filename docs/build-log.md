@@ -1539,4 +1539,8 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
 - Workspace lesson, again: Python written through shell heredocs lost backslash escapes
   (the no-break space escape became the character itself); edits with escapes were written as scripts with
   the Write tool. /schema-change cannot be started by Claude Code.
-
+- Owner's follow-up (2026-12-14): the root CLAUDE.md guest rule now reads "delete datasets"
+  and allows guests to rename and delete their own conversations. TD-050 (low) records a
+  possible deadlock between a dataset delete and a question's save: the save locks the
+  conversation and then the dataset version; the dataset delete's cascades lock the versions
+  (constraint created first) and then the conversations. Not changed now (owner).
