@@ -1,5 +1,6 @@
-"""Caps request bodies before FastAPI reads them: POST /api/datasets (the multipart upload) and
-POST /api/datasets/{id}/analyze (a small JSON body, parsed before the token is verified).
+"""Caps request bodies before FastAPI reads them: POST /api/datasets (the multipart upload),
+POST /api/datasets/{id}/analyze and the conversation routes (POST, and PATCH for a rename):
+small JSON bodies, parsed before the token is verified.
 
 A request without a bearer token is refused with 401 before its body is read.
 
@@ -34,14 +35,16 @@ class UploadSizeLimitMiddleware:
         path: str | re.Pattern[str],
         max_bytes: int,
         message: str = TOO_LARGE_MESSAGE,
+        methods: frozenset[str] = frozenset({"POST"}),
     ) -> None:
         self.app = app
         self.path = path
         self.max_bytes = max_bytes
         self.message = message
+        self.methods = methods
 
     def _applies(self, scope: Scope) -> bool:
-        if scope["type"] != "http" or scope.get("method") != "POST":
+        if scope["type"] != "http" or scope.get("method") not in self.methods:
             return False
         path: str = scope.get("path", "").rstrip("/")
         if isinstance(self.path, re.Pattern):

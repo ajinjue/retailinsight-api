@@ -4,7 +4,11 @@ Babel with the business locale (en-CA, fr-CA, en-US, en-GB) and currency, so the
 same on every OS; Python's locale module and f-string number formatting are never used for
 values users or the LLM see.
 
-- Currency: 2 decimals (also for currencies Babel would show with 0 or 3).
+- Currency: 2 decimals (also for currencies Babel would show with 0 or 3). A symbol written
+  before the number that ends in a letter or a period gets a no-break space before the digits
+  (FCFA, NBSP, 185,445.03; also CHF and "Cg."): glued, the grounding check would read it
+  as letters glued to a number. "$", "CA$", "US$", the euro sign and fr-CA (number first)
+  are unchanged.
 - Counts: whole numbers with grouping. A non-whole value of a count metric (a mean, a per-day
   value) keeps up to 2 decimals instead of being rounded to a whole number.
 - Percentages and % change: 1 decimal; changes carry a sign (+ or -, nothing for zero).
@@ -50,6 +54,7 @@ DASH = "—"
 DEFAULT_LOCALE: BusinessLocale = "en-CA"  # the business_profiles defaults
 DEFAULT_CURRENCY = "CAD"
 
+_NBSP = "\u00a0"  # no-break space
 _CENT = Decimal("0.01")
 _TENTH = Decimal("0.1")
 _ONE = Decimal("1")
@@ -111,7 +116,19 @@ def format_currency(
     loc = _babel_locale(locale)
     rounded = _round(value, _CENT)
     text = babel_numbers.format_currency(rounded, currency, locale=loc, currency_digits=False)
-    return _signed(text, rounded, loc, signed)
+    return _signed(_spaced_symbol(text, currency, loc), rounded, loc, signed)
+
+
+def _spaced_symbol(text: str, currency: str, locale: Locale) -> str:
+    """A no-break space between a symbol ending in a letter or "." and the digits after it."""
+    symbol = babel_numbers.get_currency_symbol(currency, locale=locale)
+    if not symbol or not (symbol[-1].isalpha() or symbol[-1] == "."):
+        return text
+    at = text.find(symbol)
+    end = at + len(symbol)
+    if at == -1 or end >= len(text) or not text[end].isdigit():
+        return text  # the symbol follows the number (fr-CA) or is already spaced
+    return text[:end] + _NBSP + text[end:]
 
 
 @_exact

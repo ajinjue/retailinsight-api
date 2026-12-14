@@ -426,3 +426,42 @@ def test_time_series_of_a_date_metric_shows_dates() -> None:
     assert display.values["summary.min"] == "1 Jun 2025"
     assert display.table is not None
     assert display.table.rows[0][display.table.columns.index("value")] == "1 Jun 2025"
+
+
+# ----- symbols that end in a letter or a period get a no-break space -----
+
+_SYMBOL_CASES = [
+    ("en-CA", "XAF", -1234.5, False, "-FCFA\u00a01,234.50"),
+    ("en-CA", "XAF", 1234.5, True, "+FCFA\u00a01,234.50"),
+    ("en-US", "XOF", 185445.03, False, "F\u202fCFA\u00a0185,445.03"),
+    ("en-GB", "XOF", -2, True, "-F\u202fCFA\u00a02.00"),
+    ("en-CA", "CHF", 12, False, "CHF\u00a012.00"),
+    ("en-GB", "NGN", 1234.5, True, "+NGN\u00a01,234.50"),
+    ("en-US", "XCG", -1, False, "-Cg.\u00a01.00"),
+    ("en-CA", "XCG", 1, False, "Cg\u00a01.00"),
+    # Unchanged: symbols ending in a currency sign, and fr-CA (number first).
+    ("en-CA", "CAD", -1234.5, False, "-$1,234.50"),
+    ("en-US", "CAD", 1234.5, True, "+CA$1,234.50"),
+    ("en-CA", "USD", 1234.5, False, "US$1,234.50"),
+    ("en-GB", "EUR", 1234.5, False, "\u20ac1,234.50"),
+    ("fr-CA", "XAF", -1234.5, False, "-1\u00a0234,50\u00a0XAF"),
+    ("fr-CA", "USD", 1234.5, True, "+1\u00a0234,50\u00a0$\u00a0US"),
+]
+
+
+@pytest.mark.parametrize(("locale", "currency", "value", "signed", "expected"), _SYMBOL_CASES)
+def test_a_letter_or_period_symbol_is_spaced_from_the_number(
+    locale: str, currency: str, value: float, signed: bool, expected: str
+) -> None:
+    assert format_currency(value, locale, currency, signed=signed) == expected
+
+
+@pytest.mark.parametrize("locale", ["en-CA", "fr-CA", "en-US", "en-GB"])
+def test_every_currency_string_reads_back(locale: str) -> None:
+    from babel import numbers as babel_numbers
+
+    for currency in babel_numbers.list_currencies():
+        for value in (-1234567.891, 0.5, 185445.03):
+            for signed in (False, True):
+                text = format_currency(value, locale, currency, signed=signed)
+                assert parse_number(text, locale) == _rounded(value, "0.01"), (currency, text)

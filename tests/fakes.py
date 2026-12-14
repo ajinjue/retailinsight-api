@@ -447,6 +447,28 @@ class FakeDatasetConnection:
             return _Result()
         return _Result([(c["id"], c["dataset_id"])])
 
+    def rename_conversation(self, title: str, cid: uuid.UUID, uid: uuid.UUID, same: str) -> _Result:
+        c = self.state.conversations.get(cid)
+        if c is None or c["user_id"] != uid or c["title"] == same:
+            return _Result()
+        c["title"] = title  # migration 006: a title change keeps updated_at
+        return _Result([(c["id"], c["dataset_id"], c["title"], c["created_at"])])
+
+    def conversation_row(self, cid: uuid.UUID, uid: uuid.UUID) -> _Result:
+        c = self.state.conversations.get(cid)
+        if c is None or c["user_id"] != uid:
+            return _Result()
+        return _Result([(c["id"], c["dataset_id"], c["title"], c["created_at"])])
+
+    def delete_conversation(self, cid: uuid.UUID, uid: uuid.UUID) -> _Result:
+        c = self.state.conversations.get(cid)
+        if c is None or c["user_id"] != uid:
+            return _Result()
+        del self.state.conversations[cid]  # messages and runs cascade
+        self.state.messages = [m for m in self.state.messages if m["conversation_id"] != cid]
+        self.state.runs = [r for r in self.state.runs if r["conversation_id"] != cid]
+        return _Result([(cid,)])
+
     def touch_conversation(self, cid: uuid.UUID, uid: uuid.UUID) -> _Result:
         c = self.state.conversations.get(cid)
         if c is None or c["user_id"] != uid:
@@ -621,6 +643,10 @@ class FakeDatasetDb:
         conversations_repo._CREATED_SQL: FakeDatasetConnection.conversation_info,
         conversations_repo._OWNED_CONVERSATION_SQL: FakeDatasetConnection.owned_conversation,
         conversations_repo._TOUCH_SQL: FakeDatasetConnection.touch_conversation,
+        conversations_repo._LOCK_OWNED_CONVERSATION_SQL: FakeDatasetConnection.owned_conversation,
+        conversations_repo._RENAME_SQL: FakeDatasetConnection.rename_conversation,
+        conversations_repo._ROW_SQL: FakeDatasetConnection.conversation_row,
+        conversations_repo._DELETE_SQL: FakeDatasetConnection.delete_conversation,
         messages_repo.LOCK_TIMEOUT_SQL: FakeDatasetConnection.lock_questions,
         messages_repo.LOCK_USER_SQL: FakeDatasetConnection.lock_questions,
         messages_repo.LOCK_GLOBAL_SQL: FakeDatasetConnection.lock_questions,

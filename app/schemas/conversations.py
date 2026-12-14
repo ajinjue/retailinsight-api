@@ -26,13 +26,25 @@ TABLE_ROWS = 50  # display-table rows and result.data list items kept in an answ
 Stage = Literal["understanding", "choosing", "validating", "calculating", "explaining", "checking"]
 
 
+# The conversations.title check: 1 to 200 characters, after trimming.
+ConversationTitle = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
+]
+
+
 class CreateConversationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     dataset_id: UUID
-    title: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
-    ] = "New conversation"
+    title: ConversationTitle = "New conversation"
+
+
+class UpdateConversationRequest(BaseModel):
+    """PATCH /api/conversations/{id}: rename (the same title rules as creating one)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: ConversationTitle
 
 
 class ConversationResponse(BaseModel):

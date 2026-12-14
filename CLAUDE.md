@@ -25,7 +25,7 @@ app/schemas (they define openapi.json).
 - The DB connection and the Supabase secret key bypass RLS: every query goes through app/db
   repository functions that take user_id and enforce ownership (or is_demo for reads).
 - Guests (JWT claim is_anonymous) may not upload, prepare (clean or enrich), edit columns or
-  delete.
+  delete datasets. They may rename and delete their own conversations.
 - All numbers come from deterministic tools in app/analytics/tools. The LLM never computes
   numbers and no generated code is ever executed.
 - Send the LLM metadata and bounded results only (<= 50 rows); dataset and business-profile

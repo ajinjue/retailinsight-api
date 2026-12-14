@@ -1219,6 +1219,8 @@ and contains the umbrella documentation.
 | POST /api/conversations | Create a conversation for a dataset. |
 | POST /api/conversations/{id}/messages | Ask a question; returns the structured answer, chart spec, table with display values, provenance, warnings (used by tests, the evaluation and as a fallback). |
 | POST /api/conversations/{id}/messages/stream | Same question flow as Server-Sent Events: progress stages, then one result or error event. |
+| PATCH /api/conversations/{id} | Rename a conversation (title 1-200 characters after trimming; the same title changes nothing, and a rename keeps the conversation's place in the list). |
+| DELETE /api/conversations/{id} | Delete a conversation with its messages and analysis runs (and the insights and ratings saved from them, TD-047); the daily question count is unchanged. |
 | POST /api/analysis-runs/{id}/feedback | Rate an answer (1 or -1) with an optional comment. |
 | POST /api/insights · DELETE /api/insights/{id} | Save or delete an insight. |
 | GET /api/analysis-runs/{id}/export.csv | CSV export with provenance header. |

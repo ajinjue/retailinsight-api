@@ -93,6 +93,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         path=CONVERSATIONS_PATH,
         max_bytes=MAX_QUESTION_BODY,
         message=REQUEST_TOO_LARGE_MESSAGE,
+        methods=frozenset({"POST", "PATCH"}),  # PATCH: rename (security review M1)
     )
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(

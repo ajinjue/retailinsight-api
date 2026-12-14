@@ -4,6 +4,14 @@ POST /api/conversations                        start a conversation on the user'
                                                dataset or a demo dataset (guests: the demo)
 POST /api/conversations/{id}/messages          ask; the answer as JSON
 POST /api/conversations/{id}/messages/stream   ask; stages then one result or error (SSE)
+PATCH /api/conversations/{id}                  rename (the same title rules as creating one)
+DELETE /api/conversations/{id}                 delete it with its messages and runs
+
+Rename and delete work on the user's own conversation only (guests included); another
+user's is a 404 like a missing one. A delete while a question is being claimed, answered or
+saved is safe: the claim and the save hold the conversation row (app/questions/store.py), so
+the question either finishes first and is deleted with the conversation, or finds it gone
+(404) and writes nothing. The daily question count never goes down.
 
 Both question routes claim the question first (app/questions/store.py), so another user's
 conversation (404), a reused id with other text (422), a question still running (409), the
@@ -21,7 +29,7 @@ import re
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from psycopg import errors as pg_errors
 
@@ -30,7 +38,12 @@ from app.ai.orchestrator import Deps, QuestionJob
 from app.auth import CurrentUser
 from app.config import Settings
 from app.db import Database
-from app.db.repositories.conversations import create_conversation, get_conversation_info
+from app.db.repositories.conversations import (
+    create_conversation,
+    delete_conversation,
+    get_conversation_info,
+    rename_conversation,
+)
 from app.errors import NotFoundError, QuestionInProgressError, UnauthorizedError
 from app.questions import sse
 from app.questions.runner import Job, QuestionRunner
@@ -41,11 +54,12 @@ from app.schemas.conversations import (
     CreateConversationRequest,
     QuestionResponse,
     StreamEventDoc,
+    UpdateConversationRequest,
 )
 from app.schemas.errors import ErrorResponse
 
 # JSON bodies are small; app/upload_limit.py caps them before FastAPI parses them.
-CONVERSATIONS_PATH = re.compile(r"/api/conversations(?:/[^/]+/messages(?:/stream)?)?")
+CONVERSATIONS_PATH = re.compile(r"/api/conversations(?:/[^/]+(?:/messages(?:/stream)?)?)?")
 MAX_JSON_BODY = 16 * 1024
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
@@ -94,6 +108,38 @@ def start_conversation(
     return ConversationResponse(
         id=conversation_id, dataset_id=body.dataset_id, title=info.title, created_at=info.created_at
     )
+
+
+@router.patch(
+    "/{conversation_id}",
+    responses={
+        **_NOT_FOUND,
+        422: {"model": ErrorResponse, "description": "Invalid request"},
+    },
+)
+def rename(
+    user: CurrentUser, request: Request, conversation_id: UUID, body: UpdateConversationRequest
+) -> ConversationResponse:
+    database: Database = request.app.state.database
+    with database.connection() as conn:
+        row = rename_conversation(
+            conn, user_id=user.id, conversation_id=conversation_id, title=body.title
+        )
+    if row is None:
+        raise NotFoundError
+    return ConversationResponse(
+        id=row.id, dataset_id=row.dataset_id, title=row.title, created_at=row.created_at
+    )
+
+
+@router.delete("/{conversation_id}", status_code=204, responses=_NOT_FOUND)
+def delete(user: CurrentUser, request: Request, conversation_id: UUID) -> Response:
+    database: Database = request.app.state.database
+    with database.connection() as conn:
+        deleted = delete_conversation(conn, user_id=user.id, conversation_id=conversation_id)
+    if not deleted:
+        raise NotFoundError
+    return Response(status_code=204)
 
 
 def _begin(

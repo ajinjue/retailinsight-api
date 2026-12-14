@@ -21,6 +21,9 @@
   fr-CA 1 234,50 $ with no-break spaces (U+00A0) as separators; en-US CA$1,234.50. The parser
   must accept
   no-break and ordinary spaces alike, because the model may write either.
+- A currency symbol written before the number that ends in a letter or a period gets a
+  no-break space (FCFA, CHF, NGN, "Cg."), or grounding would read letters glued to digits.
+  Grounding accepts only the business currency's own symbol or ISO code on an amount.
 - The answer is structured: headline (<= 25 words), details (1-3 items, <= 40 words each),
   caveats (0-3 items,
   <= 25 words each), checked after parsing. On failure: regenerate once, then use the
