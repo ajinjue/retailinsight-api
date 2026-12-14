@@ -1481,3 +1481,62 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   claim (same object, no Claude call), a saved answer without data_lists_truncated still
   validates, and text on the retry after a refused tool keeps no tool name, parameters or
   tool_ms.
+
+## 2026-12-14 - Letter currencies and conversation rename/delete (branch fix/currency-and-delete-conversation)
+- Plan approved with the owner's corrections (ordinary words that are ISO codes, a delete
+  racing a claim or a save, the same title). No prompt change; PROMPT_VERSION stays v4. No
+  paid script was run.
+- Currencies (part 1):
+  - Babel glued letter symbols to the number ("FCFA185,445.03"), which the grounding check
+    read as letters glued to digits, so every correct answer in XAF, NGN, CHF and the like
+    fell back to the template; XOF failed on its inner narrow no-break space.
+  - format_currency puts a no-break space after a symbol that ends in a letter or a period
+    (owner: XCG "Cg." too). "$", "CA$", "US$", the euro sign and fr-CA are unchanged;
+    parse_number reads every string back (all Babel currencies, four locales, signed).
+  - Grounding reads a currency mark glued or across one ordinary, no-break or narrow
+    no-break space, inner spaces included, before or after the number. An amount must carry
+    the business currency's own symbol or ISO code on every side that has one; another
+    currency's mark is a new "currency" problem. ISO codes that are ordinary words or unit
+    abbreviations (WORD_CODES: top, all, sur, kgs, ...) and letter-only symbols ("FCFA",
+    "Cg.", fr-CA "F") match only in their exact case; other codes in any case ("1,856 usd"
+    still fails).
+  - Tests: every Babel currency in en-CA, fr-CA, en-US and en-GB (copied exactly and with
+    ordinary spaces passes; a changed digit, a dropped sign and another currency fail); the
+    templates of all 10 tools pass with CAD, XAF and XOF (48 template cases failed before).
+- Conversations (part 2): PATCH /api/conversations/{id} (rename; same title rules as
+  creating; the same title after trimming writes nothing) and DELETE (204). Both filter by
+  the verified user id, 404 for another user's or a missing conversation, guests allowed on
+  their own (owner). CORS already allowed PATCH and DELETE (tested).
+  - Delete cascades to messages and runs, and through the runs to saved insights and
+    ratings (TD-047, Phase 6 decides); usage_counters are untouched, so the daily count never
+    goes down.
+  - Races: the claim takes the user key, the conversation row FOR KEY SHARE (404 if gone,
+    before anything is counted), the global key, then the message row; finish and fail (with
+    a run) take the conversation row first. A delete takes only the row and waits, or the
+    question finds it gone (404, nothing written, a WARNING not an ERROR). Renames and
+    touches take FOR NO KEY UPDATE, which never waits on a question. db-marked tests with
+    two real connections cover delete-then-claim, claim-then-delete, a delete during the save,
+    a save after the delete, and a failed question with a run against a delete.
+  - Rename order: trigger trg_conv_updated (migration 001) sets updated_at on every update,
+    so a rename moved the conversation to the top. The owner approved migration 006 (the
+    trigger skips a title-only change); it is added through /schema-change, which only the
+    owner can start. Until it is applied a rename moves the conversation up; nothing else
+    depends on it.
+- Security review (security-reviewer):
+  - Round 1: 0 high, 3 medium, 3 low. M1 the rename body was not capped before parsing
+    (upload_limit capped POST only): now POST and PATCH on the conversation paths, with 413
+    and no-token 401 tests; the same gap on PATCH /api/datasets/{id}/columns is TD-048. M2
+    fail() with a run took the message before the conversation (deadlock with a delete):
+    now the conversation first. M3 "$1,234.50 USD" passed for CAD: both marks must be the
+    business currency's. L1 another currency's mark across a space is now read and refused;
+    L2 the symbol table iterated a set (per-process order): sorted, tested with two hash
+    seeds; L3 the claim waited for the conversation while holding the global key: reordered.
+  - Round 2: 0 high, 0 medium, 1 low (a currency named in prose next to a correct amount,
+    TD-049).
+- Code review: a spaced symbol before a glued sign ("FCFA -5.00") is read; "F CFA" in
+  another case is not XOF; "kgs", "std" and "cop" are word codes. The guest-delete rule is
+  the owner's (the root CLAUDE.md line on guests is a question for the owner).
+- Workspace lesson, again: Python written through shell heredocs lost backslash escapes
+  (the no-break space escape became the character itself); edits with escapes were written as scripts with
+  the Write tool. /schema-change cannot be started by Claude Code.
+
