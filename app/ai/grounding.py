@@ -16,6 +16,18 @@ A text passes only if every number in it is accounted for:
    structure: its row or group counts, n, the two periods of a comparison, the number of
    filters, the length of a preset ("last 30 days"). Magnitude and ratio words ("million",
    "doubled", "twice", "deux fois") fail: they imply a number the tools did not compute.
+   Three structural counts pass in their own wording only, as words or digits (_counts):
+   for top_bottom_n, the groups not shown ("the remaining three categories", "the other
+   three categories are not shown", "les trois catégories restantes"), the rows after the
+   first ("the other four categories" exactly, "the next N" / "les N suivantes" for any N up
+   to the rows shown minus 1); and the calendar months of a whole-month period, as covered
+   by the data ("18 months", "dix-huit mois"; not when the list itself ranks months). The
+   counted thing must be an allow-listed noun or the grouping dimension's own word, or the
+   clause must end. A number written as an amount (sign, decimals, currency, %, glued to
+   letters, a range, or followed by "percent", "times", "million" and the like) never gets
+   these exemptions.
+   For top_bottom_n, "N months" with another N (or a period that is not whole months) and
+   "the next N" beyond the rows shown fail; any other mismatch is checked as before.
 5. Every other number must equal a display value of the same type: a currency amount a
    currency display, a percentage a percentage, a plain number a count or plain number;
    with the same sign as displayed (a change shown "+25.0%" must be written "+25.0%").
@@ -38,7 +50,7 @@ import re
 import unicodedata
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from functools import cache
 from typing import Any
@@ -114,22 +126,34 @@ def _compound(head: int, tail: int) -> int | None:
 
 def _number_words(text: str) -> Iterator[tuple[int, str]]:
     """Each number named in words, compounds as one: (value, the words as written)."""
+    for value, start, end in _number_word_spans(text):
+        yield value, text[start:end]
+
+
+def _number_word_spans(text: str) -> Iterator[tuple[int, int, int]]:
+    """Each number named in words, compounds as one: (value, start, end)."""
+    eighties = {m.start(): m.end() for m in _EIGHTY.finditer(text)}
     text = _EIGHTY.sub(lambda m: "eighty" + " " * (len(m.group()) - 6), text)
     found = list(_WORD.finditer(text))
+
+    def end_of(word: re.Match[str]) -> int:
+        """The end in the original text ("quatre-vingts" is read as "eighty")."""
+        return eighties.get(word.start(), word.end())
+
     i = 0
     while i < len(found):
         word = found[i]
         value = _value(word[1])
         if i + 1 < len(found):
             following = found[i + 1]
-            joined = _JOIN.fullmatch(text[word.end() : following.start()])
+            joined = _JOIN.fullmatch(text[end_of(word) : following.start()])
             total = _compound(value, _value(following[1])) if joined else None
             if total is not None:
-                yield total, text[word.start() : following.end()]
+                yield total, word.start(), end_of(following)
                 i += 2
                 continue
         if word[1].casefold() not in _TAIL_ONLY:
-            yield value, word.group()
+            yield value, word.start(), end_of(word)
         i += 1
 
 
@@ -179,6 +203,12 @@ class _Allowed:
     months: set[tuple[int, int]] = field(default_factory=set)
     structural: set[int] = field(default_factory=set)
     max_rank: int = 0
+    # The three counts allowed only in their own wording (_counts); None when not applicable.
+    top_bottom: bool = False
+    rest: int | None = None  # top_bottom_n: groups not shown
+    after_first: int | None = None  # top_bottom_n: rows shown after the first
+    whole_months: int | None = None  # calendar months of a whole-month period
+    count_nouns: frozenset[str] = frozenset()  # what a count may count (_COUNT_NOUNS)
 
     @property
     def years(self) -> set[int]:
@@ -554,11 +584,21 @@ def _allow_dates(allowed: _Allowed, result: PresentedResult) -> None:
         allowed.dates.add(resolved.anchor_date)
     for warning in result.warnings:
         _add_range(allowed, warning.start, warning.end)
+    if resolved is not None and not resolved.empty:
+        # The dates the result covers (clipped to the data), not the period asked for.
+        allowed.whole_months = _whole_months(resolved.start, resolved.end)
     period_b = (result.grouping or {}).get("period_b")
     if isinstance(period_b, Mapping):
         _add_range(allowed, *(next(_raw_dates(period_b.get(k)), None) for k in ("start", "end")))
     # Dates inside the data (period keys, date metrics) are allowed by _allow_values, and
     # only when they were shown as dates: a text value that starts with a date is a label.
+
+
+def _whole_months(start: date, end: date) -> int | None:
+    """The calendar months from start to end when both ends are whole months, else None."""
+    if start.day != 1 or start > end or (end + timedelta(days=1)).day != 1:
+        return None
+    return (end.year - start.year) * 12 + end.month - start.month + 1
 
 
 def _preset_days(result: PresentedResult) -> list[int]:
@@ -593,7 +633,26 @@ def _allow_structure(
         allowed.structural.add(0)  # "a base of zero"
     if result.tool_name == "compare_periods":
         allowed.structural.add(2)
+    if result.tool_name == "top_bottom_n":
+        shown = next(iter(_ints(str(table.get("rows_shown", "")), locale)), 0)
+        groups = next(iter(_ints(str(payload["values"].get("groups", "")), locale)), 0)
+        allowed.top_bottom = True
+        allowed.count_nouns = _COUNT_NOUNS | _dimension_nouns(result)
+        allowed.after_first = shown - 1 if shown >= 2 else None
+        allowed.rest = groups - shown if shown and groups > shown else None
     allowed.numbers.update(_Number(Decimal(v), "plain", False) for v in allowed.structural)
+
+
+def _dimension_nouns(result: PresentedResult) -> frozenset[str]:
+    """The grouping dimension's words and their plurals ("store_location": "store",
+    "stores", "location", "locations"), so "the next 3 store locations" counts."""
+    dimension = (result.grouping or {}).get("dimension")
+    words: set[str] = set()
+    for word in re.findall(r"[^\W\d_]{2,30}", str(dimension or "").casefold())[:4]:
+        words.update({word, word + "s", word + "es"})
+        if word.endswith("y"):
+            words.add(word[:-1] + "ies")
+    return frozenset(words)
 
 
 def _allowed(result: PresentedResult, payload: Mapping[str, Any]) -> _Allowed:
@@ -711,6 +770,177 @@ def _ranks(text: str, allowed: _Allowed, problems: list[Problem]) -> str:
     return text
 
 
+# ----- the three counts allowed in their own wording -----
+
+_S = r"[\s\u00a0\u202f]+"
+_CONTEXT = 64  # characters read around a number: every wording below is shorter
+# What a count may count (an allow-list, never a deny-list: "three-quarters", "3 years" or
+# "2 bucks" must not pass). The grouping dimension's own words are added per result.
+_COUNT_NOUNS = frozenset(
+    {
+        "category", "categories", "product", "products", "store", "stores", "item", "items",
+        "group", "groups", "row", "rows", "one", "ones", "location", "locations", "brand",
+        "brands", "region", "regions", "channel", "channels", "customer", "customers",
+        "supplier", "suppliers", "catégorie", "catégories", "produit", "produits", "magasin",
+        "magasins", "article", "articles", "groupe", "groupes", "ligne", "lignes", "marque",
+        "marques", "région", "régions", "canal", "canaux", "emplacement", "emplacements",
+        "client", "clients", "fournisseur", "fournisseurs",
+    }
+)  # fmt: skip
+_REMAINING_BEFORE = re.compile(rf"(?<!\w)the{_S}remaining{_S}$", re.IGNORECASE)
+_OTHER_BEFORE = re.compile(rf"(?<!\w)the{_S}other{_S}$", re.IGNORECASE)
+_NEXT_BEFORE = re.compile(rf"(?<!\w)the{_S}next{_S}$", re.IGNORECASE)
+_LES_BEFORE = re.compile(rf"(?<!\w)les{_S}$", re.IGNORECASE)
+_WORD_AT = re.compile(rf"{_S}([^\W\d_]+)")
+_END = re.compile(r"(?:[\s\u00a0\u202f]*(?:[.,;:!?)»\"']|$))")
+_NOT_SHOWN = re.compile(
+    rf"{_S}(?:are|were){_S}not{_S}(?:shown|listed|included|displayed)(?!\w)", re.IGNORECASE
+)
+_FR_NOT_SHOWN = re.compile(
+    rf"{_S}ne{_S}(?:sont|figurent){_S}pas{_S}(?:affiché|montré|listé|inclus|présenté)\w*",
+    re.IGNORECASE,
+)
+_RESTANT = re.compile(r"restant(?:e|s|es)?", re.IGNORECASE)
+_SUIVANT = re.compile(r"suivant(?:e|s|es)?", re.IGNORECASE)
+_MONTH_NOUNS = frozenset({"month", "months", "mois"})
+_MONTHS_AFTER = re.compile(rf"{_S}(?:months|mois)(?!\w)", re.IGNORECASE)
+_DIGIT_COUNT = re.compile(r"(?<![\d.,])\d{1,3}(?![\d\w])")
+# After a number: an amount, a ratio or a magnitude, never a count (a second line of
+# defence behind the noun allow-list).
+_AMOUNT_AFTER = re.compile(
+    rf"(?:[\s\u00a0\u202f-]*%|{_S}?(?:per{_S}?cent|pour{_S}?cent|pourcents?|percent|"
+    r"points?|pts|times|fois|hundreds?|thousands?|millions?|billions?|trillions?|"
+    r"centaines?|cents?|mille|milliers?|milliards?|dollars?|euros?|francs?|pounds?|livres?|"
+    r"yens?|pesos?|rupees?|roupies?|grand)(?!\w))",
+    re.IGNORECASE,
+)
+
+
+def _amount_like(before: str, after: str, locale: str) -> bool:
+    """A number written as an amount, a ratio, glued to text, or part of a range or of a
+    larger number (also across one space, as fr-CA groups thousands)."""
+    if re.search(r"[\d.,+\-−–—/×*$€£¥¤₹₩₽][\s\u00a0\u202f]?$", before):
+        return True  # a sign, range, currency symbol or another number just before
+    if re.match(r"[\s\u00a0\u202f]?[.,]?\d|[^\W\d_]|-", after) or _AMOUNT_AFTER.match(after):
+        return True  # more digits, a letter or hyphen glued on, or an amount word after
+    # A currency code or symbol across one space.
+    return bool(_mark_before(locale).search(before[-32:]) or _mark_after(locale).match(after))
+
+
+def _nouns(after: str, nouns: frozenset[str], most: int = 2) -> int:
+    """The length of the one or two counted nouns at the start of after (0 if none)."""
+    end = 0
+    for _ in range(most):
+        word = _WORD_AT.match(after, end)
+        if not word or word[1].casefold() not in nouns:
+            break
+        end = word.end()
+    return end
+
+
+def _english_wording(before: str, after: str, nouns: frozenset[str]) -> str | None:
+    tail = after[_nouns(after, nouns) :]
+    if _OTHER_BEFORE.search(before) and _NOT_SHOWN.match(tail):
+        return "rest"
+    if not _END.match(tail) and tail == after:  # neither a counted noun nor the end
+        return None
+    if _REMAINING_BEFORE.search(before):
+        return "rest"
+    if _OTHER_BEFORE.search(before):
+        return "other"
+    return "next" if _NEXT_BEFORE.search(before) else None
+
+
+def _french_wording(before: str, after: str, nouns: frozenset[str]) -> str | None:
+    """ "les N [autres] [catégories] restantes|suivantes", "les N autres [catégories] [ne sont
+    pas affichées]"."""
+    if not _LES_BEFORE.search(before):
+        return None
+    autres = re.match(rf"{_S}autres(?!\w)", after, re.IGNORECASE)
+    rest = after[autres.end() :] if autres else after
+    rest = rest[_nouns(rest, nouns) :]
+    word = _WORD_AT.match(rest)
+    if word and (_RESTANT.fullmatch(word[1]) or _SUIVANT.fullmatch(word[1])):
+        if not _END.match(rest[word.end() :]) and not _WORD_AT.match(rest[word.end() :]):
+            return None
+        return "rest" if _RESTANT.fullmatch(word[1]) else "next"
+    if autres and _FR_NOT_SHOWN.match(rest):
+        return "rest"
+    if autres and (_END.match(rest) or rest != after[autres.end() :]):
+        return "other"
+    return None
+
+
+def _count_wording(before: str, after: str, top_bottom: bool, nouns: frozenset[str]) -> str | None:
+    """Which of the three counts the words around a number describe, if any."""
+    if _MONTHS_AFTER.match(after) and not nouns & _MONTH_NOUNS:
+        return "months"  # unless the list itself ranks months ("the next 4 months")
+    if not top_bottom:
+        return None
+    return _english_wording(before, after, nouns) or _french_wording(before, after, nouns)
+
+
+def _count_ok(wording: str, value: int, allowed: _Allowed) -> bool:
+    expected = {
+        "months": allowed.whole_months,
+        "rest": allowed.rest,
+        "other": allowed.after_first,
+    }
+    if wording == "next":
+        return allowed.after_first is not None and 1 <= value <= allowed.after_first
+    return expected[wording] is not None and value == expected[wording]
+
+
+def _count_rejected(wording: str, value: int, allowed: _Allowed) -> bool:
+    """The two mismatches that fail outright (top_bottom_n only); others use the old checks."""
+    if not allowed.top_bottom:
+        return False
+    if wording == "months":
+        return True  # not the period's whole-month count, or not whole months
+    return wording == "next" and value > (allowed.after_first or 0)
+
+
+def _counts(text: str, allowed: _Allowed, locale: str, problems: list[Problem]) -> str:
+    """The three structural counts in their own wording: masked when right (see the
+    module docstring, item 4). The words around each number are read from the text as it
+    was before this pass, at most _CONTEXT characters each way."""
+    original = text
+    candidates = [(v, s, e, "number_word") for v, s, e in _number_word_spans(text)]
+    candidates += [(int(m[0]), m.start(), m.end(), "number") for m in _DIGIT_COUNT.finditer(text)]
+    for value, start, end, kind in candidates:
+        before = original[max(start - _CONTEXT, 0) : start]
+        after = original[end : end + _CONTEXT]
+        wording = _count_wording(before, after, allowed.top_bottom, allowed.count_nouns)
+        if wording is None or _amount_like(before, after, locale):
+            continue
+        if _count_ok(wording, value, allowed):
+            text = _mask(text, start, end)
+        elif _count_rejected(wording, value, allowed):
+            problems.append(Problem(kind, original[start:end]))
+            text = _mask(text, start, end)
+    return text
+
+
+_LOGGABLE_WORDS = frozenset([*_NUMBER_WORDS, *_TAIL_ONLY, "et", "vingts"])
+
+
+def loggable_words(problems: Iterable[Problem], limit: int = 5) -> list[str]:
+    """Rejected number and quantity words that come from the fixed lists above (safe to
+    log: never a label, a value or other draft text), lower case, at most limit."""
+    words: list[str] = []
+    for problem in problems:
+        tokens = re.split(rf"{_SEPARATOR}+", problem.text.casefold())
+        if problem.kind == "number_word" and all(t in _LOGGABLE_WORDS for t in tokens):
+            word = "-".join(tokens)
+        elif problem.kind == "quantity_word" and _UNGROUNDED_WORDS.fullmatch(problem.text):
+            word = " ".join(tokens)
+        else:
+            continue
+        if word not in words:
+            words.append(word)
+    return words[:limit]
+
+
 def _words(text: str, allowed: _Allowed, problems: list[Problem]) -> None:
     for found in _UNGROUNDED_WORDS.finditer(text):
         problems.append(Problem("quantity_word", found.group()))
@@ -763,6 +993,7 @@ def check_grounding(texts: Iterable[str], result: PresentedResult) -> GroundingR
         text = _mask_phrases(text, allowed.phrases)
         text = _dates(text, allowed, problems)
         text = _ranks(text, allowed, problems)
+        text = _counts(text, allowed, locale, problems)
         _words(text, allowed, problems)
         _numbers(text, allowed, locale, result.display.currency, problems)
     return GroundingReport(tuple(problems))

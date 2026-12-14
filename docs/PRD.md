@@ -932,7 +932,13 @@ periods are flagged in warnings.
 
 9.  Run the grounding check (every number in the text must appear in the
     result, allowing for formatting and rounding); if it fails,
-    regenerate once, then fall back to a templated explanation.
+    regenerate once, telling Claude the kind of failure and the
+    rejected words or numbers (at most 5, each at most 40 characters,
+    as escaped data), then fall back to a templated explanation.
+    Three structural counts pass only in their own wording: for a top
+    or bottom list, the groups not shown ("the remaining three") and
+    the rows after the first ("the next four"), and the calendar months
+    of a whole-month period ("18 months").
 
 10. Sanitise every AI-written field to plain text and check the answer
     limits; failures follow the same regenerate-then-template rule.

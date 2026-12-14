@@ -26,8 +26,8 @@
   Grounding accepts only the business currency's own symbol or ISO code on an amount.
 - The answer is structured: headline (<= 25 words), details (1-3 items, <= 40 words each),
   caveats (0-3 items,
-  <= 25 words each), checked after parsing. On failure: regenerate once, then use the
-  templated answer and set
+  <= 25 words each), checked after parsing. On failure: regenerate once, telling Claude the
+  failure kind and rejected words (as escaped data), then use the templated answer and set
   explanation_source = "template".
 - sanitize.py runs on every AI-written field (answer, clarification question and options,
   unsupported reason and
