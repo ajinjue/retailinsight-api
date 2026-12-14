@@ -6,13 +6,20 @@ grounded. A draft that fails any of these, a cut-off reply or a refusal is regen
 if the second attempt fails too, the templated answer is used (explanation_source =
 "template", a handled degradation logged as a WARNING).
 
+The regeneration is told why the first draft was rejected (prompts/explanation_retry.md): the
+failure kind and, for grounding, the rejected words or numbers, at most REJECTED_ITEMS of at
+most REJECTED_CHARS each, inside a <rejected_draft> data tag (escaped like every other data
+tag). The draft itself is never sent back.
+
 Each question's deadline (TD-041) bounds both attempts; when too little time is left, the
 template answers without another call.
 
 If Claude is busy or unavailable at this point the numbers are already computed, so the
 templated answer is returned rather than an error (also logged as a WARNING); the caller
-still learns which attempts failed and why from Explanation.failures. Reasons are kinds of
-failure only; the AI text and the question are never logged.
+still learns which attempts failed and why from Explanation.failures. The log holds the kinds
+of failure and, per attempt, the rejected words that come from grounding's fixed number- and
+quantity-word lists (grounding.loggable_words); the AI text, the question, labels and values
+are never logged.
 """
 
 from __future__ import annotations
@@ -25,9 +32,9 @@ from dataclasses import dataclass, field
 from pydantic import ValidationError
 
 from app.ai.client import ClaudeClient, LlmUsage
-from app.ai.context import explanation_context, load_prompt
+from app.ai.context import clean, data_tag, explanation_context, load_prompt
 from app.ai.deadline import Deadline
-from app.ai.grounding import check_grounding
+from app.ai.grounding import Problem, check_grounding, loggable_words
 from app.errors import LlmBusyError, LlmUnavailableError
 from app.presentation.answer import (
     HEADLINE_CHARS,
@@ -47,6 +54,9 @@ logger = logging.getLogger(__name__)
 ATTEMPTS = 2  # the first answer and one regeneration
 MIN_EXPLAIN_S = 8.0  # time an explanation attempt needs; less left -> the template
 SYSTEM_PROMPT = "explanation_system.md"
+RETRY_PROMPT = "explanation_retry.md"
+REJECTED_ITEMS = 5  # rejected words or numbers sent back to the regeneration
+REJECTED_CHARS = 40
 
 
 @dataclass(frozen=True)
@@ -56,22 +66,34 @@ class Explanation:
     failures: list[str] = field(default_factory=list)  # one reason per failed attempt
 
 
+@dataclass(frozen=True)
+class _Checked:
+    answer: StructuredAnswer | None
+    reason: str = ""
+    problems: tuple[Problem, ...] = ()  # grounding problems, when reason is grounding
+
+
 def check_draft(text: str, result: PresentedResult) -> tuple[StructuredAnswer | None, str]:
     """The sanitised, limited and grounded answer in a draft, or why there is none."""
+    checked = _check_draft(text, result)
+    return checked.answer, checked.reason
+
+
+def _check_draft(text: str, result: PresentedResult) -> _Checked:
     try:
         draft = ExplanationDraft.model_validate(json.loads(text))
     except (json.JSONDecodeError, ValidationError):
-        return None, "not_json"
+        return _Checked(None, "not_json")
     # Over-long lists are refused rather than cut: a cut list could drop the caveat that
     # explains a number in the details.
     if len(draft.details) > MAX_DETAILS or len(draft.caveats) > MAX_CAVEATS:
-        return None, "too_many_items"
+        return _Checked(None, "too_many_items")
     # Far over any limit: refused before any pattern runs on it.
     items = [*draft.details, *draft.caveats]
     if len(draft.headline) > HEADLINE_CHARS * INPUT_FACTOR or any(
         len(item) > ITEM_CHARS * INPUT_FACTOR for item in items
     ):
-        return None, "limits"
+        return _Checked(None, "limits")
     try:
         answer = StructuredAnswer(
             headline=sanitize_text(draft.headline, max_chars=HEADLINE_CHARS),
@@ -80,11 +102,25 @@ def check_draft(text: str, result: PresentedResult) -> tuple[StructuredAnswer | 
             explanation_source="ai",
         )
     except ValidationError:
-        return None, "limits"
+        return _Checked(None, "limits")
     report = check_grounding(answer.texts(), result)
     if not report.ok:
-        return None, "grounding:" + ",".join(sorted({p.kind for p in report.problems}))
-    return answer, ""
+        kinds = ",".join(sorted({p.kind for p in report.problems}))
+        return _Checked(None, "grounding:" + kinds, report.problems)
+    return _Checked(answer)
+
+
+def retry_content(content: str, reason: str, problems: tuple[Problem, ...]) -> str:
+    """The regeneration's user message: the same data, why the draft was rejected (as data)
+    and the retry instructions."""
+    rejected: list[str] = []
+    for problem in problems:
+        item = clean(problem.text, REJECTED_CHARS)
+        if item and item not in rejected:
+            rejected.append(item)
+    feedback = {"reason": reason, "rejected": rejected[:REJECTED_ITEMS]}
+    parts = (content, data_tag("rejected_draft", feedback), load_prompt(RETRY_PROMPT))
+    return "\n".join(parts)
 
 
 def explain_result(
@@ -104,6 +140,8 @@ def explain_result(
     content = explanation_context(question, result)
     calls: list[LlmUsage] = []
     failures: list[str] = []
+    rejected_words: list[list[str]] = []  # per failed attempt; fixed-list words only
+    message = content
     for _ in range(ATTEMPTS):
         if deadline is not None and deadline.remaining() < MIN_EXPLAIN_S:
             failures.append("deadline")
@@ -111,26 +149,39 @@ def explain_result(
         try:
             reply = client.create(
                 system=system,
-                messages=[{"role": "user", "content": content}],
+                messages=[{"role": "user", "content": message}],
                 output_schema=draft_schema(),
                 max_tokens=client.explain_max_tokens,
                 deadline=deadline,
             )
         except (LlmBusyError, LlmUnavailableError) as exc:
             failures.append(exc.code)
+            rejected_words.append([])
             break  # the client already retried; the template answers now
         calls.append(reply.usage)
         if on_check is not None:
             on_check()  # progress: the draft is being checked (stage "checking")
         if reply.kind != "ok":
             failures.append(reply.kind)
+            rejected_words.append([])
+            message = retry_content(content, reply.kind, ())
             continue
-        answer, reason = check_draft(reply.text(), result)
-        if answer is not None:
-            return Explanation(answer, calls, failures)
-        failures.append(reason)
+        checked = _check_draft(reply.text(), result)
+        if checked.answer is not None:
+            return Explanation(checked.answer, calls, failures)
+        failures.append(checked.reason)
+        rejected_words.append(loggable_words(checked.problems))
+        message = retry_content(content, checked.reason, checked.problems)
+    if len(rejected_words) < len(failures):  # the deadline stopped the loop
+        rejected_words.append([])
     logger.warning(
         "templated answer used",
-        extra={"fields": {"tool": result.tool_name, "failures": failures}},
+        extra={
+            "fields": {
+                "tool": result.tool_name,
+                "failures": failures,
+                "rejected_words": rejected_words,
+            }
+        },
     )
     return Explanation(templated_answer(result), calls, failures)

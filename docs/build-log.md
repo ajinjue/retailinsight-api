@@ -1564,3 +1564,63 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   set only (13 anonymous-access policy notices and leaked password protection); nothing new.
 - Owner to do: run the db-marked tests (tests/test_db_conversations.py covers the rename order),
   and apply 006 to the demo project before the next release.
+
+## 2026-12-14 - Explanation regenerated with feedback; three structural counts (branch fix/explanation-retry)
+- Problem: "Top 5 categories by sales" on the demo (CAD) fell back to the template; Render
+  logged failures ["grounding:number_word", "grounding:number_word"] for top_bottom_n (5 rows
+  shown, 8 groups). The regeneration resent the identical request, so the second draft
+  repeated the mistake, and the log did not say which word was rejected.
+- Regeneration with feedback (app/ai/explain.py, prompts/explanation_retry.md): the second
+  attempt gets the same data plus a <rejected_draft> data tag ({"reason": failure kind,
+  "rejected": grounding problem texts, at most 5, each at most 40 characters, escaped by
+  data_tag}) and the retry text: rewrite from the display strings only, and for a rejected
+  number word leave the count out or name the items. The draft itself is never sent back.
+  Still 2 attempts, the 4-call budget and the deadline rules. check_draft keeps its
+  signature (eval/check_ai_live.py).
+- Logging: the "templated answer used" WARNING keeps failures and adds rejected_words, per
+  attempt, only words from grounding's fixed number- and quantity-word lists
+  (grounding.loggable_words). Never answers, questions, labels or values.
+- Grounding (app/ai/grounding.py, _counts; owner's corrections to the plan applied):
+  - Newly accepted, as words or digits, English and French: for top_bottom_n, the groups not
+    shown ("the remaining three categories", "the other three categories are not shown",
+    "les trois catégories restantes", "les trois autres catégories ne sont pas affichées");
+    the rows after the first ("the next N" / "les N suivantes" for 1 <= N <= rows shown - 1,
+    "the other N" / "les N autres" for exactly rows shown - 1); for any tool, "N months" /
+    "N mois" when N is the calendar months of a whole-month result period (the dates the
+    result covers, clipped to the data, and not when the period is empty).
+  - Newly rejected, top_bottom_n only: "N months" with another N or a period that is not
+    whole months; "the next N" with N above rows shown - 1. Every other mismatch uses the
+    existing checks unchanged. A list that ranks months (dimension "month") counts months
+    as rows, not as the period.
+  - Never an amount: no exemption for a number with a sign, decimals, a currency mark or %,
+    glued to letters or a hyphen ("3k", "three-quarters"), in a range or a larger number
+    ("10-18", "1,018", "4 004"), or followed by percent, times, million, a currency word and
+    the like. The counted thing must be an allow-listed noun (categories, products, stores,
+    items, groups, rows... in English and French, plus the grouping dimension's own words)
+    or the end of the clause, so "the next 3 years" or "les trois quarts restants" never get
+    the exemption. Context is read from the text before masking, at most 64 characters each
+    way (bounded time).
+  - Old-versus-new comparison (scratch script, 612 sentence checks over 10 results: top 5
+    categories en/fr, top 3 stores, top 10 products, compare_periods en/fr, monthly series
+    with a partial first month and with full months, stores, last 30 days): 55 differ; every
+    newly rejected sentence comes from the two top_bottom_n exceptions ("8 months", "five
+    months", "les deux mois comparés", "the next five categories", "the next ten products"
+    for a top 10).
+- Prompts: explanation_system.md lists the three wordings as optional (when each applies;
+  leaving the count out is always fine; no other calculation) and names <rejected_draft> as
+  data. PROMPT_VERSION v5 (prompt_versions.json). Owner to run the live check (paid).
+- Security review (security-reviewer): 2 high, 1 medium, 4 low. H1 digits glued to letters
+  ("3k", "4M", "4x") got the exemption: the digit pattern and _amount_like now refuse a
+  following letter or hyphen. H2 only the words before the count were checked (fractions,
+  ratios, units, time spans, slang amounts passed): the counted thing is now an allow-list.
+  M1 later numbers were read from masked text, and fr-CA "4 004" split: context from the
+  original text and a digit after one space is amount-like. L2 <rejected_draft> named in the
+  system prompt's data rule; L3 the refusal retry text says to ignore instructions inside
+  the data; L4 context bounded to 64 characters (a timing test). L1 ("N months" for any tool
+  and any wording) kept as the owner specified the months count. The sentences that still
+  pass ("the remaining 3 dollars", "the next 3 years", "Les 4 autres M$") pass on main too,
+  because small digits are rank cells: TD-051.
+- Code review (/code-review high): 2 important, 2 nits, all fixed: a top-N list of months
+  ("the next 4 months") was rejected as a month count; the months count used the requested
+  period, not the covered one; "quatre-vingts" was cut short and reported as "eighty" (now
+  one number as written, also in the feedback and the log); this entry.

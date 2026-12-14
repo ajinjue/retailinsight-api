@@ -379,14 +379,14 @@ def test_a_label_or_count_never_grounds_a_number_word() -> None:
         ("The two seventy-five percent gains.", "seventy-five"),
         ("Up twenty\u00a0five percent.", "twenty\u00a0five"),
         ("Up twenty\u2013five percent.", "twenty\u2013five"),
-        ("Quatre-vingts magasins.", "eighty"),
-        ("Quatre-vingt-dix ventes.", "eighty-dix"),
+        ("Quatre-vingts magasins.", "Quatre-vingts"),
+        ("Quatre-vingt-dix ventes.", "Quatre-vingt-dix"),
     ],
 )
 def test_compounds_are_found_across_separators_and_never_split(text: str, word: str) -> None:
     found = problems([text], _compare("en-CA"))
     assert [kind for kind, _ in found] == ["number_word"]
-    assert found[0][1].casefold() == word.casefold() or word == "eighty-dix"
+    assert found[0][1].casefold() == word.casefold()  # as written, also "quatre-vingts"
 
 
 def test_zero_describes_a_displayed_zero() -> None:

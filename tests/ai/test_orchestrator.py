@@ -204,7 +204,7 @@ def test_an_answer_is_routed_computed_explained_grounded_and_saved(world_factory
     [run] = w.runs()
     assert run["status"] == "success" and run["tool_name"] == "aggregate_metric"
     assert run["validation_retries"] == 0 and run["grounding_passed"] is True
-    assert run["explanation_source"] == "ai" and run["prompt_version"] == "v4"
+    assert run["explanation_source"] == "ai" and run["prompt_version"] == "v5"
     assert run["input_tokens"] == 2000 and run["output_tokens"] == 400  # two calls summed
     assert run["model"] == "claude-opus-5-5" and run["effort"] == "medium"
     assert run["est_cost_usd"] is not None and run["llm_ms"] >= 0 and run["tool_ms"] >= 0
