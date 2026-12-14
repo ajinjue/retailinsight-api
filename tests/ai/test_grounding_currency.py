@@ -141,3 +141,71 @@ def test_a_real_code_after_a_count_still_fails(sentence: str) -> None:
 def test_word_codes_are_iso_codes() -> None:
     codes = {c.casefold() for c in CURRENCIES}
     assert codes >= WORD_CODES
+
+
+# ----- security review of this step: M3, L1, L2 -----
+
+
+def test_an_amount_labelled_with_a_second_currency_fails() -> None:
+    result = _presented("en-CA", "CAD")
+    amount = result.display.values["period_a.value"]  # "$185,445.03"
+    assert _ok(f"Sales were {amount} CAD.", result)
+    assert not _ok(f"Sales were {amount} USD.", result)
+    us = _presented("en-US", "CAD")
+    assert not _ok(f"Sales were {us.display.values['period_a.value']} EUR.", us)
+
+
+def test_another_currencys_symbol_before_a_plain_value_fails() -> None:
+    result = _presented("en-CA", "CAD")
+    rows = result.display.values["period_b.rows"]  # a plain count, allowed as a number
+    assert _ok(f"There were {rows} sales in October 2025.", result)
+    assert not _ok(f"Costs were US$ {rows}.", result)
+    assert not _ok(f"Costs were EUR {rows}.", result)
+
+
+def test_the_mark_table_is_the_same_in_every_process() -> None:
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    code = (
+        "import hashlib; from app.ai.grounding import _mark_codes; "
+        "print(hashlib.sha256(str(_mark_codes('fr-CA')).encode()).hexdigest())"
+    )
+    root = Path(__file__).resolve().parents[2]
+    outputs = set()
+    for seed in ("1", "2"):
+        env = {**os.environ, "PYTHONHASHSEED": seed}
+        done = subprocess.run(  # noqa: S603 - this interpreter and our own module
+            [sys.executable, "-c", code],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
+        )
+        outputs.add(done.stdout)
+    assert len(outputs) == 1
+
+
+# ----- code review of this step -----
+
+
+def test_a_spaced_symbol_before_a_glued_sign_is_read_as_the_currency() -> None:
+    result = _presented("en-CA", "XAF")
+    change = result.display.values["change"]  # "+FCFA 37,143.59" with a no-break space
+    number = change.split(NBSP, 1)[1]
+    assert _ok(f"A change of FCFA {change[0]}{number}.", result)
+    assert not _ok(f"A change of FCFA {number}.", result)  # the sign is still required
+
+
+def test_letter_symbols_with_an_inner_space_match_only_in_their_case() -> None:
+    result = _rows()
+    assert _ok("These 5 f cfa stores.", result)  # not XOF's "F CFA" in another case
+
+
+@pytest.mark.parametrize("sentence", ["The top product sold 5 kgs.", "Only 5 std items."])
+def test_unit_words_that_are_iso_codes_are_not_currencies(sentence: str) -> None:
+    assert _ok(sentence, _rows()), check_grounding([sentence], _rows()).problems

@@ -56,11 +56,13 @@ _SIGNS = "+-−"
 _SPACES = "\u00a0\u202f\u2009 "
 _SP = f"[{_SPACES}]"
 # ISO 4217 codes (Babel's list, current and historic) that are also ordinary English or
-# French words: as a currency only when written in capitals ("5 TOP", never "5 top").
+# French words or unit abbreviations ("kgs", "std"): a currency only in capitals ("5 TOP",
+# never "5 top").
 WORD_CODES = frozenset(
     {
         "all", "arm", "bad", "bam", "ban", "bel", "bob", "cad", "cup", "gel", "ils", "mad",
-        "mop", "mur", "pen", "rub", "sit", "sos", "sur", "top", "try", "yum",
+        "mop", "mur", "pen", "rub", "sit", "sos", "sur", "top", "try", "yum", "cop", "kgs",
+        "std",
     }
 )  # fmt: skip
 _CURRENCY_CHARS = frozenset("$€£¥¤₹₩₽")
@@ -199,7 +201,7 @@ def _mark_codes(locale: str) -> tuple[tuple[str, str], ...]:
     """Every currency mark of the locale as Babel writes it (ISO codes, then symbols), with
     its currency code. A symbol that is also another currency's code keeps the code's meaning."""
     loc = Locale.parse(locale.replace("-", "_"))
-    codes = babel_numbers.list_currencies()
+    codes = sorted(babel_numbers.list_currencies())  # a set: fix the order (review L2)
     marks: dict[str, str] = {_norm(code): code for code in codes}
     originals: dict[str, str] = {code: code for code in codes}
     for code in codes:
@@ -210,10 +212,18 @@ def _mark_codes(locale: str) -> tuple[tuple[str, str], ...]:
     return tuple(originals.items())
 
 
+def _exact_case(mark: str) -> bool:
+    """Marks that could be ordinary text in another case: word codes ("TOP") and symbols
+    made of letters other than a three-letter code ("FCFA", "Cg.", fr-CA "F")."""
+    letters = "".join(mark.split()).replace(".", "")  # every kind of space
+    code = len(mark) == 3 and mark.isalpha() and mark.isupper()
+    return mark.casefold() in WORD_CODES or (letters.isalpha() and not code)
+
+
 def _mark_regex(mark: str) -> str:
-    """A mark with any one space where it has one; word codes match only in capitals."""
+    """A mark with any one space where it has one, in any case unless _exact_case."""
     body = _SP.join(re.escape(part) for part in mark.split())
-    return body if mark.casefold() in WORD_CODES else f"(?i:{body})"
+    return body if _exact_case(mark) else f"(?i:{body})"
 
 
 def _alternation(marks: Iterable[str]) -> str:
@@ -237,13 +247,18 @@ def _mark(text: str, locale: str) -> str | None:
 
 
 @cache
-def _own_before(locale: str, currency: str) -> re.Pattern[str]:
-    """The business currency's own symbol or code, then one space, just before a number."""
-    loc = Locale.parse(locale.replace("-", "_"))
-    own = {currency, babel_numbers.get_currency_symbol(currency, locale=loc)}
+def _mark_before(locale: str) -> re.Pattern[str]:
+    """Any currency mark (inner spaces included), then one space, just before a number."""
     return re.compile(
-        rf"(?<![^\s(\[\"'«])(?P<sign>[{re.escape(_SIGNS)}]?)(?P<mark>{_alternation(own)}){_SP}$"
+        rf"(?<![^\s(\[\"'«])(?P<sign>[{re.escape(_SIGNS)}]?)"
+        rf"(?P<mark>{_any_mark(locale).pattern}){_SP}$"
     )
+
+
+@cache
+def _own_marks(locale: str, currency: str) -> frozenset[str]:
+    loc = Locale.parse(locale.replace("-", "_"))
+    return frozenset({_norm(currency), _norm(babel_numbers.get_currency_symbol(currency, loc))})
 
 
 @cache
@@ -284,11 +299,12 @@ def _core_pattern(locale: str) -> re.Pattern[str]:
     )
 
 
-def _currency_kind(code: str | None, currency: str) -> str:
-    return "currency" if code == currency else "other_currency"
+def _currency_kind(mark: str, locale: str, currency: str) -> str:
+    """currency for the business currency's own symbol or code, else other_currency."""
+    return "currency" if _norm(mark) in _own_marks(locale, currency) else "other_currency"
 
 
-def _left(before: str, locale: str, currency: str) -> tuple[str, str, str]:
+def _left(before: str, locale: str) -> tuple[str, str, str]:
     """The text glued before a number, its sign and its prefix (a currency mark or other)."""
     left = re.search(r"(\S{0,6})$", before)
     chunk = left.group(1) if left else ""
@@ -299,10 +315,13 @@ def _left(before: str, locale: str, currency: str) -> tuple[str, str, str]:
     prefix = chunk[1:] if sign else chunk
     if prefix and prefix[-1:] in _SIGNS:  # "$-3.10"
         sign, prefix = prefix[-1], prefix[:-1]
-    if not chunk:
-        spaced = _own_before(locale, currency).search(before)
-        if spaced:  # "FCFA 185,445.03", "-F CFA 1.00": the own symbol across one space
-            sign, prefix = spaced["sign"], spaced["mark"]
+    if not prefix:
+        # "FCFA 185,445.03", "-F CFA 1.00", "€ 5.00", "FCFA -5.00": a mark across one space
+        # (any currency's, so another currency's is refused; review L1). Bounded tail.
+        rest = before[: len(before) - len(chunk)] if chunk else before
+        spaced = _mark_before(locale).search(rest[-32:])
+        if spaced:
+            sign, prefix = sign or spaced["sign"], spaced["mark"]
     return chunk, sign, prefix
 
 
@@ -320,11 +339,14 @@ def _kind(prefix: str, suffix: str, marked: bool, locale: str, currency: str) ->
     if suffix.startswith("%"):
         return "percent"
     if prefix:
-        if _mark(prefix, locale) or prefix[-1] in _CURRENCY_CHARS:
-            return _currency_kind(_mark(prefix, locale), currency)
-        return None
+        if not (_mark(prefix, locale) or prefix[-1] in _CURRENCY_CHARS):
+            return None
+        kind = _currency_kind(prefix, locale, currency)
+        if marked and kind == "currency":  # "$1,234.50 USD": both marks must be its own (M3)
+            return _currency_kind(suffix, locale, currency)
+        return kind
     if marked or suffix[:1] in _CURRENCY_CHARS:
-        return _currency_kind(_mark(suffix, locale), currency)
+        return _currency_kind(suffix, locale, currency)
     return "plain"
 
 
@@ -339,7 +361,7 @@ def _token(
     after = text[end:]
     if re.match(r"[.,]\d", after) or re.match(r"\d", after):
         return None, core + after[:3]  # "1,23" in en-CA, "1.234,50": another locale's format
-    chunk, sign, prefix = _left(text[:start], locale, currency)
+    chunk, sign, prefix = _left(text[:start], locale)
     suffix, marked = _right(after, locale)
     kind = _kind(prefix, suffix, marked, locale, currency)
     if kind is None:
