@@ -106,6 +106,12 @@ jobs:
       - name: Prompt versions match prompts and tool schemas
         run: uv run pytest -q tests/test_prompt_version.py
 
+      # Also runs inside pytest above. Ten items through the real orchestrator with a mock
+      # Anthropic client: recorded replies (tests/cassettes/) once the owner records them,
+      # synthetic scripted replies until then. Free; never a real API call.
+      - name: Evaluation smoke (mock client)
+        run: uv run pytest -q tests/eval/test_smoke.py
+
   windows-tests:
     name: fast tests (windows)
     runs-on: windows-latest

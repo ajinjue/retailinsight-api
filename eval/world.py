@@ -1,0 +1,415 @@
+"""The evaluation's world: the real orchestrator over in-memory stand-ins (no Supabase).
+
+The database is tests/fakes.FakeDatasetDb, swapped in for psycopg_pool's ConnectionPool (so
+app/db's real repositories run), and Storage is tests/fakes.FakeStorage behind an httpx
+MockTransport. The settings point Supabase at unroutable addresses (eval.invalid), so even a
+stand-in that was not swapped in could not reach a real project. Only the Claude client is
+real, and only in a --live run; otherwise it is a recorded or a scripted transport.
+
+Probe instruments one question without changing app/: it wraps the client's create() (every
+call's usage, tool calls, raw reply and API error) and spies on app.ai.explain._check_draft and
+app.ai.orchestrator.explain_result (each draft's failure kind and rejected words, the final
+explanation source). tests/eval/test_world.py fails if a spied name disappears.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import time
+import uuid
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass, field
+from typing import Any
+from unittest import mock
+
+import anthropic
+import httpx2
+
+import app.ai.explain as explain_module
+import app.ai.orchestrator as orchestrator_module
+import app.db.pool
+from app.ai.client import ClaudeClient, LlmReply
+from app.ai.deadline import Deadline
+from app.ai.orchestrator import Deps, QuestionJob, answer_question
+from app.analytics.contract import ToolContext, ToolResult
+from app.analytics.params import DatasetContext
+from app.analytics.registry import run_tool
+from app.config import Settings
+from app.db import Database
+from app.db.repositories.datasets import NewDataset, create_dataset_with_version
+from app.errors import AppError
+from app.frames import FrameCache, LoadedDataset, load_dataset
+from app.ingestion.csv_reader import read_csv
+from app.ingestion.pipeline import to_parquet
+from app.presentation.format import present
+from app.profiling import profile_table
+from app.questions.slots import SlotPool
+from app.questions.store import DbQuestionStore, QuestionRequest
+from app.schemas.analysis import PresentedResult
+from app.storage import StorageClient
+from tests.fakes import FakeDatasetDb, FakeStorage
+from tests.questions.helpers import seed_conversation
+
+UNROUTABLE_SUPABASE = "https://eval.invalid"
+UNROUTABLE_DATABASE = "postgresql://eval:eval@eval.invalid:5432/eval"  # noqa: S105 - not a secret
+OFFLINE_KEY = "eval-offline-not-a-key"
+HIGH_CAP = 100_000  # the daily caps never stop an evaluation run (one user asks every item)
+
+
+def eval_settings(*, api_key: str = OFFLINE_KEY, model: str, effort: str) -> Settings:
+    """Settings for the stand-ins: Supabase unroutable; model and effort as asked."""
+    return Settings(
+        _env_file=None,
+        app_env="test",
+        cors_origins="http://localhost:8080",
+        supabase_url=UNROUTABLE_SUPABASE,
+        supabase_secret_key="eval-not-a-key",  # noqa: S106 - a placeholder, never used
+        database_url=UNROUTABLE_DATABASE,
+        anthropic_api_key=api_key,
+        anthropic_model=model,
+        llm_effort=effort,
+        daily_questions_registered=HIGH_CAP,
+        daily_questions_guest=HIGH_CAP,
+        global_daily_questions=HIGH_CAP,
+    )
+
+
+# ----- datasets -----
+
+
+_PROFILED: dict[str, Any] = {}
+
+
+def _profiled(csv: bytes, settings: Settings) -> Any:
+    """Profiling the 20,000-line demo takes seconds: done once per file and process."""
+    digest = hashlib.sha256(csv).hexdigest()
+    if digest not in _PROFILED:
+        _PROFILED[digest] = profile_table(read_csv(csv, settings))
+    return _PROFILED[digest]
+
+
+@dataclass
+class World:
+    """One user, one ready dataset and its business profile, in memory."""
+
+    name: str
+    settings: Settings
+    db: FakeDatasetDb
+    database: Database
+    storage: StorageClient
+    frames: FrameCache
+    store: DbQuestionStore
+    user_id: uuid.UUID
+    dataset_id: uuid.UUID
+    locale: str
+
+    def loaded(self) -> LoadedDataset:
+        return load_dataset(
+            database=self.database,
+            storage=self.storage,
+            cache=self.frames,
+            user_id=self.user_id,
+            dataset_id=self.dataset_id,
+        )
+
+    def context(self) -> ToolContext:
+        loaded = self.loaded()
+        return ToolContext(
+            DatasetContext(columns=loaded.columns, frame=loaded.frame),
+            dataset_id=loaded.version.dataset_id,
+            version_id=loaded.version.version_id,
+            time_zone=loaded.business.time_zone,
+        )
+
+    def run(self, tool: str, params: dict[str, Any]) -> ToolResult:
+        """The tool on this dataset, exactly as the orchestrator runs it (no Claude call)."""
+        return run_tool(tool, params, self.context())
+
+    def present(self, result: ToolResult) -> PresentedResult:
+        loaded = self.loaded()
+        types = {c.column_name: c.inferred_type for c in loaded.columns}
+        return present(result, loaded.business.locale, loaded.business.currency, types)
+
+    def deps(self, client: ClaudeClient) -> Deps:
+        return Deps(self.settings, self.database, self.storage, self.frames, self.store, client)
+
+    def close(self) -> None:
+        self.database.close()
+
+
+def build_world(
+    name: str,
+    csv: bytes,
+    settings: Settings,
+    *,
+    locale: str = "en-CA",
+    profile: tuple[object, ...] | None = None,
+) -> World:
+    db = FakeDatasetDb()
+    with mock.patch.object(app.db.pool, "ConnectionPool", db):
+        database = Database(settings)
+        storage = FakeStorage()
+        client = StorageClient(settings, transport=storage.transport())
+        profiled = _profiled(csv, settings)
+        user_id, dataset_id, version_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+        new = NewDataset(
+            dataset_id=dataset_id,
+            version_id=version_id,
+            name=f"eval {name}",
+            original_filename=f"{name}.csv",
+            file_type="csv",
+            original_path=f"datasets/{user_id}/{dataset_id}/original.csv",
+            parquet_path=f"datasets/{user_id}/{dataset_id}/v1.parquet",
+            file_size_bytes=len(csv),
+            profile=profiled.profile,
+        )
+        with database.connection() as conn:  # the pool is created here, from the stand-in
+            create_dataset_with_version(conn, user_id=user_id, new=new)
+    storage.objects[new.parquet_path] = to_parquet(profiled)
+    db.state.business[user_id] = ("America/Toronto", locale, "CAD")
+    if profile is not None:
+        db.state.profile_text[user_id] = profile
+    return World(
+        name,
+        settings,
+        db,
+        database,
+        client,
+        FrameCache(),
+        DbQuestionStore(database, settings),
+        user_id,
+        dataset_id,
+        locale,
+    )
+
+
+# ----- clients -----
+
+
+def claude_client(
+    settings: Settings, transport: httpx2.BaseTransport | None = None
+) -> ClaudeClient:
+    """The app's client; with a transport, nothing leaves the process."""
+    if transport is None:
+        return ClaudeClient(settings)
+    http = anthropic.DefaultHttpxClient(transport=transport)
+    return ClaudeClient(settings, http_client=http)
+
+
+def message_response(body: dict[str, Any]) -> httpx2.Response:
+    return httpx2.Response(
+        200,
+        content=json.dumps(body).encode("utf-8"),
+        headers={"content-type": "application/json", "request-id": "req_eval"},
+    )
+
+
+class ReplayTransport(httpx2.BaseTransport):
+    """Answers each request with the next recorded reply (a cassette)."""
+
+    def __init__(self, replies: list[dict[str, Any]]) -> None:
+        self.replies = list(replies)
+
+    def handle_request(self, request: httpx2.Request) -> httpx2.Response:
+        if not self.replies:
+            raise httpx2.ConnectError("the cassette has no more replies")
+        return message_response(self.replies.pop(0))
+
+
+Responder = Callable[[dict[str, Any]], dict[str, Any]]
+
+
+class ScriptedTransport(httpx2.BaseTransport):
+    """Answers from a function of the request body (free, deterministic)."""
+
+    def __init__(self, respond: Responder) -> None:
+        self.respond = respond
+        self.requests: list[dict[str, Any]] = []
+
+    def handle_request(self, request: httpx2.Request) -> httpx2.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        self.requests.append(body)
+        return message_response(self.respond(body))
+
+
+# ----- instrumentation -----
+
+
+TRANSIENT = "transient"
+FATAL = "fatal"
+
+
+@dataclass(frozen=True)
+class ApiError:
+    kind: str  # rate_limit, overloaded, timeout, network, server, deadline, auth, ...
+    severity: str  # transient (the item is an "error") or fatal (the run stops)
+    status: int | None = None
+
+
+# SDK error class -> (kind, severity), most specific first.
+_ERRORS: tuple[tuple[type[BaseException], str, str], ...] = (
+    (anthropic.RateLimitError, "rate_limit", TRANSIENT),
+    (anthropic.OverloadedError, "overloaded", TRANSIENT),
+    (anthropic.APITimeoutError, "timeout", TRANSIENT),
+    (anthropic.APIConnectionError, "network", TRANSIENT),
+    (anthropic.InternalServerError, "server", TRANSIENT),
+    (anthropic.AuthenticationError, "auth", FATAL),
+    (anthropic.PermissionDeniedError, "auth", FATAL),
+)
+_STATUSES = {402: ("billing", FATAL), 408: ("server", TRANSIENT), 409: ("server", TRANSIENT)}
+
+
+def classify(exc: BaseException) -> ApiError:
+    """Which API failure an Appendix C error came from (its __cause__ is the SDK's error).
+
+    Rate limits, overloads, timeouts, network and server errors are transient: the item is
+    recorded as "error", never as a wrong answer. Authentication, billing, invalid requests
+    and any other refusal are fatal: the run stops at once.
+    """
+    cause = exc.__cause__
+    if cause is None:  # the question's deadline left no time for another call
+        return ApiError("deadline", TRANSIENT)
+    status = getattr(cause, "status_code", None)
+    for error_class, kind, severity in _ERRORS:
+        if isinstance(cause, error_class):
+            return ApiError(kind, severity, status)
+    if status in _STATUSES:
+        kind, severity = _STATUSES[status]
+        return ApiError(kind, severity, status)
+    if isinstance(cause, anthropic.BadRequestError):
+        return ApiError("invalid_request", FATAL, status)
+    return ApiError("api_error", FATAL, status)
+
+
+@dataclass
+class Call:
+    kind: str  # routing or explanation
+    reply_kind: str  # ok, refusal, incomplete
+    tool_calls: list[str]
+    usage: dict[str, Any]
+    message: dict[str, Any]
+
+
+@dataclass
+class Draft:
+    reason: str  # "" when accepted
+    problems: list[dict[str, str]]  # grounding problems: kind and text
+    loggable_words: list[str]
+    fields: dict[str, Any] | None  # headline, details, caveats as drafted (None if not JSON)
+
+
+@dataclass
+class Probe:
+    calls: list[Call] = field(default_factory=list)
+    errors: list[ApiError] = field(default_factory=list)
+    drafts: list[Draft] = field(default_factory=list)
+    explanation: dict[str, Any] | None = None
+
+    @contextmanager
+    def watching(self, client: ClaudeClient) -> Iterator[None]:
+        original_create = client.create
+        original_check = explain_module._check_draft
+        original_explain = orchestrator_module.explain_result
+
+        def create(**kwargs: Any) -> LlmReply:
+            kind = "routing" if kwargs.get("tools") else "explanation"
+            try:
+                reply = original_create(**kwargs)
+            except AppError as exc:
+                self.errors.append(classify(exc))
+                raise
+            self.calls.append(
+                Call(
+                    kind,
+                    reply.kind,
+                    [b.name for b in reply.tool_calls()],
+                    {
+                        "input_tokens": reply.usage.input_tokens,
+                        "output_tokens": reply.usage.output_tokens,
+                        "cache_read_tokens": reply.usage.cache_read_tokens,
+                        "cache_write_tokens": reply.usage.cache_write_tokens,
+                        "est_cost_usd": str(reply.usage.est_cost_usd)
+                        if reply.usage.est_cost_usd is not None
+                        else None,
+                        "llm_ms": reply.usage.llm_ms,
+                        "model_served": reply.usage.model_served,
+                        "fallback_used": reply.usage.fallback_used,
+                    },
+                    reply.message.model_dump(mode="json"),
+                )
+            )
+            return reply
+
+        def check(text: str, result: PresentedResult) -> Any:
+            checked = original_check(text, result)
+            try:
+                fields = json.loads(text)
+            except json.JSONDecodeError:
+                fields = None
+            self.drafts.append(
+                Draft(
+                    checked.reason,
+                    [{"kind": p.kind, "text": p.text} for p in checked.problems],
+                    explain_module.loggable_words(checked.problems),
+                    fields if isinstance(fields, dict) else None,
+                )
+            )
+            return checked
+
+        def explain(*args: Any, **kwargs: Any) -> Any:
+            explained = original_explain(*args, **kwargs)
+            self.explanation = {
+                "source": explained.answer.explanation_source,
+                "failures": list(explained.failures),
+                "calls": len(explained.calls),
+            }
+            return explained
+
+        with ExitStack() as stack:
+            stack.enter_context(mock.patch.object(client, "create", create))
+            stack.enter_context(mock.patch.object(explain_module, "_check_draft", check))
+            stack.enter_context(mock.patch.object(orchestrator_module, "explain_result", explain))
+            yield
+
+
+# ----- one question -----
+
+
+@dataclass
+class Asked:
+    response: dict[str, Any] | None
+    error_code: str | None
+    run: dict[str, Any] | None
+    wall_ms: int
+
+
+def ask(world: World, question: str, client: ClaudeClient, conversation_id: uuid.UUID) -> Asked:
+    """One question through the real orchestrator, as the message endpoints run it."""
+    req = QuestionRequest(world.user_id, False, conversation_id, uuid.uuid4(), question)
+    slots = SlotPool(1)
+    claimed = world.store.claim(req, slots)
+    if claimed.claim is None or claimed.dataset_id is None:  # pragma: no cover - caps are high
+        raise RuntimeError("the evaluation question was not claimed")
+    job = QuestionJob(
+        req, claimed.claim, claimed.dataset_id, Deadline(world.settings.question_deadline_s)
+    )
+    started = time.perf_counter()
+    try:
+        outcome = answer_question(job, world.deps(client), lambda _stage: None)
+    finally:
+        if slots.in_use:
+            slots.release()
+    wall_ms = int((time.perf_counter() - started) * 1000)
+    runs = [r for r in world.db.state.runs if r["conversation_id"] == conversation_id]
+    return Asked(
+        outcome.response,
+        outcome.error.code if outcome.error is not None else None,
+        runs[-1] if runs else None,
+        wall_ms,
+    )
+
+
+def new_conversation(world: World) -> uuid.UUID:
+    return seed_conversation(world.database, world.user_id, world.dataset_id)

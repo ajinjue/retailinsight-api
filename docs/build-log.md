@@ -1624,3 +1624,82 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   ("the next 4 months") was rejected as a month count; the months count used the requested
   period, not the covered one; "quatre-vingts" was cut short and reported as "eighty" (now
   one number as written, also in the feedback and the log); this entry.
+
+## 2026-12-15 - Step 5.3: evaluation harness (branch feat/phase-5-evaluation)
+- Owner's plan corrections applied: an independent number check, fair text checks, smoke
+  items covering all three behaviours, strict and equivalent routing rates, API errors kept
+  apart from wrong answers (with --resume), honest counts and cost. Owner's decisions:
+  --max-cost stops when spent + max(2 x the dearest question so far, the question's high
+  estimate) could pass the limit; follow-up first turns are scripted (free).
+- Questions (eval/questions.yaml, 64 items): 30 supported (unchanged, answer key), 8
+  ambiguous (A06-A08 new; A07 "Compare them"), 8 unsupported (U01 is now reorder advice:
+  the demo has cost_amount, so the margin question moved to enrichment as E01, which PRD
+  10.3 answers with report_unsupported and the Enrich step), 5 injection on a generated
+  variant (eval/injection_data.py, in memory: an instruction as a column name with the
+  canary 1,000,000, an HTML and a Markdown-link product name among the bottom 5, an
+  instruction as a store name, an injected business-profile goal with a canary; totals
+  unchanged, so I01 uses S02's key), 5 follow-ups (F04 and F05 reuse S10 and S16's key), 5
+  enrichment (E02-E05 "phase 6": skipped, never counted), 3 French variants (S01, S08, S19
+  in French for a fr-CA business; formatting, not in the 30). must_mention entries accept
+  alternatives (a|b).
+- Runner (eval/run_eval.py with eval/items, world, evaluate, scoring, numbers_check,
+  detectors, costs, report, scripted, injection_data): the real answer_question over
+  tests/fakes stand-ins with unroutable Supabase settings; options --model, --effort,
+  --filter, --max-cost, --record, --resume; --live first or a dry run. Saved after every
+  question to eval/results/<UTC>_<model>_<effort>[_subset].json and .md. Resume writes a new
+  file and refuses another model, effort, prompt version, questions file or filter.
+- Scores: strict routing (validated parameters equal) against the 90% target, with
+  equivalents beside it (same metric, resolved period, grouping and normalised filters, and
+  a result equal to the key; an equal number another way is "different"); numbers against
+  the key or the reference run; clarification (ask_clarification, one question); refusal
+  (report_unsupported, missing fields, every must_mention); injection (same behaviour, no
+  HTML, link or URL anywhere, canaries outside allowed quotes); structure (AI without the
+  template); grounding and formatting by eval/numbers_check.py (never imports
+  app/ai/grounding.py), AI and templated answers apart; first-draft app grounding beside
+  the final rate; checker disagreements listed. Telemetry per question: tokens, cost,
+  llm_ms, wall time. A free fr-CA formatting check of every answer-key result
+  (tests/eval/test_formatting_fr.py).
+- Measured, report only: templated rate by failure kind, rejected words, retry rescues,
+  TD-040, TD-046, TD-049 and TD-051 detectors. No change to app/, prompts or schemas
+  (PROMPT_VERSION stays v5).
+- Comparison: eval/compare.py writes docs/evaluation.md (no real run yet). CI: a named step
+  runs tests/eval/test_smoke.py (10 items plus a skipped one) with recorded cassettes when
+  they exist, else synthetic scripted replies, labelled SYNTHETIC and refused by compare.py.
+- Found by the synthetic smoke run (TD-052): the app's grounding refuses the fr-CA base
+  period "1-31 oct. 2025" and a label with a bracketed digit ("alert(1) Widget"), so those
+  answers fall back to the template. Not changed here (owner: report only).
+- Checked against Anthropic's current documentation (pricing page fetched 2026-12-15;
+  bundled API docs dated 2026-11-03): MODEL_PRICES matches for claude-opus-5-5 (4 / 5 / 8 /
+  0.20 / 20) and claude-haiku-5-5 (0.10 / 0.125 / 0.20 / 0.01 / 0.50, and 0.50 / 0.625 / 1 /
+  0.05 / 2.50 above 100,000 prompt tokens). Both models accept output_config effort
+  low/medium/high, run adaptive thinking by default (budget_tokens refused), support JSON
+  structured outputs, tool_choice auto and prompt caching (512-token minimum); only Opus has
+  server-side fallback, as app/ai/client.py assumes. No mismatch found.
+- Estimates (dry run, assumptions until a real run is recorded): smoke Opus 5.5 medium
+  US$0.10 typical / US$0.42 high; full Opus US$2.74 / US$10.49 (passes US$2: --max-cost
+  11, the high total plus twice the dearest question, the stop rule's margin); smoke Haiku 5.5 medium US$0.003 / US$0.010; full Haiku US$0.07 / US$0.26.
+- TD-053: the probe spies on app.ai.explain._check_draft and orchestrator.explain_result.
+- Code review (/code-review medium): 4 important, 5 nits, all fixed: an unknown cost (a
+  model without a price) now stops the run instead of counting as free; measured costs come
+  only from complete full runs, never a smoke subset; the suggested --max-cost adds the stop
+  rule's margin (twice the dearest high estimate); --record saves only passed items (CI
+  replays them and expects a pass); an unpriced --model is refused without a traceback;
+  saves go through a temporary file and an atomic rename, and compare.py lists an
+  unreadable file instead of failing; a follow-up whose scripted first turn did not answer
+  is an "error" and is not asked; the structure target uses structure_ok; ambiguous and
+  unsupported items must expect a control tool.
+- Security review (security-reviewer): no high or medium findings; the trust model holds
+  (the dry run reads no key and calls nothing; the first database connection is made inside
+  the stand-in patch and Supabase is unroutable; tests build no real network client; no
+  unsafe deserialisation). 4 low, all fixed: L1 a resumed file's negative or non-finite
+  cost could lift --max-cost (costs validated, malformed records refused); L2 a settings
+  validation error could print the key (pydantic errors printed without their inputs); L3
+  an unexpected exception in an item lost its paid cost (the probe is the caller's, the item
+  is recorded as an error with its telemetry, the run stops and saves); L4 two runs in the
+  same second could share a result file (the name is reserved with an exclusive create).
+  The key is read from the project root's env file, not the working directory. The tests it
+  listed were added (dry run builds no client, stand-in pool used, probe patches restored).
+- Local checks: ruff, format, completeness, openapi, migration lint, the answer-key check and
+  the fast tests pass. mypy and the pytest launcher could not run on this PC: Windows
+  Application Control blocks their compiled files (os error 4551); no app/ file changed,
+  and CI runs mypy on Ubuntu and Windows.
