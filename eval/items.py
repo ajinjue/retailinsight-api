@@ -214,6 +214,13 @@ def questions_hash(path: Path = QUESTIONS) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def answer_key_hash(path: Path = ANSWER_KEY) -> str:
+    """sha256 of eval/answer_key.json with line endings normalised; recorded in every run
+    from scoring version 3, so a run is only compared or re-scored against its own key."""
+    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def select(items: Iterable[Item], spec: str | None) -> list[Item]:
     """Items chosen by --filter: smoke, a category, french_variant, or comma-separated ids.
 

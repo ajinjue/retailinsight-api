@@ -63,6 +63,7 @@ Copied from the Build Guide. Used by /phase-check.
 - [ ] The "How this was calculated" panel shows the dataset version and filters.
 - [ ] analysis_runs rows contain model, tokens, cost and latency.
 - [ ] docs/evaluation.md shows results for two configurations and meets the PRD targets.
+- [ ] With data ending on a month's last day, "last month" is that month and "this month vs last month" compares it with the month before (PRD 10.5; S01, S19 and S19-FR pass in a paid run on PROMPT_VERSION v6); a margin question without a margin column is declined with the Enrich step named (E01).
 
 ## Phase 6
 

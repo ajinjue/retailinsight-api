@@ -50,7 +50,15 @@ from app.ai.client import ClaudeClient  # noqa: E402
 from eval import costs  # noqa: E402
 from eval.evaluate import crashed_record, run_item, skipped_record  # noqa: E402
 from eval.injection_data import DEMO_CSV, injected_profile, injection_csv  # noqa: E402
-from eval.items import Item, ItemError, answer_key, questions_hash, read_items, select  # noqa: E402
+from eval.items import (  # noqa: E402
+    Item,
+    ItemError,
+    answer_key,
+    answer_key_hash,
+    questions_hash,
+    read_items,
+    select,
+)
 from eval.report import SCORING_VERSION, markdown, summarize  # noqa: E402
 from eval.scripted import responder  # noqa: E402
 from eval.world import Probe, ScriptedTransport, World, build_world, claude_client, eval_settings  # noqa: E402
@@ -285,6 +293,7 @@ def new_meta(args: argparse.Namespace, settings: Any, items: Sequence[Item]) -> 
         "effort": args.effort,
         "prompt_version": settings.prompt_version,
         "questions_sha256": questions_hash(),
+        "answer_key_sha256": answer_key_hash(),
         "filter": args.filter,
         "scope": "full" if not args.filter or args.filter == "all" else "subset",
         "items": [i.id for i in items],
@@ -303,7 +312,14 @@ def load_resume(path: Path, meta: dict[str, Any]) -> tuple[dict[str, dict[str, A
     old = data.get("meta", {})
     if old.get("synthetic"):
         raise UsageError("cannot resume a synthetic run")
-    for name in ("model", "effort", "prompt_version", "questions_sha256", "filter"):
+    for name in (
+        "model",
+        "effort",
+        "prompt_version",
+        "questions_sha256",
+        "answer_key_sha256",
+        "filter",
+    ):
         if old.get(name) != meta.get(name):
             raise UsageError(f"cannot resume: {name} differs from {path.name}")
     records = data.get("records", [])

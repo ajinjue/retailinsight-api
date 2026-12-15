@@ -19,6 +19,7 @@ from hypothesis import strategies as st
 
 from app.analytics.params import ParameterError
 from app.analytics.registry import run_tool
+from app.analytics.tools.compare_periods import SAME_DATA, SAME_PERIODS
 from tests.analytics.helpers import call, manual, no_nan
 
 START = date(2024, 1, 1)
@@ -97,7 +98,13 @@ def test_compare_periods_is_antisymmetric(
 ) -> None:
     ctx = frame_of(rows)
     extra = {"dimension": dimension} if dimension else {}
-    forward = call("compare_periods", ctx, metric=UNITS, period_a=a, period_b=b, **extra).data
+    try:
+        forward = call("compare_periods", ctx, metric=UNITS, period_a=a, period_b=b, **extra).data
+    except ParameterError as exc:  # the two periods resolve to the same dates: refused both ways
+        assert exc.message in (SAME_PERIODS, SAME_DATA)
+        with pytest.raises(ParameterError):
+            call("compare_periods", ctx, metric=UNITS, period_a=b, period_b=a, **extra)
+        return
     backward = call("compare_periods", ctx, metric=UNITS, period_a=b, period_b=a, **extra).data
     assert forward["change"] == -backward["change"]
     if dimension:
@@ -132,7 +139,13 @@ _CALLS: list[tuple[str, dict[str, Any]]] = [
 def test_no_result_contains_nan_or_infinity(rows: list[Any]) -> None:
     ctx = frame_of(rows)
     for name, arguments in _CALLS:
-        result = call(name, ctx, **arguments)  # call() also parses the JSON strictly
+        try:
+            result = call(name, ctx, **arguments)  # call() also parses the JSON strictly
+        except ParameterError as exc:
+            # A few rows can make two different presets clip to the same dates: compare_periods
+            # then refuses rather than compare a period with itself.
+            assert name == "compare_periods" and exc.message in (SAME_PERIODS, SAME_DATA)
+            continue
         assert no_nan(result.data), name
 
 

@@ -18,5 +18,9 @@
   "v5": {
     "prompts": "7bff0a09a67e6bdaf8e58e25af4900b63e2c4389d63bf175d260fd0ad3848695",
     "schemas": "98da8b041e998b709081979793c1d732c7532bd71a55370e4be2e39cae5bd880"
+  },
+  "v6": {
+    "prompts": "cddb095f7dc47e3842bdcb527fb0a177dec773d8fd746ace64e058acac021d40",
+    "schemas": "354532922300342fcb01b398a3babc9e16b9066bebe5abd5903067d6e6d07359"
   }
 }

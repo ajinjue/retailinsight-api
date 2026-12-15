@@ -10,7 +10,8 @@ from typing import Any
 import pytest
 
 from eval import compare
-from eval.report import NOTE
+from eval.items import answer_key_hash, questions_hash
+from eval.report import NOTE, SCORING_VERSION
 from tests.eval.synthetic import synthetic_run
 
 
@@ -31,6 +32,9 @@ def _write(folder: Path, name: str, records: list[dict[str, Any]], **meta: Any) 
         "scope": "full",
         "filter": None,
         "stop_reason": None,
+        "questions_sha256": questions_hash(),
+        "answer_key_sha256": answer_key_hash(),
+        "scoring_version": SCORING_VERSION,
     }
     data = {"meta": {**base, **meta}, "records": records}
     (folder / name).write_text(json.dumps(data), encoding="utf-8")
@@ -84,3 +88,22 @@ def test_measured_costs_never_come_from_a_subset_run(
         prompt_version="v5",
     )
     assert est.source == "assumptions"
+
+
+def test_runs_on_other_inputs_are_listed_as_not_comparable(
+    tmp_path: Path, records: list[dict[str, Any]]
+) -> None:
+    _write(tmp_path, "a_current.json", records)
+    _write(tmp_path, "b_old_questions.json", records, questions_sha256="0" * 64)
+    _write(tmp_path, "c_no_key_hash.json", records, answer_key_sha256=None)
+    _write(tmp_path, "d_old_scoring.json", records, scoring_version=2)
+    text = compare.build(tmp_path)
+    table = text.split("## Subset runs")[0].split("## Model comparison")[1]
+    assert "`a_current.json`" in table
+    for name in ("b_old_questions", "c_no_key_hash", "d_old_scoring"):
+        assert f"`{name}.json`" not in table
+    stale = text.split("## Not comparable")[1]
+    assert "| `b_old_questions.json` |" in stale and "another questions file" in stale
+    assert "answer key not recorded (before scoring version 3)" in stale
+    assert f"scoring version 2, current {SCORING_VERSION}" in stale
+    assert "Date rule change (owner decision, 2026-12-16)" in text

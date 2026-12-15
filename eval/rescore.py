@@ -7,6 +7,9 @@ The original file is evidence and is never changed: the result goes to a new fil
 <run>_rescored.json (and .md), with meta "rescored_from" and "scoring_version". compare.py then
 shows the re-scored file in place of the original and says so.
 
+It refuses a run made with another questions file or answer key (stale_inputs): scoring it
+against today's expected answers would mix two sets of questions.
+
 What a saved run allows: each record keeps the model's tool and parameters, its visible
 texts and its answer kind, so routing (strict / equivalent), numbers against the key, the
 independent number check, the detectors and the injection split are computed again. The
@@ -31,7 +34,13 @@ sys.path.insert(0, str(ROOT))
 from app.analytics.registry import TOOLS  # noqa: E402
 from app.errors import AppError  # noqa: E402
 from eval.evaluate import answer_verdict, numbers_fields, routing_scores  # noqa: E402
-from eval.items import Item, answer_key, read_items  # noqa: E402
+from eval.items import (  # noqa: E402
+    Item,
+    answer_key,
+    answer_key_hash,
+    questions_hash,
+    read_items,
+)
 from eval.report import SCORING_VERSION, markdown, summarize  # noqa: E402
 from eval.run_eval import Worlds, write_json, write_text  # noqa: E402
 from eval.scoring import canonical  # noqa: E402
@@ -75,6 +84,21 @@ def rescore_record(
     return out
 
 
+def stale_inputs(meta: dict[str, Any]) -> str | None:
+    """Why a run cannot be scored against the current questions and answer key, if so.
+
+    A run records the hashes of the questions file and (from scoring version 3) of the
+    answer key it was made with. A run without an answer-key hash was made with a key that
+    cannot be identified, so it is treated as different (owner decision 2026-12-16)."""
+    if meta.get("questions_sha256") != questions_hash():
+        return "its questions file differs from the current eval/questions.yaml"
+    if not meta.get("answer_key_sha256"):
+        return "it records no answer-key hash (made before scoring version 3)"
+    if meta["answer_key_sha256"] != answer_key_hash():
+        return "its answer key differs from the current eval/answer_key.json"
+    return None
+
+
 def rescore(path: Path) -> Path:
     data = json.loads(path.read_text(encoding="utf-8"))
     meta = data.get("meta") or {}
@@ -82,6 +106,9 @@ def rescore(path: Path) -> Path:
         raise RescoreError(f"{path.name} is synthetic")
     if meta.get("rescored_from") or path.stem.endswith(SUFFIX):
         raise RescoreError(f"{path.name} is already a re-scored file; re-score the original")
+    refusal = stale_inputs(meta)
+    if refusal:
+        raise RescoreError(f"cannot re-score {path.name}: {refusal}")
     items = {i.id: i for i in read_items()}
     unknown = [r["id"] for r in data.get("records", []) if r["id"] not in items]
     if unknown:

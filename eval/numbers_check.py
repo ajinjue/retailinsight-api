@@ -148,7 +148,8 @@ def check_numbers(
     report = NumbersReport()
     data_text = str(presented.get("data"))
     joined = "\n".join(texts)
-    checked = mask_dates(joined, presented)
+    checked, wrong_dates = split_dates(joined, presented, question)
+    report.ungrounded += wrong_dates
     for iso in _ISO_DATE.findall(checked):
         if iso not in data_text and iso not in question:
             report.ungrounded.append(iso)
@@ -189,12 +190,21 @@ _FR_MONTHS = {
 }  # fmt: skip
 _DASH = r"\s*[\u2013\u2014-]\s*"
 # "Jul 1, 2026", "Jul 1\u20135, 2026", "Jul 1\u2013Sep 30, 2026", "the Aug 10 week"
+# Only whole month names or abbreviations count as months: "Marketplace 12" or "Decor 4" is
+# not a date (code review of scoring version 3).
+_EN_MONTH = (
+    r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?"
+    r"|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?![A-Za-z])\.?"
+)
 _EN_DATE = re.compile(
-    r"\b(?P<m1>Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+(?P<d1>\d{1,2})\b"
-    rf"(?:{_DASH}(?:(?P<m2>Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+)?"
+    rf"\b(?P<m1>{_EN_MONTH})\s+(?P<d1>\d{{1,2}})\b"
+    rf"(?:{_DASH}(?:(?P<m2>{_EN_MONTH})\s+)?"
     r"(?P<d2>\d{1,2})\b)?(?:,\s*(?P<y>\d{4})\b)?"
 )
-_FR_MONTH = r"(?P<m{n}>janv|févr|mars|avr|mai|juin|juill?|août|sept|oct|nov|déc)[a-zéû]*\.?"
+_FR_MONTH = (
+    r"(?P<m{n}>janv(?:ier)?|févr(?:ier)?|mars|avr(?:il)?|mai|juin|juil(?:l(?:et)?)?|août"
+    r"|sept(?:embre)?|oct(?:obre)?|nov(?:embre)?|déc(?:embre)?)(?![a-zéû])\.?"
+)
 # "1 oct. 2026", "1\u201331 oct. 2026", "1er juin 2025"
 _FR_DATE = re.compile(
     r"(?<![\w.,])(?P<d1>\d{1,2})(?:er)?"
@@ -275,15 +285,24 @@ def _fr_month(word: str) -> int:
     raise KeyError(word)
 
 
-def mask_dates(text: str, presented: dict[str, Any]) -> str:
-    """The text with the dates written in words that match the result blanked out, so their
-    day numbers and years are not read as amounts. A date that does not match stays, and its
-    numbers are checked like any other (a wrong date fails)."""
+def split_dates(text: str, presented: dict[str, Any], question: str = "") -> tuple[str, list[str]]:
+    """The text with every date written in words blanked out (so its day numbers and year are
+    not read as amounts), and the dates that do not match the result.
+
+    Scoring version 3: a written date that does not match the result (outside its period and
+    not one of its dates, or no such day, like "Feb 30, 2026") always fails as a whole date,
+    even when its day numbers happen to appear elsewhere in the result."""
     windows = _windows(presented)
     text = _normal_spaces(text)
+    asked = _normal_spaces(question).casefold()
+    unmatched: list[str] = []
 
     def blank(match: re.Match[str], ok: bool) -> str:
-        return " " * len(match[0]) if ok else match[0]
+        written = match[0].strip()
+        # A date the user wrote in the question may be repeated (as ISO dates and amounts).
+        if not ok and written.casefold() not in asked:
+            unmatched.append(written)
+        return " " * len(match[0])
 
     def en(match: re.Match[str]) -> str:
         m1 = _EN_MONTHS[match["m1"][:3].casefold()]
@@ -301,7 +320,8 @@ def mask_dates(text: str, presented: dict[str, Any]) -> str:
         first, last = (m1, int(match["d1"])), (m2, int(match["d2"]))
         return blank(match, _match_ok(first, last, match["y"], windows))
 
-    return _FR_DATE.sub(fr, _EN_DATE.sub(en, text))
+    masked = _FR_DATE.sub(fr, _EN_DATE.sub(en, text))
+    return masked, unmatched
 
 
 def numbers_in(texts: Iterable[str]) -> list[str]:

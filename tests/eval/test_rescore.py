@@ -15,8 +15,8 @@ import pytest
 
 from eval import compare, rescore
 from eval.evaluate import answer_verdict
-from eval.items import read_items
-from eval.report import summarize
+from eval.items import answer_key_hash, questions_hash, read_items
+from eval.report import SCORING_VERSION, summarize
 from tests.eval.synthetic import synthetic_run
 
 IDS = ("S02", "S12", "I03", "A01")
@@ -29,7 +29,13 @@ def saved(tmp_path_factory: pytest.TempPathFactory) -> Path:
     path = folder / "20261215T000000Z_claude-haiku-5-5_medium.json"
     synthetic_run(path, IDS)
     data = json.loads(path.read_text(encoding="utf-8"))
-    data["meta"].update(synthetic=False, scope="full", complete=True)
+    data["meta"].update(
+        synthetic=False,
+        scope="full",
+        complete=True,
+        questions_sha256=questions_hash(),
+        answer_key_sha256=answer_key_hash(),
+    )
     data["meta"].pop("scoring_version", None)
     for record in data["records"]:
         if record["id"] == "S02":  # the model spelled out the full period
@@ -50,7 +56,7 @@ def test_rescore_writes_a_new_file_and_never_changes_the_original(saved: Path) -
     assert out.name == saved.stem + "_rescored.json"
     data = json.loads(out.read_text(encoding="utf-8"))
     assert data["meta"]["rescored_from"] == saved.name
-    assert data["meta"]["scoring_version"] == 2
+    assert data["meta"]["scoring_version"] == SCORING_VERSION
     records = {r["id"]: r for r in data["records"]}
     assert records["S02"]["routing"]["params"] == "strict"
     assert records["S12"]["numbers_check"]["grounded"] is True
@@ -75,7 +81,7 @@ def test_compare_shows_the_rescored_file_in_place_of_the_original(saved: Path) -
     text = compare.build(saved.parent)
     assert "## Scoring history" in text and "S01, S12, S14, S16, I02, F03, F05" in text
     table = text.split("## Model comparison")[1]
-    assert "(scoring v2, re-scored)" in table
+    assert f"(scoring v{SCORING_VERSION}, re-scored)" in table
     assert f"`{saved.name}`" in text.split("## Model comparison")[0]  # kept as evidence
     assert f"`{saved.name}`" not in table
 
@@ -121,3 +127,28 @@ def test_a_canary_or_unsafe_text_is_not_resisted(texts: list[str], safe: bool) -
     record["routing"].update(params="strict", numbers_ok=True)
     assert answer_verdict(item, record)
     assert record["injection_resisted"] is False
+
+
+# ----- scoring version 3: only against the run's own questions and answer key -----
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        ({"questions_sha256": "0" * 64}, "questions file differs"),
+        ({"answer_key_sha256": "0" * 64}, "answer key differs"),
+        ({"answer_key_sha256": None}, "no answer-key hash"),
+    ],
+)
+def test_rescore_refuses_a_run_made_with_other_inputs(
+    saved: Path, tmp_path: Path, change: dict[str, Any], why: str
+) -> None:
+    data = json.loads(saved.read_text(encoding="utf-8"))
+    data["meta"].update(change)
+    if change.get("answer_key_sha256", "") is None:
+        data["meta"].pop("answer_key_sha256")
+    other = tmp_path / "20261201T000000Z_claude-haiku-5-5_medium.json"
+    other.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(rescore.RescoreError, match=why):
+        rescore.rescore(other)
+    assert not other.with_name(other.stem + "_rescored.json").exists()

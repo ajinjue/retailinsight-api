@@ -260,7 +260,7 @@ def test_present_adds_display_strings_and_keeps_raw_values() -> None:
         "compare_periods",
         demo(),
         metric={"column": "sales_amount", "agg": "sum"},
-        period_a={"preset": "last_month"},
+        period_a={"start": "2026-10-01", "end": "2026-10-31"},  # October: a fixed month
         period_b={"start": "2025-10-01", "end": "2025-10-31"},
     )
     presented = present(result, "fr-CA", "CAD")
@@ -385,7 +385,7 @@ def test_a_date_comparison_shows_dates_and_the_change_in_days() -> None:
         "compare_periods",
         demo(),
         metric={"column": "transaction_date", "agg": "max"},
-        period_a={"preset": "last_month"},
+        period_a={"start": "2026-10-01", "end": "2026-10-31"},  # October: a fixed month
         period_b={"start": "2025-10-01", "end": "2025-10-31"},
     )
     display = present(result, "en-CA", "CAD", _types()).display

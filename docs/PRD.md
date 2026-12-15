@@ -229,7 +229,7 @@ Prepared as a practical software and data-engineering portfolio project
 | Document | Product Requirements Document (PRD) |
 | Version / status | 2.0 – Revised baseline after critical review; replaces v1.0 |
 | Date | 12 November 2026; updated 16 November 2026 |
-| Updates | 16–18 November 2026: development workflow, testing and refactoring, platform compatibility, automation, response reporting, pre-ship safeguards and a duplicate-removal pass. Details: the What changed from v1.0 table below and the decision log (Appendix C). |
+| Updates | 16–18 November 2026: development workflow, testing and refactoring, platform compatibility, automation, response reporting, pre-ship safeguards and a duplicate-removal pass. 16 December 2026: date anchoring at a month or quarter end and comparison periods (§10.3, §10.5; owner decision). Details: the What changed from v1.0 table below and the decision log (Appendix C). |
 | Companion document | RetailInsight AI Build Guide v2.0 (step-by-step build instructions and prompts) |
 | Primary audience | Product owner/developer, technical reviewers, portfolio evaluators and prospective employers |
 | Product stage | Portfolio MVP; not a production-grade commercial SaaS commitment |
@@ -862,7 +862,8 @@ report_unsupported.
 | Which sales channel generates the most revenue? | group_by_dimension(dimension = channel) |
 | How have sales changed over time? | time_series_summary(grain = week or month by date span) |
 | What are my average daily sales? | time_series_summary(grain = day) → reported "mean per day" |
-| Compare this month with last month | compare_periods(period_a = month_to_date, period_b = previous month, same day span) |
+| Compare this month with last month | compare_periods(period_a = month_to_date, period_b = the month before this month: whole when this month is finished, otherwise the same day span, with the day limited to the shorter month). Never last_month: at a month end last_month is this month (§10.5) |
+| Compare last month with the same month last year | compare_periods(period_a = last_month, period_b = the month last_month resolves to, one year earlier) |
 | Are there unusual sales patterns? | outlier_check(grain = day or week) – described as statistical outliers, not anomaly detection |
 | Are discount and sales related? | correlation_check(x = discount, y = revenue) |
 | Do public holidays boost sales? (after calendar enrichment) | group_by_dimension(dimension = is_public_holiday, normalise = per_day) |
@@ -900,6 +901,21 @@ data. The anchor date is shown in the workspace ("Relative dates are
 measured from 31 Aug 2026") and the user can switch it to "today". The
 business profile time zone is used when dates include times. Partial
 periods are flagged in warnings.
+
+When the anchor is the latest date in the data and it is the last day of
+a month, that month is finished: last_month means that month (on the
+demo data, ending 30 November 2026, last month is November 2026).
+Otherwise last_month is the previous full month. last_quarter follows the
+same rule on a quarter's last day. With the anchor set to "today", the
+previous full month or quarter is used, because today is not finished. No
+other preset changes (owner decision, 16 December 2026). Presets are the
+first choice for a period; for the other side of a comparison, or a
+period no preset covers, the API computes the dates (the month or quarter
+before, the same month or quarter a year earlier, this quarter so far)
+with the same resolver and gives them to the model in the routing
+context, marked when they lie outside the data. compare_periods refuses
+two periods that resolve to the same dates (invalid_parameters), so the
+routing retry can correct them.
 
 ## 10.6 Analysis execution flow
 
@@ -1841,3 +1857,4 @@ refusal that suggests the add_gross_margin step.
 | D42 | Idempotent questions (client_message_id), NaN and infinity converted to null, and database constraints on the browser-written business profile. | Closes edge cases that would double-charge questions, crash JSON responses or corrupt date anchoring. |
 | D43 | The optional label-triggered AI security review on GitHub pull requests was removed. | It followed the same instructions as the security-reviewer subagent with fewer capabilities (no live database, no frontend repository) and added a second paid AI path; security review stays with the subagent at every phase check and release, plus the deterministic security tests in CI. |
 | D44 | Duplicate-removal pass: /release and /phase-check rely on CI and the deploy workflow instead of re-running tests, the container smoke test, the demo-migration check and the Cloud Run configuration check; one runner (eval/run_eval.py: dry run by default, --live, --record, --filter smoke) replaces a separate cassette recorder and live pytest test; Dependabot alerts replace weekly pip-audit and npm audit; one weekly live check replaces separate health and migration monitors; the completeness check enforces TD ids on complexity noqa; the root CLAUDE.md drops rules kept in folder files. | A check runs in more than one place only when each place adds a different moment, trigger or scope. Fewer moving parts, one permission rule for paid calls, and no production database credential on the development machine. |
+| D45 | Date anchoring at a period end (16 December 2026): when the anchor is the latest date in the data and the last day of a month, last_month means that month (last_quarter likewise on a quarter's last day); anchor "today" keeps the previous full period. Comparison periods are computed by the API and given to the model; compare_periods refuses identical periods. | "Last month" on data ending 30 November meant October, which users and models read as November (first Haiku evaluation, S19). A finished month is the natural "last month"; the model copies dates instead of computing them, and an identical comparison is caught and corrected by the routing retry. |

@@ -470,22 +470,60 @@ def _quarter_start(day: date) -> date:
     return date(day.year, 3 * ((day.month - 1) // 3) + 1, 1)
 
 
+def is_month_end(day: date) -> bool:
+    return (day + timedelta(days=1)).day == 1
+
+
+def is_quarter_end(day: date) -> bool:
+    following = day + timedelta(days=1)
+    return following.day == 1 and following.month in (1, 4, 7, 10)
+
+
+def last_month(anchor: date, *, finished_anchor: bool) -> tuple[date, date]:
+    """The anchor's month when it is finished (its last day, anchor="data"), else the month
+    before."""
+    if finished_anchor and is_month_end(anchor):
+        return _month_start(anchor), anchor
+    end = _month_start(anchor) - timedelta(days=1)
+    return _month_start(end), end
+
+
+def last_quarter(anchor: date, *, finished_anchor: bool) -> tuple[date, date]:
+    """The anchor's quarter when it is finished, else the quarter before."""
+    if finished_anchor and is_quarter_end(anchor):
+        return _quarter_start(anchor), anchor
+    end = _quarter_start(anchor) - timedelta(days=1)
+    return _quarter_start(end), end
+
+
 def _period(
-    preset: Preset, n: int | None, anchor: date, first: date, last: date
+    preset: Preset,
+    n: int | None,
+    anchor: date,
+    first: date,
+    last: date,
+    *,
+    finished_anchor: bool = False,
 ) -> tuple[date, date]:
+    """The calendar period of a preset.
+
+    finished_anchor (owner decision 2026-12-16): with anchor="data" the anchor is the latest
+    date in the data, so when it is the last day of its month that month is finished and
+    last_month means it (and last_quarter the anchor's quarter on a quarter's last day).
+    Otherwise, and always with anchor="today" (today is not finished), they mean the previous
+    full month or quarter. No other preset changes.
+    """
     if preset == "full":
         return first, last
     if preset in ("last_7_days", "last_30_days", "last_n_days"):
         days = {"last_7_days": 7, "last_30_days": 30}.get(preset, n or 1)
         return anchor - timedelta(days=days - 1), anchor
     if preset == "last_month":
-        end = _month_start(anchor) - timedelta(days=1)
-        return _month_start(end), end
+        return last_month(anchor, finished_anchor=finished_anchor)
     if preset == "month_to_date":
         return _month_start(anchor), anchor
     if preset == "last_quarter":
-        end = _quarter_start(anchor) - timedelta(days=1)
-        return _quarter_start(end), end
+        return last_quarter(anchor, finished_anchor=finished_anchor)
     return date(anchor.year, 1, 1), anchor  # year_to_date
 
 
@@ -510,7 +548,9 @@ def resolve_date_range(
 
     No range means the full data. With anchor="data" relative presets count back from the
     latest date in the date column; with anchor="today" from today's date in the business
-    time zone (now is for tests; it must be timezone-aware).
+    time zone (now is for tests; it must be timezone-aware). With anchor="data", last_month
+    and last_quarter are the anchor's own month or quarter when the anchor is its last day
+    (see _period).
     """
     zone, warnings = resolve_time_zone(time_zone)
     dates_column = date_column(ctx, column)
@@ -527,7 +567,9 @@ def resolve_date_range(
         assert date_range.start is not None and date_range.end is not None  # noqa: S101 - model
         period_start, period_end = date_range.start, date_range.end
     else:
-        period_start, period_end = _period(preset, date_range.n, anchor_date, first, last)
+        period_start, period_end = _period(
+            preset, date_range.n, anchor_date, first, last, finished_anchor=anchor == "data"
+        )
     start, end = max(period_start, first), min(period_end, last)
     # Empty when no row falls in the period, also when it lies in a gap inside the data.
     empty = start > end or not bool(

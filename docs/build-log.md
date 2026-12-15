@@ -1735,3 +1735,61 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
 - New tech debt from the run, to fix on a separate branch: TD-054 (S19 and S19-FR read
   "last month" as November, the app's preset gives October), TD-055 (E01 gross margin
   answered with sales by category).
+
+## 2026-12-16 - Last month at a month end, comparison periods, margin rule (branch fix/last-month-and-margin)
+- Owner decision (replaces TD-054's plan): with anchor="data" the anchor is the latest date;
+  when it is a month's last day, last_month is that month (last_quarter: that quarter on a
+  quarter's last day); otherwise the previous full one. anchor="today" unchanged; no other
+  preset changes. One place: app/analytics/params.last_month / last_quarter (used by
+  _period, so every tool and /api/analyze).
+- Comparisons: app/analytics/periods.py computes, with the same resolver, date column and
+  anchor setting, the periods no preset covers (month and quarter before this one, with the
+  same day span while it is unfinished and the day limited to the shorter month; the month
+  before last month; last month and last quarter a year earlier; this quarter so far),
+  marked "(no data)" or "(partly outside the data)", and left out without a date column.
+  The orchestrator adds it to the routing context as "periods": 325 characters on the demo,
+  about 109 tokens per question. The prompt says presets come first and the block is only
+  for the other side of a comparison or a period no preset covers; "this month vs last
+  month" is month_to_date against month_before_this_month, never last_month.
+- compare_periods refuses two periods that resolve to the same dates (ParameterError, 422
+  invalid_parameters, message SAME_PERIODS naming the fix). The routing retry sends it
+  back; a second failure gives the "rephrase" clarification. A few rows can make two
+  different presets clip to the same dates: also refused (the NaN and symmetry properties
+  now expect it).
+- Margin (TD-055): routing_system.md says related columns (sales and cost) do not make a
+  derived measure available; such a question is report_unsupported naming the measure and
+  the Enrich step; a question about a listed column (cost) is answered normally and a
+  listed margin or profit column is used. report_unsupported's description and the preset
+  help text were shortened to stay under the 19,000-character tool cap (18,951).
+  PROMPT_VERSION v6 (prompt_versions.json).
+- Answer key (answer-key-verifier): compute_answer_key.py applies the rule with its own
+  pandas checks; S19's period_b is November 2025. Changed: S01 (Nov 2026, 1,131 rows,
+  181,212.17), S13, S19 (181,212.17 against 165,489.81, +9.50%). eval/questions.yaml S19 and
+  S19-FR follow; eval/ask_live.py expects $181,212.17.
+- Evaluation tools, SCORING_VERSION 3: a written date that does not match the result fails
+  as a whole date (version 2 let "Dec 5, 2026" and "Feb 30, 2026" pass for S12 because 5,
+  30 and 2026 appear in the result); new runs record answer_key_sha256; rescore.py refuses
+  a run with another questions file or answer key, and one with no key hash (every run so
+  far, made with an unidentifiable key); compare.py compares only runs on the current
+  questions file, answer key and scoring version and lists the others under "Not
+  comparable" with the reason, with a note that earlier runs used the old rule. Saved
+  results unchanged.
+- Existing tests that meant "October 2026" (grounding, format) now name October explicitly;
+  preset tests on data ending 2024-03-31 now expect March and Q1 2024.
+- API contract: no schema change (openapi.json unchanged). Behaviour: last_month and
+  last_quarter at a period end, and 422 for identical comparison periods.
+- Not proven until the paid run: S19, S19-FR and E01 depend on the model following v6.
+- Code review (/code-review medium): 3 important, 3 nits. Fixed: written dates need a whole
+  month name or abbreviation ("Marketplace 12" was read as Mar 12); a written date repeated
+  from the question is accepted; compare_periods refuses equal calendar periods with
+  SAME_PERIODS and different periods that the data clips to the same days with SAME_DATA
+  (a message that says why); "net amount" dropped from the derived-measure rule (a sales
+  column may already be net); a leap-year previous-month test. Kept: the 7 resolver calls
+  per question (owner: same resolver; TD-056 for a /refactor).
+- Security review (security-reviewer): no high or medium findings; the block carries only
+  ISO dates and fixed marks inside the escaped <dataset> tag; no new failure path; the 422
+  shape unchanged. 3 low: L1 the prompt now says only the app's "periods" block defines
+  periods (dates elsewhere in the data do not); L2 SAME_PERIODS reworded without "dataset
+  context" (it is also the /api/analyze message); L3 date parsing cost (TD-056). Tests
+  added: a hostile date column name, a column with no dates, two unconfirmed date columns,
+  and the /api/analyze 422. PROMPT_VERSION v6 recorded after these prompt changes.

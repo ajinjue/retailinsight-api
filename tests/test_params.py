@@ -357,11 +357,12 @@ def resolve(ctx: DatasetContext, **kwargs: Any) -> Any:
         ("last_7_days", None, date(2024, 3, 25), date(2024, 3, 31), False, False),
         ("last_30_days", None, date(2024, 3, 2), date(2024, 3, 31), False, False),
         ("last_n_days", 3, date(2024, 3, 29), date(2024, 3, 31), False, False),
-        ("last_month", None, date(2024, 2, 1), date(2024, 2, 29), False, False),  # leap year
+        # The anchor (2024-03-31) ends a month and a quarter: both mean the anchor's own.
+        ("last_month", None, date(2024, 3, 1), date(2024, 3, 31), False, False),
         ("month_to_date", None, date(2024, 3, 1), date(2024, 3, 31), False, False),
         ("year_to_date", None, date(2024, 1, 15), date(2024, 3, 31), True, False),
         ("last_n_days", 400, date(2024, 1, 15), date(2024, 3, 31), True, False),
-        ("last_quarter", None, date(2023, 10, 1), date(2023, 12, 31), False, True),
+        ("last_quarter", None, date(2024, 1, 15), date(2024, 3, 31), True, False),
     ],
 )
 def test_presets_resolve_against_the_latest_date(
@@ -385,10 +386,10 @@ def test_last_quarter_after_a_quarter_end_and_month_ends() -> None:
         date(2024, 3, 31),
         False,
     )
-    month = resolve(ctx, range={"preset": "last_month"})
-    assert (month.start, month.end) == (date(2024, 4, 1), date(2024, 4, 30))
-    january = dated(span(date(2023, 12, 1), date(2024, 1, 31)))
-    december = resolve(january, range={"preset": "last_month"})
+    month = resolve(ctx, range={"preset": "last_month"})  # May 31 ends May: May itself
+    assert (month.start, month.end) == (date(2024, 5, 1), date(2024, 5, 31))
+    mid_january = dated(span(date(2023, 12, 1), date(2024, 1, 30)))
+    december = resolve(mid_january, range={"preset": "last_month"})
     assert (december.start, december.end) == (date(2023, 12, 1), date(2023, 12, 31))
 
 
