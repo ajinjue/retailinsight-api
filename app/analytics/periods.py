@@ -15,6 +15,8 @@ arithmetic. They use the same resolver, date column and anchor setting as the to
 - last_month_a_year_earlier: the month last_month resolves to, one year earlier.
 - this_quarter_so_far: the anchor's quarter up to the anchor (no preset covers it).
 - quarter_before_this_quarter: like month_before_this_month, for quarters.
+- A month-end anchor always matches a month end (Nov 30 -> Oct 31 and Aug 31; Feb 28 ->
+  Nov 30), in either anchor mode, so no days are dropped.
 - last_quarter_a_year_earlier: the quarter last_quarter resolves to, one year earlier.
 
 Without a usable date column there is no block (None).
@@ -68,9 +70,14 @@ def _year_earlier(start: date, end: date) -> tuple[date, date]:
 
 def _before(anchor: date, months: int, *, finished: bool) -> tuple[date, date]:
     """The month (months=1) or quarter (3) before the anchor's: whole when the anchor's period
-    is finished, otherwise the same day span (day limited to the shorter month)."""
+    is finished, otherwise the same day span (day limited to the shorter month).
+
+    A month-end anchor matches the month end the given number of months earlier (Nov 30 ->
+    Aug 31, Feb 28 -> Nov 30), in either anchor mode; the same day number would drop days."""
     if finished:
         end = (_month_start(anchor) if months == 1 else _quarter_start(anchor)) - timedelta(days=1)
+    elif is_month_end(anchor):
+        end = _month_end(_back(anchor, months))
     else:
         end = _back(anchor, months)
     start = _month_start(end) if months == 1 else _quarter_start(end)

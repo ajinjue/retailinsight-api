@@ -152,7 +152,7 @@ def test_periods_at_a_month_end() -> None:
     assert p["month_before_last_month"] == (date(2026, 10, 1), date(2026, 10, 31))
     assert p["last_month_a_year_earlier"] == (date(2025, 11, 1), date(2025, 11, 30))
     assert p["this_quarter_so_far"] == (date(2026, 10, 1), date(2026, 11, 30))
-    assert p["quarter_before_this_quarter"] == (date(2026, 7, 1), date(2026, 8, 30))
+    assert p["quarter_before_this_quarter"] == (date(2026, 7, 1), date(2026, 8, 31))
     assert p["last_quarter_a_year_earlier"] == (date(2025, 7, 1), date(2025, 9, 30))
 
 
@@ -359,3 +359,43 @@ def test_no_block_when_two_date_columns_are_unconfirmed() -> None:
     with pytest.raises(ParameterError):  # the tools refuse too: which column holds the dates?
         resolve_date_range(DateRange(preset="last_month"), data)
     assert comparison_periods(data) is None
+
+
+# ----- a month-end anchor matches a month end (not the same day number) -----
+
+
+@pytest.mark.parametrize(
+    ("anchor", "expected"),
+    [
+        (date(2026, 11, 30), (date(2026, 7, 1), date(2026, 8, 31))),  # the demo data
+        (date(2026, 2, 28), (date(2025, 10, 1), date(2025, 11, 30))),
+        (date(2024, 2, 29), (date(2023, 10, 1), date(2023, 11, 30))),
+        (date(2026, 3, 30), (date(2025, 10, 1), date(2025, 12, 30))),  # not a month end
+        (date(2026, 5, 31), (date(2026, 1, 1), date(2026, 2, 28))),  # limited to February
+    ],
+)
+def test_quarter_before_this_quarter(anchor: date, expected: tuple[date, date]) -> None:
+    for mode in ("data", "today"):
+        got = calendar_periods(anchor, anchor_mode=mode)["quarter_before_this_quarter"]  # type: ignore[arg-type]
+        assert got == expected, mode
+
+
+@pytest.mark.parametrize(
+    ("anchor", "expected"),
+    [
+        (date(2026, 11, 30), (date(2026, 10, 1), date(2026, 10, 31))),
+        (date(2026, 3, 31), (date(2026, 2, 1), date(2026, 2, 28))),
+        (date(2024, 2, 29), (date(2024, 1, 1), date(2024, 1, 31))),
+        (date(2026, 4, 30), (date(2026, 3, 1), date(2026, 3, 31))),
+        (date(2026, 3, 30), (date(2026, 2, 1), date(2026, 2, 28))),  # not a month end
+        (date(2026, 11, 15), (date(2026, 10, 1), date(2026, 10, 15))),
+    ],
+)
+def test_month_before_this_month_in_both_anchor_modes(
+    anchor: date, expected: tuple[date, date]
+) -> None:
+    """With anchor="today" a month-end day is not a finished month, but the span still ends
+    on the previous month's last day (Nov 30 -> Oct 31, not Oct 30)."""
+    for mode in ("data", "today"):
+        got = calendar_periods(anchor, anchor_mode=mode)["month_before_this_month"]  # type: ignore[arg-type]
+        assert got == expected, mode

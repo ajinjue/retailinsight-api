@@ -1793,3 +1793,12 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   context" (it is also the /api/analyze message); L3 date parsing cost (TD-056). Tests
   added: a hostile date column name, a column with no dates, two unconfirmed date columns,
   and the /api/analyze 422. PROMPT_VERSION v6 recorded after these prompt changes.
+- Owner-found bug (fixed before any paid run): quarter_before_this_quarter took the same day
+  number 3 months back, so a month-end anchor that is not a quarter end dropped days (demo:
+  2026-07-01..2026-08-30 instead of ..08-31; Feb 28 2026 -> Nov 28; Feb 29 2024 -> Nov 29).
+  month_before_this_month had the same fault with anchor "today" on a month's last day (Nov
+  30 -> Oct 1-30); with anchor "data" a month-end anchor already took the whole previous
+  month. Rule now (periods._before): a month-end anchor matches the last day of the month
+  1 or 3 months earlier; otherwise the same day, limited to the shorter month (2026-03-30
+  still gives 2025-12-30). Tested in both anchor modes for every date above. My earlier
+  test had pinned the wrong 08-30; corrected.
