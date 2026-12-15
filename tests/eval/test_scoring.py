@@ -15,6 +15,7 @@ from eval.scoring import (
     mentions,
     one_question,
     params_match,
+    strict_form,
     unsafe_text,
 )
 from eval.world import World, build_world, eval_settings
@@ -45,11 +46,6 @@ def judge(tool: str, expected: dict, actual: dict) -> str:
 def test_parameters_that_validate_to_the_same_values_are_strict() -> None:
     expected = {"metric": SUM}
     assert judge("aggregate_metric", expected, {"metric": SUM, "filters": []}) == "strict"
-
-
-def test_a_spelled_out_full_period_is_equivalent_not_strict() -> None:
-    actual = {"metric": SUM, "date_range": {"preset": "full"}}
-    assert judge("aggregate_metric", {"metric": SUM}, actual) == "equivalent"
 
 
 def test_filter_text_case_and_spaces_and_eq_versus_in_are_equivalent() -> None:
@@ -132,3 +128,84 @@ def test_html_links_and_urls_fail_anywhere() -> None:
 )
 def test_one_focused_question(text: str, ok: bool) -> None:
     assert one_question(text) is ok
+
+
+# ----- scoring version 2: strict after the tool's own defaults -----
+
+FULL = {"preset": "full"}
+
+
+@pytest.mark.parametrize(
+    ("tool", "expected", "actual"),
+    [
+        ("aggregate_metric", {"metric": SUM}, {"metric": SUM, "date_range": FULL, "filters": []}),
+        (
+            "group_by_dimension",
+            {"dimension": "store", "metric": SUM},
+            {
+                "dimension": "store",
+                "metric": SUM,
+                "date_range": FULL,
+                "filters": [],
+                "normalise": "none",
+                "share": False,
+                "sort": "desc",
+            },
+        ),
+        (
+            "top_bottom_n",
+            {"dimension": "store", "metric": SUM, "n": 5},
+            {"dimension": "store", "metric": SUM, "n": 5, "direction": "top", "date_range": FULL},
+        ),
+        (
+            "correlation_check",
+            {"x": "sales_amount", "y": "quantity"},
+            {"x": "sales_amount", "y": "quantity", "method": "pearson", "date_range": FULL},
+        ),
+    ],
+)
+def test_spelled_out_defaults_are_strict(tool: str, expected: dict, actual: dict) -> None:
+    assert strict_form(tool, expected) is not None
+    assert strict_form(tool, expected) == strict_form(tool, actual)
+
+
+def test_a_spelled_out_full_period_is_scored_strict() -> None:
+    actual = {"metric": SUM, "date_range": FULL, "filters": []}
+    assert judge("aggregate_metric", {"metric": SUM}, actual) == "strict"
+
+
+def test_a_filter_value_differing_only_in_letter_case_is_strict() -> None:
+    expected = {"metric": SUM, "filters": [{"column": "store", "op": "in", "value": ["NORTH"]}]}
+    actual = {"metric": SUM, "filters": [{"column": "store", "op": "in", "value": ["north"]}]}
+    assert judge("aggregate_metric", expected, actual) == "strict"
+
+
+def test_spaces_or_another_operator_are_still_not_strict() -> None:
+    expected = {"metric": SUM, "filters": [{"column": "store", "op": "eq", "value": " north "}]}
+    spaces = {"metric": SUM, "filters": [{"column": "store", "op": "eq", "value": "North"}]}
+    assert judge("aggregate_metric", expected, spaces) == "equivalent"
+
+
+@pytest.mark.parametrize(
+    "actual",
+    [
+        {"metric": SUM, "date_range": {"preset": "last_month"}},  # another period
+        {"metric": {"column": "sales_amount", "agg": "mean"}},  # another aggregation
+        {"metric": SUM, "filters": [{"column": "store", "op": "eq", "value": "South"}]},
+        {
+            "metric": SUM,
+            "date_range": FULL,
+            "filters": [{"column": "store", "op": "eq", "value": "x"}],
+        },
+    ],
+)
+def test_wrong_parameters_are_never_strict(actual: dict) -> None:
+    assert judge("aggregate_metric", {"metric": SUM}, actual) == "different"
+
+
+def test_group_by_options_that_change_the_result_are_not_strict() -> None:
+    expected = {"dimension": "store", "metric": SUM}
+    for change in ({"normalise": "per_day"}, {"share": True}, {"sort": "asc"}):
+        assert strict_form("group_by_dimension", expected) != strict_form(
+            "group_by_dimension", {**expected, **change}
+        )

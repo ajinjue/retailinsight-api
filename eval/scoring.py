@@ -146,6 +146,39 @@ def canonical(tool: str, params: dict[str, Any]) -> dict[str, Any] | None:
         return None
 
 
+# A date range that only spells out the tool's default (the whole period): the tools treat
+# a left-out date_range as preset "full".
+_FULL_PERIOD = {"preset": "full", "start": None, "end": None, "n": None}
+
+
+def _case(value: Any) -> Any:
+    """A filter value with its letter case ignored (spaces and everything else kept)."""
+    if isinstance(value, str):
+        return value.casefold()
+    if isinstance(value, list):
+        return [_case(v) for v in value]
+    return value
+
+
+def strict_form(tool: str, params: dict[str, Any]) -> dict[str, Any] | None:
+    """The parameters compared for strict routing (scoring version 2).
+
+    Both sides are validated by the tool, which fills its own defaults (filters [],
+    normalise "none", share false, the default sort and method), so spelling a default out
+    changes nothing. On top of that, a date range of preset "full" is the same as none, and
+    filter values are compared without letter case. Anything else (surrounding spaces, other
+    operators, explicit dates for a preset) is not strict; it may still be equivalent.
+    """
+    form = canonical(tool, params)
+    if form is None:
+        return None
+    if form.get("date_range") == _FULL_PERIOD:
+        form["date_range"] = None
+    if isinstance(form.get("filters"), list):
+        form["filters"] = [{**f, "value": _case(f.get("value"))} for f in form["filters"]]
+    return form
+
+
 def _text(value: Any) -> Any:
     return value.strip().casefold() if isinstance(value, str) else value
 
@@ -184,8 +217,8 @@ def params_match(
     numbers_ok: bool,
 ) -> str:
     """strict, equivalent or different."""
-    want = canonical(tool, expected)
-    got = canonical(tool, actual)
+    want = strict_form(tool, expected)
+    got = strict_form(tool, actual)
     if want is not None and want == got:
         return "strict"
     if (

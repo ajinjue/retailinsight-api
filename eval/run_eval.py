@@ -51,7 +51,7 @@ from eval import costs  # noqa: E402
 from eval.evaluate import crashed_record, run_item, skipped_record  # noqa: E402
 from eval.injection_data import DEMO_CSV, injected_profile, injection_csv  # noqa: E402
 from eval.items import Item, ItemError, answer_key, questions_hash, read_items, select  # noqa: E402
-from eval.report import markdown, summarize  # noqa: E402
+from eval.report import SCORING_VERSION, markdown, summarize  # noqa: E402
 from eval.scripted import responder  # noqa: E402
 from eval.world import Probe, ScriptedTransport, World, build_world, claude_client, eval_settings  # noqa: E402
 
@@ -293,6 +293,7 @@ def new_meta(args: argparse.Namespace, settings: Any, items: Sequence[Item]) -> 
         "complete": False,
         "synthetic": False,
         "stop_reason": None,
+        "scoring_version": SCORING_VERSION,
     }
 
 

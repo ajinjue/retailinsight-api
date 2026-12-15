@@ -37,6 +37,7 @@ MODULES = {
     "items.py",
     "numbers_check.py",
     "report.py",
+    "rescore.py",
     "scoring.py",
     "scripted.py",
     "world.py",

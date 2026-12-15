@@ -115,3 +115,92 @@ def test_values_follow_the_locale() -> None:
     assert value("1,234.50", "en-CA") == value("1 234,50", "fr-CA")
     assert value("1 234,50", "en-CA") is None
     assert value("1.234", "fr-CA") is None
+
+
+# ----- scoring version 2: groups not shown, days inside matching dates -----
+
+
+def top5(groups: str = "120") -> dict[str, Any]:
+    rows = [[str(i), f"P{i}", f"${i},000.00", "1"] for i in range(1, 6)]
+    return {
+        "tool_name": "top_bottom_n",
+        "row_count_used": 19883,
+        "data": {},
+        "display": {
+            "locale": "en-CA",
+            "values": {"groups": groups},
+            "table": {"columns": ["rank", "key", "value", "rows"], "rows": rows},
+        },
+    }
+
+
+def test_the_groups_not_shown_are_accepted() -> None:
+    assert check_numbers(["The other 115 products are not shown."], top5()).grounded
+
+
+@pytest.mark.parametrize("wrong", ["116", "114", "125"])
+def test_a_wrong_count_of_groups_not_shown_still_fails(wrong: str) -> None:
+    report = check_numbers([f"The other {wrong} products are not shown."], top5())
+    assert report.ungrounded == [wrong]
+
+
+def test_the_groups_not_shown_in_fr_ca() -> None:
+    fr = top5("1\u00a0200")
+    fr["display"]["locale"] = "fr-CA"
+    assert check_numbers(["Les 1\u00a0195 autres produits."], fr).grounded
+    assert not check_numbers(["Les 1\u00a0196 autres produits."], fr).grounded
+
+
+def weekly() -> dict[str, Any]:
+    """A weekly series over Q3 2026, anchored on Nov 30, 2026."""
+    return {
+        "tool_name": "time_series_summary",
+        "row_count_used": 3385,
+        "anchor_date": "2026-11-30",
+        "date_range": {"start": "2026-07-01", "end": "2026-09-30", "anchor_date": "2026-11-30"},
+        "data": {"rows": [{"period_start": "2026-07-20", "value": 1.0}]},
+        "display": {
+            "locale": "en-CA",
+            "values": {"summary.mean": "$37,527.25"},
+            "date_range": "Jul 1\u2013Sep 30, 2026",
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The week of Jul 1\u20135, 2026 is a partial period.",
+        "The week of Sep 28\u201330, 2026 is a partial period.",
+        "Based on the anchor date Nov 30, 2026.",
+        "The Aug 10 week was high.",
+        "From Jul 1 to Sep 30, 2026, the mean was $37,527.25.",
+    ],
+)
+def test_day_numbers_inside_matching_dates_are_accepted(text: str) -> None:
+    assert check_numbers([text], weekly()).grounded
+
+
+@pytest.mark.parametrize(
+    ("text", "bad"),
+    [
+        ("The week of Dec 7\u201312, 2026 was quiet.", "12"),  # outside the period
+        ("The week of Jul 1\u20135, 2027 is partial.", "2027"),  # another year
+        ("Sales on Feb 29, 2026 were high.", "29"),  # no such day, and outside
+        ("The week of Oct 6, 2026 was quiet.", "6"),  # after the period, not the anchor
+    ],
+)
+def test_wrong_dates_still_fail(text: str, bad: str) -> None:
+    report = check_numbers([text], weekly())
+    assert not report.grounded and bad in report.ungrounded
+
+
+def test_french_dates_inside_the_period() -> None:
+    fr = weekly()
+    fr["display"]["locale"] = "fr-CA"
+    fr["display"]["values"] = {"summary.mean": "37\u00a0527,25\u00a0$"}
+    fr["display"]["date_range"] = "1 juill. \u2013 30 sept. 2026"
+    assert check_numbers(["La semaine du 1\u20135 juill. 2026 est partielle."], fr).grounded
+    assert check_numbers(["Date d'ancrage : 30 nov. 2026."], fr).grounded
+    late = check_numbers(["La semaine du 7\u201312 d\u00e9c. 2026 est calme."], fr)
+    assert not late.grounded and "12" in late.ungrounded
