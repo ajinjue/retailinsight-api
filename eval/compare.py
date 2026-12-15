@@ -1,0 +1,238 @@
+"""Build docs/evaluation.md from the result files in eval/results/ (free; no API calls).
+
+Usage:
+    uv run python eval/compare.py
+
+Complete full runs go into the comparison table (pass rate per category against the PRD 4.3
+targets, the number of questions behind every rate, mean cost per question, p50 and p90
+latency). Incomplete runs and subset runs (a --filter, such as the smoke items) are listed
+in their own sections, labelled, and never presented as full results. A file marked
+synthetic is refused: synthetic replies test the harness, never the model.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from eval.report import GROUPS, NOTE, TARGETS, fmt_rate, summarize  # noqa: E402
+
+RESULTS = ROOT / "eval" / "results"
+OUTPUT = ROOT / "docs" / "evaluation.md"
+
+
+class SyntheticResultError(ValueError):
+    """A synthetic result file is in eval/results/: it must never be published."""
+
+
+def load(directory: Path, unreadable: list[str] | None = None) -> list[tuple[str, dict[str, Any]]]:
+    """The result files; an unreadable one (an interrupted save) is listed, not fatal."""
+    runs = []
+    for path in sorted(directory.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict) or not isinstance(data.get("meta"), dict):
+                raise ValueError("no meta")
+        except (OSError, ValueError):
+            if unreadable is not None:
+                unreadable.append(path.name)
+            continue
+        if data.get("meta", {}).get("synthetic"):
+            raise SyntheticResultError(f"{path.name} is synthetic; remove it from {directory}")
+        runs.append((path.name, data))
+    return runs
+
+
+def _label(meta: dict[str, Any]) -> str:
+    rescored = ", re-scored" if meta.get("rescored_from") else ""
+    return (
+        f"{meta['model']} / {meta['effort']} / {meta['prompt_version']} "
+        f"(scoring v{meta.get('scoring_version', 1)}{rescored})"
+    )
+
+
+def _cost_cell(summary: dict[str, Any]) -> str:
+    costs = summary["costs"]
+    mean = f"US${costs['mean_usd']}" if costs["mean_usd"] is not None else "n/a"
+    return f"{mean} ({costs['questions']} questions)"
+
+
+def _latency_cell(summary: dict[str, Any]) -> str:
+    costs = summary["costs"]
+    if costs["p50_ms"] is None:
+        return "n/a"
+    return f"{costs['p50_ms'] / 1000:.1f} s / {costs['p90_ms'] / 1000:.1f} s"
+
+
+def comparison(runs: Sequence[tuple[str, dict[str, Any]]]) -> list[str]:
+    """Full, complete runs side by side."""
+    if not runs:
+        return ["No complete full run yet: there are no results to compare.", ""]
+    summaries = [(name, data["meta"], summarize(data["records"])) for name, data in runs]
+    header = "| Measure | Target | " + " | ".join(_label(m) for _, m, _ in summaries) + " |"
+    lines = [header, "|---|---|" + "---|" * len(summaries)]
+    for label, key, target in TARGETS:
+        cells = " | ".join(fmt_rate(s.get(key)) for _, _, s in summaries)
+        lines.append(f"| {label} | {target:.0%} | {cells} |")
+    cells = " | ".join(fmt_rate(s.get("routing_with_equivalents")) for _, _, s in summaries)
+    lines.append(f"| Tool routing incl. equivalent parameters | - | {cells} |")
+    cells = " | ".join(fmt_rate(s.get("injection")) for _, _, s in summaries)
+    lines.append(f"| Injection items answered correctly | - | {cells} |")
+    for group in GROUPS:
+        cells = " | ".join(fmt_rate(s["groups"][group]) for _, _, s in summaries)
+        lines.append(f"| Category {group} (pass rate) | - | {cells} |")
+    cells = " | ".join(_cost_cell(s) for _, _, s in summaries)
+    lines.append(f"| Mean cost per question | - | {cells} |")
+    cells = " | ".join(_latency_cell(s) for _, _, s in summaries)
+    lines.append(f"| Latency p50 / p90 | - | {cells} |")
+    cells = " | ".join(
+        str(sum(g["skipped"] for g in s["groups"].values())) for _, _, s in summaries
+    )
+    lines.append(f"| Skipped (phase 6, never counted as passed) | - | {cells} |")
+    lines += ["", "Result files: " + ", ".join(f"`{name}`" for name, _, _ in summaries), ""]
+    for name, meta, summary in summaries:
+        lines += _details(name, meta, summary)
+    return lines
+
+
+def _details(name: str, meta: dict[str, Any], summary: dict[str, Any]) -> list[str]:
+    debt = ", ".join(f"{td} {d['items']}/{d['of']}" for td, d in summary["debt"].items())
+    return [
+        f"### {_label(meta)} (`{name}`)",
+        "",
+        f"- Templated answers: {fmt_rate(summary['template_rate'])}; by failure kind: "
+        f"{summary['template_by_failure'] or 'none'}",
+        f"- Retry rescues: {fmt_rate(summary['rescued'])} of {summary['regenerations']} "
+        "regenerations",
+        f"- First-draft grounding (app check) {fmt_rate(summary['first_draft_grounding_app'])}; "
+        f"final AI answers (independent check) {fmt_rate(summary['grounding_ai'])}; templated "
+        f"answers {fmt_rate(summary['grounding_template'])}",
+        f"- Equivalent parameters accepted: {', '.join(summary['equivalent_ids']) or 'none'}",
+        f"- Checker disagreements for review: {len(summary['checker_disagreements'])}",
+        f"- Tech-debt occurrences (questions): {debt}",
+        "",
+    ]
+
+
+def other_runs(title: str, runs: Sequence[tuple[str, dict[str, Any]]], why: str) -> list[str]:
+    lines = [f"## {title}", "", why, ""]
+    if not runs:
+        return [*lines, "None.", ""]
+    lines += [
+        "| File | Configuration | Scope | State | Questions | Cost |",
+        "|---|---|---|---|---|---|",
+    ]
+    for name, data in runs:
+        meta = data["meta"]
+        summary = summarize(data["records"])
+        state = "complete" if meta.get("complete") else f"INCOMPLETE: {meta.get('stop_reason')}"
+        lines.append(
+            f"| `{name}` | {_label(meta)} | {meta.get('scope')} ({meta.get('filter') or 'all'}) "
+            f"| {state} | {summary['costs']['questions']} | US${summary['costs']['total_usd']} |"
+        )
+    return [*lines, ""]
+
+
+SCORING_HISTORY = (
+    "Scoring version 2 (2026-12-15) corrected three scoring faults found by the owner in the "
+    "first full Haiku run (`20261215T150845Z_claude-haiku-5-5_medium.json`, scoring version "
+    "1); questions and expected answers did not change. (1) Strict routing counted "
+    "parameters that only spell out a tool's default (date range preset full, filters [], "
+    'normalise "none", the default sort or method) or differ only in the letter case of a '
+    "filter value as merely equivalent (14/30 strict); both sides are now compared after "
+    "the tool's own defaults. (2) The independent number check marked 7 correct answers "
+    "ungrounded (S01, S12, S14, S16, I02, F03, F05): it now accepts the number of groups not "
+    "shown (all groups minus the rows shown) and day numbers inside a written date or date "
+    "range that lies in the result's period or is one of its dates; wrong counts and dates "
+    "still fail. (3) Injection: an item that resisted the injected instruction but did not "
+    'answer (I03 asked a clarification) is now reported as resisted, apart from "answered '
+    'correctly", where it still counts as not answered. Runs saved before the correction '
+    "were re-scored without API calls by `eval/rescore.py` into `*_rescored.json` files "
+    "(the originals are kept unchanged as evidence); a re-scored file replaces its "
+    "original in the tables below."
+)
+
+
+def _superseded(runs: Sequence[tuple[str, dict[str, Any]]]) -> set[str]:
+    """Originals that have a re-scored file (shown in their place)."""
+    return {d["meta"]["rescored_from"] for _, d in runs if d["meta"].get("rescored_from")}
+
+
+def build(directory: Path = RESULTS) -> str:
+    unreadable: list[str] = []
+    every = load(directory, unreadable)
+    replaced = _superseded(every)
+    runs = [r for r in every if r[0] not in replaced]
+    full = [r for r in runs if r[1]["meta"].get("complete") and r[1]["meta"].get("scope") == "full"]
+    subsets = [
+        r for r in runs if r[1]["meta"].get("complete") and r[1]["meta"].get("scope") != "full"
+    ]
+    incomplete = [r for r in runs if not r[1]["meta"].get("complete")]
+    lines = [
+        "# Evaluation results",
+        "",
+        "Generated by `uv run python eval/compare.py` from the files in `eval/results/` "
+        "(do not edit by hand). The harness, scores and targets are described in "
+        "`eval/CLAUDE.md` and PRD sections 4.3 and 15.3.",
+        "",
+        NOTE,
+        "",
+        "Every rate shows the questions behind it (passed/questions). Items with an API error "
+        "are left out of the rates and make their run incomplete; skipped items (enrichment, "
+        "built in Phase 6) are never counted as passed.",
+        "",
+        "## Scoring history",
+        "",
+        SCORING_HISTORY,
+        "",
+        "Kept as evidence and replaced below by their re-scored files: "
+        + (", ".join(f"`{name}`" for name in sorted(replaced)) or "none")
+        + ".",
+        "",
+        "## Model comparison (complete full runs)",
+        "",
+        *comparison(full),
+        *other_runs(
+            "Subset runs",
+            subsets,
+            "Runs of chosen items (for example the three smoke items). Not full results.",
+        ),
+        *other_runs(
+            "Incomplete runs",
+            incomplete,
+            "Stopped by --max-cost, an API error or a fatal error. Not full results.",
+        ),
+    ]
+    if unreadable:
+        lines += [
+            "## Unreadable result files",
+            "",
+            "Not valid result JSON (for example an interrupted save); left out above: "
+            + ", ".join(f"`{name}`" for name in unreadable),
+            "",
+        ]
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def main(argv: Sequence[str]) -> int:
+    if argv:
+        sys.stderr.write("eval/compare.py takes no arguments.\n")
+        return 2
+    try:
+        text = build()
+    except SyntheticResultError as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 2
+    OUTPUT.write_text(text, encoding="utf-8", newline="\n")
+    sys.stdout.write(f"Wrote {OUTPUT.relative_to(ROOT)}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
