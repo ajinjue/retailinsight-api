@@ -1,6 +1,6 @@
 """An independent, deliberately simple check of the numbers in an answer.
 
-It never imports app/ai/grounding.py, so it can disagree with the app's grounding check, and
+It never imports app/ai/grounding/, so it can disagree with the app's grounding check, and
 every disagreement is listed for the owner's review. It reads the display strings of the
 presented result (what users see in the KPI card, table and chart) and:
 
