@@ -63,7 +63,7 @@ def test_the_periods_block_reaches_the_model(world: Any) -> None:
     w.ask("Total sales")
     context = routing_context_of(w)
     assert '"periods"' in context
-    assert '"month_before_this_month":"2026-10-01..2026-10-31"' in context.replace(" ", "")
+    assert '"previous_month_same_days":"2026-10-01..2026-10-31"' in context.replace(" ", "")
     assert '"last_month_a_year_earlier":"2025-11-01..2025-11-30"' in context.replace(" ", "")
 
 
@@ -145,3 +145,16 @@ def test_the_block_carries_only_dates_even_with_a_hostile_column_name(world: Any
     )
     assert block and all(pattern.match(value) for value in block.values())
     assert "2019" not in json.dumps(block)
+
+
+def test_the_v7_prompt_states_the_follow_up_and_one_question_rules() -> None:
+    prompt = load_prompt("routing_system.md")
+    assert "periods.quarter_before_last_quarter" in prompt
+    assert "the period of the earlier answer" in prompt
+    assert "The *_same_days periods cover only the same days" in prompt
+    assert "one question mark; never join two questions" in prompt
+    from app.ai.control_tools import ASK_DESCRIPTION
+
+    assert "never two questions in one" in ASK_DESCRIPTION
+    for question in ("And the quarter before?", "Compare them", "How did we do last period"):
+        assert question.casefold() not in prompt.casefold()  # no evaluation questions

@@ -1802,3 +1802,32 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   1 or 3 months earlier; otherwise the same day, limited to the shorter month (2026-03-30
   still gives 2025-12-30). Tested in both anchor modes for every date above. My earlier
   test had pinned the wrong 08-30; corrected.
+
+## 2026-12-16 - v6 evaluation, Haiku as default, prompt v7 (branch fix/last-month-and-margin)
+- Owner's paid runs on v6, committed unchanged: Haiku 20261215T223541Z (US$0.038), Opus
+  20261216T060032Z (US$1.19), subset 20261215T222154Z. Both failed 6 of 57 scored items.
+  Haiku: A03, A07 (two questions in one clarification), F01, I03, S29, U05. Opus: F01, U05,
+  S04 and S14 (count_distinct of the transaction id, TD-059), S07, S23. S01, S19, S19-FR
+  and E01 passed on both: the last-month rule and the margin rule work in the paid run.
+- Owner decision D46: claude-haiku-5-5 at medium effort is the default (app/config.py,
+  .env.example, eval/run_eval.py's default). Evidence: the same pass count; Haiku about 31
+  times cheaper per question (US$0.000633 against US$0.019779); faster (p50 3.7 s against
+  6.0 s, p90 7.3 s against 9.2 s). Opus was better at clarifications (8/8 against 6/8) and
+  never used the templated answer (0/42 against 3/41). claude-opus-5-5 stays available
+  through ANTHROPIC_MODEL. Tests that are about Opus behaviour (the server-side fallback)
+  now name Opus explicitly.
+- F01 regression (v5 passed, v6 asked to confirm on both models): the block's
+  "quarter_before_this_quarter" was a same-day span (Jul 1-Aug 31) that the models read as
+  "the quarter before". Renamed so each name says what it covers: previous_month_same_days,
+  previous_quarter_same_days (spans), plus whole periods month_before_last_month and the
+  new quarter_before_last_quarter (Apr 1-Jun 30 on the demo). The prompt says a follow-up's
+  "the month before" or "the quarter before" is the whole one before the earlier answer's
+  period, and that *_same_days periods are not whole periods.
+- Clarifications (A03, A07): the prompt and ask_clarification's description say one
+  question about the single most important choice, one sentence, one question mark, never
+  two questions joined; the other choices go into the options. No evaluation question is in
+  the prompt (tested). Tool definitions 18,982 characters (cap 19,000).
+- PROMPT_VERSION v7. Remaining findings for later: TD-057 (U05: clarification instead of
+  a decline for a date after the data), TD-058 (number words "zero", "two" rejected by
+  grounding: Haiku's templated answers), TD-051 updated with the Opus span evidence (12 of
+  60 questions), TD-059 (count_distinct of a unique id scored as different).

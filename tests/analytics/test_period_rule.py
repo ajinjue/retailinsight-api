@@ -148,20 +148,20 @@ def spans(anchor: date) -> dict[str, tuple[date, date]]:
 
 def test_periods_at_a_month_end() -> None:
     p = spans(date(2026, 11, 30))
-    assert p["month_before_this_month"] == (date(2026, 10, 1), date(2026, 10, 31))
+    assert p["previous_month_same_days"] == (date(2026, 10, 1), date(2026, 10, 31))
     assert p["month_before_last_month"] == (date(2026, 10, 1), date(2026, 10, 31))
     assert p["last_month_a_year_earlier"] == (date(2025, 11, 1), date(2025, 11, 30))
     assert p["this_quarter_so_far"] == (date(2026, 10, 1), date(2026, 11, 30))
-    assert p["quarter_before_this_quarter"] == (date(2026, 7, 1), date(2026, 8, 31))
+    assert p["previous_quarter_same_days"] == (date(2026, 7, 1), date(2026, 8, 31))
     assert p["last_quarter_a_year_earlier"] == (date(2025, 7, 1), date(2025, 9, 30))
 
 
 def test_periods_mid_month_keep_the_same_day_span() -> None:
     p = spans(date(2026, 11, 15))
-    assert p["month_before_this_month"] == (date(2026, 10, 1), date(2026, 10, 15))
+    assert p["previous_month_same_days"] == (date(2026, 10, 1), date(2026, 10, 15))
     assert p["month_before_last_month"] == (date(2026, 9, 1), date(2026, 9, 30))
     assert p["last_month_a_year_earlier"] == (date(2025, 10, 1), date(2025, 10, 31))
-    assert p["quarter_before_this_quarter"] == (date(2026, 7, 1), date(2026, 8, 15))
+    assert p["previous_quarter_same_days"] == (date(2026, 7, 1), date(2026, 8, 15))
 
 
 @pytest.mark.parametrize(
@@ -171,13 +171,13 @@ def test_periods_mid_month_keep_the_same_day_span() -> None:
 def test_mar_30_against_february_is_limited_to_the_shorter_month(
     anchor: date, february_end: date
 ) -> None:
-    before = spans(anchor)["month_before_this_month"]
+    before = spans(anchor)["previous_month_same_days"]
     assert before == (date(anchor.year, 2, 1), february_end)
 
 
 def test_a_quarter_end_compares_whole_quarters() -> None:
     p = spans(date(2026, 9, 30))
-    assert p["quarter_before_this_quarter"] == (date(2026, 4, 1), date(2026, 6, 30))
+    assert p["previous_quarter_same_days"] == (date(2026, 4, 1), date(2026, 6, 30))
     assert p["last_quarter_a_year_earlier"] == (date(2025, 7, 1), date(2025, 9, 30))
 
 
@@ -185,7 +185,7 @@ def test_the_block_marks_periods_outside_the_data() -> None:
     ctx = dated(date(2026, 10, 10), date(2026, 11, 30))  # data starts mid-October
     block = comparison_periods(ctx)
     assert block is not None
-    assert block["month_before_this_month"] == "2026-10-01..2026-10-31 (partly outside the data)"
+    assert block["previous_month_same_days"] == "2026-10-01..2026-10-31 (partly outside the data)"
     assert block["last_month_a_year_earlier"] == "2025-11-01..2025-11-30 (no data)"
     assert block["this_quarter_so_far"].endswith("(partly outside the data)")
 
@@ -195,7 +195,7 @@ def test_the_block_uses_the_tools_anchor_setting() -> None:
     now = datetime(2026, 11, 15, 15, tzinfo=UTC)
     block = comparison_periods(ctx, anchor="today", now=now)
     assert block is not None
-    assert block["month_before_this_month"] == "2026-10-01..2026-10-15"
+    assert block["previous_month_same_days"] == "2026-10-01..2026-10-15"
 
 
 def test_no_block_without_a_usable_date_column() -> None:
@@ -249,7 +249,7 @@ def test_this_month_against_last_month(
     last: date, this_month: tuple[date, date], month_before: tuple[date, date]
 ) -> None:
     ctx = dated(date(2025, 1, 1), last)
-    start, end = calendar_periods(last, anchor_mode="data")["month_before_this_month"]
+    start, end = calendar_periods(last, anchor_mode="data")["previous_month_same_days"]
     result = compare(
         ctx, {"preset": "month_to_date"}, {"start": start.isoformat(), "end": end.isoformat()}
     )
@@ -374,9 +374,9 @@ def test_no_block_when_two_date_columns_are_unconfirmed() -> None:
         (date(2026, 5, 31), (date(2026, 1, 1), date(2026, 2, 28))),  # limited to February
     ],
 )
-def test_quarter_before_this_quarter(anchor: date, expected: tuple[date, date]) -> None:
+def test_previous_quarter_same_days(anchor: date, expected: tuple[date, date]) -> None:
     for mode in ("data", "today"):
-        got = calendar_periods(anchor, anchor_mode=mode)["quarter_before_this_quarter"]  # type: ignore[arg-type]
+        got = calendar_periods(anchor, anchor_mode=mode)["previous_quarter_same_days"]  # type: ignore[arg-type]
         assert got == expected, mode
 
 
@@ -391,11 +391,47 @@ def test_quarter_before_this_quarter(anchor: date, expected: tuple[date, date]) 
         (date(2026, 11, 15), (date(2026, 10, 1), date(2026, 10, 15))),
     ],
 )
-def test_month_before_this_month_in_both_anchor_modes(
+def test_previous_month_same_days_in_both_anchor_modes(
     anchor: date, expected: tuple[date, date]
 ) -> None:
     """With anchor="today" a month-end day is not a finished month, but the span still ends
     on the previous month's last day (Nov 30 -> Oct 31, not Oct 30)."""
     for mode in ("data", "today"):
-        got = calendar_periods(anchor, anchor_mode=mode)["month_before_this_month"]  # type: ignore[arg-type]
+        got = calendar_periods(anchor, anchor_mode=mode)["previous_month_same_days"]  # type: ignore[arg-type]
         assert got == expected, mode
+
+
+# ----- names that say what each period covers (after the v6 runs: F01) -----
+
+
+@pytest.mark.parametrize(
+    ("anchor", "expected"),
+    [
+        (date(2026, 11, 30), (date(2026, 4, 1), date(2026, 6, 30))),  # demo: F01's answer
+        (date(2026, 9, 30), (date(2026, 4, 1), date(2026, 6, 30))),  # quarter end: Q3 -> Q2
+        (date(2026, 2, 15), (date(2025, 7, 1), date(2025, 9, 30))),  # across the year
+    ],
+)
+def test_quarter_before_last_quarter_is_a_whole_quarter(
+    anchor: date, expected: tuple[date, date]
+) -> None:
+    assert spans(anchor)["quarter_before_last_quarter"] == expected
+
+
+def test_same_day_periods_are_named_as_such_and_whole_periods_are_whole() -> None:
+    p = spans(date(2026, 11, 30))
+    assert set(p) == {
+        "previous_month_same_days",
+        "previous_quarter_same_days",
+        "this_quarter_so_far",
+        "month_before_last_month",
+        "quarter_before_last_quarter",
+        "last_month_a_year_earlier",
+        "last_quarter_a_year_earlier",
+    }
+    # The same-day quarter span is not a whole quarter on the demo (Jul 1-Aug 31) ...
+    assert p["previous_quarter_same_days"] == (date(2026, 7, 1), date(2026, 8, 31))
+    # ... while every "whole" period starts on a month's first day and ends on its last.
+    for name in ("month_before_last_month", "quarter_before_last_quarter"):
+        start, end = p[name]
+        assert start.day == 1 and (end + timedelta(days=1)).day == 1, name

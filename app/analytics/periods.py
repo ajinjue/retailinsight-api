@@ -6,18 +6,21 @@ quarter so far. The app computes them, so the model copies dates instead of doin
 arithmetic. They use the same resolver, date column and anchor setting as the tools
 (resolve_date_range), and each is marked when it lies fully or partly outside the data.
 
-- month_before_this_month: the month before the anchor's month. While that month is
-  unfinished it covers the same day span, with the day limited to the shorter month
-  (Mar 1-30 gives Feb 1-28, or 29 in a leap year). "This month vs last month" is
-  month_to_date against this period, never last_month (at a month end last_month IS this
-  month).
-- month_before_last_month: the full month before the month last_month resolves to.
-- last_month_a_year_earlier: the month last_month resolves to, one year earlier.
+Each name says what the period covers (renamed after the first v6 runs, where the model
+read "quarter_before_this_quarter", a same-day span, as a whole quarter: F01):
+- previous_month_same_days: the month before the anchor's month, over the same days as
+  month_to_date (the whole month when the anchor's month is finished; otherwise the same
+  day span, the day limited to the shorter month: Mar 1-30 gives Feb 1-28, or 29 in a leap
+  year). "This month vs last month" is month_to_date against this period, never last_month
+  (at a month end last_month IS this month).
+- previous_quarter_same_days: the same, for this_quarter_so_far against the quarter before.
 - this_quarter_so_far: the anchor's quarter up to the anchor (no preset covers it).
-- quarter_before_this_quarter: like month_before_this_month, for quarters.
-- A month-end anchor always matches a month end (Nov 30 -> Oct 31 and Aug 31; Feb 28 ->
-  Nov 30), in either anchor mode, so no days are dropped.
-- last_quarter_a_year_earlier: the quarter last_quarter resolves to, one year earlier.
+- month_before_last_month: the whole month before the month last_month resolves to.
+- quarter_before_last_quarter: the whole quarter before the quarter last_quarter resolves to.
+- last_month_a_year_earlier / last_quarter_a_year_earlier: the month or quarter that
+  last_month or last_quarter resolves to, one year earlier.
+A month-end anchor always matches a month end (Nov 30 -> Oct 31 and Aug 31; Feb 28 ->
+Nov 30), in either anchor mode, so no days are dropped.
 
 Without a usable date column there is no block (None).
 """
@@ -92,12 +95,14 @@ def calendar_periods(anchor: date, *, anchor_mode: AnchorMode) -> dict[str, tupl
     lm_start, lm_end = last_month(anchor, finished_anchor=data)
     lq_start, lq_end = last_quarter(anchor, finished_anchor=data)
     before_lm_end = lm_start - timedelta(days=1)
+    before_lq_end = lq_start - timedelta(days=1)
     return {
-        "month_before_this_month": _before(anchor, 1, finished=month_finished),
-        "month_before_last_month": (_month_start(before_lm_end), before_lm_end),
-        "last_month_a_year_earlier": _year_earlier(lm_start, lm_end),
+        "previous_month_same_days": _before(anchor, 1, finished=month_finished),
+        "previous_quarter_same_days": _before(anchor, 3, finished=quarter_finished),
         "this_quarter_so_far": (_quarter_start(anchor), anchor),
-        "quarter_before_this_quarter": _before(anchor, 3, finished=quarter_finished),
+        "month_before_last_month": (_month_start(before_lm_end), before_lm_end),
+        "quarter_before_last_quarter": (_quarter_start(before_lq_end), before_lq_end),
+        "last_month_a_year_earlier": _year_earlier(lm_start, lm_end),
         "last_quarter_a_year_earlier": _year_earlier(lq_start, lq_end),
     }
 

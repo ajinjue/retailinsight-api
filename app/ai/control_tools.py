@@ -16,9 +16,9 @@ MAX_OPTIONS = 4
 MAX_MISSING_FIELDS = 5
 
 ASK_DESCRIPTION = (
-    "Ask the user one focused question when the request is ambiguous (for example which "
-    "column means sales, or which period). Nothing is computed. Give up to 4 short options "
-    "the user can pick, or an empty list."
+    "Ask one focused question about the single most important unclear choice (for example "
+    "which column means sales, or which period); never two questions in one. Nothing is "
+    "computed. Up to 4 short options the user can pick, or an empty list."
 )
 UNSUPPORTED_DESCRIPTION = (
     "Decline a request no analytical tool can answer with this dataset (missing columns, a "

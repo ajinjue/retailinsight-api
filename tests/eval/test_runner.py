@@ -198,8 +198,11 @@ def test_the_dry_run_counts_items_and_calls_nothing(capsys: pytest.CaptureFixtur
     out = capsys.readouterr().out
     assert "57 scored, 3 French variants (formatting), 4 skipped (phase 6)" in out
     assert "60 paid questions" in out
-    assert "WARNING: this run could pass --max-cost US$2.00" in out
-    assert "Owner's command: uv run python eval/run_eval.py --live --model claude-opus-5-5" in out
+    assert "Owner's command: uv run python eval/run_eval.py --live --model claude-haiku-5-5" in out
+    assert "WARNING" not in out  # a full Haiku run fits US$2.00
+    assert run_eval.main(["--model", "claude-opus-5-5"]) == 0
+    opus = capsys.readouterr().out
+    assert "WARNING: this run could pass --max-cost US$2.00" in opus
 
 
 def test_the_smoke_filter_covers_all_three_behaviours() -> None:

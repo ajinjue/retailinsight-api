@@ -65,7 +65,7 @@ from eval.world import Probe, ScriptedTransport, World, build_world, claude_clie
 
 RESULTS = ROOT / "eval" / "results"
 CASSETTES = ROOT / "tests" / "cassettes"
-DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MODEL = "claude-haiku-5-5"  # the app default (app/config.py)
 DEFAULT_EFFORT = "medium"
 DEFAULT_MAX_COST = Decimal("2.00")
 EFFORTS = ("low", "medium", "high")
