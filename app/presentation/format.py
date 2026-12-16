@@ -446,6 +446,23 @@ class _Formatter:
         return [self.leaf(chart.y, r.get(chart.y)) for r in rows if isinstance(r, Mapping)]
 
 
+def hidden_values(tool_name: str, data: Any) -> frozenset[str]:
+    """Display values never shown to the LLM or in a templated answer (the result keeps
+    them, for "How this was calculated"): outlier_check's lower limit when it is below zero
+    and no checked value is negative, since no value can fall below it (owner, 2026-12-16)."""
+    if tool_name != "outlier_check" or not isinstance(data, Mapping):
+        return frozenset()
+    limits = data.get("bounds")
+    lower: Any = limits.get("lower") if isinstance(limits, Mapping) else None
+    if not _is_number(lower) or lower >= 0:
+        return frozenset()
+    rows = [*(data.get("values") or []), *(data.get("flagged") or [])]
+    checked: list[Any] = [r.get("value") for r in rows if isinstance(r, Mapping)]
+    if any(_is_number(v) and v < 0 for v in checked):
+        return frozenset()
+    return frozenset({"bounds.lower"})
+
+
 def present(
     result: ToolResult,
     locale: BusinessLocale,

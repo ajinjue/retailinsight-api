@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from app.analytics.contract import ToolWarning
-from app.presentation.format import format_count, format_date, format_period
+from app.presentation.format import format_count, format_date, format_period, hidden_values
 from app.presentation.sanitize import is_hidden
 from app.schemas.analysis import PresentedResult
 from app.schemas.datasets import DatasetColumn
@@ -301,7 +301,11 @@ def explanation_payload(result: PresentedResult) -> dict[str, Any]:
         "period": display.date_range,
         "anchor_date": format_date(result.anchor_date, locale) if result.anchor_date else None,
         "rows_used": format_count(result.row_count_used, locale),
-        "values": {k: clean(v, RESULT_TEXT) for k, v in display.values.items()},
+        "values": {
+            k: clean(v, RESULT_TEXT)
+            for k, v in display.values.items()
+            if k not in hidden_values(result.tool_name, result.data)
+        },
         "table": table,
         "warnings": [_warning(w, locale) for w in result.warnings],
     }

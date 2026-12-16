@@ -24,7 +24,13 @@ from app.presentation.answer import (
     StructuredAnswer,
     count_words,
 )
-from app.presentation.format import DASH, format_count, format_date, format_period
+from app.presentation.format import (
+    DASH,
+    format_count,
+    format_date,
+    format_period,
+    hidden_values,
+)
 from app.presentation.sanitize import INPUT_FACTOR, sanitize_text
 from app.schemas.analysis import PresentedResult
 
@@ -61,6 +67,7 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "correlation.detail": "Method: {method}, over {n} rows with both values.",
         "outlier.headline": "{flagged} unusual values found for {metric}.",
         "outlier.detail": "Usual range: {lower} to {upper}.",
+        "outlier.detail_upper": "Usual range: up to {upper}.",
         "focus.yes_one": "Yes, in {period}, {date} was unusually {direction}: {value}.",
         "focus.yes_many": "Yes, {count} values in {period} were unusual.",
         "focus.no": "No, {period} was not unusual.",
@@ -136,6 +143,7 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "correlation.detail": "Méthode : {method}, sur {n} lignes ayant les deux valeurs.",
         "outlier.headline": "{flagged} valeurs inhabituelles trouvées pour {metric}.",
         "outlier.detail": "Plage habituelle : de {lower} à {upper}.",
+        "outlier.detail_upper": "Plage habituelle : jusqu'à {upper}.",
         "focus.yes_one": "Oui, pour la période {period}, les ventes du {date} sont "
         "inhabituellement {direction} : {value}.",
         "focus.yes_one_day": "Oui, les ventes du {period} sont inhabituellement {direction} : "
@@ -295,7 +303,9 @@ def _outlier(w: _Writer) -> tuple[str, list[str]]:
     flagged = w.count(len(data.get("flagged") or []))
     headline = w.t("outlier.headline", flagged=flagged, metric=w.metric())
     details = []
-    if w.v("bounds.lower") != DASH:
+    if "bounds.lower" in hidden_values(w.result.tool_name, data):
+        details.append(w.t("outlier.detail_upper", upper=w.v("bounds.upper")))
+    elif w.v("bounds.lower") != DASH:
         details.append(w.t("outlier.detail", lower=w.v("bounds.lower"), upper=w.v("bounds.upper")))
     return headline, details
 

@@ -85,7 +85,7 @@ def test_nov_24_to_30_names_the_unusual_day() -> None:
     french = templated_answer(demo_focus("2026-11-24", "2026-11-30", "fr-CA"))
     assert french.headline == (
         "Oui, pour la période 24–30 nov. 2026, les ventes du 27 nov. 2026 sont inhabituellement "
-        "élevées : 13 431,17 $."
+        "élevées : 13\u00a0431,17\u00a0$."
     )
 
 

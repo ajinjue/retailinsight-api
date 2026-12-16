@@ -12,7 +12,7 @@ from typing import Any
 from app.ai.context import LLM_RESULT_ROWS
 from app.ai.grounding.numbers import _display_number, _has, _Number
 from app.ai.grounding.text import _ISO_DATE
-from app.presentation.format import DASH
+from app.presentation.format import DASH, hidden_values
 from app.schemas.analysis import PresentedResult
 
 # A product-style code: 1-4 ASCII letters, an optional - or _, then 2-12 digits ("P1060",
@@ -190,8 +190,10 @@ def _allow_display(allowed: _Allowed, result: PresentedResult) -> None:
     """Display values and table cells, trusted by the raw value they were formatted from."""
     display = result.display
     locale = display.locale
+    hidden = hidden_values(result.tool_name, result.data)  # never shown to the model
     for path, shown in display.values.items():
-        _shown(allowed, _raw_at(result.data, path), shown, locale)
+        if path not in hidden:
+            _shown(allowed, _raw_at(result.data, path), shown, locale)
     if display.table is None:
         return
     rows = _raw_rows(result.data)
