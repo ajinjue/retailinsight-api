@@ -73,13 +73,23 @@ from babel import dates as babel_dates
 from babel import numbers as babel_numbers
 
 from app.ai.context import LLM_RESULT_ROWS, explanation_payload
+from app.ai.grounding.text import (
+    _COMBINING_AFTER,
+    _ISO_DATE,
+    _S,
+    _SIGNS,
+    _SP,
+    _SPACES,
+    _mask,
+    _mask_phrases,
+    _normal,
+)
 from app.presentation.format import DASH, parse_number
 from app.schemas.analysis import PresentedResult
 
-_ISO_DATE = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
-_SIGNS = "+-−"
-_SPACES = "\u00a0\u202f\u2009 "
-_SP = f"[{_SPACES}]"
+__all__ = ["GroundingReport", "Problem", "WORD_CODES", "check_grounding", "loggable_words"]
+
+
 # ISO 4217 codes (Babel's list, current and historic) that are also ordinary English or
 # French words or unit abbreviations ("kgs", "std"): a currency only in capitals ("5 TOP",
 # never "5 top").
@@ -185,7 +195,6 @@ _RANK = re.compile(
 _QUARTER = re.compile(r"(?<!\w)([QT])([1-4])(?:\s+(\d{4}))?(?!\w)")
 _GLUED = re.compile(r"\d[A-Za-zÀ-ɏ]|[A-Za-zÀ-ɏ]\d")
 
-# ----- TD-058: three narrow wordings (owner decision, 2026-12-16) -----
 # A product-style code: 1-4 ASCII letters, an optional - or _, then 2-12 digits ("P1060",
 # "SKU-0042"). It passes only exactly as a shown label or row value (_mask_tokens).
 _CODE = re.compile(r"(?P<prefix>[A-Za-z]{1,4})[-_]?\d{2,12}")
@@ -295,9 +304,6 @@ class _Allowed:
     @property
     def years(self) -> set[int]:
         return {year for year, _ in self.months}
-
-
-# ----- reading numbers -----
 
 
 def _has(text: str, test: Any) -> bool:
@@ -488,9 +494,6 @@ def _token(
         value = -value
     shown = sign + prefix + core + (suffix if kind != "plain" and not prefix else "")
     return _Number(value, kind, bool(sign)), shown
-
-
-# ----- what the result allows -----
 
 
 def _strings(value: Any) -> Iterator[str]:
@@ -781,9 +784,6 @@ def _allowed(result: PresentedResult, payload: Mapping[str, Any]) -> _Allowed:
     return allowed
 
 
-# ----- checking a text -----
-
-
 @cache
 def _month_names() -> dict[str, int]:
     names: dict[str, int] = {}
@@ -817,26 +817,6 @@ def _date_patterns() -> tuple[re.Pattern[str], ...]:
         # "October 2026", "oct. 2026"
         re.compile(rf"(?<!\w){month}{sp}{year}(?!\d)", flags),
     )
-
-
-def _mask(text: str, start: int, end: int) -> str:
-    return text[:start] + " " * (end - start) + text[end:]
-
-
-def _mask_phrases(text: str, phrases: Iterable[str]) -> str:
-    folded = text.casefold()
-    for phrase in sorted(set(phrases), key=len, reverse=True):
-        needle = phrase.casefold()
-        start = folded.find(needle)
-        while start != -1:
-            end = start + len(needle)
-            before = folded[start - 1] if start else " "
-            after = folded[end] if end < len(folded) else " "
-            if not (before.isalnum() or after.isalnum()):
-                text = _mask(text, start, end)
-                folded = _mask(folded, start, end)
-            start = folded.find(needle, start + 1)
-    return text
 
 
 def _check_date(found: re.Match[str], allowed: _Allowed) -> bool:
@@ -886,9 +866,6 @@ def _ranks(text: str, allowed: _Allowed, problems: list[Problem]) -> str:
             problems.append(Problem("rank", found.group()))
         text = _mask(text, found.start(), found.end())
     return text
-
-
-# ----- TD-058: codes, ISO dates, "close to zero", "the two ..." -----
 
 
 def _token_allowed(token: str) -> bool:
@@ -967,9 +944,6 @@ def _wordings(text: str, allowed: _Allowed, problems: list[Problem]) -> str:
     return text
 
 
-# ----- the three counts allowed in their own wording -----
-
-_S = r"[\s\u00a0\u202f]+"
 _CONTEXT = 64  # characters read around a number: every wording below is shorter
 # What a count may count (an allow-list, never a deny-list: "three-quarters", "3 years" or
 # "2 bucks" must not pass). The grouping dimension's own words are added per result.
@@ -1183,17 +1157,7 @@ def _numbers(
             problems.append(Problem("number", shown))
 
 
-_SPACE_RUN = re.compile(r"[\s\u00a0\u202f\u2009]{2,}")
-_COMBINING_AFTER = re.compile(r"[A-Za-z0-9][\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff]")
 _BARE_DECIMAL = re.compile(r"(?<![\d\w])[.,]\d+")
-
-
-def _normal(text: str) -> str:
-    """NFC (so a letter and its accent are one character) and each run of spaces as its first
-    space: the checks read "one space" between a value and its mark, unit or amount word, and
-    doubled no-break spaces must not get around them (security review L1)."""
-    text = unicodedata.normalize("NFC", text)
-    return _SPACE_RUN.sub(lambda m: m.group()[0], text)
 
 
 def check_grounding(texts: Iterable[str], result: PresentedResult) -> GroundingReport:
