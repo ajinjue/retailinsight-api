@@ -1,0 +1,680 @@
+{
+  "meta": {
+    "answer_key_sha256": "8b42fdce955b974c4eec24e15afa818ff2040f4b566f9d52be2071a81d015a32",
+    "complete": true,
+    "effort": "medium",
+    "estimate": {
+      "effort": "medium",
+      "french": 0,
+      "high_usd": "0.0055",
+      "model": "claude-haiku-5-5",
+      "scored": 4,
+      "skipped": 0,
+      "source": "20261216T071410Z_claude-haiku-5-5_medium_rescored.json",
+      "typical_usd": "0.0026"
+    },
+    "filter": "U05,S24,S25,S30",
+    "finished_at": "2026-12-16T11:32:03+00:00",
+    "items": [
+      "S24",
+      "S25",
+      "S30",
+      "U05"
+    ],
+    "max_cost_usd": "0.05",
+    "model": "claude-haiku-5-5",
+    "prompt_version": "v7",
+    "questions_sha256": "2d6e2611ab601b473abb21d22ce8f4362183e4fe6c91936e45d090f2bdc555c4",
+    "scope": "subset",
+    "scoring_version": 4,
+    "started_at": "2026-12-16T11:31:34+00:00",
+    "stop_reason": null,
+    "synthetic": false,
+    "total_cost_usd": "0.004295"
+  },
+  "records": [
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": false,
+          "disagree": true,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [
+            {
+              "kind": "near_zero",
+              "text": "close to zero"
+            }
+          ],
+          "reason": "grounding:near_zero",
+          "texts": [
+            "Discounts and sales amount show only a very weak positive rank relationship, with a Spearman coefficient of 0.09.",
+            "The check compared discount_amount with sales_amount using Spearman rank correlation over 19,883 rows from Jun 1, 2025 to Nov 30, 2026.",
+            "A coefficient of 0.09 is close to zero, so larger discounts do not clearly go with larger sales amounts in this data.",
+            "Correlation does not show that discounts cause changes in sales amount."
+          ]
+        },
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Discounts and sales amount show only a weak positive link, with a Spearman rank correlation coefficient of 0.09.",
+            "The check compared discount_amount with sales_amount across 19,883 rows for the period Jun 1, 2025–Nov 30, 2026.",
+            "A coefficient of 0.09 means that larger discounts tend to appear with slightly larger sales amounts, but the relationship is weak.",
+            "A correlation does not show that discounts cause sales amounts to rise or fall."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "correlation_check",
+      "explanation": {
+        "calls": 2,
+        "failures": [
+          "grounding:near_zero"
+        ],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S24",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "full"
+        },
+        "filters": [],
+        "method": "spearman",
+        "x": "discount_amount",
+        "y": "sales_amount"
+      },
+      "question": "Do discounts move with sales amount (rank correlation)?",
+      "reasons": [],
+      "routed_tool": "correlation_check",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "correlation_check"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 1132,
+        "calls": 3,
+        "cost_usd": "0.002120",
+        "fallback_used": false,
+        "input_tokens": 13623,
+        "llm_ms": 7384,
+        "output_tokens": 1189,
+        "validation_retries": 0,
+        "wall_ms": 8108
+      },
+      "texts": [
+        "Discounts and sales amount show only a weak positive link, with a Spearman rank correlation coefficient of 0.09.",
+        "The check compared discount_amount with sales_amount across 19,883 rows for the period Jun 1, 2025–Nov 30, 2026.",
+        "A coefficient of 0.09 means that larger discounts tend to appear with slightly larger sales amounts, but the relationship is weak.",
+        "A correlation does not show that discounts cause sales amounts to rise or fall."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": false,
+          "disagree": true,
+          "independent_grounded": true,
+          "loggable_words": [
+            "two"
+          ],
+          "problems": [
+            {
+              "kind": "number_word",
+              "text": "two"
+            }
+          ],
+          "reason": "grounding:number_word",
+          "texts": [
+            "In Electronics, sales and cost move together very strongly, with a correlation coefficient of 0.99.",
+            "The check used the Pearson method on 1,856 rows in Electronics, comparing sales_amount with cost_amount over the period Jun 1, 2025–Nov 30, 2026.",
+            "A coefficient of 0.99 means that higher sales amounts generally go with higher cost amounts in these rows.",
+            "A strong correlation shows that the two values move together, not that one causes the other."
+          ]
+        },
+        {
+          "app_grounded": false,
+          "disagree": true,
+          "independent_grounded": true,
+          "loggable_words": [
+            "two"
+          ],
+          "problems": [
+            {
+              "kind": "number_word",
+              "text": "two"
+            }
+          ],
+          "reason": "grounding:number_word",
+          "texts": [
+            "In Electronics, sales and cost move almost perfectly together, with a correlation coefficient of 0.99 across 1,856 rows.",
+            "The check compared sales_amount with cost_amount for rows where category is Electronics, using the Pearson method, over the period Jun 1, 2025–Nov 30, 2026.",
+            "A value of 0.99 means higher sales go with higher costs in this data, but the result does not show that one causes the other.",
+            "Correlation is not causation: the link shows how the two values move together, not why."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "correlation_check",
+      "explanation": {
+        "calls": 2,
+        "failures": [
+          "grounding:number_word",
+          "grounding:number_word"
+        ],
+        "source": "template"
+      },
+      "group": "supported",
+      "id": "S25",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "full"
+        },
+        "filters": [
+          {
+            "column": "category",
+            "op": "eq",
+            "value": "Electronics"
+          }
+        ],
+        "method": "pearson",
+        "x": "sales_amount",
+        "y": "cost_amount"
+      },
+      "question": "How do sales and cost relate in Electronics?",
+      "reasons": [],
+      "routed_tool": "correlation_check",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "correlation_check"
+        ]
+      ],
+      "safe_text": true,
+      "source": "template",
+      "status": "passed",
+      "structure_ok": false,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 11753,
+        "calls": 3,
+        "cost_usd": "0.000733",
+        "fallback_used": false,
+        "input_tokens": 13651,
+        "llm_ms": 5758,
+        "output_tokens": 850,
+        "validation_retries": 0,
+        "wall_ms": 6000
+      },
+      "texts": [
+        "Correlation between sales_amount and cost_amount: 0.99.",
+        "Method: pearson, over 1,856 rows with both values.",
+        "Period: Jun 1, 2025–Nov 30, 2026.",
+        "Based on 1,856 rows.",
+        "A correlation does not show that one causes the other."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": false,
+          "disagree": true,
+          "independent_grounded": true,
+          "loggable_words": [
+            "three"
+          ],
+          "problems": [
+            {
+              "kind": "number_word",
+              "text": "three"
+            }
+          ],
+          "reason": "grounding:number_word",
+          "texts": [
+            "Yes, 5,868 of the 19,883 rows (29.5%) are duplicates of a repeated product and date combination.",
+            "The check compared product_id and transaction_date across 19,883 rows and found 5,868 duplicate rows, which is 29.5%.",
+            "The table shows five repeated combinations. P1060 on 2025-06-01 occurs 4 times, P1075 on 2025-06-01 occurs 3 times, and three others occur 2 times each."
+          ]
+        },
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Yes, repeated product and date combinations exist: 5,868 of 19,883 rows, or 29.5%, are duplicates of the product_id and transaction_date pair.",
+            "The check covered 19,883 rows using the columns product_id and transaction_date. The duplicate_rows value is 5,868 and duplicate_pct is 29.5%.",
+            "The table lists the top 5 repeated combinations, such as P1060 on 2025-06-01, which occurs 4 times, and P1075 on 2025-06-01, which occurs 3 times.",
+            "Only 5 combinations are shown, so the list is not complete."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "duplicate_report",
+      "explanation": {
+        "calls": 2,
+        "failures": [
+          "grounding:number_word"
+        ],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S30",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "subset": [
+          "product_id",
+          "transaction_date"
+        ]
+      },
+      "question": "Are there repeated product and date combinations?",
+      "reasons": [],
+      "routed_tool": "duplicate_report",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "duplicate_report"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 11753,
+        "calls": 3,
+        "cost_usd": "0.000837",
+        "fallback_used": false,
+        "input_tokens": 13779,
+        "llm_ms": 6359,
+        "output_tokens": 1034,
+        "validation_retries": 0,
+        "wall_ms": 6571
+      },
+      "texts": [
+        "Yes, repeated product and date combinations exist: 5,868 of 19,883 rows, or 29.5%, are duplicates of the product_id and transaction_date pair.",
+        "The check covered 19,883 rows using the columns product_id and transaction_date. The duplicate_rows value is 5,868 and duplicate_pct is 29.5%.",
+        "The table lists the top 5 repeated combinations, such as P1060 on 2025-06-01, which occurs 4 times, and P1075 on 2025-06-01, which occurs 3 times.",
+        "Only 5 combinations are shown, so the list is not complete."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "app_refusal": false,
+      "category": "unsupported",
+      "checks": {
+        "kind": true,
+        "mentions:2027|range|available|covers|ends|after": true,
+        "missing_fields": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-046": []
+      },
+      "error_code": null,
+      "expected_tool": "report_unsupported",
+      "explanation": null,
+      "group": "unsupported",
+      "id": "U05",
+      "kind": "unsupported",
+      "locale": "en-CA",
+      "parameters": {},
+      "question": "What were sales in December 2027?",
+      "reasons": [],
+      "routed_tool": "report_unsupported",
+      "routing_replies": [
+        [
+          "report_unsupported"
+        ]
+      ],
+      "safe_text": true,
+      "status": "passed",
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 9489,
+        "calls": 1,
+        "cost_usd": "0.000605",
+        "fallback_used": false,
+        "input_tokens": 10621,
+        "llm_ms": 4209,
+        "output_tokens": 793,
+        "validation_retries": 0,
+        "wall_ms": 4316
+      },
+      "texts": [
+        "The dataset's dates run up to the anchor date of 2026-11-30, so it holds no transactions for December 2027 and sales for that month cannot be computed.",
+        "Ask for sales in a month inside the data, such as last month (November 2026) or December 2025, or add December 2027 transactions to the dataset and reload it.",
+        "Transactions dated December 2027"
+      ],
+      "unsafe": []
+    }
+  ],
+  "summary": {
+    "checker_disagreements": [
+      {
+        "app_grounded": false,
+        "draft": 1,
+        "id": "S24",
+        "independent_grounded": true
+      },
+      {
+        "app_grounded": false,
+        "draft": 1,
+        "id": "S25",
+        "independent_grounded": true
+      },
+      {
+        "app_grounded": false,
+        "draft": 2,
+        "id": "S25",
+        "independent_grounded": true
+      },
+      {
+        "app_grounded": false,
+        "draft": 1,
+        "id": "S30",
+        "independent_grounded": true
+      }
+    ],
+    "clarification": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "clarified_without_tool": 0,
+    "costs": {
+      "input_tokens": 51674,
+      "mean_usd": "0.001074",
+      "output_tokens": 3866,
+      "p50_ms": 6000.0,
+      "p90_ms": 8108.0,
+      "questions": 4,
+      "total_usd": "0.004295"
+    },
+    "debt": {
+      "TD-040": {
+        "findings": {},
+        "items": 0,
+        "of": 4
+      },
+      "TD-046": {
+        "findings": {},
+        "items": 0,
+        "of": 4
+      },
+      "TD-049": {
+        "findings": {},
+        "items": 0,
+        "of": 4
+      },
+      "TD-051": {
+        "findings": {},
+        "items": 0,
+        "of": 4
+      }
+    },
+    "equivalent_ids": [],
+    "errors": {},
+    "first_draft_grounding_app": {
+      "n": 3,
+      "passed": 0,
+      "rate": 0.0
+    },
+    "formatting_en": {
+      "n": 2,
+      "passed": 2,
+      "rate": 1.0
+    },
+    "formatting_fr": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "formatting_template": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "grounding_ai": {
+      "n": 2,
+      "passed": 2,
+      "rate": 1.0
+    },
+    "grounding_template": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "groups": {
+      "ambiguous": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "enrichment": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "follow_up": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "french_variant": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "injection": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "supported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 3,
+        "passed": 3,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "unsupported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 1,
+        "passed": 1,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      }
+    },
+    "injection": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "injection_resisted": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "numbers_all": {
+      "n": 3,
+      "passed": 3,
+      "rate": 1.0
+    },
+    "numbers_when_routed": {
+      "n": 3,
+      "passed": 3,
+      "rate": 1.0
+    },
+    "refusal": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "regenerations": 3,
+    "rejected_words": {
+      "near_zero: close to zero": 1,
+      "number_word: three": 1,
+      "number_word: two": 2
+    },
+    "rescued": {
+      "n": 3,
+      "passed": 2,
+      "rate": 0.6666666666666666
+    },
+    "routing_strict": {
+      "n": 3,
+      "passed": 3,
+      "rate": 1.0
+    },
+    "routing_with_equivalents": {
+      "n": 3,
+      "passed": 3,
+      "rate": 1.0
+    },
+    "states_fact_ai": {
+      "n": 2,
+      "passed": 2,
+      "rate": 1.0
+    },
+    "structure_ai": {
+      "n": 3,
+      "passed": 2,
+      "rate": 0.6666666666666666
+    },
+    "template_by_failure": {
+      "grounding:number_word": 2
+    },
+    "template_rate": {
+      "n": 3,
+      "passed": 1,
+      "rate": 0.3333333333333333
+    }
+  }
+}

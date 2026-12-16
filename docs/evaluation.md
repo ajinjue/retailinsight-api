@@ -77,6 +77,7 @@ Runs of chosen items (for example the three smoke items). Not full results.
 |---|---|---|---|---|---|
 | `20261215T222154Z_claude-haiku-5-5_medium_subset_rescored.json` | claude-haiku-5-5 / medium / v6 (scoring v4, re-scored) | subset (S01,S19,S19-FR,E01) | complete | 4 | US$0.003510 |
 | `20261216T072701Z_claude-opus-5-5_medium_subset_rescored.json` | claude-opus-5-5 / medium / v7 (scoring v4, re-scored) | subset (F01,A03,A07) | complete | 3 | US$0.093893 |
+| `20261216T113134Z_claude-haiku-5-5_medium_subset.json` | claude-haiku-5-5 / medium / v7 (scoring v4) | subset (U05,S24,S25,S30) | complete | 4 | US$0.004295 |
 
 ## Incomplete runs
 

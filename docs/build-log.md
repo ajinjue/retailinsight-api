@@ -1937,3 +1937,33 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   money or period look-alike label, and "close to zero" on anything but a small coefficient.
 - No prompt, schema or API change: PROMPT_VERSION stays v7. New runs save each draft's text,
   so any further wording is decided from the saved text after the owner's paid check.
+
+## 2026-12-16 - Paid check of TD-057/TD-058 and two wordings from saved drafts (branch fix/data-coverage-and-grounding)
+- Owner's paid run 20261216T113134Z (Haiku, v7, subset U05, S24, S25, S30; US$0.004295),
+  committed unchanged: all four passed. U05 was declined by the model itself with
+  report_unsupported, so the app's own refusal was not exercised in this run. S24 and S30
+  were answered by AI after one regeneration; S25 still used the template.
+- The saved draft texts (new in scoring version 4) showed the rejected wordings exactly.
+  Owner decision, from those texts only:
+  - S24 draft 1: "A coefficient of 0.09 is close to zero, ...". "of <number>" (French "de",
+    "d'un") may stand between the subject and "close to zero" when the number is exactly
+    the shown coefficient, sign included ("-0.05", not "0.05", "+0.09" or "0.090"). All
+    other conditions stay (|r| < 0.10, no negation, no amount or unit word after).
+  - S25, both drafts: "the two values move together". "values"/"valeurs" join columns,
+    measures and variables after "the two", "these two", "ces deux", for correlation_check
+    on two different columns only. On compare_periods "two" was already a structural count.
+  - S30 draft 1 ("three others occur 2 times each") stays rejected: the retry fixed it.
+- Free proof: every saved draft of that file re-checked with check_grounding on the result
+  rebuilt from the saved parameters. Before: S24 d1 rejected (near_zero), S24 d2 accepted,
+  S25 d1 and d2 rejected (number_word "two"), S30 d1 rejected (number_word "three"), S30 d2
+  accepted. After: S24 d1, S25 d1 and S25 d2 accepted; S30 d1 still rejected; the accepted
+  drafts still accepted.
+- app/presentation/CLAUDE.md (owner-approved): grounding exemptions come only from saved
+  draft text in result files, each with at least two near-miss tests that still fail.
+- Security review of this change: no high or medium findings ("of <number>" leaves the
+  number to the number check; the subject pattern ends at the phrase, so another number, an
+  amount word or % in between fails). L1: a negation before "of <number>" was missed
+  ("Never was a correlation of 0.09 close to zero"); fixed (the number is read as a word
+  for the negation check, which now looks up to six words back). L2, left for the owner and
+  recorded in TD-058: "the two values" on correlation_check can also name two data points
+  ("These two values are outliers" passes). Near-miss tests added for both.

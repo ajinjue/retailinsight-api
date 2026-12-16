@@ -418,3 +418,136 @@ def test_a_value_matching_only_part_of_a_shown_cell_gives_nothing() -> None:
     assert ok("P1060 and P10 repeat.", result)
     # P106 is a substring of a shown cell but no shown value: it fails.
     assert not ok("P106 repeats.", result)
+
+
+# ----- from the saved drafts of 20261216T113134Z (owner, 2026-12-16) -----
+
+S24_DRAFT_1 = (
+    "A coefficient of 0.09 is close to zero, so larger discounts do not clearly go with larger "
+    "sales amounts in this data."
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "locale"),
+    [
+        (S24_DRAFT_1, "en-CA"),
+        ("The correlation of 0.09 is very close to zero.", "en-CA"),
+        ("Un coefficient de 0,09 est proche de zéro.", "fr-CA"),
+        ("Une corrélation d'un 0,09 reste près de zéro.", "fr-CA"),
+    ],
+)
+def test_of_the_shown_coefficient_before_close_to_zero_passes(text: str, locale: str) -> None:
+    assert ok(text, corr_small(locale)), check_grounding([text], corr_small(locale)).problems
+
+
+def test_of_a_negative_coefficient_needs_its_sign() -> None:
+    result = corr_of(tuple(Y_AT_MINUS_0_05))
+    assert ok("A coefficient of -0.05 is close to zero.", result)
+    assert not ok("A coefficient of 0.05 is close to zero.", result)  # sign dropped
+
+
+@pytest.mark.parametrize(
+    ("text", "result"),
+    [
+        ("A coefficient of 0.12 is close to zero.", "small"),  # not the shown 0.09
+        ("A coefficient of 0.99 is close to zero.", "small"),
+        ("A coefficient of 0.99 is close to zero.", "large"),  # shown 0.99: not small
+        ("A coefficient of +0.09 is close to zero.", "small"),  # not as shown
+        ("A coefficient of 0.090 is close to zero.", "small"),
+        ("A coefficient of 0.09 is not close to zero.", "small"),
+        ("A coefficient of 0.09 is close to zero dollars.", "small"),
+        ("A p-value of 0.09 is close to zero.", "small"),
+        ("A coefficient of 9 percent is close to zero.", "small"),
+        ("Un coefficient de 0,12 est proche de zéro.", "small_fr"),
+        ("Un coefficient de 0,09 n'est pas proche de zéro.", "small_fr"),
+    ],
+)
+def test_of_a_number_near_misses_fail(text: str, result: str) -> None:
+    results = {"small": corr_small(), "small_fr": corr_small("fr-CA"), "large": corr_large()}
+    assert not ok(text, results[result])
+
+
+@pytest.mark.parametrize(
+    ("text", "locale"),
+    [
+        (
+            "A strong correlation shows that the two values move together, not that one causes "
+            "the other.",
+            "en-CA",
+        ),
+        (
+            "Correlation is not causation: the link shows how the two values move together, "
+            "not why.",
+            "en-CA",
+        ),
+        ("These two values rise together.", "en-CA"),
+        ("Ces deux valeurs évoluent ensemble.", "fr-CA"),
+    ],
+)
+def test_the_two_values_passes_for_a_correlation(text: str, locale: str) -> None:
+    assert ok(text, corr_large(locale)), check_grounding([text], corr_large(locale)).problems
+
+
+@pytest.mark.parametrize(
+    ("text", "result"),
+    [
+        ("The two values add up to the total.", "total"),  # not a correlation
+        ("The two values differ.", "duplicates"),
+        ("The two values total 2 million.", "corr"),  # an amount attached
+        ("The two hundred values move together.", "corr"),  # a wrong count
+        ("Ces deux valeurs totalisent 2 millions.", "corr_fr"),
+        ("The three values move together.", "corr"),
+    ],
+)
+def test_the_two_values_near_misses_fail(text: str, result: str) -> None:
+    results = {
+        "total": total(),
+        "compare": compare(),
+        "duplicates": duplicates(),
+        "corr": corr_large(),
+        "corr_fr": corr_large("fr-CA"),
+    }
+    assert not ok(text, results[result])
+
+
+def test_three_others_stays_rejected_for_s30() -> None:
+    text = (
+        "The table shows five repeated combinations. P1060 on 2025-06-01 occurs 4 times, P1075 "
+        "on 2025-06-01 occurs 3 times, and three others occur 2 times each."
+    )
+    assert {p.kind for p in check_grounding([text], duplicates()).problems} == {"number_word"}
+
+
+def test_two_on_a_comparison_was_already_allowed_by_its_structure() -> None:
+    # compare_periods shows two values (period_a and period_b): "two" has been a structural
+    # count there since step 5.1a, with or without the new nouns. Amounts still fail.
+    assert ok("The two values differ.", compare())
+    assert not ok("The two values total 2 million.", compare())
+
+
+# ----- security review of the follow-up (2026-12-16) -----
+
+
+@pytest.mark.parametrize(
+    ("text", "result"),
+    [
+        ("A coefficient of 0.09 dollars is close to zero.", "small"),
+        ("A coefficient of 0.09% is close to zero.", "small"),
+        ("A coefficient of 0.09 and a p-value of 0.03 is close to zero.", "small"),
+        ("The coefficient of 0.09 is shown; the p-value is close to zero.", "small"),
+        ("A coefficient of 0,09 is close to zero.", "small"),  # en-CA shows 0.09
+        ("Un coefficient de 0.09 est proche de zéro.", "small_fr"),  # fr-CA shows 0,09
+        ("Never was a correlation of 0.09 close to zero.", "small"),  # L1
+        ("Hardly a coefficient of 0.09 is close to zero.", "small"),
+        ("The two values of 5 million move together.", "large"),
+    ],
+)
+def test_follow_up_review_near_misses_fail(text: str, result: str) -> None:
+    results = {"small": corr_small(), "small_fr": corr_small("fr-CA"), "large": corr_large()}
+    assert not ok(text, results[result])
+
+
+def test_le_coefficient_de_correlation_de_the_shown_value_passes() -> None:
+    text = "Le coefficient de corrélation de 0,09 est proche de zéro."
+    assert ok(text, corr_small("fr-CA")), check_grounding([text], corr_small("fr-CA")).problems

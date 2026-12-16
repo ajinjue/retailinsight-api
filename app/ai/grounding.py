@@ -43,8 +43,10 @@ A text passes only if every number in it is accounted for:
 6. Three narrow wordings (TD-058, owner decision 2026-12-16), in English and French:
    "close to zero" / "near zero" / "proche de zéro" / "près de zéro" only for
    correlation_check when the shown coefficient is below NEAR_ZERO_BELOW (0.10) in absolute
-   value; negated, "far from zero" or followed by an amount or unit word it always fails.
-   "the two" / "these two" / "ces deux" + columns, measures or variables only for
+   value, right after "correlation"/"coefficient" (optionally "of" and exactly the shown
+   coefficient: "a coefficient of 0.09 is close to zero"); negated, "far from zero" or
+   followed by an amount or unit word it always fails.
+   "the two" / "these two" / "ces deux" + columns, measures, variables or values only for
    correlation_check, + periods only for compare_periods. A code ("P1060") or ISO date
    ("2025-06-01") only exactly as a whole value of a shown result row (or a code-shaped
    label), next to spaces or punctuation, never beside a currency mark, sign, %, amount or
@@ -214,10 +216,14 @@ _FAR_FROM_ZERO = re.compile(
     r"(?<!\w)(?:far\s+from|loin\s+de)[\s\u00a0\u202f]+(?:zero|zéro)(?!\w)", re.IGNORECASE
 )
 # The phrase must describe the coefficient: right after the correlation or the coefficient as
-# the subject, an optional verb and an optional degree word (an allow-list, security review
-# L2: "nowhere near zero", "anything but close to zero", "the p-value is close to zero" fail).
+# the subject (optionally "of" and the shown coefficient), an optional verb and an optional
+# degree word (an allow-list, security review L2: "nowhere near zero", "anything but close
+# to zero", "the p-value is close to zero" and "a p-value of 0.09 is close to zero" fail).
 _NEAR_ZERO_SUBJECT = re.compile(
     r"(?<!\w)(?:correlation|coefficient|corrélation)"
+    # "of <number>" / "de <number>" / "d'un <number>": only the shown coefficient,
+    # exactly as shown, sign included (checked in _wordings; owner, from S24's draft).
+    r"(?:[\s\u00a0\u202f]+(?:of|de|d['’]un)[\s\u00a0\u202f]+(?P<number>[-+]?\d+(?:[.,]\d+)?))?"
     r"(?:[\s\u00a0\u202f]+(?:is|remains|stays|seems|appears|est|reste|demeure|semble))?"
     r"(?:[\s\u00a0\u202f]+(?:very|quite|really|fairly|extremely|très|assez|vraiment|plutôt))?"
     r"[\s\u00a0\u202f]+$",
@@ -226,18 +232,20 @@ _NEAR_ZERO_SUBJECT = re.compile(
 # A negation shortly before the phrase also fails ("is not close to zero", "n'est pas").
 _NEGATED = re.compile(
     r"(?:(?<!\w)(?:not|never|no\s+longer|nowhere|hardly|barely|but|pas|jamais|plus|guère)"
-    r"|n't)(?:[\s\u00a0\u202f,]+[^\W\d_]+){0,4}[\s\u00a0\u202f,]+$",
+    r"|n't)(?:[\s\u00a0\u202f,]+[^\W\d_]+){0,6}[\s\u00a0\u202f,]+$",
     re.IGNORECASE,
 )
 # "the two columns" (correlation_check) and "the two periods" (compare_periods).
 _THE_TWO = re.compile(
     r"(?<!\w)(?:the|these|ces)[\s\u00a0\u202f]+(?:two|deux)[\s\u00a0\u202f]+"
-    r"(?P<noun>columns|measures|variables|periods|colonnes|mesures|périodes)(?!\w)",
+    r"(?P<noun>columns|measures|variables|values|periods|colonnes|mesures|valeurs|périodes)"
+    r"(?!\w)",
     re.IGNORECASE,
 )
 _PAIR_OF = {
-    "columns": "columns", "measures": "columns", "variables": "columns",
-    "colonnes": "columns", "mesures": "columns", "periods": "periods", "périodes": "periods",
+    "columns": "columns", "measures": "columns", "variables": "columns", "values": "columns",
+    "colonnes": "columns", "mesures": "columns", "valeurs": "columns", "periods": "periods",
+    "périodes": "periods",
 }  # fmt: skip
 
 
@@ -281,6 +289,7 @@ class _Allowed:
     # zero" describes the shown correlation, and what "the two ..." may name (_wordings).
     tokens: set[str] = field(default_factory=set)
     near_zero: bool = False
+    coefficient: str | None = None  # the shown coefficient ("0.09", "0,09", "-0.05")
     pairs: frozenset[str] = frozenset()  # "columns" (correlation_check), "periods" (compare)
 
     @property
@@ -738,8 +747,10 @@ def _allow_structure(
         grouping = result.grouping or {}
         if grouping.get("x") and grouping.get("y") and grouping["x"] != grouping["y"]:
             allowed.pairs = frozenset({"columns"})
-        coefficient = _display_number(payload["values"].get("coefficient", DASH), locale)
+        shown_coefficient = str(payload["values"].get("coefficient", DASH))
+        coefficient = _display_number(shown_coefficient, locale)
         allowed.near_zero = coefficient is not None and abs(coefficient.value) < NEAR_ZERO_BELOW
+        allowed.coefficient = shown_coefficient if coefficient is not None else None
     if result.tool_name == "top_bottom_n":
         shown = next(iter(_ints(str(table.get("rows_shown", "")), locale)), 0)
         groups = next(iter(_ints(str(payload["values"].get("groups", "")), locale)), 0)
@@ -933,10 +944,18 @@ def _wordings(text: str, allowed: _Allowed, problems: list[Problem]) -> str:
         text = _mask(text, found.start(), found.end())
     for found in list(_NEAR_ZERO.finditer(text)):
         before, after = text[: found.start()], text[found.end() :]
+        window = before[-60:]
+        subject = _NEAR_ZERO_SUBJECT.search(window)
+        if subject is not None and subject["number"] is not None:
+            # The number read as a word, so a negation before it is still seen ("never was a
+            # correlation of 0.09 close to zero"): security review of the follow-up, L1.
+            window = window[: subject.start("number")] + "x" + window[subject.end("number") :]
         ok = (
             allowed.near_zero
-            and bool(_NEAR_ZERO_SUBJECT.search(before[-60:]))
-            and not _NEGATED.search(before[-60:])
+            and subject is not None
+            # "a coefficient of 0.09": exactly the shown coefficient, sign included
+            and subject["number"] in (None, allowed.coefficient)
+            and not _NEGATED.search(window)
             and not (_AMOUNT_AFTER.match(after) or _UNIT_AFTER.match(after))
         )
         if not ok:
