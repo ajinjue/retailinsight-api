@@ -22,7 +22,7 @@ def _compare(locale: str) -> PresentedResult:
         "compare_periods",
         demo(),
         metric=SALES,
-        period_a={"preset": "last_month"},
+        period_a={"start": "2026-10-01", "end": "2026-10-31"},  # October: a fixed month
         period_b={"start": "2025-10-01", "end": "2025-10-31"},
     )
     return present(result, locale, "CAD")  # type: ignore[arg-type]

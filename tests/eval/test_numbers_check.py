@@ -20,6 +20,7 @@ def kpi(value_text: str, locale: str = "en-CA", rows: int = 1172) -> dict[str, A
         "tool_name": "aggregate_metric",
         "row_count_used": rows,
         "data": {"value": 185445.03},
+        "date_range": {"start": "2026-10-01", "end": "2026-10-31", "anchor_date": "2026-11-30"},
         "display": {
             "locale": locale,
             "values": {"value": value_text},
@@ -184,13 +185,14 @@ def test_day_numbers_inside_matching_dates_are_accepted(text: str) -> None:
 @pytest.mark.parametrize(
     ("text", "bad"),
     [
-        ("The week of Dec 7\u201312, 2026 was quiet.", "12"),  # outside the period
-        ("The week of Jul 1\u20135, 2027 is partial.", "2027"),  # another year
-        ("Sales on Feb 29, 2026 were high.", "29"),  # no such day, and outside
-        ("The week of Oct 6, 2026 was quiet.", "6"),  # after the period, not the anchor
+        ("The week of Dec 7\u201312, 2026 was quiet.", "Dec 7\u201312, 2026"),  # outside
+        ("The week of Jul 1\u20135, 2027 is partial.", "Jul 1\u20135, 2027"),  # another year
+        ("Sales on Feb 29, 2026 were high.", "Feb 29, 2026"),  # no such day
+        ("The week of Oct 6, 2026 was quiet.", "Oct 6, 2026"),  # after the period
     ],
 )
 def test_wrong_dates_still_fail(text: str, bad: str) -> None:
+    """Scoring version 3: a date that does not match fails as a whole date."""
     report = check_numbers([text], weekly())
     assert not report.grounded and bad in report.ungrounded
 
@@ -203,4 +205,48 @@ def test_french_dates_inside_the_period() -> None:
     assert check_numbers(["La semaine du 1\u20135 juill. 2026 est partielle."], fr).grounded
     assert check_numbers(["Date d'ancrage : 30 nov. 2026."], fr).grounded
     late = check_numbers(["La semaine du 7\u201312 d\u00e9c. 2026 est calme."], fr)
-    assert not late.grounded and "12" in late.ungrounded
+    assert not late.grounded and "7–12 déc. 2026" in late.ungrounded
+
+
+# ----- scoring version 3: a date that does not match always fails -----
+
+
+def s12_like() -> dict[str, Any]:
+    """A ranking over the whole demo period whose cells hold 5 and 30 (rank 5, 30 rows)."""
+    rows = [[str(i), f"P{i}", f"${i},000.00", "30"] for i in range(1, 6)]
+    return {
+        "tool_name": "top_bottom_n",
+        "row_count_used": 19883,
+        "anchor_date": "2026-11-30",
+        "date_range": {"start": "2025-06-01", "end": "2026-11-30", "anchor_date": "2026-11-30"},
+        "data": {},
+        "display": {
+            "locale": "en-CA",
+            "values": {"groups": "120"},
+            "table": {"columns": ["rank", "key", "value", "rows"], "rows": rows},
+            "date_range": "Jun 1, 2025–Nov 30, 2026",
+        },
+    }
+
+
+@pytest.mark.parametrize("date_text", ["Dec 5, 2026", "Feb 30, 2026"])
+def test_a_wrong_date_fails_even_when_its_numbers_appear_elsewhere(date_text: str) -> None:
+    """Scoring version 2 let these pass for S12: 5, 30 and 2026 are all in the result."""
+    report = check_numbers([f"P1 led on {date_text}."], s12_like())
+    assert not report.grounded and date_text in report.ungrounded
+
+
+def test_dates_inside_the_result_still_pass() -> None:
+    assert check_numbers(["P1 led from Jun 1, 2025 to Nov 30, 2026."], s12_like()).grounded
+
+
+@pytest.mark.parametrize("text", ["Marketplace 12 orders.", "Decor 4 items.", "Mayor 3."])
+def test_words_starting_like_a_month_are_not_dates(text: str) -> None:
+    report = check_numbers([text], s12_like())
+    assert not any(" " in bad for bad in report.ungrounded)  # never a whole "date"
+
+
+def test_a_written_date_from_the_question_may_be_repeated() -> None:
+    question = "How did P1 do on Dec 5, 2026?"
+    assert check_numbers(["On Dec 5, 2026, P1 led."], s12_like(), question).grounded
+    assert not check_numbers(["On Dec 6, 2026, P1 led."], s12_like(), question).grounded

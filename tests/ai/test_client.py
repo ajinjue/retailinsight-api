@@ -40,7 +40,10 @@ def test_a_routing_call_sends_cached_system_tools_auto_choice_and_fallback() -> 
             )
         ]
     )
-    reply = api.client().create(system="SYSTEM", messages=USER, tools=tool_definitions())
+    # Opus: the server-side refusal fallback applies to Opus and Sonnet only.
+    reply = api.client(anthropic_model="claude-opus-5-5").create(
+        system="SYSTEM", messages=USER, tools=tool_definitions()
+    )
     sent = api.requests[0]
     assert sent["model"] == "claude-opus-5-5"
     assert sent["max_tokens"] == 16000
@@ -165,7 +168,8 @@ def test_other_api_errors_are_logged_and_llm_unavailable_without_retrying(
 
 def test_usage_and_cost_include_cache_reads_and_writes() -> None:
     body = message([text("ok")], usage_=usage(2000, 500, cache_read=10_000, cache_write=4_000))
-    reply = FakeApi([json_response(body)]).client().create(system="S", messages=USER)
+    client = FakeApi([json_response(body)]).client(anthropic_model="claude-opus-5-5")
+    reply = client.create(system="S", messages=USER)
     u = reply.usage
     assert (u.input_tokens, u.output_tokens, u.cache_read_tokens, u.cache_write_tokens) == (
         2000,

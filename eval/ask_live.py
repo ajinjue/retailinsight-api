@@ -14,7 +14,7 @@ server answers /health. Then:
    address and a random password, kept in memory only, already confirmed) and signs in with
    the publishable key; the secret key is used only for the admin calls;
 2. uploads sample-data/demo_retail_clean.csv through POST /api/datasets on the local server;
-3. starts a conversation, asks S01 and checks the answer shows $185,445.03 (paid: 2 calls);
+3. starts a conversation, asks S01 and checks the answer shows $181,212.17 (paid: 2 calls);
 4. repeats the same client_message_id: the same answer, no Claude call and no new count;
 5. streams one new question and prints its stage names and the result kind (paid);
 6. always cleans up, also after an error or Ctrl+C: deletes the dataset through the API
@@ -72,7 +72,7 @@ DEFAULT_API = "http://127.0.0.1:8000"
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1"})
 QUESTION_ID = "S01"
 QUESTION = "What were total sales last month?"  # eval/questions.yaml, S01
-EXPECTED = "$185,445.03"  # S01 on the demo data (build log 2026-12-12)
+EXPECTED = "$181,212.17"  # S01 on the demo data: Nov 2026, the last-month rule of 2026-12-16
 STREAM_QUESTION = "Which category had the highest sales last month?"
 PUBLISHABLE_PREFIX = "sb_publishable_"
 SECRET_PREFIX = "sb_secret_"  # noqa: S105 - a key prefix, not a key

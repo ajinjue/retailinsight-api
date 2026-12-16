@@ -144,7 +144,7 @@
   category: supported
   question: "Compare sales last month with the same month last year"
   expected_tool: compare_periods
-  expected_params: {"metric": {"agg": "sum", "column": "sales_amount"}, "period_a": {"preset": "last_month"}, "period_b": {"end": "2025-10-31", "start": "2025-10-01"}}
+  expected_params: {"metric": {"agg": "sum", "column": "sales_amount"}, "period_a": {"preset": "last_month"}, "period_b": {"end": "2025-11-30", "start": "2025-11-01"}}
   answer_key: S19
 
 - id: S20
@@ -451,5 +451,5 @@
   locale: fr-CA
   question: "Compare les ventes du mois dernier avec le même mois l'an dernier"
   expected_tool: compare_periods
-  expected_params: {"metric": {"agg": "sum", "column": "sales_amount"}, "period_a": {"preset": "last_month"}, "period_b": {"end": "2025-10-31", "start": "2025-10-01"}}
+  expected_params: {"metric": {"agg": "sum", "column": "sales_amount"}, "period_a": {"preset": "last_month"}, "period_b": {"end": "2025-11-30", "start": "2025-11-01"}}
   answer_key: S19

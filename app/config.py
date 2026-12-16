@@ -112,13 +112,15 @@ class Settings(BaseSettings):
     storage_bucket: str = "datasets"
 
     anthropic_api_key: SecretStr
-    anthropic_model: str = "claude-opus-5-5"
+    # Owner decision 2026-12-16 (PRD D46): Haiku at medium effort; set ANTHROPIC_MODEL to
+    # claude-opus-5-5 to use Opus (server-side refusal fallback applies to Opus only).
+    anthropic_model: str = "claude-haiku-5-5"
     llm_effort: Literal["low", "medium", "high"] = "medium"
     llm_max_tokens: int = Field(default=16000, gt=0)
     # The explanation call writes at most ~200 words; the rest of its budget is thinking.
     llm_explain_max_tokens: int = Field(default=8000, gt=0)
     anthropic_max_retries: int = Field(default=2, ge=0, le=5)
-    prompt_version: str = "v5"
+    prompt_version: str = "v7"
 
     max_csv_mb: int = Field(default=10, gt=0)
     max_xlsx_mb: int = Field(default=5, gt=0)

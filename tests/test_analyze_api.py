@@ -18,6 +18,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from app.analytics.tools.compare_periods import SAME_PERIODS
 from app.db.repositories import analysis_runs as runs_repo
 from app.db.repositories import business_profiles as profiles_repo
 from app.observability import JsonFormatter
@@ -468,3 +469,16 @@ def test_a_date_metric_is_shown_as_a_date_through_the_api(api: Api) -> None:
     assert response.status_code == 200, response.text
     shown = strict_json(response.text)["display"]["values"]["value"]
     assert shown.count(",") == 1 and not shown[:4].isdigit()  # "Nov 30, 2026", not ISO text
+
+
+def test_a_period_compared_with_itself_is_422_with_the_fixed_message(api: Api) -> None:
+    dataset_id = api.uploaded()
+    same = {"preset": "full"}
+    body = {
+        "tool": "compare_periods",
+        "params": {"metric": TOTAL_SALES["params"]["metric"], "period_a": same, "period_b": same},
+    }
+    error = assert_error_shape(analyze(api, dataset_id, body), 422, "invalid_parameters")
+    assert error["message"] == SAME_PERIODS  # a constant: no values, columns or dates
+    [run] = api.db.state.runs
+    assert run["status"] == "failed" and run["result_json"] is None

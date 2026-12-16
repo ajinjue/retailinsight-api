@@ -51,6 +51,7 @@ from app.ai.explain import explain_result
 from app.ai.tools import CONTROL_TOOLS, parse_tool_call, tool_definitions, wire_tools
 from app.analytics.contract import ToolContext, ToolResult
 from app.analytics.params import DatasetContext, ParameterError, calendar_dates, date_column
+from app.analytics.periods import comparison_periods
 from app.analytics.registry import TOOLS
 from app.config import Settings
 from app.db import Database
@@ -495,6 +496,12 @@ class _Question:
             samples=_samples(loaded.version.profile_json),
             turns=[Turn(role=t.role, text=t.content) for t in turns],
             last_result=_last_result(turns),
+            # The same resolver, date column and anchor setting as the tools (ToolContext's
+            # default anchor, "data").
+            periods=comparison_periods(
+                DatasetContext(columns=loaded.columns, frame=loaded.frame),
+                time_zone=business.time_zone,
+            ),
         )
 
 

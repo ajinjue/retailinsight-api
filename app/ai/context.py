@@ -130,6 +130,8 @@ class RoutingInput:
     samples: Mapping[str, Sequence[Any]] = field(default_factory=dict)
     turns: Sequence[Turn] = ()  # oldest first; only the last TURNS are sent
     last_result: str | None = None  # a short summary of the previous answer
+    # Comparison periods the app computed (app/analytics/periods.py); None without dates.
+    periods: Mapping[str, str] | None = None
 
 
 def _profile(business: BusinessProfile) -> dict[str, Any]:
@@ -184,6 +186,7 @@ def _dataset(inp: RoutingInput, *, with_samples: bool, with_description: bool) -
         "name": clean(inp.dataset_name, PROFILE_TEXT),
         "rows": inp.row_count,
         "anchor_date": inp.anchor_date.isoformat() if inp.anchor_date else None,
+        **({"periods": dict(inp.periods)} if inp.periods else {}),
         "columns": [
             _column(
                 c,

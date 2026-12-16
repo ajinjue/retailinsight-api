@@ -187,7 +187,7 @@ QUESTIONS: list[tuple[str, str, str, Json]] = [
         {
             "metric": SALES_SUM,
             "period_a": {"preset": "last_month"},
-            "period_b": {"start": "2025-10-01", "end": "2025-10-31"},
+            "period_b": {"start": "2025-11-01", "end": "2025-11-30"},
         },
     ),
     (
@@ -282,19 +282,31 @@ def _quarter_start(day: pd.Timestamp) -> pd.Timestamp:
 
 
 def _preset_range(preset: str, anchor: pd.Timestamp, n: int | None) -> tuple[Any, Any]:
+    # Owner decision 2026-12-16: an anchor on the last day of a month (quarter) makes
+    # last_month (last_quarter) the anchor's own month (quarter), first day to the anchor.
     month_start = anchor.replace(day=1)
+    is_month_end = (anchor + pd.Timedelta(days=1)).day == 1
+    is_quarter_end = is_month_end and anchor.month in (3, 6, 9, 12)
+    previous_month_end = month_start - pd.Timedelta(days=1)
     previous_quarter_end = _quarter_start(anchor) - pd.Timedelta(days=1)
+    last_month = (
+        (month_start, anchor)
+        if is_month_end
+        else (previous_month_end.replace(day=1), previous_month_end)
+    )
+    last_quarter = (
+        (_quarter_start(anchor), anchor)
+        if is_quarter_end
+        else (_quarter_start(previous_quarter_end), previous_quarter_end)
+    )
     ranges: dict[str, tuple[Any, Any]] = {
         "full": (None, None),
         "last_7_days": (anchor - pd.Timedelta(days=6), anchor),
         "last_30_days": (anchor - pd.Timedelta(days=29), anchor),
         "last_n_days": (anchor - pd.Timedelta(days=(n or 1) - 1), anchor),
-        "last_month": (
-            (month_start - pd.Timedelta(days=1)).replace(day=1),
-            month_start - pd.Timedelta(days=1),
-        ),
+        "last_month": last_month,
         "month_to_date": (month_start, anchor),
-        "last_quarter": (_quarter_start(previous_quarter_end), previous_quarter_end),
+        "last_quarter": last_quarter,
         "year_to_date": (pd.Timestamp(anchor.year, 1, 1), anchor),
     }
     return ranges[preset]

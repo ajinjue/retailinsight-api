@@ -16,14 +16,15 @@ MAX_OPTIONS = 4
 MAX_MISSING_FIELDS = 5
 
 ASK_DESCRIPTION = (
-    "Ask the user one focused question when the request is ambiguous (for example which "
-    "column means sales, or which period). Nothing is computed. Give up to 4 short options "
-    "the user can pick, or an empty list."
+    "Ask one focused question about the single most important unclear choice (for example "
+    "which column means sales, or which period); never two questions in one. Nothing is "
+    "computed. Up to 4 short options the user can pick, or an empty list."
 )
 UNSUPPORTED_DESCRIPTION = (
-    "Decline a request that no analytical tool can answer with this dataset (missing columns "
-    "such as cost or profit, forecasts, external data, recommendations without a defined "
-    "method). Name the missing fields and suggest a supported analysis. Nothing is computed."
+    "Decline a request no analytical tool can answer with this dataset (missing columns, a "
+    "derived measure such as margin that no column holds, forecasts, external data, "
+    "recommendations without a defined method). Name what is missing and suggest a supported "
+    "analysis or the data-preparation step that adds it. Nothing is computed."
 )
 
 _Short = Annotated[str, Field(min_length=1, max_length=300)]

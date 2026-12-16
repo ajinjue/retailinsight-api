@@ -62,7 +62,10 @@ STRICT_TOOLS: Mapping[StrictLevel, frozenset[str]] = MappingProxyType(
 # decoder and the parameter models do all the checking.
 STRICT_LEVEL: StrictLevel = "D"
 
-_PERIOD = "A named period counted back from the anchor date; none with {s} and {e} for dates."
+_PERIOD = (
+    "Counted back from the anchor date (last_month, last_quarter: the anchor's own if it is "
+    "their last day); none with {s} and {e} for dates."
+)
 FIELD_HELP: Mapping[str, str] = MappingProxyType(
     {
         "metric": "The column to compute, exactly as listed.",

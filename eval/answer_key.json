@@ -4,8 +4,8 @@
   "items": [
     {
       "expected": {
-        "row_count_used": 1172,
-        "value": 185445.03
+        "row_count_used": 1131,
+        "value": 181212.17
       },
       "id": "S01",
       "interpretation": {
@@ -13,11 +13,11 @@
         "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "date_range": {
-          "end": "2026-10-31",
+          "end": "2026-11-30",
           "spec": {
             "preset": "last_month"
           },
-          "start": "2026-10-01"
+          "start": "2026-11-01"
         },
         "filters": [],
         "grouping": null
@@ -609,17 +609,17 @@
           {
             "key": "Books & Stationery",
             "rank": 1,
-            "value": 122
+            "value": 117
           },
           {
             "key": "Sports & Outdoors",
             "rank": 2,
-            "value": 127
+            "value": 120
           },
           {
             "key": "Electronics",
             "rank": 3,
-            "value": 191
+            "value": 217
           }
         ]
       },
@@ -629,11 +629,11 @@
         "anchor_date": "2026-11-30",
         "column": "quantity",
         "date_range": {
-          "end": "2026-10-31",
+          "end": "2026-11-30",
           "spec": {
             "preset": "last_month"
           },
-          "start": "2026-10-01"
+          "start": "2026-11-01"
         },
         "filters": [],
         "grouping": "category"
@@ -1122,10 +1122,10 @@
     },
     {
       "expected": {
-        "change": 37143.59,
-        "pct_change": 25.046008,
-        "value_a": 185445.03,
-        "value_b": 148301.44
+        "change": 15722.36,
+        "pct_change": 9.5005,
+        "value_a": 181212.17,
+        "value_b": 165489.81
       },
       "id": "S19",
       "interpretation": {
@@ -1135,19 +1135,19 @@
         "filters": [],
         "grouping": null,
         "period_a": {
-          "end": "2026-10-31",
+          "end": "2026-11-30",
           "spec": {
             "preset": "last_month"
           },
-          "start": "2026-10-01"
+          "start": "2026-11-01"
         },
         "period_b": {
-          "end": "2025-10-31",
+          "end": "2025-11-30",
           "spec": {
-            "end": "2025-10-31",
-            "start": "2025-10-01"
+            "end": "2025-11-30",
+            "start": "2025-11-01"
           },
-          "start": "2025-10-01"
+          "start": "2025-11-01"
         }
       },
       "params": {
@@ -1159,8 +1159,8 @@
           "preset": "last_month"
         },
         "period_b": {
-          "end": "2025-10-31",
-          "start": "2025-10-01"
+          "end": "2025-11-30",
+          "start": "2025-11-01"
         }
       },
       "question": "Compare sales last month with the same month last year",

@@ -1,9 +1,11 @@
 """compare_periods: a metric in period A against period B (the base).
 
 change = value_a - value_b and pct_change = change / |value_b| * 100, so swapping the periods
-negates the change. A zero base gives pct_change null with a zero_base warning. With a
-dimension, the same comparison is made per category; a category without rows in one period
-counts 0 for sum and counts, and null for other aggregations. Categories are sorted by change
+negates the change. The same calendar periods (SAME_PERIODS), or two that the data clips to
+the same days (SAME_DATA), are refused.
+A zero base gives pct_change null with a zero_base warning. With a dimension, the same
+comparison is made per category; a category without rows in one period counts 0 for sum
+and counts, and null for other aggregations. Categories are sorted by change
 (largest first) and capped at MAX_RESULT_ROWS with a truncated warning. row_count_used counts
 each row once, also when the periods overlap.
 
@@ -21,7 +23,14 @@ from pydantic import Field
 
 from app.analytics.charts import choose_chart
 from app.analytics.contract import ToolContext, ToolResult, ToolWarning
-from app.analytics.params import DateRange, Filters, Metric, ResolvedDateRange, StrictParams
+from app.analytics.params import (
+    DateRange,
+    Filters,
+    Metric,
+    ParameterError,
+    ResolvedDateRange,
+    StrictParams,
+)
 from app.analytics.tools._common import (
     DATE_TYPES,
     ZERO_WHEN_EMPTY,
@@ -46,6 +55,22 @@ DESCRIPTION = (
     "Compare a metric between period_a (the period of interest) and period_b (the base): both "
     "values, the absolute change (a - b) and the percentage change relative to b (null when b "
     "is 0). Optionally per value of a category column (dimension)."
+)
+
+
+# A period compared with itself is never what was asked: refused, so the routing retry can
+# correct it (paths only, no values; the message goes back to the model).
+SAME_PERIODS = (
+    "Invalid parameters: period_a and period_b resolve to the same dates; compare two "
+    "different periods. Give period_b different dates, for example the month or quarter "
+    "before."
+)
+# Two different periods that the data clips to the same days would show the same rows on
+# both sides; refused too, with a message that says why (code review, 2026-12-16).
+SAME_DATA = (
+    "Invalid parameters: period_a and period_b are different periods, but the data covers "
+    "the same days in both, so they would compare the same rows; choose periods with "
+    "different data, or ask which periods to compare."
 )
 
 
@@ -103,6 +128,10 @@ def run(params: ComparePeriodsParams, ctx: ToolContext) -> ToolResult:
     range_a = resolve_range(ctx, params.period_a, required=True)
     range_b = resolve_range(ctx, params.period_b, required=True)
     assert range_a is not None and range_b is not None  # noqa: S101 - required=True
+    if (range_a.period_start, range_a.period_end) == (range_b.period_start, range_b.period_end):
+        raise ParameterError(SAME_PERIODS)
+    if (range_a.start, range_a.end) == (range_b.start, range_b.end):
+        raise ParameterError(SAME_DATA)  # different periods, but the data covers the same days
     scope_a, scope_b = in_range(base, range_a), in_range(base, range_b)
     rows_a, rows_b = scope_a.frame, scope_b.frame
     agg = params.metric.agg

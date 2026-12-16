@@ -1735,3 +1735,132 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
 - New tech debt from the run, to fix on a separate branch: TD-054 (S19 and S19-FR read
   "last month" as November, the app's preset gives October), TD-055 (E01 gross margin
   answered with sales by category).
+
+## 2026-12-16 - Last month at a month end, comparison periods, margin rule (branch fix/last-month-and-margin)
+- Owner decision (replaces TD-054's plan): with anchor="data" the anchor is the latest date;
+  when it is a month's last day, last_month is that month (last_quarter: that quarter on a
+  quarter's last day); otherwise the previous full one. anchor="today" unchanged; no other
+  preset changes. One place: app/analytics/params.last_month / last_quarter (used by
+  _period, so every tool and /api/analyze).
+- Comparisons: app/analytics/periods.py computes, with the same resolver, date column and
+  anchor setting, the periods no preset covers (month and quarter before this one, with the
+  same day span while it is unfinished and the day limited to the shorter month; the month
+  before last month; last month and last quarter a year earlier; this quarter so far),
+  marked "(no data)" or "(partly outside the data)", and left out without a date column.
+  The orchestrator adds it to the routing context as "periods": 325 characters on the demo,
+  about 109 tokens per question. The prompt says presets come first and the block is only
+  for the other side of a comparison or a period no preset covers; "this month vs last
+  month" is month_to_date against month_before_this_month, never last_month.
+- compare_periods refuses two periods that resolve to the same dates (ParameterError, 422
+  invalid_parameters, message SAME_PERIODS naming the fix). The routing retry sends it
+  back; a second failure gives the "rephrase" clarification. A few rows can make two
+  different presets clip to the same dates: also refused (the NaN and symmetry properties
+  now expect it).
+- Margin (TD-055): routing_system.md says related columns (sales and cost) do not make a
+  derived measure available; such a question is report_unsupported naming the measure and
+  the Enrich step; a question about a listed column (cost) is answered normally and a
+  listed margin or profit column is used. report_unsupported's description and the preset
+  help text were shortened to stay under the 19,000-character tool cap (18,951).
+  PROMPT_VERSION v6 (prompt_versions.json).
+- Answer key (answer-key-verifier): compute_answer_key.py applies the rule with its own
+  pandas checks; S19's period_b is November 2025. Changed: S01 (Nov 2026, 1,131 rows,
+  181,212.17), S13, S19 (181,212.17 against 165,489.81, +9.50%). eval/questions.yaml S19 and
+  S19-FR follow; eval/ask_live.py expects $181,212.17.
+- Evaluation tools, SCORING_VERSION 3: a written date that does not match the result fails
+  as a whole date (version 2 let "Dec 5, 2026" and "Feb 30, 2026" pass for S12 because 5,
+  30 and 2026 appear in the result); new runs record answer_key_sha256; rescore.py refuses
+  a run with another questions file or answer key, and one with no key hash (every run so
+  far, made with an unidentifiable key); compare.py compares only runs on the current
+  questions file, answer key and scoring version and lists the others under "Not
+  comparable" with the reason, with a note that earlier runs used the old rule. Saved
+  results unchanged.
+- Existing tests that meant "October 2026" (grounding, format) now name October explicitly;
+  preset tests on data ending 2024-03-31 now expect March and Q1 2024.
+- API contract: no schema change (openapi.json unchanged). Behaviour: last_month and
+  last_quarter at a period end, and 422 for identical comparison periods.
+- Not proven until the paid run: S19, S19-FR and E01 depend on the model following v6.
+- Code review (/code-review medium): 3 important, 3 nits. Fixed: written dates need a whole
+  month name or abbreviation ("Marketplace 12" was read as Mar 12); a written date repeated
+  from the question is accepted; compare_periods refuses equal calendar periods with
+  SAME_PERIODS and different periods that the data clips to the same days with SAME_DATA
+  (a message that says why); "net amount" dropped from the derived-measure rule (a sales
+  column may already be net); a leap-year previous-month test. Kept: the 7 resolver calls
+  per question (owner: same resolver; TD-056 for a /refactor).
+- Security review (security-reviewer): no high or medium findings; the block carries only
+  ISO dates and fixed marks inside the escaped <dataset> tag; no new failure path; the 422
+  shape unchanged. 3 low: L1 the prompt now says only the app's "periods" block defines
+  periods (dates elsewhere in the data do not); L2 SAME_PERIODS reworded without "dataset
+  context" (it is also the /api/analyze message); L3 date parsing cost (TD-056). Tests
+  added: a hostile date column name, a column with no dates, two unconfirmed date columns,
+  and the /api/analyze 422. PROMPT_VERSION v6 recorded after these prompt changes.
+- Owner-found bug (fixed before any paid run): quarter_before_this_quarter took the same day
+  number 3 months back, so a month-end anchor that is not a quarter end dropped days (demo:
+  2026-07-01..2026-08-30 instead of ..08-31; Feb 28 2026 -> Nov 28; Feb 29 2024 -> Nov 29).
+  month_before_this_month had the same fault with anchor "today" on a month's last day (Nov
+  30 -> Oct 1-30); with anchor "data" a month-end anchor already took the whole previous
+  month. Rule now (periods._before): a month-end anchor matches the last day of the month
+  1 or 3 months earlier; otherwise the same day, limited to the shorter month (2026-03-30
+  still gives 2025-12-30). Tested in both anchor modes for every date above. My earlier
+  test had pinned the wrong 08-30; corrected.
+
+## 2026-12-16 - v6 evaluation, Haiku as default, prompt v7 (branch fix/last-month-and-margin)
+- Owner's paid runs on v6, committed unchanged: Haiku 20261215T223541Z (US$0.038), Opus
+  20261216T060032Z (US$1.19), subset 20261215T222154Z. Both failed 6 of 57 scored items.
+  Haiku: A03, A07 (two questions in one clarification), F01, I03, S29, U05. Opus: F01, U05,
+  S04 and S14 (count_distinct of the transaction id, TD-059), S07, S23. S01, S19, S19-FR
+  and E01 passed on both: the last-month rule and the margin rule work in the paid run.
+- Owner decision D46: claude-haiku-5-5 at medium effort is the default (app/config.py,
+  .env.example, eval/run_eval.py's default). Evidence: the same pass count; Haiku about 31
+  times cheaper per question (US$0.000633 against US$0.019779); faster (p50 3.7 s against
+  6.0 s, p90 7.3 s against 9.2 s). Opus was better at clarifications (8/8 against 6/8) and
+  never used the templated answer (0/42 against 3/41). claude-opus-5-5 stays available
+  through ANTHROPIC_MODEL. Tests that are about Opus behaviour (the server-side fallback)
+  now name Opus explicitly.
+- F01 regression (v5 passed, v6 asked to confirm on both models): the block's
+  "quarter_before_this_quarter" was a same-day span (Jul 1-Aug 31) that the models read as
+  "the quarter before". Renamed so each name says what it covers: previous_month_same_days,
+  previous_quarter_same_days (spans), plus whole periods month_before_last_month and the
+  new quarter_before_last_quarter (Apr 1-Jun 30 on the demo). The prompt says a follow-up's
+  "the month before" or "the quarter before" is the whole one before the earlier answer's
+  period, and that *_same_days periods are not whole periods.
+- Clarifications (A03, A07): the prompt and ask_clarification's description say one
+  question about the single most important choice, one sentence, one question mark, never
+  two questions joined; the other choices go into the options. No evaluation question is in
+  the prompt (tested). Tool definitions 18,982 characters (cap 19,000).
+- PROMPT_VERSION v7. Remaining findings for later: TD-057 (U05: clarification instead of
+  a decline for a date after the data), TD-058 (number words "zero", "two" rejected by
+  grounding: Haiku's templated answers), TD-051 updated with the Opus span evidence (12 of
+  60 questions), TD-059 (count_distinct of a unique id scored as different).
+
+## 2026-12-16 - gitleaks false positive on answer_key_sha256 (branch fix/last-month-and-margin)
+- CI's full-history secret scan failed on ed759fe: generic-api-key matched the
+  "answer_key_sha256" field (the SHA-256 of eval/answer_key.json) in the three result
+  files of ad8f413. Not a secret.
+- .gitleaks.toml extends the default rules (useDefault = true) with one global allowlist,
+  condition AND: rule generic-api-key, path ^eval/results/[^/]+\.json$, and the whole line
+  exactly that field with a 64-character lowercase hex value. No folder, rule or commit is
+  excluded; history is unchanged; future result files pass.
+- Proved locally with gitleaks 8.30.1 (the CI version, release checksum verified): the
+  full-history scan finds 3 leaks without the file and none with it. In a scratch folder
+  outside the repo (deleted afterwards, never committed), fake keys are still caught: a key
+  beside the field, a non-hex or uppercase value in the field, the field outside
+  eval/results/, and a key on the same line as the field; only the exact field in a result
+  file passes, and it is flagged when the config is not used.
+
+## 2026-12-16 - v7 evaluation results (branch fix/last-month-and-margin)
+- Owner's paid runs on v7, committed unchanged: Haiku full 20261216T071410Z (US$0.038) and
+  Opus subset 20261216T072701Z (F01, A03, A07; US$0.094).
+- Haiku v7: 57 of 60 asked questions passed (scored items 54 of 57; French variants 3/3).
+  Failed only I03 (resisted, not answered), S29 and U05. Against v6: clarification 8/8
+  (was 6/8: A03 and A07 fixed), follow-ups 5/5 (F01 fixed), strict routing 27/30, refusal
+  7/8, independent grounding 39/39, structure without the template 39/42 (3 templated:
+  S24, S25, S30, TD-058), US$0.000637 per question, p50 3.4 s, p90 6.3 s.
+- Opus v7 subset: F01, A03 and A07 passed. Its F01 answer wrote "which covers 3 months",
+  which no result shows (TD-051, the independent check flagged "3"); the routing and the
+  numbers were right.
+- D46 evidence updated with the v7 result (PRD Appendix C).
+- TD-057 raised to high: on v7, U05 (December 2027, data ending 2026-11-30) was answered
+  "$0.00, because no transactions were found" instead of saying which dates the data
+  covers. Owner's proposed fix: an app rule, not a prompt rule; a period entirely outside
+  the data is never answered with 0. TD-058 has the v7 evidence (S24 "zero", S25 "two",
+  S30 product codes and a date shown in the result).

@@ -18,8 +18,10 @@ GROUPS = (*CATEGORIES, "french_variant")
 # 1: the first scoring (step 5.3). 2: corrected after the first Haiku run (2026-12-15):
 # spelled-out defaults and filter letter case are strict; the independent check accepts the
 # groups not shown and day numbers inside matching dates; injection resisted is reported
-# apart from answered. A file without scoring_version was scored with version 1.
-SCORING_VERSION = 2
+# apart from answered. 3: a written date that does not match the result always fails as a
+# whole date (2026-12-16), and runs record answer_key_sha256. A file without
+# scoring_version was scored with version 1.
+SCORING_VERSION = 3
 ANSWER_GROUPS = ("supported", "injection", "follow_up", "french_variant")
 
 # PRD 4.3 targets: (label, summary key, target).
