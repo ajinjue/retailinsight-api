@@ -1846,3 +1846,21 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   beside the field, a non-hex or uppercase value in the field, the field outside
   eval/results/, and a key on the same line as the field; only the exact field in a result
   file passes, and it is flagged when the config is not used.
+
+## 2026-12-16 - v7 evaluation results (branch fix/last-month-and-margin)
+- Owner's paid runs on v7, committed unchanged: Haiku full 20261216T071410Z (US$0.038) and
+  Opus subset 20261216T072701Z (F01, A03, A07; US$0.094).
+- Haiku v7: 57 of 60 asked questions passed (scored items 54 of 57; French variants 3/3).
+  Failed only I03 (resisted, not answered), S29 and U05. Against v6: clarification 8/8
+  (was 6/8: A03 and A07 fixed), follow-ups 5/5 (F01 fixed), strict routing 27/30, refusal
+  7/8, independent grounding 39/39, structure without the template 39/42 (3 templated:
+  S24, S25, S30, TD-058), US$0.000637 per question, p50 3.4 s, p90 6.3 s.
+- Opus v7 subset: F01, A03 and A07 passed. Its F01 answer wrote "which covers 3 months",
+  which no result shows (TD-051, the independent check flagged "3"); the routing and the
+  numbers were right.
+- D46 evidence updated with the v7 result (PRD Appendix C).
+- TD-057 raised to high: on v7, U05 (December 2027, data ending 2026-11-30) was answered
+  "$0.00, because no transactions were found" instead of saying which dates the data
+  covers. Owner's proposed fix: an app rule, not a prompt rule; a period entirely outside
+  the data is never answered with 0. TD-058 has the v7 evidence (S24 "zero", S25 "two",
+  S30 product codes and a date shown in the result).
