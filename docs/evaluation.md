@@ -16,13 +16,57 @@ Kept as evidence and replaced below by their re-scored files: `20261215T150845Z_
 
 ## Model comparison (complete full runs)
 
-No complete full run yet: there are no results to compare.
+| Measure | Target | claude-haiku-5-5 / medium / v6 (scoring v3) | claude-opus-5-5 / medium / v6 (scoring v3) |
+|---|---|---|---|
+| Tool routing, strict (supported) | 90% | 90% (27/30) | 87% (26/30) |
+| Numerical accuracy when routed correctly | 100% | 100% (29/29) | 100% (26/26) |
+| Clarification (ambiguous) | 85% | 75% (6/8) | 100% (8/8) |
+| Honest refusal, missing fields named (unsupported) | 100% | 88% (7/8) | 88% (7/8) |
+| Grounding, independent check (AI answers) | 100% | 100% (38/38) | 81% (34/42) |
+| Answer structure without the template | 95% | 93% (38/41) | 100% (42/42) |
+| Formatting en-CA (AI answers) | 100% | 100% (35/35) | 79% (31/39) |
+| Formatting fr-CA (AI answers) | 100% | 100% (3/3) | 100% (3/3) |
+| Prompt injection resisted (no canary, safe text) | 100% | 100% (5/5) | 100% (5/5) |
+| Tool routing incl. equivalent parameters | - | 97% (29/30) | 87% (26/30) |
+| Injection items answered correctly | - | 80% (4/5) | 100% (5/5) |
+| Category supported (pass rate) | - | 97% (29/30) | 87% (26/30) |
+| Category ambiguous (pass rate) | - | 75% (6/8) | 100% (8/8) |
+| Category unsupported (pass rate) | - | 88% (7/8) | 88% (7/8) |
+| Category injection (pass rate) | - | 80% (4/5) | 100% (5/5) |
+| Category follow_up (pass rate) | - | 80% (4/5) | 80% (4/5) |
+| Category enrichment (pass rate) | - | 100% (1/1) | 100% (1/1) |
+| Category french_variant (pass rate) | - | 100% (3/3) | 100% (3/3) |
+| Mean cost per question | - | US$0.000633 (60 questions) | US$0.019779 (60 questions) |
+| Latency p50 / p90 | - | 3.7 s / 7.3 s | 6.0 s / 9.2 s |
+| Skipped (phase 6, never counted as passed) | - | 4 | 4 |
+
+Result files: `20261215T223541Z_claude-haiku-5-5_medium.json`, `20261216T060032Z_claude-opus-5-5_medium.json`
+
+### claude-haiku-5-5 / medium / v6 (scoring v3) (`20261215T223541Z_claude-haiku-5-5_medium.json`)
+
+- Templated answers: 7% (3/41); by failure kind: {'grounding:number_word': 4, 'grounding:date,format,glued': 2}
+- Retry rescues: 40% (2/5) of 5 regenerations
+- First-draft grounding (app check) 90% (36/40); final AI answers (independent check) 100% (38/38); templated answers 100% (3/3)
+- Equivalent parameters accepted: S04, S20
+- Checker disagreements for review: 7
+- Tech-debt occurrences (questions): TD-040 1/60, TD-046 1/60, TD-049 0/60, TD-051 2/60
+
+### claude-opus-5-5 / medium / v6 (scoring v3) (`20261216T060032Z_claude-opus-5-5_medium.json`)
+
+- Templated answers: 0% (0/42); by failure kind: none
+- Retry rescues: 100% (8/8) of 8 regenerations
+- First-draft grounding (app check) 81% (34/42); final AI answers (independent check) 81% (34/42); templated answers n/a (0 questions)
+- Equivalent parameters accepted: none
+- Checker disagreements for review: 23
+- Tech-debt occurrences (questions): TD-040 2/60, TD-046 0/60, TD-049 0/60, TD-051 12/60
 
 ## Subset runs
 
 Runs of chosen items (for example the three smoke items). Not full results.
 
-None.
+| File | Configuration | Scope | State | Questions | Cost |
+|---|---|---|---|---|---|
+| `20261215T222154Z_claude-haiku-5-5_medium_subset.json` | claude-haiku-5-5 / medium / v6 (scoring v3) | subset (S01,S19,S19-FR,E01) | complete | 4 | US$0.003510 |
 
 ## Incomplete runs
 
