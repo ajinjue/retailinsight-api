@@ -73,6 +73,7 @@ from babel import dates as babel_dates
 from babel import numbers as babel_numbers
 
 from app.ai.context import LLM_RESULT_ROWS, explanation_payload
+from app.ai.grounding.report import GroundingReport, Problem
 from app.ai.grounding.text import (
     _COMBINING_AFTER,
     _ISO_DATE,
@@ -256,21 +257,6 @@ _PAIR_OF = {
     "colonnes": "columns", "mesures": "columns", "valeurs": "columns", "periods": "periods",
     "périodes": "periods",
 }  # fmt: skip
-
-
-@dataclass(frozen=True)
-class Problem:
-    kind: str
-    text: str
-
-
-@dataclass(frozen=True)
-class GroundingReport:
-    problems: tuple[Problem, ...]
-
-    @property
-    def ok(self) -> bool:
-        return not self.problems
 
 
 @dataclass(frozen=True)
