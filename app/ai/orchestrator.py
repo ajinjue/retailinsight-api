@@ -47,7 +47,7 @@ from app.ai.control_tools import (
     ReportUnsupportedParams,
 )
 from app.ai.deadline import Deadline
-from app.ai.explain import explain_result
+from app.ai.explain import Explanation, explain_result
 from app.ai.tools import CONTROL_TOOLS, parse_tool_call, tool_definitions, wire_tools
 from app.analytics.contract import ToolContext, ToolResult
 from app.analytics.params import (
@@ -126,10 +126,16 @@ class Deps:
 
 @dataclass(frozen=True)
 class Outcome:
-    """The saved answer, or the error the client gets (Appendix C)."""
+    """The saved answer, or the error the client gets (Appendix C).
+
+    explanation is telemetry for the evaluation (TD-053): its drafts hold Claude's text, so it
+    stays in memory and is never logged, saved or sent (the endpoints read response and error
+    only), and repr leaves it out.
+    """
 
     response: dict[str, Any] | None = None
     error: AppError | None = None
+    explanation: Explanation | None = field(default=None, repr=False)
 
 
 @dataclass
@@ -180,6 +186,7 @@ class _Question:
         self.progress = progress
         self.tally = _Tally()
         self.loaded: LoadedDataset | None = None
+        self.explanation: Explanation | None = None
 
     # ----- the flow -----
 
@@ -361,6 +368,7 @@ class _Question:
             deadline=self.job.deadline,
             on_check=lambda: self.progress("checking"),
         )
+        self.explanation = explained
         self.tally.calls.extend(explained.calls)
         source = explained.answer.explanation_source
         self.tally.explanation_source = source
@@ -384,19 +392,24 @@ class _Question:
                 self.req, self.job.claim, run, lambda r, a: self._response(answer, r, a)
             )
         except NotFoundError as exc:  # the dataset was deleted meanwhile; question failed
-            return Outcome(error=exc)
+            return self._outcome(error=exc)
         except Exception as exc:
             logger.exception("could not save the answer")
             self._record_failure(None)
-            return Outcome(error=exc if isinstance(exc, AppError) else AppError())
+            return self._outcome(error=exc if isinstance(exc, AppError) else AppError())
         if saved is not None:
-            return Outcome(response=saved.answer_json)
+            return self._outcome(response=saved.answer_json)
         # The claim was lost (taken over after the lease, or failed at shutdown): never send
         # an answer that was not saved.
         existing = store.lookup(self.req)
         if existing is not None:
-            return Outcome(response=existing)
-        return Outcome(error=QuestionInProgressError())
+            return self._outcome(response=existing)
+        return self._outcome(error=QuestionInProgressError())
+
+    def _outcome(
+        self, response: dict[str, Any] | None = None, error: AppError | None = None
+    ) -> Outcome:
+        return Outcome(response=response, error=error, explanation=self.explanation)
 
     def _response(
         self, answer: _Answer, run_id: UUID, answer_id: UUID
@@ -465,7 +478,7 @@ class _Question:
             extra={"fields": {"code": error.code, "calls": len(self.tally.calls)}},
         )
         self._record_failure(error)
-        return Outcome(error=error)
+        return self._outcome(error=error)
 
     def _record_failure(self, error: AppError | None) -> None:
         run = self._run("failed") if self.tally.reached_claude and self.loaded else None
