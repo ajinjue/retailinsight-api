@@ -2020,3 +2020,62 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
     without the fix.
   - L2: the docstrings now say never to asdict, pickle or serialise an Outcome or a
     CheckedDraft.
+
+## 2026-12-16 - Literal days, outlier focus and the lower limit (branch fix/today-questions)
+Live problem: "Were there unusual sales today?" (today 2026-12-16, data ending 2026-11-30) was
+answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
+- Owner decisions:
+  - "Today", "yesterday" and "this week" (FR too) are the real calendar in the business time
+    zone. Outside the data: the app's own clarification with buttons, no figure.
+  - "Yes"/"No" is about the period asked.
+  - A lower limit below zero is not mentioned when no value is negative.
+- Detection (owner, after comparing options): find the words before routing, decide after
+  routing (app/ai/literal_days.py). It costs one routing call and counts as one question; the
+  tool definitions are unchanged (18,982 characters).
+  - Any other period for a lone literal word is sent back once with the real dates (the live
+    routing chose Nov 1-30, not the anchor day). A comparison never uses the anchor date and
+    is refused when the word's period is outside the data (recommendation accepted).
+  - False triggers covered by tests: other named periods, quotes (apostrophes are not quotes),
+    "May"/"mars" as words, a routed filter on a value containing the word, general questions.
+  - A clicked button is read back from the saved reply's template and labels (format.py's
+    exact inverse); it works after a failed attempt, in a reopened conversation and after a
+    new dataset version.
+  - Deps.clock makes the date testable.
+- outlier_check focus: a short asked period is compared with the history before it (28
+  days, 12 weeks, 12 months or 8 quarters, asked days excluded). The gate passed first: S26
+  and S27 tool outputs byte for byte identical, answer key unchanged. The demo numbers were
+  computed separately with plain pandas and match the owner's ($13,291.91 and $10,983.61).
+  - app/ai/verdict.py checks the asked period in the headline, the yes or no, and the
+    history dates.
+  - Grounding: a shown date that ends a day range ("2-29 nov. 2026", fr-CA and en-GB) is
+    left to the date check instead of being masked alone (stricter, near-miss tests).
+- The lower limit is hidden from the explanation call, grounding and the template when it is
+  below zero and no checked value is; the result keeps it.
+- PROMPT_VERSION v8 (routing, explanation and retry prompts). The owner runs the paid check.
+- Code review (high), 6 important and 2 nits, all fixed with tests:
+  - The verdict check wanted "Nov 2–29, 2026" while the model saw only the two dates. The
+    payload now has comparison_period (grounding trusts it), and the check also accepts the
+    first and last dates.
+  - Negations were read as "unusual" ("wasn't unusual", "nothing stood out as unusual",
+    "n'était pas du tout inhabituel"), and "whether ... unusual" was too; both are fixed.
+  - A part of a week, month or quarter was compared with whole ones. It now gets no verdict
+    (reason partial_period), and the history holds whole periods only.
+  - "SKU 10-12", "24/7" and "2 dec stores" counted as calendar dates and switched off the
+    anchor check; numeric and day-month dates are now stricter.
+  - A filter value matched the word as a substring ("Cashier 2" contains "hier"); it is now
+    matched as a whole word.
+  - After a click, a tool that takes no period was refused; it now runs as routed.
+  - Nits: "through today" now counts as calling the dates today, and a metric that is not
+    money says "data" instead of "sales".
+- Security review: 0 high, 0 medium, 3 low, all fixed with tests:
+  - L1: _date_of reads only years 1900-2100, at most two.
+  - L2: the "to date" check searches 40 characters before the word, with no overlapping
+    spaces.
+  - L3: the retry names the word as the app writes it.
+  - Accepted residual: a model-written clarification that copies the reply's template
+    exactly is read as the app's. A click then only continues the question for dates
+    within 7 days of the date that text names, and the tools still check them (TD-062).
+- Not done: answer-key entries for focus mode (app/analytics/CLAUDE.md) need new
+  eval/questions.yaml items, which the owner ruled out for this branch so that the Haiku and
+  Opus runs stay comparable. The demo expectations are in tests, computed separately: TD-063.
+

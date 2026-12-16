@@ -865,6 +865,7 @@ report_unsupported.
 | Compare this month with last month | compare_periods(period_a = month_to_date, period_b = the month before this month: whole when this month is finished, otherwise the same day span, with the day limited to the shorter month). Never last_month: at a month end last_month is this month (§10.5) |
 | Compare last month with the same month last year | compare_periods(period_a = last_month, period_b = the month last_month resolves to, one year earlier) |
 | Are there unusual sales patterns? | outlier_check(grain = day or week) – described as statistical outliers, not anomaly detection |
+| Was Nov 30 unusual? (one short period) | outlier_check(grain = day, date_range = that period): a period shorter than 28 days (4 weeks, months or quarters) is compared with the 28 days (12 weeks, 12 months, 8 quarters) just before it, without the asked days; the headline answers for the asked period and names the comparison dates (owner decision, 16 December 2026) |
 | Are discount and sales related? | correlation_check(x = discount, y = revenue) |
 | Do public holidays boost sales? (after calendar enrichment) | group_by_dimension(dimension = is_public_holiday, normalise = per_day) |
 | Which day of the week sells best? (after date-part enrichment) | group_by_dimension(dimension = day_of_week, normalise = per_day) |
@@ -930,6 +931,23 @@ dates."). POST /api/datasets/{id}/analyze returns 422 invalid_parameters
 with the same text. A period partly outside the data, a gap inside it and
 a filter that matches no rows keep their results (a true zero inside the
 covered dates is 0), with the partial_period or empty_period warning.
+
+"Today", "yesterday" and "this week" ("aujourd'hui", "hier", "cette
+semaine") are the real calendar in the business time zone, weeks from
+Monday, never the anchor date (owner decision, 16 December 2026). The
+app finds the words before routing and gives the model their real
+dates; after routing it decides. When the routed period is one of them
+and lies wholly outside the data, the app replies itself, with no
+figure and no analysis, as the existing "clarification" kind: where the
+data ends, and buttons for the latest day and the latest 7 days of the
+data (one button when both are the same dates), in the business locale.
+A button continues the original question for its dates, and the answer
+never calls them "today". A question naming only such a word gets one
+routing retry with the real dates when another period was chosen. A
+comparison never uses the anchor date for the word and, when the word's
+period is outside the data, gets the "no data" refusal above. Other
+relative periods (last month, this month, last 7 days and so on) keep
+the anchor date. Limits: TD-062.
 
 ## 10.6 Analysis execution flow
 
