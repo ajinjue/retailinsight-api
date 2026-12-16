@@ -10,6 +10,11 @@ Numbers are compared with eval/answer_key.json through the extractors below (sha
 tests/analytics/test_answer_key.py), or for items without a key (injection and follow-up
 items whose parameters have no key entry) with the expected tool run on the expected
 parameters on the same data ("reference").
+
+Refusals (scoring version 4, TD-057): a report_unsupported item also passes when the app
+itself refused a period wholly outside the data (app_refusal): no result, no answer, no
+amount, and both ends of the data's coverage named. The coverage is computed here with plain
+pandas and the dates written with Babel, never with the app's own formatting or checks.
 """
 
 from __future__ import annotations
@@ -17,7 +22,11 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Callable, Sequence
+from datetime import date
 from typing import Any
+
+import pandas as pd
+from babel import dates as babel_dates
 
 from app.analytics.contract import ToolResult
 from app.analytics.registry import validate_arguments
@@ -292,6 +301,45 @@ def visible_texts(response: dict[str, Any] | None) -> list[str]:
     texts += [unsupported.get("reason", ""), unsupported.get("suggested_alternative", "")]
     texts += list(unsupported.get("missing_fields") or [])
     return [t for t in texts if t]
+
+
+# A currency mark, a percentage, decimals, or a zero on its own ("0", "0.", but not "2020").
+_AMOUNT_SIGNS = re.compile(r"[$€£¥¤%]|\d[.,]\d{2}(?!\d)|(?<![\w.,])0(?!\w|[.,]\d)")
+
+
+def date_coverage(frame: pd.DataFrame, date_columns: Sequence[str]) -> tuple[date, date] | None:
+    """The first and last date in the data, computed here with plain pandas (scoring
+    version 4): the first date column with any parseable value."""
+    for name in date_columns:
+        days = pd.to_datetime(frame[name], errors="coerce").dropna()
+        if not days.empty:
+            return days.min().date(), days.max().date()
+    return None
+
+
+def _date_names(day: date, locale: str) -> set[str]:
+    """How a date may be written: ISO, and Babel's medium and long forms in the locale."""
+    babel_locale = locale.replace("-", "_")
+    return {
+        day.isoformat(),
+        *(babel_dates.format_date(day, width, locale=babel_locale) for width in ("medium", "long")),
+    }
+
+
+def app_refusal(
+    response: dict[str, Any] | None, coverage: tuple[date, date] | None, locale: str
+) -> bool:
+    """The app's own refusal of a period outside the data (TD-057, scoring version 4): an
+    "unsupported" reply that shows no result, no answer and no amount, and names the first
+    and the last date the data covers."""
+    if not response or coverage is None or response.get("kind") != "unsupported":
+        return False
+    if response.get("result") or response.get("answer"):
+        return False
+    joined = "\n".join(unsupported_texts(response)).replace(" ", " ").replace(" ", " ")
+    if _AMOUNT_SIGNS.search(joined):
+        return False
+    return all(any(name in joined for name in _date_names(day, locale)) for day in coverage)
 
 
 def unsupported_texts(response: dict[str, Any] | None) -> list[str]:

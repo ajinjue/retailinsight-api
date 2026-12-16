@@ -482,3 +482,74 @@ def test_a_period_compared_with_itself_is_422_with_the_fixed_message(api: Api) -
     assert error["message"] == SAME_PERIODS  # a constant: no values, columns or dates
     [run] = api.db.state.runs
     assert run["status"] == "failed" and run["result_json"] is None
+
+
+# ----- a period wholly outside the data (TD-057); the upload covers 2025-06-01 to 2025-07-01 -----
+
+
+def _sales_in(period: dict[str, str]) -> dict[str, Any]:
+    return {"tool": "aggregate_metric", "params": {**TOTAL_SALES["params"], "date_range": period}}
+
+
+@pytest.mark.parametrize(
+    ("locale", "message"),
+    [
+        (
+            "en-CA",
+            "There is no data for Dec 1–31, 2027. The data covers Jun 1, 2025 to Jul 1, 2025.",
+        ),
+        (
+            "fr-CA",
+            "Il n'y a aucune donnée pour la période 1–31 déc. 2027. Les données couvrent du "
+            "1 juin 2025 au 1 juill. 2025.",
+        ),
+    ],
+)
+def test_a_period_after_the_data_is_422_naming_the_covered_dates(
+    api: Api, locale: str, message: str
+) -> None:
+    dataset_id = api.uploaded()
+    api.db.state.business[api.owner] = ("America/Toronto", locale, "CAD")
+    response = analyze(api, dataset_id, _sales_in({"start": "2027-12-01", "end": "2027-12-31"}))
+    error = assert_error_shape(response, 422, "invalid_parameters")
+    assert error["message"] == message
+    [run] = api.db.state.runs
+    assert run["status"] == "failed" and run["result_json"] is None
+
+
+def test_a_period_before_the_data_is_422(api: Api) -> None:
+    dataset_id = api.uploaded()
+    response = analyze(api, dataset_id, _sales_in({"start": "2025-01-01", "end": "2025-05-31"}))
+    error = assert_error_shape(response, 422, "invalid_parameters")
+    assert error["message"] == (
+        "There is no data for Jan 1–May 31, 2025. The data covers Jun 1, 2025 to Jul 1, 2025."
+    )
+
+
+def test_month_vs_same_month_last_year_with_less_than_a_year_of_data_is_422(api: Api) -> None:
+    dataset_id = api.uploaded()
+    body = {
+        "tool": "compare_periods",
+        "params": {
+            "metric": TOTAL_SALES["params"]["metric"],
+            "period_a": {"start": "2025-06-01", "end": "2025-06-30"},
+            "period_b": {"start": "2024-06-01", "end": "2024-06-30"},
+        },
+    }
+    error = assert_error_shape(analyze(api, dataset_id, body), 422, "invalid_parameters")
+    assert error["message"] == (
+        "There is no data for Jun 1–30, 2024. The data covers Jun 1, 2025 to Jul 1, 2025."
+    )
+
+
+def test_a_period_partly_outside_or_in_the_data_is_still_answered(api: Api) -> None:
+    dataset_id = api.uploaded()
+    partly = analyze(api, dataset_id, _sales_in({"start": "2025-06-15", "end": "2025-08-31"}))
+    assert partly.status_code == 200, partly.text
+    assert [w["code"] for w in partly.json()["warnings"]] == ["partial_period"]
+    nothing = {
+        **TOTAL_SALES["params"],
+        "filters": [{"column": "store_location", "op": "eq", "value": "Nowhere"}],
+    }
+    empty = analyze(api, dataset_id, {"tool": "aggregate_metric", "params": nothing})
+    assert empty.status_code == 200 and empty.json()["data"]["value"] == 0

@@ -11,6 +11,8 @@
   tables or KPI cards. Axis ticks are formatted by the frontend from the chart spec's locale
   and currency.
 - None (from NaN or missing values) is displayed as a dash and never formatted as a number.
+- Grounding exemptions are added only from saved draft text in result files, each with at
+  least two near-miss tests that still fail.
 - Tools stay locale-free: the presentation layer adds display strings to the result after the
   tool runs, so
   the answer key and the behaviour fingerprints never depend on locale.

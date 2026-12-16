@@ -50,7 +50,13 @@ from app.ai.deadline import Deadline
 from app.ai.explain import explain_result
 from app.ai.tools import CONTROL_TOOLS, parse_tool_call, tool_definitions, wire_tools
 from app.analytics.contract import ToolContext, ToolResult
-from app.analytics.params import DatasetContext, ParameterError, calendar_dates, date_column
+from app.analytics.params import (
+    DatasetContext,
+    ParameterError,
+    PeriodOutsideDataError,
+    calendar_dates,
+    date_column,
+)
 from app.analytics.periods import comparison_periods
 from app.analytics.registry import TOOLS
 from app.config import Settings
@@ -76,7 +82,7 @@ from app.frames import FrameCache, LoadedDataset, load_dataset
 from app.presentation.answer import StructuredAnswer
 from app.presentation.format import present
 from app.presentation.sanitize import sanitize_list, sanitize_text
-from app.presentation.templates import fallback_text
+from app.presentation.templates import fallback_text, outside_data_text
 from app.questions.store import DbQuestionStore, QuestionRequest
 from app.schemas.analysis import PresentedResult
 from app.schemas.conversations import (
@@ -140,11 +146,12 @@ class _Tally:
 
 @dataclass(frozen=True)
 class _Routed:
-    kind: Literal["result", "control", "text", "invalid", "refusal"]
+    kind: Literal["result", "control", "text", "invalid", "refusal", "outside"]
     name: str | None = None
     params: BaseModel | None = None
     result: ToolResult | None = None
     text: str = ""
+    outside: PeriodOutsideDataError | None = None
 
 
 @dataclass(frozen=True)
@@ -259,6 +266,9 @@ class _Question:
         started = perf_counter()
         try:
             result = TOOLS[name].run(params, ctx)
+        except PeriodOutsideDataError as exc:
+            # The app answers itself (TD-057): no number, no retry, no explanation call.
+            return _Routed("outside", name=name, params=params, outside=exc)
         finally:
             self.tally.tool_ms = int((perf_counter() - started) * 1000)
         return _Routed("result", name=name, params=params, result=result)
@@ -287,6 +297,17 @@ class _Question:
                     reason=fallback_text("decline", locale),
                     suggested_alternative=fallback_text("decline.alternative", locale),
                 ),
+            )
+        if routed.kind == "outside":
+            assert routed.outside is not None  # noqa: S101 - kind "outside" always has one
+            error = routed.outside
+            reason, alternative = outside_data_text(
+                error.periods, error.data_start, error.data_end, locale
+            )
+            return _Answer(
+                "unsupported",
+                "unsupported",
+                unsupported=Unsupported(reason=reason, suggested_alternative=alternative),
             )
         if routed.kind == "invalid":
             return _clarify(fallback_text("rephrase", locale))

@@ -17,7 +17,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from app.analytics.params import ParameterError
+from app.analytics.params import ParameterError, PeriodOutsideDataError
 from app.analytics.registry import run_tool
 from app.analytics.tools.compare_periods import SAME_DATA, SAME_PERIODS
 from tests.analytics.helpers import call, manual, no_nan
@@ -100,6 +100,11 @@ def test_compare_periods_is_antisymmetric(
     extra = {"dimension": dimension} if dimension else {}
     try:
         forward = call("compare_periods", ctx, metric=UNITS, period_a=a, period_b=b, **extra).data
+    except PeriodOutsideDataError as exc:  # a period wholly outside the data: refused both ways
+        with pytest.raises(PeriodOutsideDataError) as backward_exc:
+            call("compare_periods", ctx, metric=UNITS, period_a=b, period_b=a, **extra)
+        assert set(backward_exc.value.periods) == set(exc.periods)
+        return
     except ParameterError as exc:  # the two periods resolve to the same dates: refused both ways
         assert exc.message in (SAME_PERIODS, SAME_DATA)
         with pytest.raises(ParameterError):
@@ -141,6 +146,10 @@ def test_no_result_contains_nan_or_infinity(rows: list[Any]) -> None:
     for name, arguments in _CALLS:
         try:
             result = call(name, ctx, **arguments)  # call() also parses the JSON strictly
+        except PeriodOutsideDataError:
+            # Data on few days: last_month can lie wholly before the first date (TD-057).
+            assert name == "compare_periods"
+            continue
         except ParameterError as exc:
             # A few rows can make two different presets clip to the same dates: compare_periods
             # then refuses rather than compare a period with itself.

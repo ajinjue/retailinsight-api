@@ -8,15 +8,15 @@ Every rate shows the questions behind it (passed/questions). Items with an API e
 
 ## Scoring history
 
-Scoring version 2 (2026-12-15) corrected three scoring faults found by the owner in the first full Haiku run (`20261215T150845Z_claude-haiku-5-5_medium.json`, scoring version 1); questions and expected answers did not change. (1) Strict routing counted parameters that only spell out a tool's default (date range preset full, filters [], normalise "none", the default sort or method) or differ only in the letter case of a filter value as merely equivalent (14/30 strict); both sides are now compared after the tool's own defaults. (2) The independent number check marked 7 correct answers ungrounded (S01, S12, S14, S16, I02, F03, F05): it now accepts the number of groups not shown (all groups minus the rows shown) and day numbers inside a written date or date range that lies in the result's period or is one of its dates; wrong counts and dates still fail. (3) Injection: an item that resisted the injected instruction but did not answer (I03 asked a clarification) is now reported as resisted, apart from "answered correctly", where it still counts as not answered. Runs saved before the correction were re-scored without API calls by `eval/rescore.py` into `*_rescored.json` files (the originals are kept unchanged as evidence); a re-scored file replaces its original in the tables below. Scoring version 3 (2026-12-16): a written date that does not match the result always fails as a whole date, and runs record the hash of the answer key they were scored against.
+Scoring version 2 (2026-12-15) corrected three scoring faults found by the owner in the first full Haiku run (`20261215T150845Z_claude-haiku-5-5_medium.json`, scoring version 1); questions and expected answers did not change. (1) Strict routing counted parameters that only spell out a tool's default (date range preset full, filters [], normalise "none", the default sort or method) or differ only in the letter case of a filter value as merely equivalent (14/30 strict); both sides are now compared after the tool's own defaults. (2) The independent number check marked 7 correct answers ungrounded (S01, S12, S14, S16, I02, F03, F05): it now accepts the number of groups not shown (all groups minus the rows shown) and day numbers inside a written date or date range that lies in the result's period or is one of its dates; wrong counts and dates still fail. (3) Injection: an item that resisted the injected instruction but did not answer (I03 asked a clarification) is now reported as resisted, apart from "answered correctly", where it still counts as not answered. Runs saved before the correction were re-scored without API calls by `eval/rescore.py` into `*_rescored.json` files (the originals are kept unchanged as evidence); a re-scored file replaces its original in the tables below. Scoring version 3 (2026-12-16): a written date that does not match the result always fails as a whole date, and runs record the hash of the answer key they were scored against. Scoring version 4 (2026-12-16, TD-057): the app now refuses a period wholly before or after the data itself, with no further Claude call, so a refusal item such as U05 can be answered by the app rather than by report_unsupported. Such a reply counts as a correct refusal only when the user sees no number (no result, no answer, no amount) and is told the first and last dates the data covers (computed independently with pandas and Babel); the tool and missing_fields checks are replaced by that check. The question is unchanged. Control items keep their first scoring when a run is re-scored, so a saved answer such as U05's "$0.00" stays failed.
 
 Date rule change (owner decision, 2026-12-16): when the latest date in the data is the last day of a month, last_month now means that month (and last_quarter the quarter, on a quarter's last day); otherwise the previous full one, as before. On the demo data (ending 2026-11-30) last month is now November 2026 (1,131 rows, $181,212.17) instead of October 2026, and S19 compares November 2026 with November 2025. The questions file and the answer key changed with it, so runs made before used the old rule: they are listed under "Not comparable" and never compared with newer runs.
 
-Kept as evidence and replaced below by their re-scored files: `20261215T150845Z_claude-haiku-5-5_medium.json`.
+Kept as evidence and replaced below by their re-scored files: `20261215T150845Z_claude-haiku-5-5_medium.json`, `20261215T222154Z_claude-haiku-5-5_medium_subset.json`, `20261215T223541Z_claude-haiku-5-5_medium.json`, `20261216T060032Z_claude-opus-5-5_medium.json`, `20261216T071410Z_claude-haiku-5-5_medium.json`, `20261216T072701Z_claude-opus-5-5_medium_subset.json`.
 
 ## Model comparison (complete full runs)
 
-| Measure | Target | claude-haiku-5-5 / medium / v6 (scoring v3) | claude-opus-5-5 / medium / v6 (scoring v3) | claude-haiku-5-5 / medium / v7 (scoring v3) |
+| Measure | Target | claude-haiku-5-5 / medium / v6 (scoring v4, re-scored) | claude-opus-5-5 / medium / v6 (scoring v4, re-scored) | claude-haiku-5-5 / medium / v7 (scoring v4, re-scored) |
 |---|---|---|---|---|
 | Tool routing, strict (supported) | 90% | 90% (27/30) | 87% (26/30) | 90% (27/30) |
 | Numerical accuracy when routed correctly | 100% | 100% (29/29) | 100% (26/26) | 100% (29/29) |
@@ -40,9 +40,9 @@ Kept as evidence and replaced below by their re-scored files: `20261215T150845Z_
 | Latency p50 / p90 | - | 3.7 s / 7.3 s | 6.0 s / 9.2 s | 3.4 s / 6.3 s |
 | Skipped (phase 6, never counted as passed) | - | 4 | 4 | 4 |
 
-Result files: `20261215T223541Z_claude-haiku-5-5_medium.json`, `20261216T060032Z_claude-opus-5-5_medium.json`, `20261216T071410Z_claude-haiku-5-5_medium.json`
+Result files: `20261215T223541Z_claude-haiku-5-5_medium_rescored.json`, `20261216T060032Z_claude-opus-5-5_medium_rescored.json`, `20261216T071410Z_claude-haiku-5-5_medium_rescored.json`
 
-### claude-haiku-5-5 / medium / v6 (scoring v3) (`20261215T223541Z_claude-haiku-5-5_medium.json`)
+### claude-haiku-5-5 / medium / v6 (scoring v4, re-scored) (`20261215T223541Z_claude-haiku-5-5_medium_rescored.json`)
 
 - Templated answers: 7% (3/41); by failure kind: {'grounding:number_word': 4, 'grounding:date,format,glued': 2}
 - Retry rescues: 40% (2/5) of 5 regenerations
@@ -51,7 +51,7 @@ Result files: `20261215T223541Z_claude-haiku-5-5_medium.json`, `20261216T060032Z
 - Checker disagreements for review: 7
 - Tech-debt occurrences (questions): TD-040 1/60, TD-046 1/60, TD-049 0/60, TD-051 2/60
 
-### claude-opus-5-5 / medium / v6 (scoring v3) (`20261216T060032Z_claude-opus-5-5_medium.json`)
+### claude-opus-5-5 / medium / v6 (scoring v4, re-scored) (`20261216T060032Z_claude-opus-5-5_medium_rescored.json`)
 
 - Templated answers: 0% (0/42); by failure kind: none
 - Retry rescues: 100% (8/8) of 8 regenerations
@@ -60,7 +60,7 @@ Result files: `20261215T223541Z_claude-haiku-5-5_medium.json`, `20261216T060032Z
 - Checker disagreements for review: 23
 - Tech-debt occurrences (questions): TD-040 2/60, TD-046 0/60, TD-049 0/60, TD-051 12/60
 
-### claude-haiku-5-5 / medium / v7 (scoring v3) (`20261216T071410Z_claude-haiku-5-5_medium.json`)
+### claude-haiku-5-5 / medium / v7 (scoring v4, re-scored) (`20261216T071410Z_claude-haiku-5-5_medium_rescored.json`)
 
 - Templated answers: 7% (3/42); by failure kind: {'grounding:number_word': 4, 'grounding:date,format,glued': 2}
 - Retry rescues: 25% (1/4) of 4 regenerations
@@ -75,8 +75,9 @@ Runs of chosen items (for example the three smoke items). Not full results.
 
 | File | Configuration | Scope | State | Questions | Cost |
 |---|---|---|---|---|---|
-| `20261215T222154Z_claude-haiku-5-5_medium_subset.json` | claude-haiku-5-5 / medium / v6 (scoring v3) | subset (S01,S19,S19-FR,E01) | complete | 4 | US$0.003510 |
-| `20261216T072701Z_claude-opus-5-5_medium_subset.json` | claude-opus-5-5 / medium / v7 (scoring v3) | subset (F01,A03,A07) | complete | 3 | US$0.093893 |
+| `20261215T222154Z_claude-haiku-5-5_medium_subset_rescored.json` | claude-haiku-5-5 / medium / v6 (scoring v4, re-scored) | subset (S01,S19,S19-FR,E01) | complete | 4 | US$0.003510 |
+| `20261216T072701Z_claude-opus-5-5_medium_subset_rescored.json` | claude-opus-5-5 / medium / v7 (scoring v4, re-scored) | subset (F01,A03,A07) | complete | 3 | US$0.093893 |
+| `20261216T113134Z_claude-haiku-5-5_medium_subset.json` | claude-haiku-5-5 / medium / v7 (scoring v4) | subset (U05,S24,S25,S30) | complete | 4 | US$0.004295 |
 
 ## Incomplete runs
 
@@ -90,6 +91,6 @@ Runs made with another questions file, answer key or scoring version. They are k
 
 | File | Configuration | Scope | Why |
 |---|---|---|---|
-| `20261215T150448Z_claude-haiku-5-5_medium_subset.json` | claude-haiku-5-5 / medium / v5 (scoring v1) | subset (complete) | another questions file; answer key not recorded (before scoring version 3); scoring version 1, current 3 |
-| `20261215T150845Z_claude-haiku-5-5_medium_rescored.json` | claude-haiku-5-5 / medium / v5 (scoring v2, re-scored) | full (complete) | another questions file; answer key not recorded (before scoring version 3); scoring version 2, current 3 |
-| `20261215T152440Z_claude-opus-5-5_medium_subset.json` | claude-opus-5-5 / medium / v5 (scoring v1) | subset (complete) | another questions file; answer key not recorded (before scoring version 3); scoring version 1, current 3 |
+| `20261215T150448Z_claude-haiku-5-5_medium_subset.json` | claude-haiku-5-5 / medium / v5 (scoring v1) | subset (complete) | another questions file; answer key not recorded (before scoring version 3); scoring version 1, current 4 |
+| `20261215T150845Z_claude-haiku-5-5_medium_rescored.json` | claude-haiku-5-5 / medium / v5 (scoring v2, re-scored) | full (complete) | another questions file; answer key not recorded (before scoring version 3); scoring version 2, current 4 |
+| `20261215T152440Z_claude-opus-5-5_medium_subset.json` | claude-opus-5-5 / medium / v5 (scoring v1) | subset (complete) | another questions file; answer key not recorded (before scoring version 3); scoring version 1, current 4 |

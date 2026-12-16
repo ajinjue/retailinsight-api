@@ -917,6 +917,20 @@ context, marked when they lie outside the data. compare_periods refuses
 two periods that resolve to the same dates (invalid_parameters), so the
 routing retry can correct them.
 
+A period that lies wholly before the first date or wholly after the last
+date in the data is never answered with a number, not even 0 (owner
+decision, 16 December 2026, TD-057). Every tool that takes a period
+refuses it; compare_periods refuses when either period is outside and
+names each one that is. In chat the app gives the final reply itself,
+with no further Claude call, as the existing "unsupported" kind: no data
+for that period, and the first and last dates the data covers, in the
+business locale (for example "There is no data for Dec 1–31, 2027. The
+data covers Jun 1, 2025 to Nov 30, 2026." and "Try a period within those
+dates."). POST /api/datasets/{id}/analyze returns 422 invalid_parameters
+with the same text. A period partly outside the data, a gap inside it and
+a filter that matches no rows keep their results (a true zero inside the
+covered dates is 0), with the partial_period or empty_period warning.
+
 ## 10.6 Analysis execution flow
 
 1.  Receive the question with conversation ID; verify the user owns the

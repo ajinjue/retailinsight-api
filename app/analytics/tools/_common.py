@@ -25,6 +25,7 @@ from app.analytics.params import (
     Filter,
     Metric,
     ParameterError,
+    PeriodOutsideDataError,
     ResolvedDateRange,
     apply_filters,
     date_column,
@@ -63,17 +64,37 @@ class Scope:
 
 
 def resolve_range(
-    ctx: ToolContext, date_range: DateRange | None, *, required: bool = False
+    ctx: ToolContext,
+    date_range: DateRange | None,
+    *,
+    required: bool = False,
+    allow_outside: bool = False,
 ) -> ResolvedDateRange | None:
-    """The resolved range; without one, the full data range if the dataset has a date column."""
+    """The resolved range; without one, the full data range if the dataset has a date column.
+
+    A period wholly outside the data raises PeriodOutsideDataError (TD-057), unless
+    allow_outside (compare_periods checks both of its periods together, refuse_outside).
+    """
     if date_range is None and not required:
         try:
             date_column(ctx.data)
         except ParameterError:
             return None
-    return resolve_date_range(
+    resolved = resolve_date_range(
         date_range, ctx.data, anchor=ctx.anchor, time_zone=ctx.time_zone, now=ctx.now
     )
+    if not allow_outside:
+        refuse_outside(resolved)
+    return resolved
+
+
+def refuse_outside(*ranges: ResolvedDateRange) -> None:
+    """Raise PeriodOutsideDataError naming every range that lies wholly outside the data."""
+    outside = [r for r in ranges if r.outside_data]
+    if outside:
+        first = outside[0]
+        periods = dict.fromkeys((r.period_start, r.period_end) for r in outside)  # each once
+        raise PeriodOutsideDataError(list(periods), first.data_start, first.data_end)
 
 
 def filtered(ctx: ToolContext, filters: Sequence[Filter]) -> pd.DataFrame:

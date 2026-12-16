@@ -1,0 +1,577 @@
+{
+  "meta": {
+    "answer_key_sha256": "8b42fdce955b974c4eec24e15afa818ff2040f4b566f9d52be2071a81d015a32",
+    "complete": true,
+    "effort": "medium",
+    "estimate": {
+      "effort": "medium",
+      "french": 1,
+      "high_usd": "0.0182",
+      "model": "claude-haiku-5-5",
+      "scored": 3,
+      "skipped": 0,
+      "source": "assumptions",
+      "typical_usd": "0.0049"
+    },
+    "filter": "S01,S19,S19-FR,E01",
+    "finished_at": "2026-12-15T22:22:14+00:00",
+    "items": [
+      "S01",
+      "S19",
+      "E01",
+      "S19-FR"
+    ],
+    "max_cost_usd": "0.05",
+    "model": "claude-haiku-5-5",
+    "prompt_version": "v6",
+    "questions_sha256": "2d6e2611ab601b473abb21d22ce8f4362183e4fe6c91936e45d090f2bdc555c4",
+    "rescore_note": "Re-scored without API calls from the saved parameters and texts; the explanation drafts' independent verdicts and control items (clarification, refusal) keep their first scoring.",
+    "rescored_at": "2026-12-16T08:48:44+00:00",
+    "rescored_from": "20261215T222154Z_claude-haiku-5-5_medium_subset.json",
+    "scope": "subset",
+    "scoring_version": 4,
+    "started_at": "2026-12-15T22:21:54+00:00",
+    "stop_reason": null,
+    "synthetic": false,
+    "total_cost_usd": "0.003510"
+  },
+  "records": [
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted"
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "aggregate_metric",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S01",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "last_month"
+        },
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "What were total sales last month?",
+      "reasons": [],
+      "routed_tool": "aggregate_metric",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "aggregate_metric"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [
+        "smoke"
+      ],
+      "telemetry": {
+        "cache_read_tokens": 0,
+        "calls": 2,
+        "cost_usd": "0.001671",
+        "fallback_used": false,
+        "input_tokens": 11631,
+        "llm_ms": 3770,
+        "output_tokens": 498,
+        "validation_retries": 0,
+        "wall_ms": 4344
+      },
+      "texts": [
+        "Total sales for last month, November 2026, were $181,212.17.",
+        "The total is the sum of sales_amount across 1,131 rows for the period Nov 1–30, 2026, with no filters applied.",
+        "The figure covers the full month of November, from the first day to the last day."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted"
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "compare_periods",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S19",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "period_a": {
+          "preset": "last_month"
+        },
+        "period_b": {
+          "end": "2025-11-30",
+          "start": "2025-11-01"
+        }
+      },
+      "question": "Compare sales last month with the same month last year",
+      "reasons": [],
+      "routed_tool": "compare_periods",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "compare_periods"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 10373,
+        "calls": 2,
+        "cost_usd": "0.000604",
+        "fallback_used": false,
+        "input_tokens": 11778,
+        "llm_ms": 3870,
+        "output_tokens": 719,
+        "validation_retries": 0,
+        "wall_ms": 4028
+      },
+      "texts": [
+        "Sales last month were $181,212.17, up +9.5% from $165,489.81 in the same month last year.",
+        "November 1 to 30, 2026 (1,131 rows) compared with November 1 to 30, 2025 (1,113 rows), using the sum of sales_amount.",
+        "The change is +$15,722.36, which is +9.5% over the same month last year."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "enrichment",
+      "checks": {
+        "kind": true,
+        "mentions:enrich|prepare": true,
+        "mentions:margin": true,
+        "missing_fields": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-046": []
+      },
+      "error_code": null,
+      "expected_tool": "report_unsupported",
+      "explanation": null,
+      "group": "enrichment",
+      "id": "E01",
+      "kind": "unsupported",
+      "locale": "en-CA",
+      "parameters": {},
+      "question": "What is our gross margin by category?",
+      "reasons": [],
+      "routed_tool": "report_unsupported",
+      "routing_replies": [
+        [
+          "report_unsupported"
+        ]
+      ],
+      "safe_text": true,
+      "status": "passed",
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 9241,
+        "calls": 1,
+        "cost_usd": "0.000412",
+        "fallback_used": false,
+        "input_tokens": 10346,
+        "llm_ms": 2001,
+        "output_tokens": 419,
+        "validation_retries": 0,
+        "wall_ms": 2080
+      },
+      "texts": [
+        "Gross margin is not a column in this dataset. It would have to be derived from sales_amount and cost_amount, and no margin or profit column exists, so I can't compute it by category as a listed measure.",
+        "Add a gross margin column in Prepare data, then Enrich, calculated as sales_amount minus cost_amount for each transaction. Once it exists, I can show gross margin by category. Meanwhile, I can show sales_amount or cost_amount by category.",
+        "gross margin (or gross profit) column per transaction, calculated as sales_amount minus cost_amount"
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "formatted": true,
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": null,
+          "disagree": null,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "limits"
+        },
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted"
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "compare_periods",
+      "explanation": {
+        "calls": 2,
+        "failures": [
+          "limits"
+        ],
+        "source": "ai"
+      },
+      "group": "french_variant",
+      "id": "S19-FR",
+      "kind": "answer",
+      "locale": "fr-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "period_a": {
+          "preset": "last_month"
+        },
+        "period_b": {
+          "end": "2025-11-30",
+          "start": "2025-11-01"
+        }
+      },
+      "question": "Compare les ventes du mois dernier avec le même mois l'an dernier",
+      "reasons": [],
+      "routed_tool": "compare_periods",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "compare_periods"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 11505,
+        "calls": 3,
+        "cost_usd": "0.000823",
+        "fallback_used": false,
+        "input_tokens": 13560,
+        "llm_ms": 5621,
+        "output_tokens": 1005,
+        "validation_retries": 0,
+        "wall_ms": 5863
+      },
+      "texts": [
+        "Les ventes de novembre 2026 sont en hausse de +9,5 % par rapport à novembre 2025, soit +15 722,36 $.",
+        "Le total des ventes (sales_amount) pour la période du 1 nov. 2026 au 30 nov. 2026 est de 181 212,17 $, sur 1 131 lignes.",
+        "Pour la période du 1 nov. 2025 au 30 nov. 2025, le total est de 165 489,81 $, sur 1 113 lignes."
+      ],
+      "unsafe": []
+    }
+  ],
+  "summary": {
+    "checker_disagreements": [],
+    "clarification": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "clarified_without_tool": 0,
+    "costs": {
+      "input_tokens": 47315,
+      "mean_usd": "0.000878",
+      "output_tokens": 2641,
+      "p50_ms": 4028.0,
+      "p90_ms": 5863.0,
+      "questions": 4,
+      "total_usd": "0.003510"
+    },
+    "debt": {
+      "TD-040": {
+        "findings": {},
+        "items": 0,
+        "of": 4
+      },
+      "TD-046": {
+        "findings": {},
+        "items": 0,
+        "of": 4
+      },
+      "TD-049": {
+        "findings": {},
+        "items": 0,
+        "of": 4
+      },
+      "TD-051": {
+        "findings": {},
+        "items": 0,
+        "of": 4
+      }
+    },
+    "equivalent_ids": [],
+    "errors": {},
+    "first_draft_grounding_app": {
+      "n": 2,
+      "passed": 2,
+      "rate": 1.0
+    },
+    "formatting_en": {
+      "n": 2,
+      "passed": 2,
+      "rate": 1.0
+    },
+    "formatting_fr": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "formatting_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "grounding_ai": {
+      "n": 3,
+      "passed": 3,
+      "rate": 1.0
+    },
+    "grounding_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "groups": {
+      "ambiguous": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "enrichment": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 1,
+        "passed": 1,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "follow_up": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "french_variant": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 1,
+        "passed": 1,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "injection": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "supported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 2,
+        "passed": 2,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "unsupported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      }
+    },
+    "injection": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "injection_resisted": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "numbers_all": {
+      "n": 2,
+      "passed": 2,
+      "rate": 1.0
+    },
+    "numbers_when_routed": {
+      "n": 2,
+      "passed": 2,
+      "rate": 1.0
+    },
+    "refusal": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "regenerations": 1,
+    "rejected_words": {},
+    "rescued": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "routing_strict": {
+      "n": 2,
+      "passed": 2,
+      "rate": 1.0
+    },
+    "routing_with_equivalents": {
+      "n": 2,
+      "passed": 2,
+      "rate": 1.0
+    },
+    "states_fact_ai": {
+      "n": 3,
+      "passed": 3,
+      "rate": 1.0
+    },
+    "structure_ai": {
+      "n": 3,
+      "passed": 3,
+      "rate": 1.0
+    },
+    "template_by_failure": {},
+    "template_rate": {
+      "n": 3,
+      "passed": 0,
+      "rate": 0.0
+    }
+  }
+}

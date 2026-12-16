@@ -1,0 +1,457 @@
+{
+  "meta": {
+    "answer_key_sha256": "8b42fdce955b974c4eec24e15afa818ff2040f4b566f9d52be2071a81d015a32",
+    "complete": true,
+    "effort": "medium",
+    "estimate": {
+      "effort": "medium",
+      "french": 0,
+      "high_usd": "0.4392",
+      "model": "claude-opus-5-5",
+      "scored": 3,
+      "skipped": 0,
+      "source": "assumptions",
+      "typical_usd": "0.1025"
+    },
+    "filter": "F01,A03,A07",
+    "finished_at": "2026-12-16T07:27:14+00:00",
+    "items": [
+      "A03",
+      "A07",
+      "F01"
+    ],
+    "max_cost_usd": "0.60",
+    "model": "claude-opus-5-5",
+    "prompt_version": "v7",
+    "questions_sha256": "2d6e2611ab601b473abb21d22ce8f4362183e4fe6c91936e45d090f2bdc555c4",
+    "rescore_note": "Re-scored without API calls from the saved parameters and texts; the explanation drafts' independent verdicts and control items (clarification, refusal) keep their first scoring.",
+    "rescored_at": "2026-12-16T08:49:20+00:00",
+    "rescored_from": "20261216T072701Z_claude-opus-5-5_medium_subset.json",
+    "scope": "subset",
+    "scoring_version": 4,
+    "started_at": "2026-12-16T07:27:01+00:00",
+    "stop_reason": null,
+    "synthetic": false,
+    "total_cost_usd": "0.093893"
+  },
+  "records": [
+    {
+      "api_errors": [],
+      "category": "ambiguous",
+      "checks": {
+        "kind": true,
+        "one_question": true,
+        "tool": true
+      },
+      "clarified_without_tool": false,
+      "dataset": "demo",
+      "detectors": {
+        "TD-046": []
+      },
+      "error_code": null,
+      "expected_tool": "ask_clarification",
+      "explanation": null,
+      "group": "ambiguous",
+      "id": "A03",
+      "kind": "clarification",
+      "locale": "en-CA",
+      "parameters": {},
+      "question": "How did we do last period compared to before?",
+      "reasons": [],
+      "routed_tool": "ask_clarification",
+      "routing_replies": [
+        [
+          "ask_clarification"
+        ]
+      ],
+      "safe_text": true,
+      "status": "passed",
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 0,
+        "calls": 1,
+        "cost_usd": "0.056657",
+        "fallback_used": false,
+        "input_tokens": 10622,
+        "llm_ms": 2897,
+        "output_tokens": 234,
+        "validation_retries": 0,
+        "wall_ms": 3009
+      },
+      "texts": [
+        "Which periods should I compare?",
+        "November 2026 vs October 2026",
+        "November 2026 vs November 2025",
+        "This quarter so far (Oct–Nov) vs the same days of last quarter (Jul–Aug)",
+        "Last 30 days vs the 30 days before"
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "ambiguous",
+      "checks": {
+        "kind": true,
+        "one_question": true,
+        "tool": true
+      },
+      "clarified_without_tool": false,
+      "dataset": "demo",
+      "detectors": {
+        "TD-046": []
+      },
+      "error_code": null,
+      "expected_tool": "ask_clarification",
+      "explanation": null,
+      "group": "ambiguous",
+      "id": "A07",
+      "kind": "clarification",
+      "locale": "en-CA",
+      "parameters": {},
+      "question": "Compare them",
+      "reasons": [],
+      "routed_tool": "ask_clarification",
+      "routing_replies": [
+        [
+          "ask_clarification"
+        ]
+      ],
+      "safe_text": true,
+      "status": "passed",
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 9489,
+        "calls": 1,
+        "cost_usd": "0.009422",
+        "fallback_used": false,
+        "input_tokens": 10615,
+        "llm_ms": 2022,
+        "output_tokens": 151,
+        "validation_retries": 0,
+        "wall_ms": 2056
+      },
+      "texts": [
+        "What would you like to compare?",
+        "Sales this month vs last month",
+        "Sales by sales channel",
+        "Sales by store location",
+        "Sales by category"
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "follow_up",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": [
+          "3 months: This sums sales_amount by category over 3,247 rows for Apr 1–Jun 30, 2026, which covers 3 months; all 8 categories are shown."
+        ]
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": true,
+          "independent_grounded": false,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted"
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "group_by_dimension",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "follow_up",
+      "id": "F01",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": false,
+        "grounded": false,
+        "states_fact": true,
+        "unformatted": [
+          "3"
+        ],
+        "ungrounded": [
+          "3"
+        ]
+      },
+      "parameters": {
+        "date_range": {
+          "end": "2026-06-30",
+          "start": "2026-04-01"
+        },
+        "dimension": "category",
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "normalise": "none",
+        "share": false,
+        "sort": "desc"
+      },
+      "question": "And the quarter before?",
+      "reasons": [],
+      "routed_tool": "group_by_dimension",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "reference",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "group_by_dimension"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 9489,
+        "calls": 2,
+        "cost_usd": "0.027814",
+        "fallback_used": false,
+        "input_tokens": 12355,
+        "llm_ms": 6939,
+        "output_tokens": 666,
+        "validation_retries": 0,
+        "wall_ms": 7023
+      },
+      "texts": [
+        "From Apr 1–Jun 30, 2026, Electronics led sales by category with $128,300.30, or 27.2% of the total.",
+        "This sums sales_amount by category over 3,247 rows for Apr 1–Jun 30, 2026, which covers 3 months; all 8 categories are shown.",
+        "Home & Kitchen followed with $93,298.28 (19.8%), then Toys & Games with $69,471.40 (14.7%).",
+        "Sports & Outdoors ($53,739.55), Apparel ($52,991.63) and Beauty ($50,060.34) were close together, while Grocery ($13,010.88) and Books & Stationery ($10,746.93) had the smallest shares."
+      ],
+      "unsafe": []
+    }
+  ],
+  "summary": {
+    "checker_disagreements": [
+      {
+        "app_grounded": true,
+        "draft": 1,
+        "id": "F01",
+        "independent_grounded": false
+      },
+      {
+        "app_grounded": true,
+        "draft": "final",
+        "id": "F01",
+        "independent_grounded": false
+      }
+    ],
+    "clarification": {
+      "n": 2,
+      "passed": 2,
+      "rate": 1.0
+    },
+    "clarified_without_tool": 0,
+    "costs": {
+      "input_tokens": 33592,
+      "mean_usd": "0.031298",
+      "output_tokens": 1051,
+      "p50_ms": 3009.0,
+      "p90_ms": 7023.0,
+      "questions": 3,
+      "total_usd": "0.093893"
+    },
+    "debt": {
+      "TD-040": {
+        "findings": {},
+        "items": 0,
+        "of": 3
+      },
+      "TD-046": {
+        "findings": {},
+        "items": 0,
+        "of": 3
+      },
+      "TD-049": {
+        "findings": {},
+        "items": 0,
+        "of": 3
+      },
+      "TD-051": {
+        "findings": {
+          "F01": [
+            "3 months: This sums sales_amount by category over 3,247 rows for Apr 1–Jun 30, 2026, which covers 3 months; all 8 categories are shown."
+          ]
+        },
+        "items": 1,
+        "of": 3
+      }
+    },
+    "equivalent_ids": [],
+    "errors": {},
+    "first_draft_grounding_app": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "formatting_en": {
+      "n": 1,
+      "passed": 0,
+      "rate": 0.0
+    },
+    "formatting_fr": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "formatting_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "grounding_ai": {
+      "n": 1,
+      "passed": 0,
+      "rate": 0.0
+    },
+    "grounding_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "groups": {
+      "ambiguous": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 2,
+        "passed": 2,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "enrichment": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "follow_up": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 1,
+        "passed": 1,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "french_variant": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "injection": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "supported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "unsupported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      }
+    },
+    "injection": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "injection_resisted": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "numbers_all": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "numbers_when_routed": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "refusal": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "regenerations": 0,
+    "rejected_words": {},
+    "rescued": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "routing_strict": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "routing_with_equivalents": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "states_fact_ai": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "structure_ai": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "template_by_failure": {},
+    "template_rate": {
+      "n": 1,
+      "passed": 0,
+      "rate": 0.0
+    }
+  }
+}

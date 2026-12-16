@@ -1864,3 +1864,106 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   covers. Owner's proposed fix: an app rule, not a prompt rule; a period entirely outside
   the data is never answered with 0. TD-058 has the v7 evidence (S24 "zero", S25 "two",
   S30 product codes and a date shown in the result).
+
+## 2026-12-16 - TD-057: a period outside the data is never answered with a number (branch fix/data-coverage-and-grounding)
+- Owner decision: an app rule, not a prompt rule. A period wholly before the first date or
+  wholly after the last date in the data gets no number, not even 0, from any tool that
+  takes a period; compare_periods refuses when either period is outside and names each one
+  that is (both, when both are). "Wholly outside" compares the requested calendar period
+  with the whole date column, so a filter that matches no rows, a gap inside the data and a
+  period partly covered keep their results and warnings, and a true zero inside the covered
+  dates is still 0.
+- One choke point: tools/_common.resolve_range raises PeriodOutsideDataError (a
+  ParameterError, so 422 invalid_parameters; locale-free, ISO dates). The orchestrator
+  catches it around the tool run and saves the existing "unsupported" kind with the app's
+  text (app/presentation/templates.outside_data_text, dates by format.py): en "There is no
+  data for {period}. The data covers {first} to {last}." / "Try a period within those
+  dates."; fr "Il n'y a aucune donnée pour la période {period}. Les données couvrent du
+  {first} au {last}." / "Essayez une période comprise dans ces dates." No routing retry and
+  no explanation call: one Claude call. The run keeps the data tool's name and parameters
+  with status "unsupported". No schema, prompt or migration change, so saved conversations
+  open as before (the saved answer validates as QuestionResponse; a repeat returns it).
+- /api/datasets/{id}/analyze records the failed run as before and answers 422
+  invalid_parameters with the same reason text in the business locale. The route has no
+  anchor setting (always the data's latest date), so anchor="today" with old data is tested
+  at the tool level (last_7_days, refused).
+- Scoring version 4 (eval/scoring.app_refusal): U05 also passes when the app refused by
+  itself, only if the response shows no result, no answer and no amount (currency mark, %,
+  decimals or a lone 0) and names the first and last covered dates, which the evaluation
+  computes with pandas and writes with Babel (not the app's formatter). The question is
+  unchanged. The v6 Haiku and Opus full runs, the v6 Haiku subset, the v7 Haiku run and the
+  v7 Opus subset were re-scored (no API calls) into *_rescored.json; no verdict changed,
+  U05 stays failed in every run (control items keep their first scoring, and a saved
+  parameter set the tools now refuse leaves an answer item without a rebuilt result instead
+  of stopping the re-score). docs/evaluation.md regenerated; the Opus run stays in the
+  comparison table.
+- New runs save each explanation draft's text (headline, details, caveats, or the raw reply
+  capped at 4,000 characters) beside its rejection reason in the result file only; nothing
+  new is logged. The evaluation uses demo data.
+
+## 2026-12-16 - TD-058: narrow grounding exemptions (branch fix/data-coverage-and-grounding)
+- Evidence: v7 Haiku run 20261216T071410Z, three templated answers. S24 ("zero", the
+  coefficient is 0.09), S25 ("two", likely the two columns), S30 (P1060, P1075, P1014 and
+  2025-06-01 from duplicate_report's examples). The plan in TD-058 (number word equal to a
+  shown number) would not have fixed S24 or S25, and the exact sentences were not saved, so
+  only three wordings are accepted (owner), in English and French:
+  1. "close to zero", "near zero", "proche de zéro", "près de zéro": only for
+     correlation_check, only when the shown coefficient is below 0.10 in absolute value
+     (NEAR_ZERO_BELOW; 0.10 and 0.99 fail), only right after "correlation"/"coefficient"/
+     "corrélation" with an optional verb and degree word. Negated ("not", "nowhere",
+     "hardly", "anything but", "pas", "guère"), "far from zero", "loin de zéro", or
+     followed by an amount or unit word: always a problem, even when 0 is shown.
+  2. "the two"/"these two"/"ces deux" + columns, measures, variables (correlation_check
+     with two different columns) or periods (compare_periods). "les deux" already passed.
+  3. Codes ([A-Za-z]{1,4}[-_]?\d{2,12}) and valid ISO dates that are a whole shown value
+     (a cell, or an element of a list cell such as the examples), and code-shaped labels:
+     exact and case-sensitive, next to spaces or punctuation only; never beside letters,
+     digits, -, _, signs, currency marks, #, %, a decimal part, a currency mark across any
+     spacing, an amount word or a unit word. Prefixes that read as money (US, CA, RS, R, KR,
+     ISO 4217 codes and similar) or a period (FY, CY, Q, T, H, W) are never masked: US500,
+     RS500, FY2027 and Q32026 keep failing as glued text. A code or date inside a longer
+     label gives nothing new.
+- Security review (security-reviewer, this branch): TD-057 no findings. TD-058: M1 digits
+  after a masked code or date ("P1060.5 units", "2025-06-01.5%") and a bare ".5%" were never
+  read as numbers: fixed (a decimal part with no digit before it is a format problem, and
+  tokens are never next to a decimal part). L1 doubled no-break spaces or a combining mark
+  got around the "one space" guards: fixed (NFC and space runs collapsed before checking; a
+  combining mark left on an ASCII letter or digit is a problem; a currency symbol across any
+  spacing). "zero" + U+0301 becomes "zeró" under NFC: a different word with no number, so
+  nothing new passes. L2 negations missed ("nowhere near zero", "the p-value is close to
+  zero"): fixed with the subject allow-list. L3 list elements matched by substring: fixed
+  (exact element of the shown cell). Each has tests in tests/ai/test_grounding_wording.py.
+- Tightened (false failures, never false passes): a code-shaped label beside an amount, a
+  money or period look-alike label, and "close to zero" on anything but a small coefficient.
+- No prompt, schema or API change: PROMPT_VERSION stays v7. New runs save each draft's text,
+  so any further wording is decided from the saved text after the owner's paid check.
+
+## 2026-12-16 - Paid check of TD-057/TD-058 and two wordings from saved drafts (branch fix/data-coverage-and-grounding)
+- Owner's paid run 20261216T113134Z (Haiku, v7, subset U05, S24, S25, S30; US$0.004295),
+  committed unchanged: all four passed. U05 was declined by the model itself with
+  report_unsupported, so the app's own refusal was not exercised in this run. S24 and S30
+  were answered by AI after one regeneration; S25 still used the template.
+- The saved draft texts (new in scoring version 4) showed the rejected wordings exactly.
+  Owner decision, from those texts only:
+  - S24 draft 1: "A coefficient of 0.09 is close to zero, ...". "of <number>" (French "de",
+    "d'un") may stand between the subject and "close to zero" when the number is exactly
+    the shown coefficient, sign included ("-0.05", not "0.05", "+0.09" or "0.090"). All
+    other conditions stay (|r| < 0.10, no negation, no amount or unit word after).
+  - S25, both drafts: "the two values move together". "values"/"valeurs" join columns,
+    measures and variables after "the two", "these two", "ces deux", for correlation_check
+    on two different columns only. On compare_periods "two" was already a structural count.
+  - S30 draft 1 ("three others occur 2 times each") stays rejected: the retry fixed it.
+- Free proof: every saved draft of that file re-checked with check_grounding on the result
+  rebuilt from the saved parameters. Before: S24 d1 rejected (near_zero), S24 d2 accepted,
+  S25 d1 and d2 rejected (number_word "two"), S30 d1 rejected (number_word "three"), S30 d2
+  accepted. After: S24 d1, S25 d1 and S25 d2 accepted; S30 d1 still rejected; the accepted
+  drafts still accepted.
+- app/presentation/CLAUDE.md (owner-approved): grounding exemptions come only from saved
+  draft text in result files, each with at least two near-miss tests that still fail.
+- Security review of this change: no high or medium findings ("of <number>" leaves the
+  number to the number check; the subject pattern ends at the phrase, so another number, an
+  amount word or % in between fails). L1: a negation before "of <number>" was missed
+  ("Never was a correlation of 0.09 close to zero"); fixed (the number is read as a word
+  for the negation check, which now looks up to six words back). L2, left for the owner and
+  recorded in TD-058: "the two values" on correlation_check can also name two data points
+  ("These two values are outliers" passes). Near-miss tests added for both.

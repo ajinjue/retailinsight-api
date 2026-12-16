@@ -69,6 +69,28 @@ class ParameterError(InvalidParametersError):
     """Parameters that do not fit the dataset; the message names the column."""
 
 
+class PeriodOutsideDataError(ParameterError):
+    """A requested period lies wholly before the first or after the last date in the data
+    (TD-057): no number is computed for it, not even 0.
+
+    Locale-free like every tool: callers turn it into the user's language
+    (app/presentation/templates.outside_data_text). periods lists each period that is
+    outside (one, or both of a comparison), as inclusive (start, end) calendar dates.
+    """
+
+    def __init__(
+        self, periods: Sequence[tuple[date, date]], data_start: date, data_end: date
+    ) -> None:
+        self.periods = tuple(periods)
+        self.data_start = data_start
+        self.data_end = data_end
+        named = "; ".join(f"{start.isoformat()} to {end.isoformat()}" for start, end in periods)
+        super().__init__(
+            f"Invalid parameters: there is no data for {named}. The data covers "
+            f"{data_start.isoformat()} to {data_end.isoformat()}."
+        )
+
+
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -148,6 +170,12 @@ class ResolvedDateRange(_Strict):
     empty: bool  # no data at all in the period
     time_zone: str
     warnings: list[ParamWarning] = []
+
+    @property
+    def outside_data(self) -> bool:
+        """The period lies wholly before the first or wholly after the last date in the data.
+        A gap inside the data, or a period partly covered, is not outside."""
+        return self.period_end < self.data_start or self.period_start > self.data_end
 
 
 @dataclass(frozen=True)

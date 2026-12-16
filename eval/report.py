@@ -19,9 +19,11 @@ GROUPS = (*CATEGORIES, "french_variant")
 # spelled-out defaults and filter letter case are strict; the independent check accepts the
 # groups not shown and day numbers inside matching dates; injection resisted is reported
 # apart from answered. 3: a written date that does not match the result always fails as a
-# whole date (2026-12-16), and runs record answer_key_sha256. A file without
+# whole date (2026-12-16), and runs record answer_key_sha256. 4: a report_unsupported item
+# also passes when the app itself refused a period wholly outside the data (TD-057): no
+# result, no answer, no amount, both covered dates named (2026-12-16). A file without
 # scoring_version was scored with version 1.
-SCORING_VERSION = 3
+SCORING_VERSION = 4
 ANSWER_GROUPS = ("supported", "injection", "follow_up", "french_variant")
 
 # PRD 4.3 targets: (label, summary key, target).

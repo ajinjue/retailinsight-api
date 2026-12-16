@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.analytics.params import ParameterError
+from app.analytics.params import ParameterError, PeriodOutsideDataError
 from tests.analytics.helpers import call, sales, small
 
 
@@ -29,15 +29,27 @@ def test_missing_categories_are_excluded_and_ties_use_the_name() -> None:
 
 
 def test_empty_result() -> None:
+    # A gap inside the data (no rows from Feb 2 to Feb 28): empty, not refused (TD-057).
     result = call(
         "top_bottom_n",
         small(),
         metric=sales(),
         dimension="store",
-        date_range={"start": "2030-01-01", "end": "2030-12-31"},
+        date_range={"start": "2024-02-02", "end": "2024-02-28"},
     )
     assert (result.status, result.data["rows"]) == ("empty", [])
     assert any(w.code == "empty_period" for w in result.warnings)
+
+
+def test_a_period_after_the_data_is_refused() -> None:
+    with pytest.raises(PeriodOutsideDataError):
+        call(
+            "top_bottom_n",
+            small(),
+            metric=sales(),
+            dimension="store",
+            date_range={"start": "2030-01-01", "end": "2030-12-31"},
+        )
 
 
 @pytest.mark.parametrize("n", [0, 51])

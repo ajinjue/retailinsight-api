@@ -14,9 +14,12 @@ What a saved run allows: each record keeps the model's tool and parameters, its 
 texts and its answer kind, so routing (strict / equivalent), numbers against the key, the
 independent number check, the detectors and the injection split are computed again. The
 presented result is rebuilt by running the saved parameters on the same data (the tools are
-deterministic). What it does not allow: the explanation drafts' texts were not saved, so the
-per-draft independent verdicts (and their disagreements) keep their first scoring; control
-items (clarification, refusal) and errors are kept as scored.
+deterministic). What it does not allow: runs before scoring version 4 did not save the
+explanation drafts' texts, so the per-draft independent verdicts (and their disagreements)
+keep their first scoring; control items (clarification, refusal) and errors are kept as
+scored, so an old answer to a refusal item (U05's "$0.00") stays failed. A saved parameter
+set that the tools now refuse (a period wholly outside the data, TD-057) leaves the answer
+item without a rebuilt result rather than stopping the re-score.
 """
 
 from __future__ import annotations
@@ -132,7 +135,8 @@ def rescore(path: Path) -> Path:
         "scoring_version": SCORING_VERSION,
         "rescore_note": (
             "Re-scored without API calls from the saved parameters and texts; the explanation "
-            "drafts' independent verdicts keep their first scoring (draft texts not saved)."
+            "drafts' independent verdicts and control items (clarification, refusal) keep "
+            "their first scoring."
         ),
     }
     summary = summarize(records)
