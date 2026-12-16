@@ -1864,3 +1864,39 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   covers. Owner's proposed fix: an app rule, not a prompt rule; a period entirely outside
   the data is never answered with 0. TD-058 has the v7 evidence (S24 "zero", S25 "two",
   S30 product codes and a date shown in the result).
+
+## 2026-12-16 - TD-057: a period outside the data is never answered with a number (branch fix/data-coverage-and-grounding)
+- Owner decision: an app rule, not a prompt rule. A period wholly before the first date or
+  wholly after the last date in the data gets no number, not even 0, from any tool that
+  takes a period; compare_periods refuses when either period is outside and names each one
+  that is (both, when both are). "Wholly outside" compares the requested calendar period
+  with the whole date column, so a filter that matches no rows, a gap inside the data and a
+  period partly covered keep their results and warnings, and a true zero inside the covered
+  dates is still 0.
+- One choke point: tools/_common.resolve_range raises PeriodOutsideDataError (a
+  ParameterError, so 422 invalid_parameters; locale-free, ISO dates). The orchestrator
+  catches it around the tool run and saves the existing "unsupported" kind with the app's
+  text (app/presentation/templates.outside_data_text, dates by format.py): en "There is no
+  data for {period}. The data covers {first} to {last}." / "Try a period within those
+  dates."; fr "Il n'y a aucune donnée pour la période {period}. Les données couvrent du
+  {first} au {last}." / "Essayez une période comprise dans ces dates." No routing retry and
+  no explanation call: one Claude call. The run keeps the data tool's name and parameters
+  with status "unsupported". No schema, prompt or migration change, so saved conversations
+  open as before (the saved answer validates as QuestionResponse; a repeat returns it).
+- /api/datasets/{id}/analyze records the failed run as before and answers 422
+  invalid_parameters with the same reason text in the business locale. The route has no
+  anchor setting (always the data's latest date), so anchor="today" with old data is tested
+  at the tool level (last_7_days, refused).
+- Scoring version 4 (eval/scoring.app_refusal): U05 also passes when the app refused by
+  itself, only if the response shows no result, no answer and no amount (currency mark, %,
+  decimals or a lone 0) and names the first and last covered dates, which the evaluation
+  computes with pandas and writes with Babel (not the app's formatter). The question is
+  unchanged. The v6 Haiku and Opus full runs, the v6 Haiku subset, the v7 Haiku run and the
+  v7 Opus subset were re-scored (no API calls) into *_rescored.json; no verdict changed,
+  U05 stays failed in every run (control items keep their first scoring, and a saved
+  parameter set the tools now refuse leaves an answer item without a rebuilt result instead
+  of stopping the re-score). docs/evaluation.md regenerated; the Opus run stays in the
+  comparison table.
+- New runs save each explanation draft's text (headline, details, caveats, or the raw reply
+  capped at 4,000 characters) beside its rejection reason in the result file only; nothing
+  new is logged. The evaluation uses demo data.

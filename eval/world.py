@@ -292,12 +292,18 @@ class Call:
     message: dict[str, Any]
 
 
+# A draft's text is kept in the result file only (never logged), so a rejected wording can be
+# read later instead of guessed (owner, 2026-12-16). The evaluation uses demo data only.
+RAW_DRAFT_CHARS = 4000
+
+
 @dataclass
 class Draft:
     reason: str  # "" when accepted
     problems: list[dict[str, str]]  # grounding problems: kind and text
     loggable_words: list[str]
     fields: dict[str, Any] | None  # headline, details, caveats as drafted (None if not JSON)
+    raw: str = ""  # the draft as Claude wrote it, capped at RAW_DRAFT_CHARS (demo data only)
 
 
 @dataclass
@@ -354,6 +360,7 @@ class Probe:
                     [{"kind": p.kind, "text": p.text} for p in checked.problems],
                     explain_module.loggable_words(checked.problems),
                     fields if isinstance(fields, dict) else None,
+                    text[:RAW_DRAFT_CHARS],
                 )
             )
             return checked

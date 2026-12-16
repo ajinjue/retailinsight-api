@@ -7,8 +7,10 @@ for the owner and for demo datasets, guests included. A dataset the user may not
 
 Every run that reaches a tool is recorded as an analysis_run (conversation_id null) through the
 access-checked insert of TD-009: success with the raw result, or failed when the tool refuses
-its parameters (422) or fails unexpectedly. Arguments that fail validation, or name a tool
-that is not in the registry, never reach a tool and are not recorded.
+its parameters (422) or fails unexpectedly. A period wholly outside the data is such a 422
+(TD-057): its message names the period and the dates the data covers, in the business locale.
+Arguments that fail validation, or name a tool that is not in the registry, never reach a tool
+and are not recorded.
 """
 
 from __future__ import annotations
@@ -21,14 +23,15 @@ from uuid import UUID
 from fastapi import APIRouter, Request
 
 from app.analytics.contract import ToolContext
-from app.analytics.params import DatasetContext
+from app.analytics.params import DatasetContext, PeriodOutsideDataError
 from app.analytics.registry import validate_arguments
 from app.auth import CurrentUser
 from app.db import Database
 from app.db.repositories.analysis_runs import NewAnalysisRun, insert_analysis_run, stored_result
-from app.errors import NotFoundError
+from app.errors import InvalidParametersError, NotFoundError
 from app.frames import FrameCache, load_dataset
 from app.presentation.format import present
+from app.presentation.templates import outside_data_text
 from app.schemas.analysis import AnalyzeRequest, AnalyzeResponse
 from app.schemas.errors import ErrorResponse
 from app.storage import StorageClient
@@ -84,7 +87,7 @@ def analyze_dataset(
     started = perf_counter()
     try:
         result = spec.run(params, ctx)
-    except Exception:
+    except Exception as exc:
         failed = NewAnalysisRun(
             version_id=version.version_id,
             tool_name=spec.name,
@@ -96,6 +99,12 @@ def analyze_dataset(
             _record(database, user_id=user.id, run=failed)
         except Exception:  # the tool's own error is the one the user gets
             logger.warning("could not record a failed analysis run", exc_info=True)
+        if isinstance(exc, PeriodOutsideDataError):
+            # TD-057: the 422 names the period and the dates the data covers, in the locale.
+            reason, _ = outside_data_text(
+                exc.periods, exc.data_start, exc.data_end, loaded.business.locale
+            )
+            raise InvalidParametersError(reason) from exc
         raise
     tool_ms = _elapsed_ms(started)
     if any(w.code == "unknown_time_zone" for w in result.warnings):

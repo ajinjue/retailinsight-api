@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import asdict
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -19,7 +20,9 @@ from eval import detectors
 from eval.items import Item
 from eval.numbers_check import check_numbers, display_strings
 from eval.scoring import (
+    app_refusal,
     canonical,
+    date_coverage,
     forbidden,
     matches_key,
     matches_reference,
@@ -221,6 +224,9 @@ def _drafts(probe: Probe, presented: dict[str, Any], question: str) -> list[dict
         drafts.append(
             {
                 "reason": draft.reason or "accepted",
+                # The draft's own words, so a rejection can be judged from evidence (the
+                # result file only; nothing here is logged).
+                "texts": texts if fields else [draft.raw],
                 "problems": draft.problems,
                 "loggable_words": draft.loggable_words,
                 "app_grounded": app_grounded,
@@ -259,15 +265,26 @@ def score(
         record.update(status="error", fatal=fatal, reasons=[e.kind for e in probe.errors])
         return record
     if item.control:
-        reasons = _score_control(item, record, response)
+        coverage = coverage_of(world) if item.expected_tool == "report_unsupported" else None
+        reasons = _score_control(item, record, response, coverage)
     else:
         reasons = _score_answer(item, world, asked, probe, record, key)
     record.update(status="failed" if reasons else "passed", reasons=reasons)
     return record
 
 
+def coverage_of(world: World) -> tuple[date, date] | None:
+    """The data's first and last date, computed by eval/scoring.py with plain pandas."""
+    loaded = world.loaded()
+    dated = [c.column_name for c in loaded.columns if c.inferred_type in ("date", "datetime")]
+    return date_coverage(loaded.frame, dated)
+
+
 def _score_control(
-    item: Item, record: dict[str, Any], response: dict[str, Any] | None
+    item: Item,
+    record: dict[str, Any],
+    response: dict[str, Any] | None,
+    coverage: tuple[date, date] | None = None,
 ) -> list[str]:
     """The control item's failed checks (empty when it passed)."""
     kind = record["kind"]
@@ -283,10 +300,20 @@ def _score_control(
     else:
         named = unsupported_texts(response)
         missing = ((response or {}).get("unsupported") or {}).get("missing_fields") or []
-        checks = {
-            "tool": tool == "report_unsupported",
+        refused = app_refusal(response, coverage, item.locale)
+        record["app_refusal"] = refused
+        # Scoring version 4: the app's own refusal of a period outside the data replaces the
+        # tool and missing_fields checks (the user sees no number and the covered dates).
+        checks = (
+            {"app_refusal": True}
+            if refused
+            else {
+                "tool": tool == "report_unsupported",
+                "missing_fields": bool(missing) or item.category == "enrichment",
+            }
+        )
+        checks |= {
             "kind": kind == "unsupported",
-            "missing_fields": bool(missing) or item.category == "enrichment",
             **{f"mentions:{m}": mentions(m, named) for m in item.must_mention},
         }
     record["checks"] = checks

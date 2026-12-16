@@ -45,6 +45,7 @@ from app.analytics.tools._common import (
     metric_column,
     metric_fields,
     records,
+    refuse_outside,
     resolve_range,
     sort_groups,
     values_of,
@@ -125,9 +126,10 @@ def run(params: ComparePeriodsParams, ctx: ToolContext) -> ToolResult:
     column = metric_column(ctx, params.metric)
     dimension = dimension_column(ctx, params.dimension) if params.dimension else None
     base = filtered(ctx, params.filters)
-    range_a = resolve_range(ctx, params.period_a, required=True)
-    range_b = resolve_range(ctx, params.period_b, required=True)
+    range_a = resolve_range(ctx, params.period_a, required=True, allow_outside=True)
+    range_b = resolve_range(ctx, params.period_b, required=True, allow_outside=True)
     assert range_a is not None and range_b is not None  # noqa: S101 - required=True
+    refuse_outside(range_a, range_b)  # names one period, or both when both are outside
     if (range_a.period_start, range_a.period_end) == (range_b.period_start, range_b.period_end):
         raise ParameterError(SAME_PERIODS)
     if (range_a.start, range_a.end) == (range_b.start, range_b.end):

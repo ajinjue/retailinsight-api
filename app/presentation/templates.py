@@ -12,7 +12,8 @@ too long for the word limits is replaced by a generic phrase, never cut, so a na
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
+from datetime import date
 from typing import Any
 
 from app.presentation.answer import (
@@ -23,7 +24,7 @@ from app.presentation.answer import (
     StructuredAnswer,
     count_words,
 )
-from app.presentation.format import DASH, format_count
+from app.presentation.format import DASH, format_count, format_date, format_period
 from app.presentation.sanitize import INPUT_FACTOR, sanitize_text
 from app.schemas.analysis import PresentedResult
 
@@ -317,6 +318,9 @@ _FALLBACK: Mapping[str, Mapping[str, str]] = {
         "naming the measure (for example sales) and the period?",
         "decline": "I can't help with this request.",
         "decline.alternative": "Try a question about totals, trends or rankings in this dataset.",
+        "outside.reason": "There is no data for {periods}. The data covers {first} to {last}.",
+        "outside.and": " and ",
+        "outside.alternative": "Try a period within those dates.",
     },
     "fr": {
         "rephrase": "Je n'ai pas pu associer cette question à une analyse. Pouvez-vous la "
@@ -324,11 +328,34 @@ _FALLBACK: Mapping[str, Mapping[str, str]] = {
         "decline": "Je ne peux pas répondre à cette demande.",
         "decline.alternative": "Essayez une question sur des totaux, des tendances ou des "
         "classements dans ce jeu de données.",
+        "outside.reason": "Il n'y a aucune donnée pour la période {periods}. Les données "
+        "couvrent du {first} au {last}.",
+        "outside.and": " ni pour la période ",
+        "outside.alternative": "Essayez une période comprise dans ces dates.",
     },
 }
 
 
+def _language(locale: str) -> str:
+    return "fr" if locale.startswith("fr") else "en"
+
+
 def fallback_text(key: str, locale: str) -> str:
     """A fixed message in the business locale's language (English or French)."""
-    language = "fr" if locale.startswith("fr") else "en"
-    return _FALLBACK[language][key]
+    return _FALLBACK[_language(locale)][key]
+
+
+def outside_data_text(
+    periods: Sequence[tuple[date, date]], data_start: date, data_end: date, locale: str
+) -> tuple[str, str]:
+    """The app's own reply when a period lies wholly outside the data (TD-057): the reason
+    (each period outside, and the dates the data covers) and the suggestion. Dates are
+    formatted by format.py in the business locale."""
+    text = _FALLBACK[_language(locale)]
+    named = text["outside.and"].join(format_period(start, end, locale) for start, end in periods)
+    reason = text["outside.reason"].format(
+        periods=named,
+        first=format_date(data_start, locale),
+        last=format_date(data_end, locale),
+    )
+    return reason, text["outside.alternative"]

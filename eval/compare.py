@@ -158,7 +158,14 @@ SCORING_HISTORY = (
     "(the originals are kept unchanged as evidence); a re-scored file replaces its "
     "original in the tables below. Scoring version 3 (2026-12-16): a written date that does "
     "not match the result always fails as a whole date, and runs record the hash of the "
-    "answer key they were scored against."
+    "answer key they were scored against. Scoring version 4 (2026-12-16, TD-057): the app now "
+    "refuses a period wholly before or after the data itself, with no further Claude call, so "
+    "a refusal item such as U05 can be answered by the app rather than by report_unsupported. "
+    "Such a reply counts as a correct refusal only when the user sees no number (no result, "
+    "no answer, no amount) and is told the first and last dates the data covers (computed "
+    "independently with pandas and Babel); the tool and missing_fields checks are replaced by "
+    "that check. The question is unchanged. Control items keep their first scoring when a "
+    'run is re-scored, so a saved answer such as U05\'s "$0.00" stays failed.'
 )
 DATE_RULE_NOTE = (
     "Date rule change (owner decision, 2026-12-16): when the latest date in the data is the "
