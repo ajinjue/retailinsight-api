@@ -32,8 +32,10 @@ Kind = Literal["today", "yesterday", "this_week"]
 KINDS: tuple[Kind, ...] = ("today", "yesterday", "this_week")
 Period = tuple[date, date]
 Verdict = Literal["ok", "buttons", "suspect"]
+Width = Literal["wide", "abbreviated"]
 LANGUAGES = ("en", "fr")
 LOCALES = ("en-CA", "fr-CA", "en-US", "en-GB")
+MIN_YEAR, MAX_YEAR, MAX_YEARS = 1900, 2100, 2
 
 _APOSTROPHE = "['’]"
 _FLAGS = re.IGNORECASE
@@ -47,10 +49,12 @@ _QUOTED = re.compile(
     re.MULTILINE,
 )
 # A "to date" form ("up to today", "jusqu'à aujourd'hui") means the whole data, not the day.
+# Searched in the TO_DATE_WINDOW characters before the word only (security review L2).
 _TO_DATE = re.compile(
-    rf"(?:\b(?:up\s+to|until|till|through|thru|as\s+of)|\bjusqu{_APOSTROPHE}\s*(?:à|a)?)\s*$",
+    rf"(?:\b(?:up\s+to|until|till|through|thru|as\s+of)|\bjusqu{_APOSTROPHE}(?:\s*(?:à|a))?)\s*$",
     _FLAGS,
 )
+TO_DATE_WINDOW = 40
 _WORDS: tuple[tuple[Kind, re.Pattern[str]], ...] = (
     ("today", re.compile(rf"(?<!\w)today(?:{_APOSTROPHE}s)?(?!\w)", _FLAGS)),
     ("today", re.compile(rf"(?<!\w)aujourd{_APOSTROPHE}hui(?!\w)", _FLAGS)),
@@ -83,7 +87,12 @@ _OTHER_PERIODS = tuple(
         r"(?<!\w)depuis\s+le\s+d[ée]but(?!\w)",
     )
 )
-_NUMERIC_DATE = re.compile(r"(?<!\d)\d{1,4}[/-]\d{1,2}(?:[/-]\d{1,4})?(?!\d)")
+# A numeric date: ISO, or day/month/year; day/month without a year only after a date word
+# ("on 3/11"), so "SKU 10-12" and "24/7 gift cards" are not dates (code review).
+_NUMERIC_DATE = (
+    r"(?<!\d)(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}/\d{1,2}/\d{2,4})(?!\d)"
+    r"|\b(?:on|since|from|until|before|after|le|du|au|depuis)\s+\d{1,2}/\d{1,2}(?![\d/])"
+)
 _MONTH_AFTER = (
     r"(?:in|of|since|during|for|until|from|mid|early|late|en|de|du|depuis|pendant|"
     rf"d{_APOSTROPHE}|jusqu{_APOSTROPHE}en|fin|d[ée]but)"
@@ -91,10 +100,10 @@ _MONTH_AFTER = (
 
 
 @cache
-def _months() -> str:
-    names: set[str] = {"sept"}
+def _months(widths: tuple[Width, ...] = ("wide", "abbreviated")) -> str:
+    names: set[str] = {"sept"} if "abbreviated" in widths else set()
     for locale in ("en_CA", "fr_CA"):
-        for width in ("wide", "abbreviated"):
+        for width in widths:
             for name in babel_dates.get_month_names(width, "format", locale).values():
                 names.add(name.casefold().rstrip("."))
     return "(?:" + "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True)) + r")\.?"
@@ -102,10 +111,15 @@ def _months() -> str:
 
 @cache
 def _calendar_date() -> re.Pattern[str]:
-    """A month with a day number: "Nov 30", "30 nov.", "1er mars"."""
+    """A calendar date: "Nov 30", "30 nov. 2026", "1er mars", "2026-11-30", "30/11/2026".
+    A day before an abbreviated month needs its period or a year ("2 dec stores" is not
+    one); a full month name needs neither."""
     month, day = _months(), r"\d{1,2}(?:er|st|nd|rd|th)?"
+    wide = _months(("wide",))
+    abbreviated = _months(("abbreviated",)).removesuffix(r"\.?")
     return re.compile(
-        rf"(?<!\w)(?:{month}\s+\d{{1,2}}(?!\d)|{day}\s+{month}(?!\w))|{_NUMERIC_DATE.pattern}",
+        rf"(?<!\w)(?:{month}\s+\d{{1,2}}(?!\d)|{day}\s+{wide}(?!\w)"
+        rf"|{day}\s+{abbreviated}(?:\.|\s+\d{{4}}(?!\d)))|{_NUMERIC_DATE}",
         _FLAGS,
     )
 
@@ -136,12 +150,14 @@ class Found:
         return len(self.kinds) == 1 and not self.other_period
 
 
-def _hits(text: str) -> list[tuple[int, int, Kind]]:
-    """(start, end, kind) of each literal word in text, in order; "to date" forms excluded."""
+def _hits(text: str, *, to_date: bool = False) -> list[tuple[int, int, Kind]]:
+    """(start, end, kind) of each literal word in text, in order; "to date" forms ("up to
+    today") excluded unless to_date."""
     hits: list[tuple[int, int, Kind]] = []
     for kind, pattern in _WORDS:
         for match in pattern.finditer(text):
-            if not _TO_DATE.search(text[: match.start()]):
+            before = text[max(0, match.start() - TO_DATE_WINDOW) : match.start()]
+            if to_date or not _TO_DATE.search(before):
                 hits.append((match.start(), match.end(), kind))
     return sorted(hits)
 
@@ -175,7 +191,8 @@ def mentions(texts: Iterable[str], kind: Kind, ignore: Iterable[str] = ()) -> bo
                 text,
                 flags=_FLAGS,
             )
-        if any(k == kind for _, _, k in _hits(text)):
+        # Every use counts here, "through today" too (code review).
+        if any(k == kind for _, _, k in _hits(text, to_date=True)):
             return True
     return False
 
@@ -237,12 +254,14 @@ class LiteralPeriods:
 
 
 def word(kind: Kind, question: str) -> str:
-    """The word as the question writes it (its language), for the routing retry."""
+    """The word in the question's language ("today", "hier"), always written as the app
+    writes it (never the question's own spacing or case: security review L3)."""
     for k, pattern in _WORDS:
         if k == kind:
             match = pattern.search(question)
             if match:
-                return re.sub(rf"{_APOSTROPHE}s$", "", match.group(), flags=_FLAGS)
+                french = match.group().casefold()[:1] in ("a", "h", "c")
+                return literal_text(f"literal.{kind}", "fr" if french else "en")
     return literal_text(f"literal.{kind}", "en")
 
 
@@ -289,11 +308,9 @@ def judge(
 
 def _filters_name(found: Found, filter_values: Sequence[Any]) -> bool:
     """A routed filter value contains the word: a value from the data ("Today's Special")."""
-    words = [
-        literal_text(f"literal.{k}", lang).casefold() for k in found.kinds for lang in LANGUAGES
-    ]
-    texts = [v.casefold() for v in filter_values if isinstance(v, str)]
-    return any(w in t for w in words for t in texts)
+    # The word itself, as a word: "Cashier 2" does not contain "hier" (code review).
+    texts = [v for v in filter_values if isinstance(v, str)]
+    return any(k in found.kinds for t in texts for _, _, k in _hits(t, to_date=True))
 
 
 def _suspect(periods: LiteralPeriods, chosen: Sequence[Period]) -> Kind | None:
@@ -312,7 +329,7 @@ def retry_message(kind: Kind, question: str, period: Period, *, comparison: bool
     the word only; no data)."""
     start, end = period
     dates = f"start {start.isoformat()} and end {end.isoformat()}"
-    said = word(kind, question).replace('"', "")[:20]
+    said = word(kind, question)
     otherwise = "keep only the periods the question names" if comparison else "use no date range"
     return (
         f'Invalid parameters: "{said}" means {dates} (calendar_days), the real calendar, never '
@@ -365,8 +382,13 @@ def _reply_patterns() -> tuple[tuple[re.Pattern[str], Kind], ...]:
 
 def _date_of(text: str) -> date | None:
     """The date format.format_date wrote as text, in any business locale (its exact inverse:
-    every day of the years the text names is formatted and compared)."""
+    every day of the years the text names is formatted and compared). Bounded: years 1900 to
+    2100 only, at most MAX_YEARS of them (security review L1: the saved text could be an
+    imitation written by the model)."""
     years = {int(y) for y in re.findall(r"(?<!\d)\d{4}(?!\d)", text)}
+    years = {y for y in years if MIN_YEAR <= y <= MAX_YEAR}
+    if not years or len(years) > MAX_YEARS:
+        return None
     for locale in LOCALES:
         for year in sorted(years):
             day = date(year, 1, 1)

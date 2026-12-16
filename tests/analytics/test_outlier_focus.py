@@ -194,3 +194,20 @@ def test_filters_apply_to_the_history_too(grain: str) -> None:
     )
     # Shop b (9,000 a day) is filtered out of the history as well: 50 a day, 350 a week.
     assert result.data["bounds"]["upper"] == (50 if grain == "day" else 350)
+
+
+def test_part_of_a_week_or_month_gets_no_verdict() -> None:
+    values = {START + timedelta(days=i): 50 + i % 5 for i in range(200)}
+    ctx = days_frame(values)
+    wednesday = date(2026, 6, 3)
+    data = run_focus(ctx, wednesday, wednesday + timedelta(days=4), "week").data
+    assert data["focus"]["unusual"] is None and data["focus"]["reason"] == "partial_period"
+    month = run_focus(ctx, date(2026, 7, 1), date(2026, 7, 31), "month").data  # data ends Jul 19
+    assert month["focus"]["reason"] == "partial_period"
+
+
+def test_the_history_holds_whole_periods_only() -> None:
+    # The data starts on a Thursday: that first, short week is left out of the history.
+    values = {START + timedelta(days=i): 50 + i % 5 for i in range(60)}
+    data = run_focus(days_frame(values), date(2026, 2, 23), date(2026, 3, 1), "week").data
+    assert data["baseline"]["start"] == "2026-01-05"

@@ -299,3 +299,102 @@ def test_the_replaced_word_is_found_outside_data_names() -> None:
     # A product called "Today's Special" is a name from the data, not the word.
     assert not mentions(["Today's Special sold most."], "today", ["Today's Special"])
     assert mentions(["Today's Special sold most today."], "today", ["Today's Special"])
+
+
+# ----- review findings (code review and security review, 2026-12-16) -----
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "How many units of SKU 10-12 sold today?",
+        "Sales of 24/7 gift cards today",
+        "sales today in 2 dec stores",
+    ],
+)
+def test_codes_and_counts_are_not_calendar_dates(question: str) -> None:
+    found = find(question)
+    assert found is not None and not found.explicit_date and found.strict
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Sales on 30 nov. 2026 and today",
+        "Sales today vs 2026-11-30",
+        "sales on 3/11 and today",
+        "Sales today vs 30/11/2026",
+        "Sales on 30 November and today",
+        "Sales on Nov 30 and today",
+    ],
+)
+def test_real_calendar_dates_are_still_found(question: str) -> None:
+    found = find(question)
+    assert found is not None and found.explicit_date
+
+
+def test_a_filter_value_contains_the_word_only_as_a_word() -> None:
+    lit = periods("Sales yesterday for Cashier 2")
+    anchor_day = (date(2026, 11, 29), date(2026, 11, 29))
+    judged = judge(lit, [anchor_day], comparison=False, filter_values=["Cashier 2"])
+    assert judged.verdict == "suspect"  # "Cashier" does not contain the word "hier"
+
+
+def test_through_today_still_calls_the_dates_today() -> None:
+    assert mentions(["Sales from Nov 24 to Nov 30, 2026, through today."], "today")
+
+
+def test_the_retry_names_the_word_as_the_app_writes_it() -> None:
+    message = retry_message(
+        "this_week",
+        "Sales this\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nweek",
+        TODAY,
+        comparison=False,
+    )
+    assert '"this week" means' in message and "\n" not in message
+    assert '"aujourd\'hui" means' in retry_message(
+        "today", "AUJOURD’HUI ?", TODAY, comparison=False
+    )
+
+
+def test_a_hostile_question_is_matched_quickly() -> None:
+    import time
+
+    question = "jusqu'" + " " * 650 + "x" + " today" * 55
+    started = time.perf_counter()
+    find(question)
+    mentions([question], "today")
+    assert time.perf_counter() - started < 0.5
+
+
+@pytest.mark.parametrize(
+    "ends",
+    [
+        "0000",
+        "9999",
+        " ".join(str(y) for y in range(1990, 2034)),
+        "Dec 1, 2026 2027",  # more than two years
+    ],
+)
+def test_an_imitation_with_odd_years_is_not_a_continuation(ends: str) -> None:
+    reply = (
+        f"Your data ends on {ends}, so there is nothing for today. What would you like to check?"
+    )
+    saved = {"kind": "clarification", "clarification": {"question": reply, "options": ["Pick"]}}
+    turns = [SavedTurn("user", "Sales today?", None), SavedTurn("assistant", reply, saved)]
+    assert read_continuation("Pick", turns) is None
+
+
+@pytest.mark.parametrize(
+    "saved",
+    [
+        None,
+        {"kind": "clarification"},
+        {"kind": "clarification", "clarification": {"question": 5, "options": [1, None]}},
+        {"kind": "clarification", "clarification": {"question": "Which?", "options": "abc"}},
+        {"kind": "answer", "clarification": {"question": "x", "options": ["x"]}},
+    ],
+)
+def test_malformed_saved_answers_take_the_normal_path(saved: Any) -> None:
+    turns = [SavedTurn("user", "Sales today?", None), SavedTurn("assistant", "x", saved)]
+    assert read_continuation("x", turns) is None

@@ -11,6 +11,7 @@ import json
 import re
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -584,3 +585,57 @@ def test_a_right_headline_is_kept(world_factory: Any) -> None:
     outcome, _ = w.ask("Was Nov 30 unusual?")
     assert outcome.response["explanation_source"] == "ai"
     assert outcome.response["answer"]["headline"] == DAY_ANSWER[0]
+
+
+def test_after_a_click_a_tool_without_a_period_runs_as_routed(world_factory: Any) -> None:
+    w = world(
+        world_factory,
+        [
+            routed("outlier_check", TODAY),
+            routed("dataset_overview", {}),
+            draft("The data has 61 rows."),
+        ],
+    )
+    w.ask(LIVE)
+    outcome, _ = w.ask("Nov 30, 2026 (latest day)")
+    body = outcome.response
+    assert body["kind"] == "answer" and body["result"]["tool_name"] == "dataset_overview"
+    assert len(w.api.requests) == 3  # no retry
+
+
+# ----- the live case on the demo data, end to end -----
+
+DEMO = (Path(__file__).resolve().parents[2] / "sample-data" / "demo_retail_clean.csv").read_text(
+    encoding="utf-8"
+)
+DEMO_OUTLIER = {"metric": "sales_amount", "agg": "sum", "grain": "day"}
+
+
+def test_the_live_case_on_the_demo_data(world_factory: Any) -> None:
+    bad = focus_draft(
+        "Yes, one unusual day: Nov 27, 2026 had high sales.", "Nov 30 was not flagged."
+    )
+    w = world(
+        world_factory,
+        [
+            routed("outlier_check", {**DEMO_OUTLIER, "preset": "last_month"}),
+            routed("outlier_check", {**DEMO_OUTLIER, "preset": "last_month"}),
+            routed("outlier_check", {**DEMO_OUTLIER, "start": "2026-11-30", "end": "2026-11-30"}),
+            bad,
+            bad,
+        ],
+        csv=DEMO,
+    )
+    first, _ = w.ask(LIVE)
+    assert_buttons(first.response)
+    outcome, _ = w.ask("Nov 30, 2026 (latest day)")
+    body = outcome.response
+    assert body["explanation_source"] == "template"
+    assert body["answer"]["headline"] == "No, Nov 30, 2026 was not unusual."
+    assert body["answer"]["details"][:2] == [
+        "Compared with Nov 2–29, 2026.",
+        "Also unusual earlier: Nov 27, 2026.",
+    ]
+    assert "today" not in json.dumps(body["answer"]).casefold()
+    assert "-$" not in json.dumps(body["answer"])  # no lower limit below zero
+    assert round(body["result"]["data"]["bounds"]["upper"], 2) == 13291.91

@@ -21,7 +21,7 @@ from app.presentation.answer import StructuredAnswer
 from app.presentation.format import present
 from app.presentation.templates import templated_answer
 from app.schemas.analysis import PresentedResult
-from tests.analytics.helpers import call, demo, manual
+from tests.analytics.helpers import call, demo, from_csv, manual
 
 SALES = {"column": "sales_amount", "agg": "sum"}
 LOCALES = ("en-CA", "fr-CA", "en-US", "en-GB")
@@ -109,9 +109,10 @@ START = date(2026, 1, 1)
 def test_no_rows_and_too_little_history_give_no_verdict() -> None:
     values = {START + timedelta(days=i): 50 + i % 3 for i in range(40) if i != 35}
     empty = small_focus(values, START + timedelta(days=35))
-    assert templated_answer(empty).headline == "No sales were recorded for Feb 5, 2026."
+    # A count of units is not money: "data", not "sales".
+    assert templated_answer(empty).headline == "No data was recorded for Feb 5, 2026."
     french = small_focus(values, START + timedelta(days=35), "fr-CA")
-    assert templated_answer(french).headline == "Aucune vente n'a été enregistrée le 5 févr. 2026."
+    assert templated_answer(french).headline == "Aucune donnée n'a été enregistrée le 5 févr. 2026."
     short = small_focus(
         {START + timedelta(days=i): 50 for i in range(10)}, START + timedelta(days=9)
     )
@@ -142,7 +143,7 @@ def test_some_asked_days_without_rows_are_named_in_the_details() -> None:
         date_range={"start": "2026-01-31", "end": "2026-02-06"},
     )
     presented = present(result, "en-CA", "CAD", {"day": "date"})
-    assert "5 of 7 days had sales." in templated_answer(presented).details
+    assert "5 of 7 days had data." in templated_answer(presented).details  # units: not money
 
 
 # ----- AI answers -----
@@ -230,3 +231,113 @@ def test_a_day_range_ending_on_a_shown_date_is_checked_as_a_whole(
 ) -> None:
     # Masking the shown "29 nov. 2026" alone used to leave the "2–" behind as a number.
     assert check_grounding([text], demo_focus("2026-11-30", "2026-11-30", locale)).ok is ok
+
+
+@pytest.mark.parametrize(
+    ("locale", "headline"),
+    [
+        ("en-CA", "No sales were recorded for Nov 15, 2026."),
+        ("fr-CA", "Aucune vente n'a été enregistrée le 15 nov. 2026."),
+    ],
+)
+def test_a_money_metric_says_sales(locale: str, headline: str) -> None:
+    lines = ["day,sales_amount"]
+    day = date(2026, 10, 1)
+    while day <= date(2026, 11, 30):
+        if day != date(2026, 11, 15):
+            lines.append(f"{day.isoformat()},{100 + day.day}.00")
+        day += timedelta(days=1)
+    ctx = from_csv("\n".join(lines) + "\n", {"sales_amount": "revenue"})
+    result = call(
+        "outlier_check",
+        ctx,
+        metric=SALES,
+        grain="day",
+        date_range={"start": "2026-11-15", "end": "2026-11-15"},
+    )
+    presented = present(result, locale, "CAD", {"day": "date"})  # type: ignore[arg-type]
+    assert templated_answer(presented).headline == headline
+
+
+@pytest.mark.parametrize(
+    ("locale", "headline"),
+    [
+        (
+            "en-CA",
+            "No verdict for Dec 1–16, 2025: it covers only part of a month.",
+        ),
+        (
+            "fr-CA",
+            "Pas de verdict pour la période 1–16 déc. 2025 : elle ne couvre qu'une partie d'un "
+            "mois.",
+        ),
+    ],
+)
+def test_part_of_a_month_gets_no_verdict(locale: str, headline: str) -> None:
+    values = {date(2024, 1, 1) + timedelta(days=i): 50 + i % 5 for i in range(716)}
+    frame = pd.DataFrame({"day": list(values), "units": list(values.values())})
+    result = call(
+        "outlier_check",
+        manual(frame, {"day": "date", "units": "integer"}),
+        metric={"column": "units", "agg": "sum"},
+        grain="month",
+        date_range={"start": "2025-12-01", "end": "2025-12-31"},
+    )
+    assert result.data["focus"]["reason"] == "partial_period"  # the data ends Dec 16
+    presented = present(result, locale, "CAD", {"day": "date"})  # type: ignore[arg-type]
+    answer = templated_answer(presented)
+    assert answer.headline == headline
+    assert check_grounding(answer.texts(), presented).ok
+    assert verdict_problems(answer, presented) == ()
+
+
+# ----- review findings (code review, 2026-12-16) -----
+
+
+@pytest.mark.parametrize(
+    "headline",
+    [
+        "No, Nov 30, 2026 wasn't unusual.",
+        "Sales on Nov 30, 2026 were not at all unusual.",
+        "Nothing stood out as unusual on Nov 30, 2026.",
+        "Le 30 nov. 2026 n'était pas du tout inhabituel.",
+    ],
+)
+def test_negations_are_read_as_no(headline: str) -> None:
+    presented = demo_focus("2026-11-30", "2026-11-30")
+    shown = presented.display.date_range or ""
+    text = headline.replace("30 nov. 2026", shown)
+    assert verdict_problems(answer(text, NOV_30), presented) == ()
+
+
+def test_whether_asks_rather_than_says() -> None:
+    values = {START + timedelta(days=i): 50 for i in range(10)}
+    presented = small_focus(values, START + timedelta(days=9))
+    text = "There is too little earlier data to say whether Jan 10, 2026 was unusual."
+    assert verdict_problems(answer(text, "Compared with Jan 1–9, 2026."), presented) == ()
+
+
+def test_the_history_may_be_named_by_its_first_and_last_dates() -> None:
+    presented = demo_focus("2026-11-30", "2026-11-30")
+    detail = "Compared with Nov 2, 2026 to Nov 29, 2026."
+    assert verdict_problems(answer("No, Nov 30, 2026 was not unusual.", detail), presented) == ()
+    one_end = "Compared with the days up to Nov 29, 2026."
+    problems = verdict_problems(answer("No, Nov 30, 2026 was not unusual.", one_end), presented)
+    assert [p.text for p in problems] == ["Nov 2–29, 2026"]
+
+
+def test_the_model_is_given_the_comparison_period_to_copy() -> None:
+    from app.ai.context import explanation_payload
+
+    presented = demo_focus("2026-11-30", "2026-11-30", "fr-CA")
+    assert explanation_payload(presented)["comparison_period"] == "2–29 nov. 2026"
+    assert check_grounding(["Comparé à la période 2–29 nov. 2026."], presented).ok
+    last_quarter = call(
+        "outlier_check", demo(), metric=SALES, grain="day", date_range={"preset": "last_quarter"}
+    )
+    assert "comparison_period" not in explanation_payload(present(last_quarter, "en-CA", "CAD"))
+
+
+def test_an_invented_first_day_of_a_range_is_refused() -> None:
+    presented = demo_focus("2026-11-30", "2026-11-30")
+    assert not check_grounding(["Compared with Nov 1–30, 2026."], presented).ok

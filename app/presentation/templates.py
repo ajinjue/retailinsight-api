@@ -82,6 +82,13 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "focus.baseline": "Compared with {baseline}.",
         "focus.others": "Also unusual earlier: {dates}.",
         "focus.checked": "{checked} of {asked} {units} had sales.",
+        "focus.checked_data": "{checked} of {asked} {units} had data.",
+        "focus.no_data": "No data was recorded for {period}.",
+        "focus.no_data_day": "No data was recorded for {period}.",
+        "focus.partial": "No verdict for {period}: it covers only part of a {unit}.",
+        "unit.week": "week",
+        "unit.month": "month",
+        "unit.quarter": "quarter",
         "direction.high": "high",
         "direction.low": "low",
         "earlier.day": "earlier days",
@@ -160,6 +167,14 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "focus.baseline": "Comparé à la période {baseline}.",
         "focus.others": "Aussi inhabituel auparavant : {dates}.",
         "focus.checked": "{checked} {units} sur {asked} ont des ventes.",
+        "focus.checked_data": "{checked} {units} sur {asked} ont des données.",
+        "focus.no_data": "Aucune donnée n'a été enregistrée pour la période {period}.",
+        "focus.no_data_day": "Aucune donnée n'a été enregistrée le {period}.",
+        "focus.partial": "Pas de verdict pour la période {period} : elle ne couvre qu'une partie "
+        "{unit}.",
+        "unit.week": "d'une semaine",
+        "unit.month": "d'un mois",
+        "unit.quarter": "d'un trimestre",
         "direction.high": "élevées",
         "direction.low": "basses",
         "earlier.day": "jours antérieurs",
@@ -319,8 +334,11 @@ def _focus(w: _Writer, data: Mapping[str, Any]) -> tuple[str, list[str]]:
     flagged = [r for r in data.get("flagged") or [] if isinstance(r, Mapping)]
     cells = _flagged_cells(w, flagged)
     asked = [cells[i] for i, r in enumerate(flagged) if r.get("asked")]
+    sales = w.result.unit == "currency"  # a money metric: "sales"; otherwise "data"
     if focus.get("reason") == "no_rows":
-        headline = w.t(f"focus.no_rows{day}", period=period)
+        headline = w.t(f"focus.{'no_rows' if sales else 'no_data'}{day}", period=period)
+    elif focus.get("reason") == "partial_period":
+        headline = w.t("focus.partial", period=period, unit=w.t(f"unit.{grain}"))
     elif focus.get("reason") == "too_little_history":
         count = w.v("baseline.n")
         earlier = w.t(f"earlier.{grain}")
@@ -349,7 +367,7 @@ def _focus(w: _Writer, data: Mapping[str, Any]) -> tuple[str, list[str]]:
     if 0 < checked < total:
         details.append(
             w.t(
-                "focus.checked",
+                "focus.checked" if sales else "focus.checked_data",
                 checked=w.v("focus.periods_checked"),
                 asked=w.v("focus.periods_asked"),
                 units=w.t(f"units.{grain}"),

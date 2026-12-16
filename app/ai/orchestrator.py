@@ -321,7 +321,8 @@ class _Question:
         ranges = [_calendar_period(r, data, zone) for r in sides]
         if self.continuation is not None:
             chosen = self.continuation.period
-            if chosen not in ranges:
+            # A tool that takes no period runs as routed (code review).
+            if sides and chosen not in ranges:
                 raise ParameterError(
                     "Invalid parameters: use chosen_period as the date range, start "
                     f"{chosen[0].isoformat()} and end {chosen[1].isoformat()}."
@@ -739,10 +740,11 @@ def _literal_periods(question: str, loaded: LoadedDataset, now: datetime) -> Lit
 
 
 def _date_ranges(params: BaseModel) -> list[DateRange | None]:
-    """The routed periods: period_a and period_b of a comparison, else the date range."""
+    """The routed periods: period_a and period_b of a comparison, else the date range (None
+    when it was left out); [] for a tool that takes no period."""
     if hasattr(params, "period_a") and hasattr(params, "period_b"):
         return [params.period_a, params.period_b]
-    return [getattr(params, "date_range", None)]
+    return [params.date_range] if hasattr(params, "date_range") else []
 
 
 def _calendar_period(

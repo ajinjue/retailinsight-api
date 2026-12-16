@@ -213,6 +213,7 @@ def _allow_values(allowed: _Allowed, result: PresentedResult, payload: Mapping[s
     # Strings the explanation payload formats itself (counts, periods, the anchor date).
     table = payload.get("table") or {}
     own = [payload.get("rows_used"), payload.get("period"), payload.get("anchor_date")]
+    own.append(payload.get("comparison_period"))
     own += [table.get("rows_shown"), table.get("rows_in_result")]
     for warning in payload.get("warnings", []):
         own += [warning.get("count"), warning.get("period")]

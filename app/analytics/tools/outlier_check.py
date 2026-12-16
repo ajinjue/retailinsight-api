@@ -15,7 +15,10 @@ Nov 2-29; Nov 24-30 against Oct 27-Nov 23). The asked periods are flagged agains
 so are the history's own values (flagged rows say whether they are asked). data.focus gives
 the verdict for the asked period: unusual true or false, or null with a reason (no_rows: no
 rows in it; too_little_history: fewer than MIN_HISTORY history values, with a too_few_values
-warning counting them). data.baseline names the history dates and how many values it has.
+warning counting them; partial_period: with grain week, month or quarter, the asked dates
+(clipped to the data) are not whole periods, so their total is not comparable). The history
+holds whole periods only: a first period the data covers in part is left out.
+data.baseline names the history dates and how many values it has.
 """
 
 from __future__ import annotations
@@ -180,8 +183,29 @@ def _history(resolved: ResolvedDateRange, grain: Grain) -> tuple[date, date] | N
         months = count * (3 if grain == "quarter" else 1)
         start = (pd.Timestamp(first) - pd.DateOffset(months=months)).date()
     end = first - timedelta(days=1)
-    start = max(start, resolved.data_start)
+    if resolved.data_start > start:
+        # Whole periods only: a first period the data covers in part would look low.
+        start = _starts(resolved.data_start, resolved.data_start, grain)[0]
+        if grain != "day" and start < resolved.data_start:
+            start = _next_start(start, grain)
     return (start, end) if start <= end else None
+
+
+def _next_start(start: date, grain: Grain) -> date:
+    if grain == "week":
+        return start + timedelta(weeks=1)
+    months = 3 if grain == "quarter" else 1
+    next_start: date = (pd.Timestamp(start) + pd.DateOffset(months=months)).date()
+    return next_start
+
+
+def _whole(start: date, end: date, grain: Grain) -> bool:
+    """Whether start..end is made of whole periods of grain (any days are whole days)."""
+    if grain == "day":
+        return True
+    first = _starts(start, start, grain)[0]
+    last_end = _next_start(_starts(end, end, grain)[0], grain) - timedelta(days=1)
+    return first == start and last_end == end
 
 
 def _per_period(
@@ -236,6 +260,9 @@ def _focused(
     flagged = table[table["direction"].notna()][["key", "value", "direction", "asked"]]
     if asked.empty:
         unusual, reason = None, "no_rows"
+    elif not _whole(resolved.start, resolved.end, grain):
+        # Part of a week, month or quarter is not comparable with whole ones (code review).
+        unusual, reason = None, "partial_period"
     elif limits is None:
         unusual, reason = None, "too_little_history"
     else:

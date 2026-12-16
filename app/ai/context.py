@@ -308,7 +308,18 @@ def explanation_payload(result: PresentedResult) -> dict[str, Any]:
         },
         "table": table,
         "warnings": [_warning(w, locale) for w in result.warnings],
+        **({"comparison_period": comparison} if (comparison := comparison_period(result)) else {}),
     }
+
+
+def comparison_period(result: PresentedResult) -> str | None:
+    """outlier_check focus: the history the asked period was compared with, as one period
+    ("Nov 2–29, 2026"), for the answer to copy (app/ai/verdict.py checks it is named)."""
+    data = result.data if isinstance(result.data, Mapping) else {}
+    baseline = data.get("baseline") if result.tool_name == "outlier_check" else None
+    if not isinstance(baseline, Mapping) or not baseline.get("start") or not baseline.get("end"):
+        return None
+    return format_period(baseline["start"], baseline["end"], result.display.locale)
 
 
 def explanation_context(
