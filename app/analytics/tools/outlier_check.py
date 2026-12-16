@@ -5,10 +5,22 @@ The metric is aggregated per period (grain; periods with rows only) or per categ
 values below Q1 - 1.5 x IQR or above Q3 + 1.5 x IQR are flagged. Fewer than MIN_VALUES values
 flag nothing and add a too_few_values warning. The rule needs numbers: min or max of a date
 column is refused (422); count works on any column.
+
+Focus (owner decision 2026-12-16): a question about one short period ("Was Nov 30 unusual?")
+needs other periods to compare with. When a grain and a date range are given and the asked
+period is shorter than FOCUS_DAYS days (grain day) or FOCUS_PERIODS periods (other grains),
+the bounds come from the HISTORY: the HISTORY_PERIODS periods just before the asked period's
+first period, without the asked days, clipped at the first date in the data (Nov 30 against
+Nov 2-29; Nov 24-30 against Oct 27-Nov 23). The asked periods are flagged against them, and
+so are the history's own values (flagged rows say whether they are asked). data.focus gives
+the verdict for the asked period: unusual true or false, or null with a reason (no_rows: no
+rows in it; too_little_history: fewer than MIN_HISTORY history values, with a too_few_values
+warning counting them). data.baseline names the history dates and how many values it has.
 """
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from time import perf_counter
 from typing import Any, Literal
 
@@ -22,6 +34,7 @@ from app.analytics.params import (
     Filters,
     Metric,
     ParameterError,
+    ResolvedDateRange,
     StrictParams,
     calendar_dates,
     quoted,
@@ -32,6 +45,7 @@ from app.analytics.tools._common import (
     build_result,
     capped,
     dimension_column,
+    filtered,
     grouped,
     metric_column,
     metric_fields,
@@ -40,6 +54,7 @@ from app.analytics.tools._common import (
     values_of,
 )
 from app.analytics.tools.time_series_summary import Grain, period_starts
+from app.schemas.datasets import DatasetColumn
 
 NAME = "outlier_check"
 DESCRIPTION = (
@@ -48,6 +63,10 @@ DESCRIPTION = (
 )
 K = 1.5
 MIN_VALUES = 4
+FOCUS_DAYS = 28  # grain day: an asked period shorter than this is compared with its history
+FOCUS_PERIODS = 4  # other grains
+HISTORY_PERIODS: dict[str, int] = {"day": 28, "week": 12, "month": 12, "quarter": 8}
+MIN_HISTORY: dict[str, int] = {"day": 14, "week": 4, "month": 4, "quarter": 4}
 
 
 class OutlierCheckParams(StrictParams):
@@ -81,6 +100,9 @@ def run(params: OutlierCheckParams, ctx: ToolContext) -> ToolResult:
             "a numeric metric or a count."
         )
     rows = scope(ctx, params.filters, params.date_range, need_dates=params.grain is not None)
+    if params.grain is not None and _is_focus(params, rows.date_range):
+        assert rows.date_range is not None  # noqa: S101 - _is_focus needs one
+        return _focused(params, ctx, column, rows.date_range, rows.warnings, started)
     frame = rows.frame
     if params.grain is not None:
         assert rows.date_range is not None  # noqa: S101 - need_dates resolves a range or raises
@@ -122,6 +144,129 @@ def run(params: OutlierCheckParams, ctx: ToolContext) -> ToolResult:
         chart=choose_chart(shape, categories=checked, x="key", y="value"),
         grouping=grouping,
         date_range=rows.date_range,
+        **metric_fields(params, column),
+        warnings=warnings,
+    )
+    return build_result(NAME, ctx, started, out)
+
+
+# ----- focus: one short asked period against the history before it -----
+
+
+def _starts(first: date, last: date, grain: Grain) -> list[date]:
+    """The first day of each period of grain that the dates first..last touch."""
+    days = pd.Series(pd.date_range(first, last, freq="D"))
+    return sorted({d.date() for d in period_starts(days, grain)})
+
+
+def _is_focus(params: OutlierCheckParams, resolved: ResolvedDateRange | None) -> bool:
+    if params.date_range is None or params.date_range.preset == "full" or resolved is None:
+        return False
+    grain = params.grain or "day"
+    if grain == "day":
+        return (resolved.period_end - resolved.period_start).days + 1 < FOCUS_DAYS
+    return len(_starts(resolved.period_start, resolved.period_end, grain)) < FOCUS_PERIODS
+
+
+def _history(resolved: ResolvedDateRange, grain: Grain) -> tuple[date, date] | None:
+    """The HISTORY_PERIODS periods before the asked period's first, clipped to the data."""
+    first = _starts(resolved.period_start, resolved.period_start, grain)[0]
+    count = HISTORY_PERIODS[grain]
+    if grain == "day":
+        start = first - timedelta(days=count)
+    elif grain == "week":
+        start = first - timedelta(weeks=count)
+    else:
+        months = count * (3 if grain == "quarter" else 1)
+        start = (pd.Timestamp(first) - pd.DateOffset(months=months)).date()
+    end = first - timedelta(days=1)
+    start = max(start, resolved.data_start)
+    return (start, end) if start <= end else None
+
+
+def _per_period(
+    ctx: ToolContext,
+    params: OutlierCheckParams,
+    column: DatasetColumn,
+    date_name: str,
+    period: tuple[date, date],
+) -> tuple[pd.DataFrame, int]:
+    """The metric per period of grain for the filtered rows inside period, and the rows."""
+    frame = filtered(ctx, params.filters)
+    days = calendar_dates(frame[date_name])
+    inside = (days >= pd.Timestamp(period[0])) & (days <= pd.Timestamp(period[1]))
+    frame = frame[inside.fillna(False).to_numpy(dtype=bool)]
+    keys = period_starts(calendar_dates(frame[date_name]), params.grain or "day")
+    table = grouped(frame, values_of(frame, column), keys, params.metric.agg)
+    table = table[table["key"].notna() & table["value"].notna()]
+    return table.sort_values("key", kind="stable"), len(frame)
+
+
+def _focused(
+    params: OutlierCheckParams,
+    ctx: ToolContext,
+    column: DatasetColumn,
+    resolved: ResolvedDateRange,
+    warnings: list[ToolWarning],
+    started: float,
+) -> ToolResult:
+    grain: Grain = params.grain or "day"
+    name = resolved.column
+    asked, asked_rows = _per_period(ctx, params, column, name, (resolved.start, resolved.end))
+    if resolved.empty:
+        asked, asked_rows = asked.iloc[0:0], 0
+    window = _history(resolved, grain)
+    history, history_rows = (
+        _per_period(ctx, params, column, name, window) if window else (asked.iloc[0:0], 0)
+    )
+    warnings = list(warnings)
+    limits: dict[str, Any] | None = None
+    if len(history) >= MIN_HISTORY[grain]:
+        limits = bounds(history["value"])
+    else:
+        warnings.append(ToolWarning(code="too_few_values", count=len(history)))
+    table = pd.concat(
+        [history.assign(asked=False), asked.assign(asked=True)], ignore_index=True
+    ).assign(direction=None)
+    if limits is not None:
+        table["direction"] = [
+            "high" if v > limits["upper"] else "low" if v < limits["lower"] else None
+            for v in table["value"].astype(float)
+        ]
+    flagged = table[table["direction"].notna()][["key", "value", "direction", "asked"]]
+    if asked.empty:
+        unusual, reason = None, "no_rows"
+    elif limits is None:
+        unusual, reason = None, "too_little_history"
+    else:
+        unusual, reason = bool(flagged["asked"].any()), None
+    asked_starts = _starts(resolved.period_start, resolved.period_end, grain)
+    values = capped(table[["key", "value"]], warnings)
+    out = Outcome(
+        data={
+            "bounds": limits,
+            "k": K,
+            "flagged": records(flagged),
+            "values": records(values),
+            "values_checked": len(table),
+            "focus": {
+                "start": resolved.start,
+                "end": resolved.end,
+                "unusual": unusual,
+                "reason": reason,
+                "periods_asked": len(asked_starts),
+                "periods_checked": len(asked),
+            },
+            "baseline": {
+                "start": window[0] if window else None,
+                "end": window[1] if window else None,
+                "n": len(history),
+            },
+        },
+        rows_used=asked_rows + history_rows,
+        chart=choose_chart("time_series", categories=len(table), x="key", y="value"),
+        grouping={"grain": grain},
+        date_range=resolved,
         **metric_fields(params, column),
         warnings=warnings,
     )

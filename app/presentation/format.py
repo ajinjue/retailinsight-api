@@ -303,6 +303,8 @@ _COUNT_KEYS = frozenset(
         "duplicate_rows",
         "occurrences",
         "values_checked",
+        "periods_asked",
+        "periods_checked",
         "columns_with_missing",
     }
 )

@@ -37,6 +37,7 @@ from app.ai.context import clean, data_tag, explanation_context, load_prompt
 from app.ai.deadline import Deadline
 from app.ai.grounding import Problem, check_grounding, loggable_words
 from app.ai.literal_days import Continuation, data_names, mentions
+from app.ai.verdict import verdict_problems
 from app.errors import LlmBusyError, LlmUnavailableError
 from app.presentation.answer import (
     HEADLINE_CHARS,
@@ -138,6 +139,9 @@ def _content_checks(
     if chosen is not None and mentions(answer.texts(), chosen.kind, data_names(result)):
         # The dates a button chose are never called by the word they replace ("today").
         return _Checked(None, "replaced_word", (Problem("replaced_word", chosen.word),))
+    verdict = verdict_problems(answer, result)
+    if verdict:
+        return _Checked(None, "verdict", verdict)
     return _Checked(answer)
 
 

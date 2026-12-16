@@ -358,16 +358,28 @@ def test_a_comparison_never_uses_the_anchor_day_for_today(world_factory: Any) ->
 # ----- the buttons, clicked -----
 
 
+def focus_draft(headline: str, detail: str) -> Any:
+    return said(json.dumps({"headline": headline, "details": [detail], "caveats": []}))
+
+
+DAY_ANSWER = ("No, Nov 30, 2026 was not unusual.", "Compared with Nov 2–29, 2026.")
+WEEK_ANSWER = (
+    "Yes, in Nov 24–30, 2026, Nov 27, 2026 was unusually high.",
+    "Compared with Oct 27–Nov 23, 2026.",
+)
+FRENCH_ANSWER = ("Non, rien d'inhabituel le 30 nov. 2026.", "Comparé à la période 2–29 nov. 2026.")
+
+
 def ask_live_then_click(
-    world_factory: Any, label: str, chosen: dict[str, Any], locale: str = "en-CA"
+    world_factory: Any,
+    label: str,
+    chosen: dict[str, Any],
+    reply: tuple[str, str] = DAY_ANSWER,
+    locale: str = "en-CA",
 ) -> Any:
     w = world(
         world_factory,
-        [
-            routed("outlier_check", TODAY),
-            routed("outlier_check", chosen),
-            draft("Nov 30, 2026 was in the usual range."),
-        ],
+        [routed("outlier_check", TODAY), routed("outlier_check", chosen), focus_draft(*reply)],
     )
     set_locale(w, locale)
     first, _ = w.ask(LIVE)
@@ -376,22 +388,37 @@ def ask_live_then_click(
 
 
 @pytest.mark.parametrize(
-    ("label", "chosen", "dates"),
+    ("label", "chosen", "dates", "reply", "unusual"),
     [
-        ("Nov 30, 2026 (latest day)", NOV_30, '"start":"2026-11-30","end":"2026-11-30"'),
+        (
+            "Nov 30, 2026 (latest day)",
+            NOV_30,
+            '"start":"2026-11-30","end":"2026-11-30"',
+            DAY_ANSWER,
+            False,
+        ),
         (
             "Nov 24–30, 2026 (latest 7 days)",
             {**OUTLIER, "start": "2026-11-24", "end": "2026-11-30"},
             '"start":"2026-11-24","end":"2026-11-30"',
+            WEEK_ANSWER,
+            True,
         ),
     ],
 )
 def test_each_button_continues_the_original_question_for_its_dates(
-    world_factory: Any, label: str, chosen: dict[str, Any], dates: str
+    world_factory: Any,
+    label: str,
+    chosen: dict[str, Any],
+    dates: str,
+    reply: tuple[str, str],
+    unusual: bool,
 ) -> None:
-    w, (outcome, _) = ask_live_then_click(world_factory, label, chosen)
+    w, (outcome, _) = ask_live_then_click(world_factory, label, chosen, reply)
     body = outcome.response
     assert body["kind"] == "answer" and body["result"]["tool_name"] == "outlier_check"
+    assert body["explanation_source"] == "ai" and body["answer"]["headline"] == reply[0]
+    assert body["result"]["data"]["focus"]["unusual"] is unusual
     context = routing_context(w, 1)
     assert f'"chosen_period":{{{dates},"replaces":"today"}}' in context
     assert f'"question">"{LIVE}"' in context.replace("<question>", '"question">').replace(
@@ -404,9 +431,10 @@ def test_each_button_continues_the_original_question_for_its_dates(
 
 def test_a_french_button_continues_too(world_factory: Any) -> None:
     w, (outcome, _) = ask_live_then_click(
-        world_factory, "30 nov. 2026 (dernier jour)", NOV_30, "fr-CA"
+        world_factory, "30 nov. 2026 (dernier jour)", NOV_30, FRENCH_ANSWER, "fr-CA"
     )
-    assert outcome.response["kind"] == "answer"
+    body = outcome.response
+    assert body["explanation_source"] == "ai" and body["answer"]["headline"] == FRENCH_ANSWER[0]
 
 
 def test_the_explanation_never_calls_the_chosen_dates_today(world_factory: Any) -> None:
@@ -415,15 +443,15 @@ def test_the_explanation_never_calls_the_chosen_dates_today(world_factory: Any) 
         [
             routed("outlier_check", TODAY),
             routed("outlier_check", NOV_30),
-            draft("Nothing unusual today."),
-            draft("Nov 30, 2026 was in the usual range."),
+            focus_draft("No, today was not unusual.", DAY_ANSWER[1]),
+            focus_draft(*DAY_ANSWER),
         ],
     )
     w.ask(LIVE)
     outcome, _ = w.ask("Nov 30, 2026 (latest day)")
     body = outcome.response
     assert body["explanation_source"] == "ai"
-    assert body["answer"]["headline"] == "Nov 30, 2026 was in the usual range."
+    assert body["answer"]["headline"] == DAY_ANSWER[0]
     retry = w.api.requests[3]["messages"][0]["content"]
     assert '"reason":"replaced_word"' in retry and '"rejected":["today"]' in retry
 
@@ -435,7 +463,7 @@ def test_the_routing_must_use_the_chosen_dates(world_factory: Any) -> None:
             routed("outlier_check", TODAY),
             routed("outlier_check", NOVEMBER),
             routed("outlier_check", NOV_30),
-            draft("Nov 30, 2026 was in the usual range."),
+            focus_draft(*DAY_ANSWER),
         ],
     )
     w.ask(LIVE)
@@ -453,7 +481,7 @@ def test_a_click_after_a_failed_first_attempt(world_factory: Any) -> None:
             routed("outlier_check", TODAY),
             busy,
             routed("outlier_check", NOV_30),
-            draft("Nov 30, 2026 was in the usual range."),
+            focus_draft(*DAY_ANSWER),
         ],
     )
     w.ask(LIVE)
@@ -473,7 +501,7 @@ def test_a_click_in_a_reopened_conversation_and_a_replay(world_factory: Any) -> 
         [
             routed("outlier_check", TODAY),
             routed("outlier_check", NOV_30),
-            draft("Nov 30, 2026 was in the usual range."),
+            focus_draft(*DAY_ANSWER),
         ],
     )
     w.ask(LIVE)
@@ -529,3 +557,30 @@ def test_typed_text_that_is_not_a_button_takes_the_normal_path(world_factory: An
     outcome, _ = w.ask("What about last month?")
     assert outcome.response["kind"] == "answer"
     assert "chosen_period" not in routing_context(w, 1)
+
+
+# ----- "Was Nov 30 unusual?": the headline answers for the day asked -----
+
+
+def test_the_live_wrong_headline_is_regenerated_then_templated(world_factory: Any) -> None:
+    live = focus_draft(
+        "Yes, one unusual day: Nov 27, 2026 had high sales.", "Nov 30, 2026 was not flagged."
+    )
+    w = world(world_factory, [routed("outlier_check", NOV_30), live, live])
+    outcome, _ = w.ask("Was Nov 30 unusual?")
+    body = outcome.response
+    assert body["explanation_source"] == "template"
+    assert body["answer"]["headline"] == "No, Nov 30, 2026 was not unusual."
+    assert body["answer"]["details"][:2] == [
+        "Compared with Nov 2–29, 2026.",
+        "Also unusual earlier: Nov 27, 2026.",
+    ]
+    retry = w.api.requests[2]["messages"][0]["content"]
+    assert '"reason":"verdict"' in retry
+
+
+def test_a_right_headline_is_kept(world_factory: Any) -> None:
+    w = world(world_factory, [routed("outlier_check", NOV_30), focus_draft(*DAY_ANSWER)])
+    outcome, _ = w.ask("Was Nov 30 unusual?")
+    assert outcome.response["explanation_source"] == "ai"
+    assert outcome.response["answer"]["headline"] == DAY_ANSWER[0]
