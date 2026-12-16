@@ -1,0 +1,22 @@
+# gitleaks configuration (CI "Secret scan (gitleaks, full history)").
+#
+# Every default rule stays on. The one allowlist below ignores a single known false
+# positive: evaluation result files record the SHA-256 of eval/answer_key.json as
+# "answer_key_sha256" (scoring version 3, build log 2026-12-16), which generic-api-key
+# reads as a key. It is not a secret.
+#
+# condition = "AND": a finding is ignored only when the rule is generic-api-key AND the
+# file is an evaluation result (eval/results/<name>.json) AND the whole line is exactly
+# that field with a 64-character lowercase hex value. Any other key in a result file, or
+# this field anywhere else, is still reported. No folder, rule or commit is excluded.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "answer_key_sha256 in evaluation result files (a SHA-256, not a secret)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^eval/results/[^/]+\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"answer_key_sha256": "[0-9a-f]{64}",?$''']

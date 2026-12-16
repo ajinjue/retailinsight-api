@@ -1831,3 +1831,18 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   a decline for a date after the data), TD-058 (number words "zero", "two" rejected by
   grounding: Haiku's templated answers), TD-051 updated with the Opus span evidence (12 of
   60 questions), TD-059 (count_distinct of a unique id scored as different).
+
+## 2026-12-16 - gitleaks false positive on answer_key_sha256 (branch fix/last-month-and-margin)
+- CI's full-history secret scan failed on ed759fe: generic-api-key matched the
+  "answer_key_sha256" field (the SHA-256 of eval/answer_key.json) in the three result
+  files of ad8f413. Not a secret.
+- .gitleaks.toml extends the default rules (useDefault = true) with one global allowlist,
+  condition AND: rule generic-api-key, path ^eval/results/[^/]+\.json$, and the whole line
+  exactly that field with a 64-character lowercase hex value. No folder, rule or commit is
+  excluded; history is unchanged; future result files pass.
+- Proved locally with gitleaks 8.30.1 (the CI version, release checksum verified): the
+  full-history scan finds 3 leaks without the file and none with it. In a scratch folder
+  outside the repo (deleted afterwards, never committed), fake keys are still caught: a key
+  beside the field, a non-hex or uppercase value in the field, the field outside
+  eval/results/, and a key on the same line as the field; only the exact field in a result
+  file passes, and it is flagged when the config is not used.
