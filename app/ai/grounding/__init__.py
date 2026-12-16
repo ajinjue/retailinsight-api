@@ -1,0 +1,141 @@
+"""The grounding check (FR-16): every number in an AI answer must come from the result.
+
+The answer's headline, details and caveats (already sanitised, so this checks what the user
+will see) are compared with the display strings the explanation call was shown
+(app/ai/context.explanation_payload), read with the business locale (format.parse_number).
+A text passes only if every number in it is accounted for:
+
+1. Display strings that contain letters and digits (product names such as "USB-C Cable 2m",
+   formatted dates, periods) are found verbatim and set aside. A name made only of digits
+   gets no free pass: it is a number like any other.
+2. Dates written another way ("October 1 to 31, 2026", "31 oct. 2026", "2026-10-31") must be
+   dates the result names; a month with a year must fall in a period of the result; a
+   quarter ("Q3 2026", "T3 2026") likewise.
+3. Ranks ("#1", "3rd", "1er", "2e") must be within the rows of the result (or its n).
+4. Number words (two to twenty, tens, "deux" to "vingt") must describe the result's
+   structure: its row or group counts, n, the two periods of a comparison, the number of
+   filters, the length of a preset ("last 30 days"). Magnitude and ratio words ("million",
+   "doubled", "twice", "deux fois") fail: they imply a number the tools did not compute.
+   Three structural counts pass in their own wording only, as words or digits (_counts):
+   for top_bottom_n, the groups not shown ("the remaining three categories", "the other
+   three categories are not shown", "les trois catégories restantes"), the rows after the
+   first ("the other four categories" exactly, "the next N" / "les N suivantes" for any N up
+   to the rows shown minus 1); and the calendar months of a whole-month period, as covered
+   by the data ("18 months", "dix-huit mois"; not when the list itself ranks months). The
+   counted thing must be an allow-listed noun or the grouping dimension's own word, or the
+   clause must end. A number written as an amount (sign, decimals, currency, %, glued to
+   letters, a range, or followed by "percent", "times", "million" and the like) never gets
+   these exemptions.
+   For top_bottom_n, "N months" with another N (or a period that is not whole months) and
+   "the next N" beyond the rows shown fail; any other mismatch is checked as before.
+5. Every other number must equal a display value of the same type: a currency amount a
+   currency display, a percentage a percentage, a plain number a count or plain number;
+   with the same sign as displayed (a change shown "+25.0%" must be written "+25.0%").
+   A currency amount must carry the business currency's own symbol (as the locale writes
+   it) or ISO code, glued or across one ordinary, no-break or narrow no-break space
+   ("FCFA 185,445.03", "F CFA 1.00", "1 234,50 $ US"); another currency's mark fails. An
+   ISO code that is also an ordinary word (WORD_CODES: "top", "all", "sur") is a currency
+   only in capitals, so "the 5 top categories" is a plain 5.
+   Rounding, abbreviations ("1.2M", "5k", "3x"), other locales' formats ("1.234,50" in
+   en-CA), non-ASCII digits and numbers glued to letters fail. A four-digit year passes when
+   it is a year of the result's dates.
+
+6. Three narrow wordings (TD-058, owner decision 2026-12-16), in English and French:
+   "close to zero" / "near zero" / "proche de zéro" / "près de zéro" only for
+   correlation_check when the shown coefficient is below NEAR_ZERO_BELOW (0.10) in absolute
+   value, right after "correlation"/"coefficient" (optionally "of" and exactly the shown
+   coefficient: "a coefficient of 0.09 is close to zero"); negated, "far from zero" or
+   followed by an amount or unit word it always fails.
+   "the two" / "these two" / "ces deux" + columns, measures, variables or values only for
+   correlation_check, + periods only for compare_periods. A code ("P1060") or ISO date
+   ("2025-06-01") only exactly as a whole value of a shown result row (or a code-shaped
+   label), next to spaces or punctuation, never beside a currency mark, sign, %, amount or
+   unit word, and never with a money or period prefix ("US500", "RS500", "FY2027",
+   "Q32026" keep failing as glued text).
+
+Known gaps (docs/tech-debt.md): wording that contradicts a correct number ("rose -5.2%"),
+and a valid year written as a quantity ("2026 units").
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections.abc import Iterable
+
+from app.ai.context import explanation_payload
+from app.ai.grounding.allowed import _Allowed, _allowed
+from app.ai.grounding.counts import _counts
+from app.ai.grounding.dates import _dates, _ranks
+from app.ai.grounding.numbers import WORD_CODES, _core_pattern, _token
+from app.ai.grounding.numbers import _mark_codes as _mark_codes
+from app.ai.grounding.report import GroundingReport, Problem
+from app.ai.grounding.text import _COMBINING_AFTER, _mask_phrases, _normal
+from app.ai.grounding.wordings import _mask_tokens, _wordings
+from app.ai.grounding.words import _words, loggable_words
+from app.schemas.analysis import PresentedResult
+
+__all__ = ["GroundingReport", "Problem", "WORD_CODES", "check_grounding", "loggable_words"]
+
+
+_GLUED = re.compile(r"\d[A-Za-zÀ-ɏ]|[A-Za-zÀ-ɏ]\d")
+
+
+def _numbers(
+    text: str, allowed: _Allowed, locale: str, currency: str, problems: list[Problem]
+) -> None:
+    for found in _GLUED.finditer(text):
+        problems.append(Problem("glued", text[max(found.start() - 3, 0) : found.end() + 3].strip()))
+    # A decimal part with no digit before it (".5%", or digits left after a masked code or
+    # date such as "P1060.5"): the number pattern below never starts there (review M1).
+    for found in _BARE_DECIMAL.finditer(text):
+        problems.append(Problem("format", found.group()))
+    # Any numeral other than ASCII digits: other scripts' digits (Nd), letter numerals such
+    # as Roman numeral characters (Nl), superscripts and fractions (No).
+    if any(unicodedata.category(ch).startswith("N") and not "0" <= ch <= "9" for ch in text):
+        problems.append(Problem("digits", "non-ASCII numeral"))
+    for found in _core_pattern(locale).finditer(text):
+        number, shown = _token(text, found.start(), found.end(), locale, currency)
+        if number is None:
+            problems.append(Problem("format", shown))
+            continue
+        if number.kind == "other_currency":
+            problems.append(Problem("currency", shown))
+            continue
+        if number in allowed.numbers:
+            continue
+        is_year = (
+            number.kind == "plain"
+            and not number.signed
+            and re.fullmatch(r"\d{4}", found.group())
+            and int(found.group()) in allowed.years
+        )
+        if not is_year:
+            problems.append(Problem("number", shown))
+
+
+_BARE_DECIMAL = re.compile(r"(?<![\d\w])[.,]\d+")
+
+
+def check_grounding(texts: Iterable[str], result: PresentedResult) -> GroundingReport:
+    """Every number in the texts accounted for by the result (see the module docstring)."""
+    payload = explanation_payload(result)
+    allowed = _allowed(result, payload)
+    locale = result.display.locale
+    problems: list[Problem] = []
+    phrases = [_normal(p) for p in allowed.phrases]
+    for original in texts:
+        text = _normal(original.replace("−", "-"))
+        if _COMBINING_AFTER.search(text):
+            # A combining mark on an ASCII letter or digit (U+0301 after a code or after
+            # zero) hides it from the patterns below: security review L1.
+            problems.append(Problem("format", "combining mark"))
+        text = _mask_phrases(text, phrases)
+        text = _mask_tokens(text, allowed, locale)
+        text = _wordings(text, allowed, problems)
+        text = _dates(text, allowed, problems)
+        text = _ranks(text, allowed, problems)
+        text = _counts(text, allowed, locale, problems)
+        _words(text, allowed, problems)
+        _numbers(text, allowed, locale, result.display.currency, problems)
+    return GroundingReport(tuple(problems))

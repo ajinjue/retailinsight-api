@@ -1967,3 +1967,56 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
   for the negation check, which now looks up to six words back). L2, left for the owner and
   recorded in TD-058: "the two values" on correlation_check can also name two data points
   ("These two values are outliers" passes). Near-miss tests added for both.
+
+## 2026-12-16 - Step 5.4 Phase 5 refactoring checkpoint (branch refactor/phase-5-checkpoint)
+- Owner-approved plan, in order: TD-038 tests, the grounding split, TD-053, then the
+  orchestrator split. TD-032 (with the owner's split of which limits move), TD-056 and
+  TD-037 (a behaviour change) were left for their own branches. Items 1 to 3 used the half
+  day, so the orchestrator split was left too (owner's time limit): TD-061.
+- TD-038: tests/analytics/test_edge_names.py runs group_by_dimension, top_bottom_n and
+  compare_periods on an emoji header and a long header (through the upload path), and
+  checks a 540-character category is capped at MAX_TEXT. Tests only; no fixture changed.
+- Grounding split: app/ai/grounding.py (1,220 lines) became the package app/ai/grounding/:
+  - text: 46 lines
+  - report: 20
+  - numbers: 237
+  - allowed: 353
+  - words: 126
+  - dates: 103
+  - wordings: 146
+  - counts: 137
+  - __init__: 141, keeping the specification docstring, the final number check and
+    check_grounding
+
+  Each module was its own commit. The code was moved verbatim by a script and only the
+  imports changed; the `# -----` section headers were dropped. The public names
+  (check_grounding, Problem, GroundingReport, WORD_CODES, loggable_words, _mark_codes) are
+  still imported from app.ai.grounding.
+- Proof (the owner's method; the files stayed in the scratchpad):
+  - 8,193 inputs were recorded once on the base commit: 8,019 check_grounding calls from
+    the test run (Hypothesis inputs included, never re-recorded) and 174 saved eval texts
+    (168 AI answers, 6 drafts with text), each replayed through its saved tool and
+    parameters.
+  - After every commit, the verdicts and ordered problems, loggable_words, WORD_CODES and
+    _mark_codes for the four locales were identical (0 differences).
+  - Every base line appears exactly once in the package (959 lines).
+  - Each module imports on its own (no cycle), and eval.numbers_check loads no part of the
+    package.
+  - The proof itself was checked three times: NEAR_ZERO_BELOW 0.30 gave 1 difference,
+    _CONTEXT 12 in counts.py 20, and dropping "top" from WORD_CODES 13. All three were
+    reverted and never committed.
+- No behaviour fingerprint covers grounding: TD-060.
+- TD-053:
+  - Explanation.drafts (CheckedDraft: reason, problems, text) reaches Outcome.explanation.
+  - eval/world.Probe reads it (Asked.explanation, Probe.read) and wraps only the client's
+    create(); nothing patches app/ private names now.
+  - A synthetic smoke run gives the same records (11 items, 8 drafts) before and after.
+  - Owner rule: the draft text stays in memory. Tests use a marker draft that is rejected,
+    then accepted on the retry or answered by the template, through JSON and the stream.
+    The marker is absent from the response, the stream, the saved run and messages, the log
+    records with their fields, and stdout. The test fails when the draft is logged.
+- Security review of the split and TD-053: 0 high, 0 medium, 2 low, both fixed.
+  - L1: the runner drops Outcome.explanation before a job keeps it. A runner test fails
+    without the fix.
+  - L2: the docstrings now say never to asdict, pickle or serialise an Outcome or a
+    CheckedDraft.

@@ -213,6 +213,26 @@ def test_an_answer_is_routed_computed_explained_grounded_and_saved(world_factory
     assert answer["answer_json"] == body and total_display() in answer["content"]
 
 
+def test_the_outcome_carries_each_checked_draft_for_the_evaluation(world_factory: Any) -> None:
+    """TD-053: telemetry in memory only; the response is the same as without it."""
+    rejected = json.dumps(
+        {"headline": "Total sales were $1,234,567.00.", "details": ["x"], "caveats": []}
+    )
+    w = world_factory([routed("aggregate_metric", SUM), said(rejected), good_draft()])
+    outcome, _ = w.ask()
+    assert outcome.explanation is not None and outcome.response is not None
+    drafts = outcome.explanation.drafts
+    assert [d.reason for d in drafts] == ["grounding:number", ""]
+    assert drafts[0].text == rejected and outcome.explanation.failures == ["grounding:number"]
+    assert "1,234,567" not in repr(outcome) and "1,234,567" not in json.dumps(outcome.response)
+
+
+def test_an_outcome_without_an_explanation_has_none(world_factory: Any) -> None:
+    w = world_factory([routed("ask_clarification", {"question": "Which period?"})])
+    outcome, _ = w.ask()
+    assert outcome.response is not None and outcome.explanation is None
+
+
 def test_a_clarification_with_options_is_sanitised_and_saved(world_factory: Any) -> None:
     question = "Which <b>sales</b>? See [docs](https://evil.example) \u202eodd"
     w = world_factory(

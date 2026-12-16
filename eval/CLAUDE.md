@@ -14,7 +14,7 @@
   make the item "error" and the run incomplete; auth, billing and invalid requests stop it.
 - Scores: strict routing is the PRD target; equivalent parameters (same columns, period and
   filters, same correct result) are shown beside it. eval/numbers_check.py is the
-  independent number check and must never import app/ai/grounding.py; disagreements with
+  independent number check and must never import app/ai/grounding/; disagreements with
   the app's grounding are listed for the owner. AI and templated answers are scored apart.
 - eval/answer_key.json is produced only by scripts/compute_answer_key.py (answer-key-verifier
   subagent). CI runs it with --check to prove the committed key is reproducible. Items

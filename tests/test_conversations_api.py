@@ -9,6 +9,7 @@ body caps and the shutdown hook.
 from __future__ import annotations
 
 import json
+import logging
 import threading
 import time
 import uuid
@@ -691,3 +692,67 @@ def test_a_rename_while_the_question_is_answered_does_not_affect_it(build_qa: Qa
     assert answer[0].status_code == 200 and answer[0].json()["kind"] == "answer"
     assert qa.db.state.conversations[cid]["title"] == "Renamed"
     assert len(message_rows(qa.db, role="assistant")) == 1
+
+
+# ----- a draft as Claude wrote it stays in memory (TD-053) -----
+# The orchestrator returns each checked draft in Outcome.explanation for the evaluation. A
+# rejected draft carries a marker word that no check echoes; the tests look for it in
+# everything a question leaves behind: the JSON response, the stream, the saved run, the saved
+# messages and the logs (records with their fields, and the console), when the regeneration
+# is accepted and when the explanation fails and the template answers.
+
+MARKER = "Zanzibarquokka"
+
+
+def rejected_draft(n: int) -> object:
+    # An invented amount, so grounding rejects the draft; the marker is in the headline,
+    # details and caveats so no field is missed.
+    body = {
+        "headline": f"{MARKER} sales were $9{n},999,999.99.",
+        "details": [f"{MARKER} detail {n}."],
+        "caveats": [f"{MARKER} caveat."],
+    }
+    return json_response(message([thinking(), text(json.dumps(body))]))
+
+
+def _everything(qa: Qa, response_text: str, caplog: pytest.LogCaptureFixture, out: str) -> str:
+    state = qa.db.state
+    logs = [f"{r.getMessage()} {vars(r)!r}" for r in caplog.records]
+    return "\n".join([response_text, repr(state.runs), repr(state.messages), *logs, out])
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["json", "stream"])
+@pytest.mark.parametrize("retry_accepted", [True, False], ids=["retry_accepted", "template"])
+def test_a_rejected_draft_never_leaves_memory(
+    build_qa: QaFactory,
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+    stream: bool,
+    retry_accepted: bool,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    qa = build_qa()
+    second = qa.good_draft() if retry_accepted else rejected_draft(2)
+    qa.claude.responses += [routed(), rejected_draft(1), second]
+    cid = qa.conversation()
+    response = qa.ask(cid, stream=stream)
+    qa.wait_idle()
+    assert response.status_code == 200, response.text
+    answer = (
+        [d["data"] for name, d in events(response.text) if name == "result"][0]
+        if stream
+        else response.json()
+    )
+    source = "ai" if retry_accepted else "template"
+    assert answer["kind"] == "answer" and answer["explanation_source"] == source
+    assert any(r.getMessage() for r in caplog.records)  # the logs were captured
+
+    # Both drafts were read and checked (the retry was asked for), so the marker was there to
+    # leak; tests/ai/test_orchestrator.py checks it reaches Outcome.explanation.
+    assert len(qa.claude.requests) == 3
+
+    everything = _everything(qa, response.text, caplog, capsys.readouterr().out)
+    assert MARKER not in everything
+    assert "9" + "1,999,999.99" not in everything  # the rejected amount
+    assert len(_runs_of(qa, cid)) == 1 and message_rows(qa.db, conversation_id=cid)
+    assert uuid.UUID(answer["message_id"])

@@ -114,6 +114,7 @@ def run_item(
     with probe.watching(client):
         try:
             asked = ask(world, item.question, client, conversation)
+            probe.read(asked.explanation)
         except AppError as exc:  # pragma: no cover - the orchestrator answers every AppError
             asked = Asked(None, exc.code, None, 0)
     return score(item, world, asked, probe, key), probe

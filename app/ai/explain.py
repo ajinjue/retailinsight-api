@@ -16,7 +16,8 @@ template answers without another call.
 
 If Claude is busy or unavailable at this point the numbers are already computed, so the
 templated answer is returned rather than an error (also logged as a WARNING); the caller
-still learns which attempts failed and why from Explanation.failures. The log holds the kinds
+still learns which attempts failed and why from Explanation.failures, and each checked draft
+from Explanation.drafts (telemetry for the evaluation, TD-053). The log holds the kinds
 of failure and, per attempt, the rejected words that come from grounding's fixed number- and
 quantity-word lists (grounding.loggable_words); the AI text, the question, labels and values
 are never logged.
@@ -60,10 +61,25 @@ REJECTED_CHARS = 40
 
 
 @dataclass(frozen=True)
+class CheckedDraft:
+    """One draft as checked: why it was rejected ("" when accepted) and its grounding problems.
+
+    text is the reply as Claude wrote it. It is for the evaluation only (TD-053): it stays in
+    memory and is never logged, saved or sent to a client; repr leaves it out, like the
+    problems, which quote the draft. Never asdict, pickle or serialise it.
+    """
+
+    reason: str
+    problems: tuple[Problem, ...] = field(default=(), repr=False)
+    text: str = field(default="", repr=False)
+
+
+@dataclass(frozen=True)
 class Explanation:
     answer: StructuredAnswer
     calls: list[LlmUsage] = field(default_factory=list)
     failures: list[str] = field(default_factory=list)  # one reason per failed attempt
+    drafts: list[CheckedDraft] = field(default_factory=list)  # each checked draft, in order
 
 
 @dataclass(frozen=True)
@@ -140,6 +156,7 @@ def explain_result(
     content = explanation_context(question, result)
     calls: list[LlmUsage] = []
     failures: list[str] = []
+    drafts: list[CheckedDraft] = []
     rejected_words: list[list[str]] = []  # per failed attempt; fixed-list words only
     message = content
     for _ in range(ATTEMPTS):
@@ -166,9 +183,11 @@ def explain_result(
             rejected_words.append([])
             message = retry_content(content, reply.kind, ())
             continue
-        checked = _check_draft(reply.text(), result)
+        text = reply.text()
+        checked = _check_draft(text, result)
+        drafts.append(CheckedDraft(checked.reason, checked.problems, text))
         if checked.answer is not None:
-            return Explanation(checked.answer, calls, failures)
+            return Explanation(checked.answer, calls, failures, drafts)
         failures.append(checked.reason)
         rejected_words.append(loggable_words(checked.problems))
         message = retry_content(content, checked.reason, checked.problems)
@@ -184,4 +203,4 @@ def explain_result(
             }
         },
     )
-    return Explanation(templated_answer(result), calls, failures)
+    return Explanation(templated_answer(result), calls, failures, drafts)

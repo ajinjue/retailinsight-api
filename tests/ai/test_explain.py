@@ -276,3 +276,28 @@ def test_the_deadline_after_a_rejected_draft_gives_the_template(
     assert len(api.requests) == 1
     record = next(r for r in caplog.records if r.getMessage() == "templated answer used")
     assert record.fields["rejected_words"] == [["seven"], []]  # type: ignore[attr-defined]
+
+
+def test_each_checked_draft_is_returned_with_its_text_kept_out_of_repr() -> None:
+    """TD-053: the evaluation reads the drafts here instead of wrapping private functions."""
+    rejected = draft(headline="Sales were $123,456,789.00.")
+    accepted = draft()
+    api = FakeApi([reply(rejected), reply(accepted)])
+    explained = explain_result(api.client(), QUESTION, result())
+    assert explained.failures == ["grounding:number"]
+    assert [(d.reason, d.text) for d in explained.drafts] == [
+        ("grounding:number", rejected),
+        ("", accepted),
+    ]
+    assert [p.text for p in explained.drafts[0].problems] == ["$123,456,789.00"]
+    # The answer is what users see; the drafts as written (and the rejected number) are not
+    # in the repr.
+    shown = repr(explained)
+    assert "123,456,789" not in shown and rejected not in shown and accepted not in shown
+
+
+def test_drafts_that_are_never_checked_are_not_recorded() -> None:
+    api = FakeApi([reply(draft(), stop="max_tokens"), reply("not json")])
+    explained = explain_result(api.client(), QUESTION, result())
+    assert explained.answer.explanation_source == "template"
+    assert [(d.reason, d.text) for d in explained.drafts] == [("not_json", "not json")]
