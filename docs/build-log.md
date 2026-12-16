@@ -1900,3 +1900,40 @@ in_memory mode (no temporary files), the fixture was regenerated, and a fast tes
 - New runs save each explanation draft's text (headline, details, caveats, or the raw reply
   capped at 4,000 characters) beside its rejection reason in the result file only; nothing
   new is logged. The evaluation uses demo data.
+
+## 2026-12-16 - TD-058: narrow grounding exemptions (branch fix/data-coverage-and-grounding)
+- Evidence: v7 Haiku run 20261216T071410Z, three templated answers. S24 ("zero", the
+  coefficient is 0.09), S25 ("two", likely the two columns), S30 (P1060, P1075, P1014 and
+  2025-06-01 from duplicate_report's examples). The plan in TD-058 (number word equal to a
+  shown number) would not have fixed S24 or S25, and the exact sentences were not saved, so
+  only three wordings are accepted (owner), in English and French:
+  1. "close to zero", "near zero", "proche de zéro", "près de zéro": only for
+     correlation_check, only when the shown coefficient is below 0.10 in absolute value
+     (NEAR_ZERO_BELOW; 0.10 and 0.99 fail), only right after "correlation"/"coefficient"/
+     "corrélation" with an optional verb and degree word. Negated ("not", "nowhere",
+     "hardly", "anything but", "pas", "guère"), "far from zero", "loin de zéro", or
+     followed by an amount or unit word: always a problem, even when 0 is shown.
+  2. "the two"/"these two"/"ces deux" + columns, measures, variables (correlation_check
+     with two different columns) or periods (compare_periods). "les deux" already passed.
+  3. Codes ([A-Za-z]{1,4}[-_]?\d{2,12}) and valid ISO dates that are a whole shown value
+     (a cell, or an element of a list cell such as the examples), and code-shaped labels:
+     exact and case-sensitive, next to spaces or punctuation only; never beside letters,
+     digits, -, _, signs, currency marks, #, %, a decimal part, a currency mark across any
+     spacing, an amount word or a unit word. Prefixes that read as money (US, CA, RS, R, KR,
+     ISO 4217 codes and similar) or a period (FY, CY, Q, T, H, W) are never masked: US500,
+     RS500, FY2027 and Q32026 keep failing as glued text. A code or date inside a longer
+     label gives nothing new.
+- Security review (security-reviewer, this branch): TD-057 no findings. TD-058: M1 digits
+  after a masked code or date ("P1060.5 units", "2025-06-01.5%") and a bare ".5%" were never
+  read as numbers: fixed (a decimal part with no digit before it is a format problem, and
+  tokens are never next to a decimal part). L1 doubled no-break spaces or a combining mark
+  got around the "one space" guards: fixed (NFC and space runs collapsed before checking; a
+  combining mark left on an ASCII letter or digit is a problem; a currency symbol across any
+  spacing). "zero" + U+0301 becomes "zeró" under NFC: a different word with no number, so
+  nothing new passes. L2 negations missed ("nowhere near zero", "the p-value is close to
+  zero"): fixed with the subject allow-list. L3 list elements matched by substring: fixed
+  (exact element of the shown cell). Each has tests in tests/ai/test_grounding_wording.py.
+- Tightened (false failures, never false passes): a code-shaped label beside an amount, a
+  money or period look-alike label, and "close to zero" on anything but a small coefficient.
+- No prompt, schema or API change: PROMPT_VERSION stays v7. New runs save each draft's text,
+  so any further wording is decided from the saved text after the owner's paid check.

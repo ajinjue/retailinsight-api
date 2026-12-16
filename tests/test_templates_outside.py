@@ -29,7 +29,8 @@ FIRST, LAST = date(2025, 6, 1), date(2026, 11, 30)
         ),
         (
             "en-GB",
-            "There is no data for 1 – 31 Dec 2027. The data covers 1 Jun 2025 to 30 Nov 2026.",
+            "There is no data for 1\u2009–\u200931 Dec 2027. The data covers 1 Jun 2025 to "
+            "30 Nov 2026.",
             "Try a period within those dates.",
         ),
     ],

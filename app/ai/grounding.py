@@ -40,6 +40,17 @@ A text passes only if every number in it is accounted for:
    en-CA), non-ASCII digits and numbers glued to letters fail. A four-digit year passes when
    it is a year of the result's dates.
 
+6. Three narrow wordings (TD-058, owner decision 2026-12-16), in English and French:
+   "close to zero" / "near zero" / "proche de zéro" / "près de zéro" only for
+   correlation_check when the shown coefficient is below NEAR_ZERO_BELOW (0.10) in absolute
+   value; negated, "far from zero" or followed by an amount or unit word it always fails.
+   "the two" / "these two" / "ces deux" + columns, measures or variables only for
+   correlation_check, + periods only for compare_periods. A code ("P1060") or ISO date
+   ("2025-06-01") only exactly as a whole value of a shown result row (or a code-shaped
+   label), next to spaces or punctuation, never beside a currency mark, sign, %, amount or
+   unit word, and never with a money or period prefix ("US500", "RS500", "FY2027",
+   "Q32026" keep failing as glued text).
+
 Known gaps (docs/tech-debt.md): wording that contradicts a correct number ("rose -5.2%"),
 and a valid year written as a quantity ("2026 units").
 """
@@ -172,6 +183,63 @@ _RANK = re.compile(
 _QUARTER = re.compile(r"(?<!\w)([QT])([1-4])(?:\s+(\d{4}))?(?!\w)")
 _GLUED = re.compile(r"\d[A-Za-zÀ-ɏ]|[A-Za-zÀ-ɏ]\d")
 
+# ----- TD-058: three narrow wordings (owner decision, 2026-12-16) -----
+# A product-style code: 1-4 ASCII letters, an optional - or _, then 2-12 digits ("P1060",
+# "SKU-0042"). It passes only exactly as a shown label or row value (_mask_tokens).
+_CODE = re.compile(r"(?P<prefix>[A-Za-z]{1,4})[-_]?\d{2,12}")
+# Prefixes that make a code read as money or as a period: never masked, so such a value
+# keeps failing as glued text ("US500", "RS500", "FY2027", "Q32026", "CAD100").
+_MONEY_PREFIXES = frozenset(
+    {"us", "ca", "c", "a", "au", "nz", "hk", "s", "r", "rs", "kr", "fr", "rp", "rm", "zl"}
+)
+_PERIOD_PREFIXES = frozenset({"fy", "cy", "q", "t", "h", "w", "wk"})
+# Not part of a token on either side: letters, digits, _, hyphens, signs, currency marks, #
+# and % (so "-P1060", "+P1060", "$P1060", "P1060%" and "P1060-B" never match).
+_EDGE_CHARS = "\\w\\-+−±#%$€£¥¤₹₩₽"
+# Unit words that turn a value into a quantity (beside the amount words of _AMOUNT_AFTER).
+_UNIT_AFTER = re.compile(
+    r"[\s\u00a0\u202f]*(?:units?|unités?|pcs|pieces?|pièces?|items?|kg|lbs?|bps|pp)(?!\w)",
+    re.IGNORECASE,
+)
+# A currency symbol just before (any spacing), also glued to punctuation ("Total:$ P1060").
+_SYMBOL_BEFORE = re.compile(r"[$€£¥¤₹₩₽][\s\u00a0\u202f]*$")
+# "close to zero" for a correlation coefficient. Threshold: |r| < 0.10 as shown (2 decimals),
+# the conventional bound of a negligible correlation; 0.10 and above fail.
+NEAR_ZERO_BELOW = Decimal("0.10")
+_NEAR_ZERO = re.compile(
+    r"(?<!\w)(?:close\s+to|near|proche\s+de|près\s+de)[\s\u00a0\u202f]+(?:zero|zéro)(?!\w)",
+    re.IGNORECASE,
+)
+_FAR_FROM_ZERO = re.compile(
+    r"(?<!\w)(?:far\s+from|loin\s+de)[\s\u00a0\u202f]+(?:zero|zéro)(?!\w)", re.IGNORECASE
+)
+# The phrase must describe the coefficient: right after the correlation or the coefficient as
+# the subject, an optional verb and an optional degree word (an allow-list, security review
+# L2: "nowhere near zero", "anything but close to zero", "the p-value is close to zero" fail).
+_NEAR_ZERO_SUBJECT = re.compile(
+    r"(?<!\w)(?:correlation|coefficient|corrélation)"
+    r"(?:[\s\u00a0\u202f]+(?:is|remains|stays|seems|appears|est|reste|demeure|semble))?"
+    r"(?:[\s\u00a0\u202f]+(?:very|quite|really|fairly|extremely|très|assez|vraiment|plutôt))?"
+    r"[\s\u00a0\u202f]+$",
+    re.IGNORECASE,
+)
+# A negation shortly before the phrase also fails ("is not close to zero", "n'est pas").
+_NEGATED = re.compile(
+    r"(?:(?<!\w)(?:not|never|no\s+longer|nowhere|hardly|barely|but|pas|jamais|plus|guère)"
+    r"|n't)(?:[\s\u00a0\u202f,]+[^\W\d_]+){0,4}[\s\u00a0\u202f,]+$",
+    re.IGNORECASE,
+)
+# "the two columns" (correlation_check) and "the two periods" (compare_periods).
+_THE_TWO = re.compile(
+    r"(?<!\w)(?:the|these|ces)[\s\u00a0\u202f]+(?:two|deux)[\s\u00a0\u202f]+"
+    r"(?P<noun>columns|measures|variables|periods|colonnes|mesures|périodes)(?!\w)",
+    re.IGNORECASE,
+)
+_PAIR_OF = {
+    "columns": "columns", "measures": "columns", "variables": "columns",
+    "colonnes": "columns", "mesures": "columns", "periods": "periods", "périodes": "periods",
+}  # fmt: skip
+
 
 @dataclass(frozen=True)
 class Problem:
@@ -209,6 +277,11 @@ class _Allowed:
     after_first: int | None = None  # top_bottom_n: rows shown after the first
     whole_months: int | None = None  # calendar months of a whole-month period
     count_nouns: frozenset[str] = frozenset()  # what a count may count (_COUNT_NOUNS)
+    # TD-058: exact codes and ISO dates shown in the result (_mask_tokens), whether "close to
+    # zero" describes the shown correlation, and what "the two ..." may name (_wordings).
+    tokens: set[str] = field(default_factory=set)
+    near_zero: bool = False
+    pairs: frozenset[str] = frozenset()  # "columns" (correlation_check), "periods" (compare)
 
     @property
     def years(self) -> set[int]:
@@ -478,7 +551,9 @@ def _label(allowed: _Allowed, text: str, locale: str) -> None:
     plain number, but it never allows a currency amount, a percentage or a date: a category
     named "$1,250,000.00" or "2019-01-01 promo" must not ground an invented total or month.
     """
-    if _has(text, str.isdigit) and _has(text, str.isalpha):
+    if _CODE.fullmatch(text):
+        allowed.tokens.add(text)  # a code-shaped label: masked only in safe context (TD-058)
+    elif _has(text, str.isdigit) and _has(text, str.isalpha):
         allowed.phrases.append(text)
     number = _display_number(text, locale)
     if number is not None:
@@ -501,6 +576,30 @@ def _shown(allowed: _Allowed, raw: Any, shown: str, locale: str) -> None:
             _add_range(allowed, day, day)
     elif shown != DASH:
         _label(allowed, shown, locale)
+
+
+def _atoms(allowed: _Allowed, raw: Any, cell: str) -> None:
+    """Codes and ISO dates that are a whole value of a shown cell (the cell itself, or one
+    element of a list cell such as duplicate_report's example values) and appear verbatim in
+    the cell the model saw (TD-058). A code or date inside a longer label gives nothing."""
+    values = raw if isinstance(raw, list) else [raw]
+    # The elements the cell shows (format.py joins a list with ", "): an exact element, never
+    # a substring, so a value cut from the cell gives nothing (security review L3).
+    shown = set(cell.split(", "))
+    for value in values:
+        if isinstance(value, str) and value in shown and (_CODE.fullmatch(value) or _iso(value)):
+            allowed.tokens.add(value)
+
+
+def _iso(text: str) -> bool:
+    """A valid calendar date written exactly YYYY-MM-DD."""
+    if not _ISO_DATE.fullmatch(text):
+        return False
+    try:
+        date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
 
 
 def _raw_at(data: Any, path: str) -> Any:
@@ -534,6 +633,7 @@ def _allow_display(allowed: _Allowed, result: PresentedResult) -> None:
         raw_row = rows[i] if i < len(rows) else {}
         for column, cell in zip(display.table.columns, cells, strict=True):
             _shown(allowed, raw_row.get(column), cell, locale)
+            _atoms(allowed, raw_row.get(column), cell)
     for column in display.table.columns:
         _label(allowed, column, locale)
 
@@ -633,6 +733,13 @@ def _allow_structure(
         allowed.structural.add(0)  # "a base of zero"
     if result.tool_name == "compare_periods":
         allowed.structural.add(2)
+        allowed.pairs = frozenset({"periods"})
+    if result.tool_name == "correlation_check":
+        grouping = result.grouping or {}
+        if grouping.get("x") and grouping.get("y") and grouping["x"] != grouping["y"]:
+            allowed.pairs = frozenset({"columns"})
+        coefficient = _display_number(payload["values"].get("coefficient", DASH), locale)
+        allowed.near_zero = coefficient is not None and abs(coefficient.value) < NEAR_ZERO_BELOW
     if result.tool_name == "top_bottom_n":
         shown = next(iter(_ints(str(table.get("rows_shown", "")), locale)), 0)
         groups = next(iter(_ints(str(payload["values"].get("groups", "")), locale)), 0)
@@ -767,6 +874,77 @@ def _ranks(text: str, allowed: _Allowed, problems: list[Problem]) -> str:
         if not 1 <= rank <= max(allowed.max_rank, 1):
             problems.append(Problem("rank", found.group()))
         text = _mask(text, found.start(), found.end())
+    return text
+
+
+# ----- TD-058: codes, ISO dates, "close to zero", "the two ..." -----
+
+
+def _token_allowed(token: str) -> bool:
+    """A shown code or ISO date that may be repeated: never a money or period look-alike."""
+    code = _CODE.fullmatch(token)
+    if code is None:
+        return _iso(token)
+    prefix = code["prefix"].casefold()
+    if prefix in _MONEY_PREFIXES or prefix in _PERIOD_PREFIXES:
+        return False
+    return prefix.upper() not in _iso_currency_codes()
+
+
+@cache
+def _iso_currency_codes() -> frozenset[str]:
+    return frozenset(babel_numbers.list_currencies())
+
+
+def _as_amount(before: str, after: str, locale: str) -> bool:
+    """A value written as money, a share or a quantity: a currency mark across one space (or a
+    currency symbol across any spacing), an amount or unit word, or % after it."""
+    if _mark_before(locale).search(before[-32:]) or _mark_after(locale).match(after):
+        return True
+    if _SYMBOL_BEFORE.search(before[-32:]):
+        return True
+    return bool(_AMOUNT_AFTER.match(after) or _UNIT_AFTER.match(after))
+
+
+def _mask_tokens(text: str, allowed: _Allowed, locale: str) -> str:
+    """Codes and ISO dates the result shows, repeated exactly (case-sensitive), next to
+    punctuation or spaces only, and never as an amount (TD-058). Anything else is left for
+    the checks below (glued text, dates), so it fails as before."""
+    for token in sorted(allowed.tokens, key=len, reverse=True):
+        if not _token_allowed(token):
+            continue
+        # Never right after or before a decimal part ("1.P1060", "P1060.5", "P1060,50"):
+        # security review M1.
+        pattern = re.compile(
+            rf"(?<![{_EDGE_CHARS}])(?<!\d[.,]){re.escape(token)}(?![{_EDGE_CHARS}])(?![.,]\d)"
+        )
+        for found in list(pattern.finditer(text)):
+            if not _as_amount(text[: found.start()], text[found.end() :], locale):
+                text = _mask(text, found.start(), found.end())
+    return text
+
+
+def _wordings(text: str, allowed: _Allowed, problems: list[Problem]) -> str:
+    """ "close to zero" for a small shown correlation and "the two columns|periods" where the
+    tool compares two of them: masked when right; a near-zero phrase that is negated, carries
+    a unit or amount, or does not fit the result always fails (TD-058)."""
+    for found in list(_FAR_FROM_ZERO.finditer(text)):
+        problems.append(Problem("near_zero", found.group()))
+        text = _mask(text, found.start(), found.end())
+    for found in list(_NEAR_ZERO.finditer(text)):
+        before, after = text[: found.start()], text[found.end() :]
+        ok = (
+            allowed.near_zero
+            and bool(_NEAR_ZERO_SUBJECT.search(before[-60:]))
+            and not _NEGATED.search(before[-60:])
+            and not (_AMOUNT_AFTER.match(after) or _UNIT_AFTER.match(after))
+        )
+        if not ok:
+            problems.append(Problem("near_zero", found.group()))
+        text = _mask(text, found.start(), found.end())
+    for found in list(_THE_TWO.finditer(text)):
+        if _PAIR_OF[found["noun"].casefold()] in allowed.pairs:
+            text = _mask(text, found.start(), found.end())
     return text
 
 
@@ -958,6 +1136,10 @@ def _numbers(
 ) -> None:
     for found in _GLUED.finditer(text):
         problems.append(Problem("glued", text[max(found.start() - 3, 0) : found.end() + 3].strip()))
+    # A decimal part with no digit before it (".5%", or digits left after a masked code or
+    # date such as "P1060.5"): the number pattern below never starts there (review M1).
+    for found in _BARE_DECIMAL.finditer(text):
+        problems.append(Problem("format", found.group()))
     # Any numeral other than ASCII digits: other scripts' digits (Nd), letter numerals such
     # as Roman numeral characters (Nl), superscripts and fractions (No).
     if any(unicodedata.category(ch).startswith("N") and not "0" <= ch <= "9" for ch in text):
@@ -982,15 +1164,35 @@ def _numbers(
             problems.append(Problem("number", shown))
 
 
+_SPACE_RUN = re.compile(r"[\s\u00a0\u202f\u2009]{2,}")
+_COMBINING_AFTER = re.compile(r"[A-Za-z0-9][\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff]")
+_BARE_DECIMAL = re.compile(r"(?<![\d\w])[.,]\d+")
+
+
+def _normal(text: str) -> str:
+    """NFC (so a letter and its accent are one character) and each run of spaces as its first
+    space: the checks read "one space" between a value and its mark, unit or amount word, and
+    doubled no-break spaces must not get around them (security review L1)."""
+    text = unicodedata.normalize("NFC", text)
+    return _SPACE_RUN.sub(lambda m: m.group()[0], text)
+
+
 def check_grounding(texts: Iterable[str], result: PresentedResult) -> GroundingReport:
     """Every number in the texts accounted for by the result (see the module docstring)."""
     payload = explanation_payload(result)
     allowed = _allowed(result, payload)
     locale = result.display.locale
     problems: list[Problem] = []
+    phrases = [_normal(p) for p in allowed.phrases]
     for original in texts:
-        text = original.replace("−", "-")
-        text = _mask_phrases(text, allowed.phrases)
+        text = _normal(original.replace("−", "-"))
+        if _COMBINING_AFTER.search(text):
+            # A combining mark on an ASCII letter or digit (U+0301 after a code or after
+            # zero) hides it from the patterns below: security review L1.
+            problems.append(Problem("format", "combining mark"))
+        text = _mask_phrases(text, phrases)
+        text = _mask_tokens(text, allowed, locale)
+        text = _wordings(text, allowed, problems)
         text = _dates(text, allowed, problems)
         text = _ranks(text, allowed, problems)
         text = _counts(text, allowed, locale, problems)
