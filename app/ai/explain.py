@@ -66,7 +66,7 @@ class CheckedDraft:
 
     text is the reply as Claude wrote it. It is for the evaluation only (TD-053): it stays in
     memory and is never logged, saved or sent to a client; repr leaves it out, like the
-    problems, which quote the draft.
+    problems, which quote the draft. Never asdict, pickle or serialise it.
     """
 
     reason: str

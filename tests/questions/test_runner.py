@@ -18,8 +18,10 @@ from typing import Any
 import pytest
 
 from app.ai.deadline import Deadline
+from app.ai.explain import CheckedDraft, Explanation
 from app.ai.orchestrator import Outcome, QuestionJob
 from app.errors import LlmUnavailableError, QuestionInProgressError
+from app.presentation.answer import StructuredAnswer
 from app.questions import sse
 from app.questions.runner import QuestionRunner
 from app.schemas.conversations import Clarification, QuestionResponse
@@ -139,6 +141,20 @@ def test_an_error_outcome_releases_the_slot(world: World) -> None:
     runner = runner_with(world, lambda *_: Outcome(error=LlmUnavailableError()))
     job = runner.start(claim(world, runner), deps=None)  # type: ignore[arg-type]
     assert job.wait(5) is not None
+    wait_until(lambda: runner.slots.in_use == 0 and runner.running == 0)
+
+
+def test_a_job_never_keeps_the_explanations_drafts(world: World) -> None:
+    """TD-053, security review L1: the drafts are for the evaluation, never the endpoints."""
+    drafts = Explanation(
+        StructuredAnswer(headline="Which?", details=["x"], explanation_source="template"),
+        drafts=[CheckedDraft("grounding:number", (), "a draft as Claude wrote it")],
+    )
+    runner = runner_with(world, lambda *_: Outcome(error=LlmUnavailableError(), explanation=drafts))
+    job = runner.start(claim(world, runner), deps=None)  # type: ignore[arg-type]
+    outcome = job.wait(5)
+    assert outcome is not None and outcome.error is not None and outcome.explanation is None
+    assert all(getattr(e, "explanation", None) is None for e in job._events)
     wait_until(lambda: runner.slots.in_use == 0 and runner.running == 0)
 
 

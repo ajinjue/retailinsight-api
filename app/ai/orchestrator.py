@@ -130,7 +130,8 @@ class Outcome:
 
     explanation is telemetry for the evaluation (TD-053): its drafts hold Claude's text, so it
     stays in memory and is never logged, saved or sent (the endpoints read response and error
-    only), and repr leaves it out.
+    only), and repr leaves it out. Never asdict, pickle or serialise an Outcome; the question
+    runner drops explanation before a job keeps the outcome.
     """
 
     response: dict[str, Any] | None = None

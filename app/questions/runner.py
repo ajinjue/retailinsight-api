@@ -24,6 +24,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import replace
 
 from app.ai.orchestrator import Deps, Outcome, QuestionJob, answer_question
 from app.config import Settings
@@ -135,6 +136,9 @@ class QuestionRunner:
         outcome: Outcome | None = None
         try:
             outcome = self._work(job.question, deps, job.emit)
+            # The explanation's drafts are telemetry for the evaluation, which calls the
+            # orchestrator directly: a job never holds them (TD-053, security review L1).
+            outcome = replace(outcome, explanation=None)
         except Exception:
             logger.exception("question runner failed")
             self._fail_quietly(job)
