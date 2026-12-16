@@ -26,5 +26,9 @@
   "v7": {
     "prompts": "5ab1fba5d5944409aec8ae2daa4f6698bf8e6b6bd02cb7ca3693d63ff4b18ca3",
     "schemas": "a0c723f9b81a6369e108b2bffc88237eac0ac0a75d0b9cad19c071c2334326eb"
+  },
+  "v8": {
+    "prompts": "72a10e9be63cb2aa7019848e5f1ac4c80851b3c84308879f6ac67fdcf7ff9b53",
+    "schemas": "a0c723f9b81a6369e108b2bffc88237eac0ac0a75d0b9cad19c071c2334326eb"
   }
 }

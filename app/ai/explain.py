@@ -36,6 +36,7 @@ from app.ai.client import ClaudeClient, LlmUsage
 from app.ai.context import clean, data_tag, explanation_context, load_prompt
 from app.ai.deadline import Deadline
 from app.ai.grounding import Problem, check_grounding, loggable_words
+from app.ai.literal_days import Continuation, data_names, mentions
 from app.errors import LlmBusyError, LlmUnavailableError
 from app.presentation.answer import (
     HEADLINE_CHARS,
@@ -89,13 +90,17 @@ class _Checked:
     problems: tuple[Problem, ...] = ()  # grounding problems, when reason is grounding
 
 
-def check_draft(text: str, result: PresentedResult) -> tuple[StructuredAnswer | None, str]:
+def check_draft(
+    text: str, result: PresentedResult, chosen: Continuation | None = None
+) -> tuple[StructuredAnswer | None, str]:
     """The sanitised, limited and grounded answer in a draft, or why there is none."""
-    checked = _check_draft(text, result)
+    checked = _check_draft(text, result, chosen)
     return checked.answer, checked.reason
 
 
-def _check_draft(text: str, result: PresentedResult) -> _Checked:
+def _check_draft(
+    text: str, result: PresentedResult, chosen: Continuation | None = None
+) -> _Checked:
     try:
         draft = ExplanationDraft.model_validate(json.loads(text))
     except (json.JSONDecodeError, ValidationError):
@@ -119,10 +124,20 @@ def _check_draft(text: str, result: PresentedResult) -> _Checked:
         )
     except ValidationError:
         return _Checked(None, "limits")
+    return _content_checks(answer, result, chosen)
+
+
+def _content_checks(
+    answer: StructuredAnswer, result: PresentedResult, chosen: Continuation | None
+) -> _Checked:
+    """Grounding, then the words the answer must not use for the period."""
     report = check_grounding(answer.texts(), result)
     if not report.ok:
         kinds = ",".join(sorted({p.kind for p in report.problems}))
         return _Checked(None, "grounding:" + kinds, report.problems)
+    if chosen is not None and mentions(answer.texts(), chosen.kind, data_names(result)):
+        # The dates a button chose are never called by the word they replace ("today").
+        return _Checked(None, "replaced_word", (Problem("replaced_word", chosen.word),))
     return _Checked(answer)
 
 
@@ -146,6 +161,7 @@ def explain_result(
     *,
     deadline: Deadline | None = None,
     on_check: Callable[[], None] | None = None,
+    chosen: Continuation | None = None,
 ) -> Explanation:
     """A checked AI explanation of the result, or its templated answer.
 
@@ -153,7 +169,8 @@ def explain_result(
     template answers at once (failure kind "deadline"), since the numbers already exist.
     """
     system = load_prompt(SYSTEM_PROMPT)
-    content = explanation_context(question, result)
+    payload = chosen.payload(result.display.locale) if chosen is not None else None
+    content = explanation_context(question, result, payload)
     calls: list[LlmUsage] = []
     failures: list[str] = []
     drafts: list[CheckedDraft] = []
@@ -184,7 +201,7 @@ def explain_result(
             message = retry_content(content, reply.kind, ())
             continue
         text = reply.text()
-        checked = _check_draft(text, result)
+        checked = _check_draft(text, result, chosen)
         drafts.append(CheckedDraft(checked.reason, checked.problems, text))
         if checked.answer is not None:
             return Explanation(checked.answer, calls, failures, drafts)

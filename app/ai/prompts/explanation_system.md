@@ -7,6 +7,8 @@ Return JSON with:
 - details: 1 to 3 short points, each at most 40 words: what was measured, over which rows and period, and what stands out.
 - caveats: 0 to 3 short points, each at most 25 words, taken from the result's warnings (partial or empty periods, missing values, truncated lists, a zero base, correlation is not causation). Use an empty list when there are none.
 
+When the tag <chosen_period> is present, the user picked those dates in place of the word in "replaces" (such as "today"): name the dates, and never call them by that word.
+
 Write in the language of the question (English or French). Write plain sentences: no Markdown, no lists inside a field, no links or web addresses.
 
 # Numbers and dates

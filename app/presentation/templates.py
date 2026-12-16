@@ -13,7 +13,7 @@ too long for the word limits is replaced by a generic phrase, never cut, so a na
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from app.presentation.answer import (
@@ -321,6 +321,15 @@ _FALLBACK: Mapping[str, Mapping[str, str]] = {
         "outside.reason": "There is no data for {periods}. The data covers {first} to {last}.",
         "outside.and": " and ",
         "outside.alternative": "Try a period within those dates.",
+        "literal.ends": "Your data ends on {last}, so there is nothing for {word}. What would "
+        "you like to check?",
+        "literal.covers": "Your data covers {first} to {last}, so there is nothing for {word}. "
+        "What would you like to check?",
+        "literal.day": "{period} (latest day)",
+        "literal.week": "{period} (latest 7 days)",
+        "literal.today": "today",
+        "literal.yesterday": "yesterday",
+        "literal.this_week": "this week",
     },
     "fr": {
         "rephrase": "Je n'ai pas pu associer cette question à une analyse. Pouvez-vous la "
@@ -332,8 +341,19 @@ _FALLBACK: Mapping[str, Mapping[str, str]] = {
         "couvrent du {first} au {last}.",
         "outside.and": " ni pour la période ",
         "outside.alternative": "Essayez une période comprise dans ces dates.",
+        "literal.ends": "Vos données s'arrêtent au {last} : il n'y a donc rien pour {word}. "
+        "Que voulez-vous vérifier?",
+        "literal.covers": "Vos données couvrent du {first} au {last} : il n'y a donc rien pour "
+        "{word}. Que voulez-vous vérifier?",
+        "literal.day": "{period} (dernier jour)",
+        "literal.week": "{period} (7 derniers jours)",
+        "literal.today": "aujourd'hui",
+        "literal.yesterday": "hier",
+        "literal.this_week": "cette semaine",
     },
 }
+LITERAL_KINDS = ("today", "yesterday", "this_week")
+LATEST_DAYS = 7
 
 
 def _language(locale: str) -> str:
@@ -359,3 +379,43 @@ def outside_data_text(
         last=format_date(data_end, locale),
     )
     return reason, text["outside.alternative"]
+
+
+def literal_options(data_start: date, data_end: date) -> list[tuple[date, date]]:
+    """The periods the literal-day reply offers: the latest day and the latest 7 days of the
+    data (clipped to its first date); one when both are the same dates."""
+    week_start = max(data_start, data_end - timedelta(days=LATEST_DAYS - 1))
+    periods = [(data_end, data_end), (week_start, data_end)]
+    return list(dict.fromkeys(periods))
+
+
+def literal_label(period: tuple[date, date], locale: str) -> str:
+    """A button of the literal-day reply, such as "Nov 30, 2026 (latest day)"."""
+    start, end = period
+    text = _FALLBACK[_language(locale)]
+    if start == end:
+        return text["literal.day"].format(period=format_date(end, locale))
+    return text["literal.week"].format(period=format_period(start, end, locale))
+
+
+def literal_day_text(
+    kind: str, period: tuple[date, date], data_start: date, data_end: date, locale: str
+) -> tuple[str, list[str]]:
+    """The app's own reply when "today", "yesterday" or "this week" (kind) lies wholly outside
+    the data (owner decision 2026-12-16): where the data ends, and buttons for the latest day
+    and the latest 7 days. It names no figure, only dates, in the business locale."""
+    text = _FALLBACK[_language(locale)]
+    word = text[f"literal.{kind}"]
+    last = format_date(data_end, locale)
+    if period[1] < data_start:
+        first = format_date(data_start, locale)
+        question = text["literal.covers"].format(first=first, last=last, word=word)
+    else:
+        question = text["literal.ends"].format(last=last, word=word)
+    options = [literal_label(p, locale) for p in literal_options(data_start, data_end)]
+    return question, options
+
+
+def literal_text(key: str, language: str) -> str:
+    """One literal-day text ("literal.ends", "literal.today", ...) in "en" or "fr"."""
+    return _FALLBACK[language][key]

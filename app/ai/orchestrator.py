@@ -22,7 +22,7 @@ import json
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from time import perf_counter
 from typing import Any, Literal
@@ -48,14 +48,27 @@ from app.ai.control_tools import (
 )
 from app.ai.deadline import Deadline
 from app.ai.explain import Explanation, explain_result
+from app.ai.literal_days import (
+    Continuation,
+    LiteralPeriodError,
+    LiteralPeriods,
+    calendar_days,
+    days_from,
+    find,
+    judge,
+    read_continuation,
+    retry_message,
+)
 from app.ai.tools import CONTROL_TOOLS, parse_tool_call, tool_definitions, wire_tools
 from app.analytics.contract import ToolContext, ToolResult
 from app.analytics.params import (
     DatasetContext,
+    DateRange,
     ParameterError,
     PeriodOutsideDataError,
     calendar_dates,
     date_column,
+    resolve_date_range,
 )
 from app.analytics.periods import comparison_periods
 from app.analytics.registry import TOOLS
@@ -82,7 +95,7 @@ from app.frames import FrameCache, LoadedDataset, load_dataset
 from app.presentation.answer import StructuredAnswer
 from app.presentation.format import present
 from app.presentation.sanitize import sanitize_list, sanitize_text
-from app.presentation.templates import fallback_text, outside_data_text
+from app.presentation.templates import fallback_text, literal_day_text, outside_data_text
 from app.questions.store import DbQuestionStore, QuestionRequest
 from app.schemas.analysis import PresentedResult
 from app.schemas.conversations import (
@@ -114,6 +127,10 @@ class QuestionJob:
     deadline: Deadline
 
 
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
 @dataclass(frozen=True)
 class Deps:
     settings: Settings
@@ -122,6 +139,8 @@ class Deps:
     frames: FrameCache
     store: DbQuestionStore
     client: ClaudeClient
+    # The real clock, for "today", "yesterday" and "this week" (tests pin it).
+    clock: Callable[[], datetime] = _utc_now
 
 
 @dataclass(frozen=True)
@@ -153,12 +172,13 @@ class _Tally:
 
 @dataclass(frozen=True)
 class _Routed:
-    kind: Literal["result", "control", "text", "invalid", "refusal", "outside"]
+    kind: Literal["result", "control", "text", "invalid", "refusal", "outside", "literal"]
     name: str | None = None
     params: BaseModel | None = None
     result: ToolResult | None = None
     text: str = ""
     outside: PeriodOutsideDataError | None = None
+    literal: str | None = None  # kind "literal": the word whose real dates have no data
 
 
 @dataclass(frozen=True)
@@ -188,6 +208,9 @@ class _Question:
         self.tally = _Tally()
         self.loaded: LoadedDataset | None = None
         self.explanation: Explanation | None = None
+        # A clicked button of the literal-day reply, or the literal words of the question.
+        self.continuation: Continuation | None = None
+        self.literal: LiteralPeriods | None = None
 
     # ----- the flow -----
 
@@ -202,6 +225,7 @@ class _Question:
                 dataset_id=self.job.dataset_id,
             )
             history = self.deps.store.history(self.req, self.job.dataset_id)
+            self.continuation = read_continuation(self.req.content, history.turns)
             routed = self._route(self._routing_input(self.loaded, history.turns, history.profile))
             answer = self._answer(routed)
         except AppError as exc:
@@ -247,7 +271,7 @@ class _Question:
                 return self._use(first, types)
             except InvalidParametersError as exc:
                 if not retry:
-                    return _Routed("invalid", name=first.name)
+                    return self._unusable(exc, first.name)
                 self.tally.validation_retries = 1
                 messages += [_assistant(reply), _tool_errors(calls, exc.message)]
 
@@ -263,10 +287,14 @@ class _Question:
         if name in CONTROL_TOOLS:
             return _Routed("control", name=name, params=params)
         self.tally.parameters = params.model_dump(mode="json", exclude_none=True)
-        self.progress("calculating")
         loaded = self._loaded
+        data = DatasetContext(columns=loaded.columns, frame=loaded.frame)
+        literal = self._check_period(name, params, data)
+        if literal is not None:
+            return literal
+        self.progress("calculating")
         ctx = ToolContext(
-            DatasetContext(columns=loaded.columns, frame=loaded.frame),
+            data,
             dataset_id=loaded.version.dataset_id,
             version_id=loaded.version.version_id,
             time_zone=loaded.business.time_zone,
@@ -280,6 +308,57 @@ class _Question:
         finally:
             self.tally.tool_ms = int((perf_counter() - started) * 1000)
         return _Routed("result", name=name, params=params, result=result)
+
+    def _check_period(self, name: str, params: BaseModel, data: DatasetContext) -> _Routed | None:
+        """The routed period against a literal word or a clicked button (literal_days):
+        the app's reply (kind "literal"), a retry with the real dates (LiteralPeriodError),
+        or None to run the tool."""
+        if self.literal is None and self.continuation is None:
+            return None
+        sides = _date_ranges(params)
+        comparison = len(sides) > 1
+        zone = self._loaded.business.time_zone
+        ranges = [_calendar_period(r, data, zone) for r in sides]
+        if self.continuation is not None:
+            chosen = self.continuation.period
+            if chosen not in ranges:
+                raise ParameterError(
+                    "Invalid parameters: use chosen_period as the date range, start "
+                    f"{chosen[0].isoformat()} and end {chosen[1].isoformat()}."
+                )
+            return None
+        assert self.literal is not None  # noqa: S101 - checked above
+        values = [v for f in getattr(params, "filters", []) for v in _values(f.value)]
+        judged = judge(self.literal, ranges, comparison=comparison, filter_values=values)
+        if judged.verdict == "buttons":
+            return _Routed("literal", name=name, params=params, literal=judged.kind)
+        if judged.verdict == "suspect":
+            assert judged.kind is not None  # noqa: S101 - a suspect names its word
+            period = self.literal.real[judged.kind]
+            message = retry_message(judged.kind, self._question, period, comparison=comparison)
+            raise LiteralPeriodError(message, judged.kind, comparison=comparison)
+        return None
+
+    def _unusable(self, exc: InvalidParametersError, name: str) -> _Routed:
+        """Arguments still unusable after the retry. For a literal word whose period the
+        retry still missed: the app's reply when its real dates have no data (the refusal
+        for a comparison); otherwise a rephrase."""
+        literal = self.literal
+        if not isinstance(exc, LiteralPeriodError) or literal is None:
+            return _Routed("invalid", name=name)
+        if not literal.outside(exc.kind):
+            return _Routed("invalid", name=name)
+        if exc.comparison:
+            outside = PeriodOutsideDataError(
+                [literal.real[exc.kind]], literal.data_start, literal.data_end
+            )
+            return _Routed("outside", name=name, outside=outside)
+        return _Routed("literal", name=name, literal=exc.kind)
+
+    @property
+    def _question(self) -> str:
+        """The question routing answers: the original one when a button was clicked."""
+        return self.continuation.question if self.continuation else self.req.content
 
     def _call(
         self, *, system: str, messages: Sequence[BetaMessageParam], tools: Sequence[Any]
@@ -306,17 +385,8 @@ class _Question:
                     suggested_alternative=fallback_text("decline.alternative", locale),
                 ),
             )
-        if routed.kind == "outside":
-            assert routed.outside is not None  # noqa: S101 - kind "outside" always has one
-            error = routed.outside
-            reason, alternative = outside_data_text(
-                error.periods, error.data_start, error.data_end, locale
-            )
-            return _Answer(
-                "unsupported",
-                "unsupported",
-                unsupported=Unsupported(reason=reason, suggested_alternative=alternative),
-            )
+        if routed.kind in ("outside", "literal"):
+            return self._no_data(routed)
         if routed.kind == "invalid":
             return _clarify(fallback_text("rephrase", locale))
         if routed.kind == "text":
@@ -325,6 +395,29 @@ class _Question:
             return self._control(routed)
         assert routed.result is not None  # noqa: S101 - kind "result" always has one
         return self._explained(routed.result)
+
+    def _no_data(self, routed: _Routed) -> _Answer:
+        """The app's own reply, with no figure: a period wholly outside the data (TD-057),
+        or a literal word whose real dates have no data (buttons, literal_days)."""
+        locale = self._loaded.business.locale
+        if routed.kind == "literal":
+            literal = self.literal
+            assert literal is not None  # noqa: S101 - kind "literal" comes with literal words
+            kind = next(k for k in literal.real if k == routed.literal)
+            question, options = literal_day_text(
+                kind, literal.real[kind], literal.data_start, literal.data_end, locale
+            )
+            return _clarify(question, locale, options)
+        assert routed.outside is not None  # noqa: S101 - kind "outside" always has one
+        error = routed.outside
+        reason, alternative = outside_data_text(
+            error.periods, error.data_start, error.data_end, locale
+        )
+        return _Answer(
+            "unsupported",
+            "unsupported",
+            unsupported=Unsupported(reason=reason, suggested_alternative=alternative),
+        )
 
     def _control(self, routed: _Routed) -> _Answer:
         locale = self._loaded.business.locale
@@ -364,10 +457,11 @@ class _Question:
         self.progress("explaining")
         explained = explain_result(
             self.deps.client,
-            self.req.content,
+            self._question,
             presented,
             deadline=self.job.deadline,
             on_check=lambda: self.progress("checking"),
+            chosen=self.continuation,
         )
         self.explanation = explained
         self.tally.calls.extend(explained.calls)
@@ -501,8 +595,10 @@ class _Question:
         self, loaded: LoadedDataset, turns: list[SavedTurn], profile: ProfileText | None
     ) -> RoutingInput:
         business = loaded.business
+        if self.continuation is None:
+            self.literal = _literal_periods(self.req.content, loaded, self.deps.clock())
         return RoutingInput(
-            question=self.req.content,
+            question=self._question,
             business=(
                 BusinessProfile(
                     business_name=profile.business_name,
@@ -537,6 +633,8 @@ class _Question:
                 DatasetContext(columns=loaded.columns, frame=loaded.frame),
                 time_zone=business.time_zone,
             ),
+            calendar_days=self.literal.context() if self.literal else None,
+            chosen_period=self.continuation.routing() if self.continuation else None,
         )
 
 
@@ -607,13 +705,61 @@ def _tool_errors(calls: list[BetaToolUseBlock], message: str) -> BetaMessagePara
     return {"role": "user", "content": results}
 
 
-def _anchor(loaded: LoadedDataset) -> date | None:
+def _coverage(loaded: LoadedDataset) -> tuple[date, date] | None:
+    """The first and last dates in the data's date column; None without dates."""
     try:
         column = date_column(DatasetContext(columns=loaded.columns, frame=loaded.frame))
     except ParameterError:
         return None
-    latest = calendar_dates(loaded.frame[column.column_name]).max()
-    return None if latest is None or latest != latest else latest.date()
+    days = calendar_dates(loaded.frame[column.column_name]).dropna()
+    if days.empty:
+        return None
+    return days.min().date(), days.max().date()
+
+
+def _anchor(loaded: LoadedDataset) -> date | None:
+    coverage = _coverage(loaded)
+    return coverage[1] if coverage else None
+
+
+def _literal_periods(question: str, loaded: LoadedDataset, now: datetime) -> LiteralPeriods | None:
+    """The question's literal words with their real dates (business time zone), or None."""
+    found = find(question)
+    coverage = _coverage(loaded) if found else None
+    if found is None or coverage is None:
+        return None
+    first, last = coverage
+    return LiteralPeriods(
+        found=found,
+        real=calendar_days(now, loaded.business.time_zone),
+        anchor=days_from(last),  # anchor="data": relative periods count from the last date
+        data_start=first,
+        data_end=last,
+    )
+
+
+def _date_ranges(params: BaseModel) -> list[DateRange | None]:
+    """The routed periods: period_a and period_b of a comparison, else the date range."""
+    if hasattr(params, "period_a") and hasattr(params, "period_b"):
+        return [params.period_a, params.period_b]
+    return [getattr(params, "date_range", None)]
+
+
+def _calendar_period(
+    date_range: DateRange | None, data: DatasetContext, time_zone: str
+) -> tuple[date, date] | None:
+    """The calendar dates a routed range names (before clipping); None for no range."""
+    if date_range is None:
+        return None
+    try:
+        resolved = resolve_date_range(date_range, data, time_zone=time_zone)
+    except ParameterError:
+        return None  # no usable date column: the tool reports it
+    return resolved.period_start, resolved.period_end
+
+
+def _values(value: Any) -> list[Any]:
+    return list(value) if isinstance(value, list) else [value]
 
 
 def _samples(profile_json: dict[str, Any] | None) -> dict[str, list[Any]]:
