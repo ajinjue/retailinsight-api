@@ -1,5 +1,5 @@
-"""eval/world.py: the stand-ins never reach Supabase, the probe's spies exist, and API
-failures are classified (transient errors versus fatal ones)."""
+"""eval/world.py: the stand-ins never reach Supabase, the probe reads the explanation's
+drafts, and API failures are classified (transient errors versus fatal ones)."""
 
 from __future__ import annotations
 
@@ -7,21 +7,44 @@ import anthropic
 import httpx2
 import pytest
 
-import app.ai.explain as explain_module
-import app.ai.orchestrator as orchestrator_module
 from app.ai.client import ClaudeClient
+from app.ai.explain import CheckedDraft, Explanation
+from app.ai.grounding import Problem
 from app.errors import LlmBusyError, LlmUnavailableError
+from app.presentation.answer import StructuredAnswer
 from eval.world import FATAL, TRANSIENT, Probe, build_world, classify, claude_client, eval_settings
 
 REQUEST = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
 
 
-def test_the_spied_names_exist() -> None:
-    """Probe wraps these; if one is renamed, the evaluation would silently stop measuring."""
-    assert callable(explain_module._check_draft)
-    assert callable(explain_module.loggable_words)
-    assert orchestrator_module.explain_result is explain_module.explain_result
+def test_the_wrapped_client_method_exists() -> None:
+    """Probe wraps it; if it is renamed, the evaluation would silently stop measuring."""
     assert callable(ClaudeClient.create)
+
+
+def test_the_probe_reads_each_checked_draft_from_the_explanation() -> None:
+    """TD-053: no private name of app/ is wrapped; the drafts come from Outcome.explanation."""
+    rejected = '{"headline": "Sales were forty.", "details": [], "caveats": []}'
+    explained = Explanation(
+        StructuredAnswer(headline="Sales were $5.00.", details=["x"], explanation_source="ai"),
+        calls=[],
+        failures=["grounding:number_word"],
+        drafts=[
+            CheckedDraft("grounding:number_word", (Problem("number_word", "forty"),), rejected),
+            CheckedDraft("", (), "not json at all"),
+        ],
+    )
+    probe = Probe()
+    probe.read(explained)
+    probe.read(None)  # a question with no explanation adds nothing
+    assert [(d.reason, d.loggable_words, d.raw) for d in probe.drafts] == [
+        ("grounding:number_word", ["forty"], rejected),
+        ("", [], "not json at all"),
+    ]
+    assert probe.drafts[0].problems == [{"kind": "number_word", "text": "forty"}]
+    assert probe.drafts[0].fields == {"headline": "Sales were forty.", "details": [], "caveats": []}
+    assert probe.drafts[1].fields is None
+    assert probe.explanation == {"source": "ai", "failures": ["grounding:number_word"], "calls": 0}
 
 
 def test_supabase_is_unroutable_in_the_evaluation_settings() -> None:
@@ -94,10 +117,6 @@ def test_the_database_stand_in_is_used_and_the_real_pool_restored() -> None:
 def test_the_probe_restores_every_patch_when_the_question_raises() -> None:
     settings = eval_settings(model="m", effort="medium")
     client = claude_client(settings, httpx2.MockTransport(lambda _r: httpx2.Response(500)))
-    original_check = explain_module._check_draft
-    original_explain = orchestrator_module.explain_result
     with pytest.raises(RuntimeError), Probe().watching(client):
         raise RuntimeError("boom")
     assert "create" not in vars(client)
-    assert explain_module._check_draft is original_check
-    assert orchestrator_module.explain_result is original_explain

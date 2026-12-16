@@ -6,10 +6,9 @@ MockTransport. The settings point Supabase at unroutable addresses (eval.invalid
 stand-in that was not swapped in could not reach a real project. Only the Claude client is
 real, and only in a --live run; otherwise it is a recorded or a scripted transport.
 
-Probe instruments one question without changing app/: it wraps the client's create() (every
-call's usage, tool calls, raw reply and API error) and spies on app.ai.explain._check_draft and
-app.ai.orchestrator.explain_result (each draft's failure kind and rejected words, the final
-explanation source). tests/eval/test_world.py fails if a spied name disappears.
+Probe instruments one question: it wraps the client's create() (every call's usage, tool
+calls, raw reply and API error) and reads the orchestrator's Outcome.explanation (each checked
+draft's failure kind, rejected words and text, and the final explanation source; TD-053).
 """
 
 from __future__ import annotations
@@ -27,11 +26,11 @@ from unittest import mock
 import anthropic
 import httpx2
 
-import app.ai.explain as explain_module
-import app.ai.orchestrator as orchestrator_module
 import app.db.pool
 from app.ai.client import ClaudeClient, LlmReply
 from app.ai.deadline import Deadline
+from app.ai.explain import Explanation
+from app.ai.grounding import loggable_words
 from app.ai.orchestrator import Deps, QuestionJob, answer_question
 from app.analytics.contract import ToolContext, ToolResult
 from app.analytics.params import DatasetContext
@@ -316,8 +315,6 @@ class Probe:
     @contextmanager
     def watching(self, client: ClaudeClient) -> Iterator[None]:
         original_create = client.create
-        original_check = explain_module._check_draft
-        original_explain = orchestrator_module.explain_result
 
         def create(**kwargs: Any) -> LlmReply:
             kind = "routing" if kwargs.get("tools") else "explanation"
@@ -348,37 +345,33 @@ class Probe:
             )
             return reply
 
-        def check(text: str, result: PresentedResult) -> Any:
-            checked = original_check(text, result)
+        with ExitStack() as stack:
+            stack.enter_context(mock.patch.object(client, "create", create))
+            yield
+
+    def read(self, explained: Explanation | None) -> None:
+        """Each checked draft and the explanation's source, from Outcome.explanation."""
+        if explained is None:
+            return
+        for draft in explained.drafts:
             try:
-                fields = json.loads(text)
+                fields = json.loads(draft.text)
             except json.JSONDecodeError:
                 fields = None
             self.drafts.append(
                 Draft(
-                    checked.reason,
-                    [{"kind": p.kind, "text": p.text} for p in checked.problems],
-                    explain_module.loggable_words(checked.problems),
+                    draft.reason,
+                    [{"kind": p.kind, "text": p.text} for p in draft.problems],
+                    loggable_words(draft.problems),
                     fields if isinstance(fields, dict) else None,
-                    text[:RAW_DRAFT_CHARS],
+                    draft.text[:RAW_DRAFT_CHARS],
                 )
             )
-            return checked
-
-        def explain(*args: Any, **kwargs: Any) -> Any:
-            explained = original_explain(*args, **kwargs)
-            self.explanation = {
-                "source": explained.answer.explanation_source,
-                "failures": list(explained.failures),
-                "calls": len(explained.calls),
-            }
-            return explained
-
-        with ExitStack() as stack:
-            stack.enter_context(mock.patch.object(client, "create", create))
-            stack.enter_context(mock.patch.object(explain_module, "_check_draft", check))
-            stack.enter_context(mock.patch.object(orchestrator_module, "explain_result", explain))
-            yield
+        self.explanation = {
+            "source": explained.answer.explanation_source,
+            "failures": list(explained.failures),
+            "calls": len(explained.calls),
+        }
 
 
 # ----- one question -----
@@ -390,6 +383,8 @@ class Asked:
     error_code: str | None
     run: dict[str, Any] | None
     wall_ms: int
+    # Telemetry in memory (TD-053): the checked drafts, read by Probe.read.
+    explanation: Explanation | None = field(default=None, repr=False)
 
 
 def ask(world: World, question: str, client: ClaudeClient, conversation_id: uuid.UUID) -> Asked:
@@ -415,6 +410,7 @@ def ask(world: World, question: str, client: ClaudeClient, conversation_id: uuid
         outcome.error.code if outcome.error is not None else None,
         runs[-1] if runs else None,
         wall_ms,
+        outcome.explanation,
     )
 
 
