@@ -300,6 +300,93 @@ def test_a_lone_word_that_is_not_the_period_is_answered_with_no_date_range(
     assert outcome.response["result"]["tool_name"] == "group_by_dimension"
 
 
+# ----- no date range (owner review, 2026-12-17) -----
+
+NO_RANGE = OUTLIER  # outlier_check by day over no date range: the whole data
+BY_STORE = {"metric": "sales_amount", "agg": "sum", "dimension": "store"}
+
+
+def test_no_range_then_the_real_dates_gets_the_buttons(world_factory: Any) -> None:
+    w = world(world_factory, [routed("outlier_check", NO_RANGE), routed("outlier_check", TODAY)])
+    outcome, _ = w.ask(LIVE)
+    assert_buttons(outcome.response)
+    assert len(w.api.requests) == 2
+    retry = w.api.requests[1]["messages"][2]["content"][0]
+    assert retry["is_error"] is True
+    assert '"today" means start 2026-12-16 and end 2026-12-16' in retry["content"]
+
+
+def test_no_range_twice_for_outlier_check_gets_the_buttons(world_factory: Any) -> None:
+    w = world(world_factory, [routed("outlier_check", NO_RANGE), routed("outlier_check", NO_RANGE)])
+    outcome, _ = w.ask(LIVE)
+    assert_buttons(outcome.response)
+    assert len(w.api.requests) == 2  # never an answer about the whole data
+    [run] = w.runs()
+    assert (run["status"], run["validation_retries"]) == ("clarification", 1)
+    assert "calculating" not in w.stages
+
+
+def test_no_range_twice_for_total_sales_by_store_is_answered(world_factory: Any) -> None:
+    w = world(
+        world_factory,
+        [
+            routed("group_by_dimension", BY_STORE),
+            routed("group_by_dimension", BY_STORE),
+            draft("North sold the most."),
+        ],
+    )
+    outcome, _ = w.ask("Today I want to see total sales by store")
+    assert outcome.response["kind"] == "answer"
+    assert outcome.response["result"]["tool_name"] == "group_by_dimension"
+    assert len(w.api.requests) == 3  # routing, its retry, the explanation
+
+
+NOV_30_NOW = datetime(2026, 11, 30, 18, 0, tzinfo=UTC)  # the data covers today
+
+
+def test_data_covering_today_no_range_then_the_real_dates_is_answered(
+    world_factory: Any,
+) -> None:
+    w = world(
+        world_factory,
+        [routed("outlier_check", NO_RANGE), routed("outlier_check", NOV_30), said("unused")],
+        now=NOV_30_NOW,
+    )
+    outcome, _ = w.ask(LIVE)
+    body = outcome.response
+    assert body["kind"] == "answer"
+    assert body["result"]["data"]["focus"]["start"] == "2026-11-30"
+
+
+def test_data_covering_today_no_range_twice_is_answered_normally(world_factory: Any) -> None:
+    w = world(
+        world_factory,
+        [
+            routed("outlier_check", NO_RANGE),
+            routed("outlier_check", NO_RANGE),
+            draft("One unusual day is shown."),
+        ],
+        now=NOV_30_NOW,
+    )
+    outcome, _ = w.ask(LIVE)
+    assert outcome.response["kind"] == "answer"
+    assert "focus" not in outcome.response["result"]["data"]
+
+
+def test_data_covering_today_no_range_twice_by_store_is_answered(world_factory: Any) -> None:
+    w = world(
+        world_factory,
+        [
+            routed("group_by_dimension", BY_STORE),
+            routed("group_by_dimension", BY_STORE),
+            draft("North sold the most."),
+        ],
+        now=NOV_30_NOW,
+    )
+    outcome, _ = w.ask("Today I want to see total sales by store")
+    assert outcome.response["kind"] == "answer"
+
+
 def test_a_filter_on_a_product_named_with_the_word_keeps_the_normal_path(
     world_factory: Any,
 ) -> None:

@@ -330,7 +330,14 @@ class _Question:
             return None
         assert self.literal is not None  # noqa: S101 - checked above
         values = [v for f in getattr(params, "filters", []) for v in _values(f.value)]
-        judged = judge(self.literal, ranges, comparison=comparison, filter_values=values)
+        judged = judge(
+            self.literal,
+            ranges,
+            comparison=comparison,
+            filter_values=values,
+            retry_left=self.tally.validation_retries == 0,
+            outlier=name == "outlier_check",
+        )
         if judged.verdict == "buttons":
             return _Routed("literal", name=name, params=params, literal=judged.kind)
         if judged.verdict == "suspect":

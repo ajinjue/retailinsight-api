@@ -177,6 +177,31 @@ def test_no_date_range_or_a_covered_literal_period_is_answered() -> None:
     assert judge(covered, [yesterday], comparison=False).verdict == "ok"
 
 
+def test_no_date_range_on_the_first_attempt_is_suspect_for_a_lone_word() -> None:
+    lit = periods("Were there unusual sales today?")
+    first = judge(lit, [None], comparison=False, retry_left=True, outlier=True)
+    assert (first.verdict, first.kind) == ("suspect", "today")
+    # After the retry: answered normally, except outlier_check over a period with no data.
+    assert judge(lit, [None], comparison=False).verdict == "ok"
+    buttons = judge(lit, [None], comparison=False, outlier=True)
+    assert (buttons.verdict, buttons.kind) == ("buttons", "today")
+    covered = periods("Were there unusual sales today?", data_end=date(2026, 12, 16))
+    assert judge(covered, [None], comparison=False, outlier=True).verdict == "ok"
+
+
+def test_no_date_range_stays_ok_without_a_period_a_filter_or_a_lone_word() -> None:
+    lit = periods("Were there unusual sales today?")
+    # A tool that takes no period.
+    assert judge(lit, [], comparison=False, retry_left=True, outlier=True).verdict == "ok"
+    special = periods("Sales of Today's Special today")
+    judged = judge(
+        special, [None], comparison=False, filter_values=["Today's Special"], retry_left=True
+    )
+    assert judged.verdict == "ok"
+    other = periods("Today I want to see last month's sales")
+    assert judge(other, [None], comparison=False, retry_left=True).verdict == "ok"
+
+
 def test_another_named_period_keeps_its_answer() -> None:
     lit = periods("Today I want to see last month's sales")
     assert judge(lit, [NOVEMBER], comparison=False).verdict == "ok"

@@ -280,17 +280,22 @@ def judge(
     *,
     comparison: bool,
     filter_values: Sequence[Any] = (),
+    retry_left: bool = False,
+    outlier: bool = False,
 ) -> Judgement:
     """What the app does with the routed periods (the calendar periods before clipping).
 
     - "buttons": the routed period is a literal one that lies wholly outside the data (one
-      period only; a comparison is refused by the tool, naming the real dates).
+      period only; a comparison is refused by the tool, naming the real dates); or, with no
+      retry left, outlier_check over no date range for a lone literal word whose real dates
+      have no data ("Were there unusual sales today?" is never judged on the whole data).
     - "suspect": the question names one literal period and nothing else, but the routing
-      chose another period (any other: the anchor day, last_month, explicit dates); or, in
-      a question naming no calendar date, the routing counted a literal word from the
-      anchor date. The routing retry is told the real dates.
-    - "ok": anything else (no date range, a covered literal period, a filter on a value that
-      contains the word, or a question where the word is not the period).
+      chose another period (any other: the anchor day, last_month, explicit dates) or, while
+      a retry is left, no date range at all; or, in a question naming no calendar date, the
+      routing counted a literal word from the anchor date. The routing retry is told the
+      real dates (and to use no date range if the word is not the period asked about).
+    - "ok": anything else (no date range after the retry, a covered literal period, a filter
+      on a value that contains the word, or a question where the word is not the period).
     """
     found = periods.found
     if _filters_name(found, filter_values):
@@ -301,9 +306,26 @@ def judge(
         buttons = periods.outside(matched) and not comparison
         return Judgement("buttons", matched) if buttons else Judgement("ok")
     if not chosen and not comparison:
-        return Judgement("ok")
+        return _no_range(periods, takes_period=bool(ranges), retry_left=retry_left, outlier=outlier)
     suspect = _suspect(periods, chosen)
     return Judgement("suspect", suspect) if suspect is not None else Judgement("ok")
+
+
+def _no_range(
+    periods: LiteralPeriods, *, takes_period: bool, retry_left: bool, outlier: bool
+) -> Judgement:
+    """No date range for a tool that takes one (owner review, 2026-12-17): suspect on the
+    first attempt for a lone literal word; after the retry it is answered normally ("Today I
+    want to see total sales by store"), except outlier_check whose real dates have no data."""
+    found = periods.found
+    if not takes_period or not found.strict:
+        return Judgement("ok")
+    kind = found.kinds[0]
+    if retry_left:
+        return Judgement("suspect", kind)
+    if outlier and periods.outside(kind):
+        return Judgement("buttons", kind)
+    return Judgement("ok")
 
 
 def _filters_name(found: Found, filter_values: Sequence[Any]) -> bool:
