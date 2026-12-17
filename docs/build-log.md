@@ -2079,3 +2079,16 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
   eval/questions.yaml items, which the owner ruled out for this branch so that the Haiku and
   Opus runs stay comparable. The demo expectations are in tests, computed separately: TD-063.
 
+## 2026-12-17 - Owner review of fix/today-questions: no date range, the asked day's value
+- No date range on the first attempt: judge() answered "Were there unusual sales today?"
+  routed with no date range from the whole data. For a lone literal word and a tool that
+  takes a period, no range is now suspect while the routing retry is left. After the retry,
+  no range is answered normally ("Today I want to see total sales by store"), except
+  outlier_check, which gets the buttons when the word's real dates are outside the data. The
+  filter exception and tools without a period are unchanged.
+- The asked period's value: with one asked period that has rows, outlier_check's focus now
+  has value (left out for several periods or no rows), so "Sales on Nov 30, 2026 were
+  $4,110.06" is grounded and a wrong value is not. The template's first detail gives it:
+  "Nov 30, 2026: $4,110.06. Compared with Nov 2-29, 2026." (FR "30 nov. 2026 : 4 110,06 $.
+  Comparé à la période 2-29 nov. 2026."). Prompts unchanged, so PROMPT_VERSION v8 is not
+  re-recorded; S26/S27 and the answer key are unaffected (no focus there).

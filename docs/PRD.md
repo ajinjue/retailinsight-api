@@ -865,7 +865,7 @@ report_unsupported.
 | Compare this month with last month | compare_periods(period_a = month_to_date, period_b = the month before this month: whole when this month is finished, otherwise the same day span, with the day limited to the shorter month). Never last_month: at a month end last_month is this month (§10.5) |
 | Compare last month with the same month last year | compare_periods(period_a = last_month, period_b = the month last_month resolves to, one year earlier) |
 | Are there unusual sales patterns? | outlier_check(grain = day or week) – described as statistical outliers, not anomaly detection |
-| Was Nov 30 unusual? (one short period) | outlier_check(grain = day, date_range = that period): a period shorter than 28 days (4 weeks, months or quarters) is compared with the 28 days (12 weeks, 12 months, 8 quarters) just before it, without the asked days; the headline answers for the asked period and names the comparison dates (owner decision, 16 December 2026) |
+| Was Nov 30 unusual? (one short period) | outlier_check(grain = day, date_range = that period): a period shorter than 28 days (4 weeks, months or quarters) is compared with the 28 days (12 weeks, 12 months, 8 quarters) just before it, without the asked days; the headline answers for the asked period and names the comparison dates (owner decision, 16 December 2026); one asked period with rows also gives its own value (focus.value) |
 | Are discount and sales related? | correlation_check(x = discount, y = revenue) |
 | Do public holidays boost sales? (after calendar enrichment) | group_by_dimension(dimension = is_public_holiday, normalise = per_day) |
 | Which day of the week sells best? (after date-part enrichment) | group_by_dimension(dimension = day_of_week, normalise = per_day) |
@@ -943,7 +943,10 @@ data ends, and buttons for the latest day and the latest 7 days of the
 data (one button when both are the same dates), in the business locale.
 A button continues the original question for its dates, and the answer
 never calls them "today". A question naming only such a word gets one
-routing retry with the real dates when another period was chosen. A
+routing retry with the real dates when another period, or no period,
+was chosen. After the retry, no period is answered normally ("Today I
+want to see total sales by store"), except outlier_check, which gets
+the buttons when the word's dates are outside the data. A
 comparison never uses the anchor date for the word and, when the word's
 period is outside the data, gets the "no data" refusal above. Other
 relative periods (last month, this month, last 7 days and so on) keep
