@@ -254,7 +254,8 @@ def test_one_asked_week_with_rows_has_its_value() -> None:
 @given(
     asked=st.integers(min_value=0, max_value=59),
     length=st.integers(min_value=1, max_value=27),
-    gap=st.integers(min_value=0, max_value=59),
+    gap=st.integers(min_value=1, max_value=58),  # a day without rows inside the data: the
+    # first and last days stay, so every asked day is within the data (CI found gap=0)
 )
 def test_the_two_row_counts_add_up_to_the_rows_used(asked: int, length: int, gap: int) -> None:
     values = {START + timedelta(days=i): 50 + i % 4 for i in range(60) if i != gap}
