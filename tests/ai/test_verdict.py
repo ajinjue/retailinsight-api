@@ -58,12 +58,18 @@ def small_focus(values: dict[date, int], day: date, locale: str = "en-CA") -> Pr
         (
             "en-CA",
             "No, Nov 30, 2026 was not unusual.",
-            ["Compared with Nov 2–29, 2026.", "Also unusual earlier: Nov 27, 2026."],
+            [
+                "Nov 30, 2026: $4,110.06. Compared with Nov 2–29, 2026.",
+                "Also unusual earlier: Nov 27, 2026.",
+            ],
         ),
         (
             "fr-CA",
             "Non, rien d'inhabituel le 30 nov. 2026.",
-            ["Comparé à la période 2–29 nov. 2026.", "Aussi inhabituel auparavant : 27 nov. 2026."],
+            [
+                "30 nov. 2026 : 4 110,06 $. Comparé à la période 2–29 nov. 2026.",
+                "Aussi inhabituel auparavant : 27 nov. 2026.",
+            ],
         ),
     ],
 )

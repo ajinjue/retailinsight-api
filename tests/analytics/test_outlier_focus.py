@@ -35,6 +35,7 @@ def focus(start: str, end: str, **kwargs: Any) -> Any:
 def test_nov_30_against_nov_2_to_29_is_not_unusual_and_nov_27_is_flagged_in_the_history() -> None:
     data = focus("2026-11-30", "2026-11-30").data
     assert round(data["bounds"]["upper"], 2) == 13291.91
+    assert round(data["focus"].pop("value"), 2) == 4110.06  # the asked day's own sales
     assert data["focus"] == {
         "start": "2026-11-30",
         "end": "2026-11-30",
@@ -53,6 +54,7 @@ def test_nov_24_to_30_against_oct_27_to_nov_23_flags_only_nov_27_high() -> None:
     data = focus("2026-11-24", "2026-11-30").data
     assert round(data["bounds"]["upper"], 2) == 10983.61
     assert data["focus"]["unusual"] is True and data["focus"]["periods_checked"] == 7
+    assert "value" not in data["focus"]  # several asked periods: no single value
     assert data["baseline"] == {"start": "2026-10-27", "end": "2026-11-23", "n": 28}
     assert [
         (r["key"], round(r["value"], 2), r["direction"], r["asked"]) for r in data["flagged"]
@@ -105,6 +107,7 @@ def test_a_day_without_rows_inside_the_data_gets_no_verdict() -> None:
     ).data
     assert data["focus"]["unusual"] is None and data["focus"]["reason"] == "no_rows"
     assert data["focus"]["periods_checked"] == 0
+    assert "value" not in data["focus"]
 
 
 def test_some_asked_days_without_rows_are_counted() -> None:
@@ -211,3 +214,12 @@ def test_the_history_holds_whole_periods_only() -> None:
     values = {START + timedelta(days=i): 50 + i % 5 for i in range(60)}
     data = run_focus(days_frame(values), date(2026, 2, 23), date(2026, 3, 1), "week").data
     assert data["baseline"]["start"] == "2026-01-05"
+
+
+def test_one_asked_week_with_rows_has_its_value() -> None:
+    values = {START + timedelta(days=i): 50 for i in range(200)}
+    asked = date(2026, 6, 1)  # a Monday
+    data = run_focus(days_frame(values), asked, asked + timedelta(days=6), "week").data
+    assert data["focus"]["value"] == 350
+    two = run_focus(days_frame(values), asked, asked + timedelta(days=13), "week").data
+    assert "value" not in two["focus"]

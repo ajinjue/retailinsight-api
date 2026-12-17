@@ -573,7 +573,7 @@ def test_the_live_wrong_headline_is_regenerated_then_templated(world_factory: An
     assert body["explanation_source"] == "template"
     assert body["answer"]["headline"] == "No, Nov 30, 2026 was not unusual."
     assert body["answer"]["details"][:2] == [
-        "Compared with Nov 2–29, 2026.",
+        "Nov 30, 2026: $120.00. Compared with Nov 2–29, 2026.",
         "Also unusual earlier: Nov 27, 2026.",
     ]
     retry = w.api.requests[2]["messages"][0]["content"]
@@ -633,7 +633,7 @@ def test_the_live_case_on_the_demo_data(world_factory: Any) -> None:
     assert body["explanation_source"] == "template"
     assert body["answer"]["headline"] == "No, Nov 30, 2026 was not unusual."
     assert body["answer"]["details"][:2] == [
-        "Compared with Nov 2–29, 2026.",
+        "Nov 30, 2026: $4,110.06. Compared with Nov 2–29, 2026.",
         "Also unusual earlier: Nov 27, 2026.",
     ]
     assert "today" not in json.dumps(body["answer"]).casefold()

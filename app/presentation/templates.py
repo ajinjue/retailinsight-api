@@ -80,6 +80,8 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "focus.no_day": "No, {period} was not unusual.",
         "focus.yes_one_day": "Yes, {period} was unusually {direction}: {value}.",
         "focus.baseline": "Compared with {baseline}.",
+        "focus.value": "{period}: {value}.",
+        "focus.value_baseline": "{period}: {value}. Compared with {baseline}.",
         "focus.others": "Also unusual earlier: {dates}.",
         "focus.checked": "{checked} of {asked} {units} had sales.",
         "focus.checked_data": "{checked} of {asked} {units} had data.",
@@ -165,6 +167,8 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "focus.short_day": "Il n'y a pas assez de données antérieures pour juger le {period} : "
         "seulement {count} {earlier}.",
         "focus.baseline": "Comparé à la période {baseline}.",
+        "focus.value": "{period} : {value}.",
+        "focus.value_baseline": "{period} : {value}. Comparé à la période {baseline}.",
         "focus.others": "Aussi inhabituel auparavant : {dates}.",
         "focus.checked": "{checked} {units} sur {asked} ont des ventes.",
         "focus.checked_data": "{checked} {units} sur {asked} ont des données.",
@@ -357,8 +361,15 @@ def _focus(w: _Writer, data: Mapping[str, Any]) -> tuple[str, list[str]]:
     else:
         headline = w.t("focus.yes_many", period=period, count=w.count(len(asked)))
     details = []
-    if baseline.get("start") and baseline.get("end"):
-        shown = format_period(baseline["start"], baseline["end"], w.locale)
+    shown = (
+        format_period(baseline["start"], baseline["end"], w.locale)
+        if baseline.get("start") and baseline.get("end")
+        else None
+    )
+    if "value" in focus:  # one asked period with rows: its own value first
+        key = "focus.value_baseline" if shown else "focus.value"
+        details.append(w.t(key, period=period, value=w.v("focus.value"), baseline=shown or ""))
+    elif shown:
         details.append(w.t("focus.baseline", baseline=shown))
     others = [cells[i][2] for i, r in enumerate(flagged) if not r.get("asked")][:3]
     if others:

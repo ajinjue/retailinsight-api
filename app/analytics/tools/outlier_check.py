@@ -18,7 +18,8 @@ rows in it; too_little_history: fewer than MIN_HISTORY history values, with a to
 warning counting them; partial_period: with grain week, month or quarter, the asked dates
 (clipped to the data) are not whole periods, so their total is not comparable). The history
 holds whole periods only: a first period the data covers in part is left out.
-data.baseline names the history dates and how many values it has.
+data.baseline names the history dates and how many values it has. focus.value is the asked
+period's own value when it is one period with rows (left out otherwise).
 """
 
 from __future__ import annotations
@@ -268,6 +269,17 @@ def _focused(
     else:
         unusual, reason = bool(flagged["asked"].any()), None
     asked_starts = _starts(resolved.period_start, resolved.period_end, grain)
+    focus: dict[str, Any] = {
+        "start": resolved.start,
+        "end": resolved.end,
+        "unusual": unusual,
+        "reason": reason,
+        "periods_asked": len(asked_starts),
+        "periods_checked": len(asked),
+    }
+    if len(asked_starts) == 1 and len(asked) == 1:
+        # One asked period with rows: its own value, so an answer may quote it (owner review).
+        focus["value"] = float(asked["value"].iloc[0])
     values = capped(table[["key", "value"]], warnings)
     out = Outcome(
         data={
@@ -276,14 +288,7 @@ def _focused(
             "flagged": records(flagged),
             "values": records(values),
             "values_checked": len(table),
-            "focus": {
-                "start": resolved.start,
-                "end": resolved.end,
-                "unusual": unusual,
-                "reason": reason,
-                "periods_asked": len(asked_starts),
-                "periods_checked": len(asked),
-            },
+            "focus": focus,
             "baseline": {
                 "start": window[0] if window else None,
                 "end": window[1] if window else None,
