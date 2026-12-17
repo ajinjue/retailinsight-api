@@ -43,8 +43,14 @@ def test_nov_30_against_nov_2_to_29_is_not_unusual_and_nov_27_is_flagged_in_the_
         "reason": None,
         "periods_asked": 1,
         "periods_checked": 1,
+        "rows_used": 24,  # Nov 30 only; the history has its own count
     }
-    assert data["baseline"] == {"start": "2026-11-02", "end": "2026-11-29", "n": 28}
+    assert data["baseline"] == {
+        "start": "2026-11-02",
+        "end": "2026-11-29",
+        "n": 28,
+        "rows_used": 1070,
+    }
     assert [
         (r["key"], round(r["value"], 2), r["direction"], r["asked"]) for r in data["flagged"]
     ] == [("2026-11-27", 13431.17, "high", False)]
@@ -55,7 +61,12 @@ def test_nov_24_to_30_against_oct_27_to_nov_23_flags_only_nov_27_high() -> None:
     assert round(data["bounds"]["upper"], 2) == 10983.61
     assert data["focus"]["unusual"] is True and data["focus"]["periods_checked"] == 7
     assert "value" not in data["focus"]  # several asked periods: no single value
-    assert data["baseline"] == {"start": "2026-10-27", "end": "2026-11-23", "n": 28}
+    assert data["baseline"] == {
+        "start": "2026-10-27",
+        "end": "2026-11-23",
+        "n": 28,
+        "rows_used": 997,
+    }
     assert [
         (r["key"], round(r["value"], 2), r["direction"], r["asked"]) for r in data["flagged"]
     ] == [("2026-11-27", 13431.17, "high", True)]
@@ -123,7 +134,12 @@ def test_too_little_history_gives_no_verdict_and_says_how_much() -> None:
     result = run_focus(days_frame(values), START + timedelta(days=9), START + timedelta(days=9))
     assert result.data["focus"]["unusual"] is None
     assert result.data["focus"]["reason"] == "too_little_history"
-    assert result.data["baseline"] == {"start": "2026-01-01", "end": "2026-01-09", "n": 9}
+    assert result.data["baseline"] == {
+        "start": "2026-01-01",
+        "end": "2026-01-09",
+        "n": 9,
+        "rows_used": 9,
+    }
     assert result.data["bounds"] is None
     assert [(w.code, w.count) for w in result.warnings] == [("too_few_values", 9)]
 
@@ -131,7 +147,7 @@ def test_too_little_history_gives_no_verdict_and_says_how_much() -> None:
 def test_no_history_at_all() -> None:
     values = {START + timedelta(days=i): 50 for i in range(5)}
     data = run_focus(days_frame(values), START, START).data
-    assert data["baseline"] == {"start": None, "end": None, "n": 0}
+    assert data["baseline"] == {"start": None, "end": None, "n": 0, "rows_used": 0}
     assert data["focus"]["reason"] == "too_little_history"
 
 
@@ -150,9 +166,19 @@ def test_months_and_quarters() -> None:
     values = {date(2023, 1, 1) + timedelta(days=i): 50 + i % 5 for i in range(1100)}
     ctx = days_frame(values)
     month = run_focus(ctx, date(2025, 6, 1), date(2025, 6, 30), "month").data
-    assert month["baseline"] == {"start": "2024-06-01", "end": "2025-05-31", "n": 12}
+    assert month["baseline"] == {
+        "start": "2024-06-01",
+        "end": "2025-05-31",
+        "n": 12,
+        "rows_used": 365,
+    }
     quarter = run_focus(ctx, date(2025, 7, 1), date(2025, 9, 30), "quarter").data
-    assert quarter["baseline"] == {"start": "2023-07-01", "end": "2025-06-30", "n": 8}
+    assert quarter["baseline"] == {
+        "start": "2023-07-01",
+        "end": "2025-06-30",
+        "n": 8,
+        "rows_used": 731,
+    }
 
 
 @given(
@@ -223,3 +249,17 @@ def test_one_asked_week_with_rows_has_its_value() -> None:
     assert data["focus"]["value"] == 350
     two = run_focus(days_frame(values), asked, asked + timedelta(days=13), "week").data
     assert "value" not in two["focus"]
+
+
+@given(
+    asked=st.integers(min_value=0, max_value=59),
+    length=st.integers(min_value=1, max_value=27),
+    gap=st.integers(min_value=0, max_value=59),
+)
+def test_the_two_row_counts_add_up_to_the_rows_used(asked: int, length: int, gap: int) -> None:
+    values = {START + timedelta(days=i): 50 + i % 4 for i in range(60) if i != gap}
+    first = START + timedelta(days=asked)
+    last = min(first + timedelta(days=length - 1), START + timedelta(days=59))
+    result = run_focus(days_frame(values), first, last)
+    data = result.data
+    assert data["focus"]["rows_used"] + data["baseline"]["rows_used"] == result.row_count_used

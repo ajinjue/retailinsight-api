@@ -305,6 +305,7 @@ _COUNT_KEYS = frozenset(
         "values_checked",
         "periods_asked",
         "periods_checked",
+        "rows_used",
         "columns_with_missing",
     }
 )

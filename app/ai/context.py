@@ -262,6 +262,33 @@ def _warning(warning: ToolWarning, locale: str) -> dict[str, Any]:
     return out
 
 
+# Grouping keys whose value is a column name (shown readable to the explanation call).
+COLUMN_KEYS = frozenset({"dimension", "x", "y", "date_column"})
+# outlier_check focus: rows of each side, never the combined count (owner review, 2026-12-17).
+FOCUS_ROWS = frozenset({"focus.rows_used", "baseline.rows_used"})
+
+
+def readable_name(column: str) -> str:
+    """A column name as words for the explanation call ("sales_amount" -> "sales amount");
+    the API result and the routing call keep the raw name, and grounding accepts both."""
+    return re.sub(r"[\s_]+", " ", column).strip() or column
+
+
+def _rows_used(result: PresentedResult) -> dict[str, str]:
+    """The rows behind the result; for an outlier_check focus, each side's own count."""
+    locale = result.display.locale
+    data = result.data if isinstance(result.data, Mapping) else {}
+    focus, baseline = data.get("focus"), data.get("baseline")
+    if isinstance(focus, Mapping) and isinstance(baseline, Mapping):
+        asked, history = focus.get("rows_used"), baseline.get("rows_used")
+        if isinstance(asked, int) and isinstance(history, int):
+            return {
+                "rows_used_asked_period": format_count(asked, locale),
+                "rows_used_comparison_period": format_count(history, locale),
+            }
+    return {"rows_used": format_count(result.row_count_used, locale)}
+
+
 def _filters(result: PresentedResult) -> list[dict[str, Any]]:
     def shown(value: Any) -> Any:
         if isinstance(value, list):
@@ -269,7 +296,7 @@ def _filters(result: PresentedResult) -> list[dict[str, Any]]:
         return clean(value, RESULT_TEXT) if isinstance(value, str) else value
 
     return [
-        {"column": clean(f.column, RESULT_TEXT), "op": f.op, "value": shown(f.value)}
+        {"column": clean(readable_name(f.column), RESULT_TEXT), "op": f.op, "value": shown(f.value)}
         for f in result.filters
     ]
 
@@ -291,25 +318,37 @@ def explanation_payload(result: PresentedResult) -> dict[str, Any]:
     return {
         "tool": result.tool_name,
         "status": result.status,
-        "metric": result.metric.model_dump() if result.metric else None,
+        "metric": (
+            {"column": readable_name(result.metric.column), "agg": result.metric.agg}
+            if result.metric
+            else None
+        ),
         "filters": _filters(result),
         "grouping": {
-            k: (format_count(v, locale) if isinstance(v, int) and not isinstance(v, bool) else v)
+            k: _grouping_value(k, v, locale)
             for k, v in grouping.items()
             if not isinstance(v, dict | list)
         },
         "period": display.date_range,
         "anchor_date": format_date(result.anchor_date, locale) if result.anchor_date else None,
-        "rows_used": format_count(result.row_count_used, locale),
+        **_rows_used(result),
         "values": {
             k: clean(v, RESULT_TEXT)
             for k, v in display.values.items()
-            if k not in hidden_values(result.tool_name, result.data)
+            if k not in hidden_values(result.tool_name, result.data) and k not in FOCUS_ROWS
         },
         "table": table,
         "warnings": [_warning(w, locale) for w in result.warnings],
         **({"comparison_period": comparison} if (comparison := comparison_period(result)) else {}),
     }
+
+
+def _grouping_value(key: str, value: Any, locale: str) -> Any:
+    if isinstance(value, int) and not isinstance(value, bool):
+        return format_count(value, locale)
+    if key in COLUMN_KEYS and isinstance(value, str):
+        return readable_name(value)
+    return value
 
 
 def comparison_period(result: PresentedResult) -> str | None:

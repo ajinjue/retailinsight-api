@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from app.ai.context import LLM_RESULT_ROWS
+from app.ai.context import COLUMN_KEYS, LLM_RESULT_ROWS, readable_name
 from app.ai.grounding.numbers import _display_number, _has, _Number
 from app.ai.grounding.text import _ISO_DATE
 from app.presentation.format import DASH, hidden_values
@@ -213,6 +213,7 @@ def _allow_values(allowed: _Allowed, result: PresentedResult, payload: Mapping[s
     # Strings the explanation payload formats itself (counts, periods, the anchor date).
     table = payload.get("table") or {}
     own = [payload.get("rows_used"), payload.get("period"), payload.get("anchor_date")]
+    own += [payload.get("rows_used_asked_period"), payload.get("rows_used_comparison_period")]
     own.append(payload.get("comparison_period"))
     own += [table.get("rows_shown"), table.get("rows_in_result")]
     for warning in payload.get("warnings", []):
@@ -225,17 +226,27 @@ def _allow_values(allowed: _Allowed, result: PresentedResult, payload: Mapping[s
     for value in (payload.get("grouping") or {}).values():
         if isinstance(value, str):
             _label(allowed, value, locale)
-    metric = payload.get("metric") or {}
-    if metric.get("column"):
-        _label(allowed, str(metric["column"]), locale)
+    # Column names, raw ("sales_amount", as in the API result) and readable ("sales amount",
+    # as the explanation call saw them).
+    names = [v for k, v in (result.grouping or {}).items() if k in COLUMN_KEYS]
+    names += [result.metric.column] if result.metric else []
+    for name in names:
+        if isinstance(name, str):
+            _column(allowed, name, locale)
     _allow_filters(allowed, result)
+
+
+def _column(allowed: _Allowed, name: str, locale: str) -> None:
+    _label(allowed, name, locale)
+    if readable_name(name) != name:
+        _label(allowed, readable_name(name), locale)
 
 
 def _allow_filters(allowed: _Allowed, result: PresentedResult) -> None:
     """Filter columns and values the routing call chose: labels, or plain numbers."""
     locale = result.display.locale
     for f in result.filters:
-        _label(allowed, f.column, locale)
+        _column(allowed, f.column, locale)
         for v in f.value if isinstance(f.value, list) else [f.value]:
             if _is_number(v):
                 allowed.numbers.add(_Number(Decimal(str(v)), "plain", False))

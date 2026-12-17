@@ -51,6 +51,8 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "group": "the first group",
         "period": "Period: {period}.",
         "rows_used": "Based on {rows} rows.",
+        "rows_used_focus": "Based on {rows} rows for this period and {base} for the comparison "
+        "period.",
         "empty": "No rows matched the filters and period, so there is nothing to show.",
         "aggregate.headline": "{metric}: {value}.",
         "group.headline": "{metric} by {dimension}: {key} comes first with {value}.",
@@ -136,6 +138,8 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "group": "le premier groupe",
         "period": "Période : {period}.",
         "rows_used": "Calculé sur {rows} lignes.",
+        "rows_used_focus": "Calculé sur {rows} lignes pour cette période et {base} pour la "
+        "période de comparaison.",
         "empty": "Aucune ligne ne correspond aux filtres et à la période.",
         "aggregate.headline": "{metric} : {value}.",
         "group.headline": "{metric} par {dimension} : {key} arrive en tête avec {value}.",
@@ -442,6 +446,15 @@ def _within(text: str, words: int) -> bool:
     return count_words(text) <= words
 
 
+def _rows_used(w: _Writer) -> str:
+    """The rows behind the result; an outlier_check focus gives each side's own count, never
+    the combined one (owner review, 2026-12-17)."""
+    asked, base = w.values.get("focus.rows_used"), w.values.get("baseline.rows_used")
+    if asked and base:
+        return w.t("rows_used_focus", rows=asked, base=base)
+    return w.t("rows_used", rows=w.count(w.result.row_count_used))
+
+
 def templated_answer(result: PresentedResult) -> StructuredAnswer:
     """The templated answer for a presented result (explanation_source = "template")."""
     w = _Writer(result)
@@ -450,7 +463,7 @@ def templated_answer(result: PresentedResult) -> StructuredAnswer:
         details = [w.t("empty")]
     if result.date_range is not None and result.display.date_range:
         details.append(w.t("period", period=result.display.date_range))
-    details.append(w.t("rows_used", rows=w.count(result.row_count_used)))
+    details.append(_rows_used(w))
     if not _within(headline, HEADLINE_WORDS):
         headline = w.t("aggregate.headline", metric=w.t("metric"), value=DASH)
     details = [d for d in details if _within(d, DETAIL_WORDS)][:3]

@@ -20,9 +20,10 @@ from app.ai.context import (
     explanation_context,
     explanation_payload,
     load_prompt,
+    readable_name,
     routing_context,
 )
-from app.presentation.format import present
+from app.presentation.format import format_count, present
 from app.schemas.datasets import DatasetColumn
 from tests.analytics.helpers import call, demo
 
@@ -241,3 +242,77 @@ def test_an_oversized_context_is_logged(caplog: pytest.LogCaptureFixture) -> Non
     assert len(text) > MAX_CONTEXT_CHARS
     assert "routing context over its cap" in caplog.text
     assert "<<" not in text  # still escaped
+
+
+# ----- owner review, 2026-12-17: row counts of a focus and readable column names -----
+
+
+def test_a_focus_gives_each_side_its_own_row_count_and_never_the_sum() -> None:
+    result = call(
+        "outlier_check",
+        demo(),
+        metric={"column": "sales_amount", "agg": "sum"},
+        grain="day",
+        date_range={"start": "2026-11-24", "end": "2026-11-30"},
+    )
+    assert result.row_count_used == 1322  # the API result keeps the sum
+    shown = explanation_payload(present(result, "en-CA", "CAD"))
+    assert shown["rows_used_asked_period"] == "325"
+    assert shown["rows_used_comparison_period"] == "997"
+    assert "rows_used" not in shown
+    assert not {"focus.rows_used", "baseline.rows_used"} & set(shown["values"])
+    assert "1,322" not in json.dumps(shown)
+
+
+def test_other_results_keep_rows_used() -> None:
+    result = present(
+        call("aggregate_metric", demo(), metric={"column": "sales_amount", "agg": "sum"}),
+        "en-CA",
+        "CAD",
+    )
+    shown = explanation_payload(result)
+    assert shown["rows_used"] == format_count(result.row_count_used, "en-CA")
+    assert "rows_used_asked_period" not in shown
+
+
+@pytest.mark.parametrize(
+    ("raw", "readable"),
+    [
+        ("sales_amount", "sales amount"),
+        ("store_location", "store location"),
+        ("region_2024", "region 2024"),
+        ("__odd__name__", "odd name"),
+        ("Sales", "Sales"),
+        ("_", "_"),
+    ],
+)
+def test_readable_names(raw: str, readable: str) -> None:
+    assert readable_name(raw) == readable
+
+
+def test_the_payload_shows_readable_metric_filter_and_grouping_columns() -> None:
+    result = present(
+        call(
+            "group_by_dimension",
+            demo(),
+            metric={"column": "sales_amount", "agg": "sum"},
+            dimension="store_location",
+            filters=[{"column": "sales_channel", "op": "eq", "value": "Online"}],
+        ),
+        "en-CA",
+        "CAD",
+    )
+    shown = explanation_payload(result)
+    assert shown["metric"] == {"column": "sales amount", "agg": "sum"}
+    assert shown["grouping"]["dimension"] == "store location"
+    assert shown["filters"][0]["column"] == "sales channel"
+    assert shown["filters"][0]["value"] == "Online"
+    # The API result and the run record keep the raw names.
+    assert result.metric is not None and result.metric.column == "sales_amount"
+    assert (result.grouping or {})["dimension"] == "store_location"
+    assert result.filters[0].column == "sales_channel"
+    correlation = present(
+        call("correlation_check", demo(), x="discount_amount", y="sales_amount"), "en-CA", "CAD"
+    )
+    grouping = explanation_payload(correlation)["grouping"]
+    assert (grouping["x"], grouping["y"]) == ("discount amount", "sales amount")
