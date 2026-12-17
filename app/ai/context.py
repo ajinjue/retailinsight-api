@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from app.analytics.contract import ToolWarning
-from app.presentation.format import format_count, format_date, format_period
+from app.presentation.format import format_count, format_date, format_period, hidden_values
 from app.presentation.sanitize import is_hidden
 from app.schemas.analysis import PresentedResult
 from app.schemas.datasets import DatasetColumn
@@ -132,6 +132,11 @@ class RoutingInput:
     last_result: str | None = None  # a short summary of the previous answer
     # Comparison periods the app computed (app/analytics/periods.py); None without dates.
     periods: Mapping[str, str] | None = None
+    # The real dates of "today", "yesterday" and "this week" when the question uses one of
+    # those words (app/ai/literal_days.py), and the dates a clicked button chose in place of
+    # one (with the word they replace).
+    calendar_days: Mapping[str, str] | None = None
+    chosen_period: Mapping[str, str] | None = None
 
 
 def _profile(business: BusinessProfile) -> dict[str, Any]:
@@ -187,6 +192,8 @@ def _dataset(inp: RoutingInput, *, with_samples: bool, with_description: bool) -
         "rows": inp.row_count,
         "anchor_date": inp.anchor_date.isoformat() if inp.anchor_date else None,
         **({"periods": dict(inp.periods)} if inp.periods else {}),
+        **({"calendar_days": dict(inp.calendar_days)} if inp.calendar_days else {}),
+        **({"chosen_period": dict(inp.chosen_period)} if inp.chosen_period else {}),
         "columns": [
             _column(
                 c,
@@ -294,17 +301,34 @@ def explanation_payload(result: PresentedResult) -> dict[str, Any]:
         "period": display.date_range,
         "anchor_date": format_date(result.anchor_date, locale) if result.anchor_date else None,
         "rows_used": format_count(result.row_count_used, locale),
-        "values": {k: clean(v, RESULT_TEXT) for k, v in display.values.items()},
+        "values": {
+            k: clean(v, RESULT_TEXT)
+            for k, v in display.values.items()
+            if k not in hidden_values(result.tool_name, result.data)
+        },
         "table": table,
         "warnings": [_warning(w, locale) for w in result.warnings],
+        **({"comparison_period": comparison} if (comparison := comparison_period(result)) else {}),
     }
 
 
-def explanation_context(question: str, result: PresentedResult) -> str:
-    """The user message of the explanation call."""
-    return "\n".join(
-        (
-            data_tag("question", clean(question, QUESTION)),
-            data_tag("result", explanation_payload(result)),
-        )
-    )
+def comparison_period(result: PresentedResult) -> str | None:
+    """outlier_check focus: the history the asked period was compared with, as one period
+    ("Nov 2–29, 2026"), for the answer to copy (app/ai/verdict.py checks it is named)."""
+    data = result.data if isinstance(result.data, Mapping) else {}
+    baseline = data.get("baseline") if result.tool_name == "outlier_check" else None
+    if not isinstance(baseline, Mapping) or not baseline.get("start") or not baseline.get("end"):
+        return None
+    return format_period(baseline["start"], baseline["end"], result.display.locale)
+
+
+def explanation_context(
+    question: str, result: PresentedResult, chosen: Mapping[str, str] | None = None
+) -> str:
+    """The user message of the explanation call. chosen: the dates a clicked button chose in
+    place of a word such as "today" (app/ai/literal_days.py), never to be called by it."""
+    parts = [data_tag("question", clean(question, QUESTION))]
+    if chosen:
+        parts.append(data_tag("chosen_period", dict(chosen)))
+    parts.append(data_tag("result", explanation_payload(result)))
+    return "\n".join(parts)

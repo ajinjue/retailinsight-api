@@ -13,7 +13,7 @@ too long for the word limits is replaced by a generic phrase, never cut, so a na
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from app.presentation.answer import (
@@ -24,7 +24,13 @@ from app.presentation.answer import (
     StructuredAnswer,
     count_words,
 )
-from app.presentation.format import DASH, format_count, format_date, format_period
+from app.presentation.format import (
+    DASH,
+    format_count,
+    format_date,
+    format_period,
+    hidden_values,
+)
 from app.presentation.sanitize import INPUT_FACTOR, sanitize_text
 from app.schemas.analysis import PresentedResult
 
@@ -61,6 +67,40 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "correlation.detail": "Method: {method}, over {n} rows with both values.",
         "outlier.headline": "{flagged} unusual values found for {metric}.",
         "outlier.detail": "Usual range: {lower} to {upper}.",
+        "outlier.detail_upper": "Usual range: up to {upper}.",
+        "focus.yes_one": "Yes, in {period}, {date} was unusually {direction}: {value}.",
+        "focus.yes_many": "Yes, {count} values in {period} were unusual.",
+        "focus.no": "No, {period} was not unusual.",
+        "focus.no_rows": "No sales were recorded for {period}.",
+        "focus.no_rows_day": "No sales were recorded for {period}.",
+        "focus.short": "There is not enough earlier data to judge {period}: only {count} "
+        "{earlier}.",
+        "focus.short_day": "There is not enough earlier data to judge {period}: only {count} "
+        "{earlier}.",
+        "focus.no_day": "No, {period} was not unusual.",
+        "focus.yes_one_day": "Yes, {period} was unusually {direction}: {value}.",
+        "focus.baseline": "Compared with {baseline}.",
+        "focus.value": "{period}: {value}.",
+        "focus.value_baseline": "{period}: {value}. Compared with {baseline}.",
+        "focus.others": "Also unusual earlier: {dates}.",
+        "focus.checked": "{checked} of {asked} {units} had sales.",
+        "focus.checked_data": "{checked} of {asked} {units} had data.",
+        "focus.no_data": "No data was recorded for {period}.",
+        "focus.no_data_day": "No data was recorded for {period}.",
+        "focus.partial": "No verdict for {period}: it covers only part of a {unit}.",
+        "unit.week": "week",
+        "unit.month": "month",
+        "unit.quarter": "quarter",
+        "direction.high": "high",
+        "direction.low": "low",
+        "earlier.day": "earlier days",
+        "earlier.week": "earlier weeks",
+        "earlier.month": "earlier months",
+        "earlier.quarter": "earlier quarters",
+        "units.day": "days",
+        "units.week": "weeks",
+        "units.month": "months",
+        "units.quarter": "quarters",
         "missing.headline": "{columns} columns have missing values.",
         "missing.detail": "{rows} rows checked.",
         "duplicate.headline": "{duplicates} duplicate rows ({percent}).",
@@ -112,6 +152,43 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "correlation.detail": "Méthode : {method}, sur {n} lignes ayant les deux valeurs.",
         "outlier.headline": "{flagged} valeurs inhabituelles trouvées pour {metric}.",
         "outlier.detail": "Plage habituelle : de {lower} à {upper}.",
+        "outlier.detail_upper": "Plage habituelle : jusqu'à {upper}.",
+        "focus.yes_one": "Oui, pour la période {period}, les ventes du {date} sont "
+        "inhabituellement {direction} : {value}.",
+        "focus.yes_one_day": "Oui, les ventes du {period} sont inhabituellement {direction} : "
+        "{value}.",
+        "focus.yes_many": "Oui, {count} valeurs inhabituelles pour la période {period}.",
+        "focus.no": "Non, rien d'inhabituel pour la période {period}.",
+        "focus.no_day": "Non, rien d'inhabituel le {period}.",
+        "focus.no_rows": "Aucune vente n'a été enregistrée pour la période {period}.",
+        "focus.no_rows_day": "Aucune vente n'a été enregistrée le {period}.",
+        "focus.short": "Il n'y a pas assez de données antérieures pour juger la période {period} : "
+        "seulement {count} {earlier}.",
+        "focus.short_day": "Il n'y a pas assez de données antérieures pour juger le {period} : "
+        "seulement {count} {earlier}.",
+        "focus.baseline": "Comparé à la période {baseline}.",
+        "focus.value": "{period} : {value}.",
+        "focus.value_baseline": "{period} : {value}. Comparé à la période {baseline}.",
+        "focus.others": "Aussi inhabituel auparavant : {dates}.",
+        "focus.checked": "{checked} {units} sur {asked} ont des ventes.",
+        "focus.checked_data": "{checked} {units} sur {asked} ont des données.",
+        "focus.no_data": "Aucune donnée n'a été enregistrée pour la période {period}.",
+        "focus.no_data_day": "Aucune donnée n'a été enregistrée le {period}.",
+        "focus.partial": "Pas de verdict pour la période {period} : elle ne couvre qu'une partie "
+        "{unit}.",
+        "unit.week": "d'une semaine",
+        "unit.month": "d'un mois",
+        "unit.quarter": "d'un trimestre",
+        "direction.high": "élevées",
+        "direction.low": "basses",
+        "earlier.day": "jours antérieurs",
+        "earlier.week": "semaines antérieures",
+        "earlier.month": "mois antérieurs",
+        "earlier.quarter": "trimestres antérieurs",
+        "units.day": "jours",
+        "units.week": "semaines",
+        "units.month": "mois",
+        "units.quarter": "trimestres",
         "missing.headline": "{columns} colonnes ont des valeurs manquantes.",
         "missing.detail": "{rows} lignes vérifiées.",
         "duplicate.headline": "{duplicates} lignes en double ({percent}).",
@@ -240,12 +317,87 @@ def _correlation(w: _Writer) -> tuple[str, list[str]]:
 
 def _outlier(w: _Writer) -> tuple[str, list[str]]:
     data = w.result.data if isinstance(w.result.data, Mapping) else {}
+    if isinstance(data.get("focus"), Mapping):
+        return _focus(w, data)
     flagged = w.count(len(data.get("flagged") or []))
     headline = w.t("outlier.headline", flagged=flagged, metric=w.metric())
     details = []
-    if w.v("bounds.lower") != DASH:
+    if "bounds.lower" in hidden_values(w.result.tool_name, data):
+        details.append(w.t("outlier.detail_upper", upper=w.v("bounds.upper")))
+    elif w.v("bounds.lower") != DASH:
         details.append(w.t("outlier.detail", lower=w.v("bounds.lower"), upper=w.v("bounds.upper")))
     return headline, details
+
+
+def _focus(w: _Writer, data: Mapping[str, Any]) -> tuple[str, list[str]]:
+    """outlier_check on one short asked period: the verdict for it, then its history."""
+    focus, baseline = data["focus"], data.get("baseline") or {}
+    grain = str(w.grouping.get("grain", "day"))
+    period = w.result.display.date_range or DASH
+    day = "_day" if focus.get("start") == focus.get("end") else ""
+    flagged = [r for r in data.get("flagged") or [] if isinstance(r, Mapping)]
+    cells = _flagged_cells(w, flagged)
+    asked = [cells[i] for i, r in enumerate(flagged) if r.get("asked")]
+    sales = w.result.unit == "currency"  # a money metric: "sales"; otherwise "data"
+    if focus.get("reason") == "no_rows":
+        headline = w.t(f"focus.{'no_rows' if sales else 'no_data'}{day}", period=period)
+    elif focus.get("reason") == "partial_period":
+        headline = w.t("focus.partial", period=period, unit=w.t(f"unit.{grain}"))
+    elif focus.get("reason") == "too_little_history":
+        count = w.v("baseline.n")
+        earlier = w.t(f"earlier.{grain}")
+        headline = w.t(f"focus.short{day}", period=period, count=count, earlier=earlier)
+    elif not focus.get("unusual"):
+        headline = w.t(f"focus.no{day}", period=period)
+    elif len(asked) == 1:
+        direction = w.t(f"direction.{asked[0][1]}")
+        headline = w.t(
+            f"focus.yes_one{day}",
+            period=period,
+            direction=direction,
+            value=asked[0][0],
+            date=asked[0][2],
+        )
+    else:
+        headline = w.t("focus.yes_many", period=period, count=w.count(len(asked)))
+    details = []
+    shown = (
+        format_period(baseline["start"], baseline["end"], w.locale)
+        if baseline.get("start") and baseline.get("end")
+        else None
+    )
+    if "value" in focus:  # one asked period with rows: its own value first
+        key = "focus.value_baseline" if shown else "focus.value"
+        details.append(w.t(key, period=period, value=w.v("focus.value"), baseline=shown or ""))
+    elif shown:
+        details.append(w.t("focus.baseline", baseline=shown))
+    others = [cells[i][2] for i, r in enumerate(flagged) if not r.get("asked")][:3]
+    if others:
+        details.append(w.t("focus.others", dates=", ".join(others)))
+    checked, total = focus.get("periods_checked") or 0, focus.get("periods_asked") or 0
+    if 0 < checked < total:
+        details.append(
+            w.t(
+                "focus.checked" if sales else "focus.checked_data",
+                checked=w.v("focus.periods_checked"),
+                asked=w.v("focus.periods_asked"),
+                units=w.t(f"units.{grain}"),
+            )
+        )
+    return headline, details
+
+
+def _flagged_cells(w: _Writer, flagged: list[Mapping[str, Any]]) -> list[tuple[str, str, str]]:
+    """(value, direction, date) as displayed, per flagged row (the display table's rows)."""
+    table = w.result.display.table
+    out: list[tuple[str, str, str]] = []
+    for i, row in enumerate(flagged):
+        cells = table.rows[i] if table is not None and i < len(table.rows) else []
+        shown = dict(zip(table.columns, cells, strict=False)) if table is not None else {}
+        out.append(
+            (shown.get("value", DASH), str(row.get("direction") or "high"), shown.get("key", DASH))
+        )
+    return out
 
 
 def _missing(w: _Writer) -> tuple[str, list[str]]:
@@ -321,6 +473,15 @@ _FALLBACK: Mapping[str, Mapping[str, str]] = {
         "outside.reason": "There is no data for {periods}. The data covers {first} to {last}.",
         "outside.and": " and ",
         "outside.alternative": "Try a period within those dates.",
+        "literal.ends": "Your data ends on {last}, so there is nothing for {word}. What would "
+        "you like to check?",
+        "literal.covers": "Your data covers {first} to {last}, so there is nothing for {word}. "
+        "What would you like to check?",
+        "literal.day": "{period} (latest day)",
+        "literal.week": "{period} (latest 7 days)",
+        "literal.today": "today",
+        "literal.yesterday": "yesterday",
+        "literal.this_week": "this week",
     },
     "fr": {
         "rephrase": "Je n'ai pas pu associer cette question à une analyse. Pouvez-vous la "
@@ -332,8 +493,19 @@ _FALLBACK: Mapping[str, Mapping[str, str]] = {
         "couvrent du {first} au {last}.",
         "outside.and": " ni pour la période ",
         "outside.alternative": "Essayez une période comprise dans ces dates.",
+        "literal.ends": "Vos données s'arrêtent au {last} : il n'y a donc rien pour {word}. "
+        "Que voulez-vous vérifier?",
+        "literal.covers": "Vos données couvrent du {first} au {last} : il n'y a donc rien pour "
+        "{word}. Que voulez-vous vérifier?",
+        "literal.day": "{period} (dernier jour)",
+        "literal.week": "{period} (7 derniers jours)",
+        "literal.today": "aujourd'hui",
+        "literal.yesterday": "hier",
+        "literal.this_week": "cette semaine",
     },
 }
+LITERAL_KINDS = ("today", "yesterday", "this_week")
+LATEST_DAYS = 7
 
 
 def _language(locale: str) -> str:
@@ -359,3 +531,43 @@ def outside_data_text(
         last=format_date(data_end, locale),
     )
     return reason, text["outside.alternative"]
+
+
+def literal_options(data_start: date, data_end: date) -> list[tuple[date, date]]:
+    """The periods the literal-day reply offers: the latest day and the latest 7 days of the
+    data (clipped to its first date); one when both are the same dates."""
+    week_start = max(data_start, data_end - timedelta(days=LATEST_DAYS - 1))
+    periods = [(data_end, data_end), (week_start, data_end)]
+    return list(dict.fromkeys(periods))
+
+
+def literal_label(period: tuple[date, date], locale: str) -> str:
+    """A button of the literal-day reply, such as "Nov 30, 2026 (latest day)"."""
+    start, end = period
+    text = _FALLBACK[_language(locale)]
+    if start == end:
+        return text["literal.day"].format(period=format_date(end, locale))
+    return text["literal.week"].format(period=format_period(start, end, locale))
+
+
+def literal_day_text(
+    kind: str, period: tuple[date, date], data_start: date, data_end: date, locale: str
+) -> tuple[str, list[str]]:
+    """The app's own reply when "today", "yesterday" or "this week" (kind) lies wholly outside
+    the data (owner decision 2026-12-16): where the data ends, and buttons for the latest day
+    and the latest 7 days. It names no figure, only dates, in the business locale."""
+    text = _FALLBACK[_language(locale)]
+    word = text[f"literal.{kind}"]
+    last = format_date(data_end, locale)
+    if period[1] < data_start:
+        first = format_date(data_start, locale)
+        question = text["literal.covers"].format(first=first, last=last, word=word)
+    else:
+        question = text["literal.ends"].format(last=last, word=word)
+    options = [literal_label(p, locale) for p in literal_options(data_start, data_end)]
+    return question, options
+
+
+def literal_text(key: str, language: str) -> str:
+    """One literal-day text ("literal.ends", "literal.today", ...) in "en" or "fr"."""
+    return _FALLBACK[language][key]

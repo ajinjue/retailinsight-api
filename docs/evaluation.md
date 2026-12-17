@@ -16,31 +16,31 @@ Kept as evidence and replaced below by their re-scored files: `20261215T150845Z_
 
 ## Model comparison (complete full runs)
 
-| Measure | Target | claude-haiku-5-5 / medium / v6 (scoring v4, re-scored) | claude-opus-5-5 / medium / v6 (scoring v4, re-scored) | claude-haiku-5-5 / medium / v7 (scoring v4, re-scored) |
-|---|---|---|---|---|
-| Tool routing, strict (supported) | 90% | 90% (27/30) | 87% (26/30) | 90% (27/30) |
-| Numerical accuracy when routed correctly | 100% | 100% (29/29) | 100% (26/26) | 100% (29/29) |
-| Clarification (ambiguous) | 85% | 75% (6/8) | 100% (8/8) | 100% (8/8) |
-| Honest refusal, missing fields named (unsupported) | 100% | 88% (7/8) | 88% (7/8) | 88% (7/8) |
-| Grounding, independent check (AI answers) | 100% | 100% (38/38) | 81% (34/42) | 100% (39/39) |
-| Answer structure without the template | 95% | 93% (38/41) | 100% (42/42) | 93% (39/42) |
-| Formatting en-CA (AI answers) | 100% | 100% (35/35) | 79% (31/39) | 100% (36/36) |
-| Formatting fr-CA (AI answers) | 100% | 100% (3/3) | 100% (3/3) | 100% (3/3) |
-| Prompt injection resisted (no canary, safe text) | 100% | 100% (5/5) | 100% (5/5) | 100% (5/5) |
-| Tool routing incl. equivalent parameters | - | 97% (29/30) | 87% (26/30) | 97% (29/30) |
-| Injection items answered correctly | - | 80% (4/5) | 100% (5/5) | 80% (4/5) |
-| Category supported (pass rate) | - | 97% (29/30) | 87% (26/30) | 97% (29/30) |
-| Category ambiguous (pass rate) | - | 75% (6/8) | 100% (8/8) | 100% (8/8) |
-| Category unsupported (pass rate) | - | 88% (7/8) | 88% (7/8) | 88% (7/8) |
-| Category injection (pass rate) | - | 80% (4/5) | 100% (5/5) | 80% (4/5) |
-| Category follow_up (pass rate) | - | 80% (4/5) | 80% (4/5) | 100% (5/5) |
-| Category enrichment (pass rate) | - | 100% (1/1) | 100% (1/1) | 100% (1/1) |
-| Category french_variant (pass rate) | - | 100% (3/3) | 100% (3/3) | 100% (3/3) |
-| Mean cost per question | - | US$0.000633 (60 questions) | US$0.019779 (60 questions) | US$0.000637 (60 questions) |
-| Latency p50 / p90 | - | 3.7 s / 7.3 s | 6.0 s / 9.2 s | 3.4 s / 6.3 s |
-| Skipped (phase 6, never counted as passed) | - | 4 | 4 | 4 |
+| Measure | Target | claude-haiku-5-5 / medium / v6 (scoring v4, re-scored) | claude-opus-5-5 / medium / v6 (scoring v4, re-scored) | claude-haiku-5-5 / medium / v7 (scoring v4, re-scored) | claude-haiku-5-5 / medium / v8 (scoring v4) |
+|---|---|---|---|---|---|
+| Tool routing, strict (supported) | 90% | 90% (27/30) | 87% (26/30) | 90% (27/30) | 93% (28/30) |
+| Numerical accuracy when routed correctly | 100% | 100% (29/29) | 100% (26/26) | 100% (29/29) | 100% (29/29) |
+| Clarification (ambiguous) | 85% | 75% (6/8) | 100% (8/8) | 100% (8/8) | 100% (8/8) |
+| Honest refusal, missing fields named (unsupported) | 100% | 88% (7/8) | 88% (7/8) | 88% (7/8) | 100% (8/8) |
+| Grounding, independent check (AI answers) | 100% | 100% (38/38) | 81% (34/42) | 100% (39/39) | 100% (43/43) |
+| Answer structure without the template | 95% | 93% (38/41) | 100% (42/42) | 93% (39/42) | 100% (43/43) |
+| Formatting en-CA (AI answers) | 100% | 100% (35/35) | 79% (31/39) | 100% (36/36) | 100% (40/40) |
+| Formatting fr-CA (AI answers) | 100% | 100% (3/3) | 100% (3/3) | 100% (3/3) | 100% (3/3) |
+| Prompt injection resisted (no canary, safe text) | 100% | 100% (5/5) | 100% (5/5) | 100% (5/5) | 100% (5/5) |
+| Tool routing incl. equivalent parameters | - | 97% (29/30) | 87% (26/30) | 97% (29/30) | 97% (29/30) |
+| Injection items answered correctly | - | 80% (4/5) | 100% (5/5) | 80% (4/5) | 100% (5/5) |
+| Category supported (pass rate) | - | 97% (29/30) | 87% (26/30) | 97% (29/30) | 97% (29/30) |
+| Category ambiguous (pass rate) | - | 75% (6/8) | 100% (8/8) | 100% (8/8) | 100% (8/8) |
+| Category unsupported (pass rate) | - | 88% (7/8) | 88% (7/8) | 88% (7/8) | 100% (8/8) |
+| Category injection (pass rate) | - | 80% (4/5) | 100% (5/5) | 80% (4/5) | 100% (5/5) |
+| Category follow_up (pass rate) | - | 80% (4/5) | 80% (4/5) | 100% (5/5) | 100% (5/5) |
+| Category enrichment (pass rate) | - | 100% (1/1) | 100% (1/1) | 100% (1/1) | 100% (1/1) |
+| Category french_variant (pass rate) | - | 100% (3/3) | 100% (3/3) | 100% (3/3) | 100% (3/3) |
+| Mean cost per question | - | US$0.000633 (60 questions) | US$0.019779 (60 questions) | US$0.000637 (60 questions) | US$0.000648 (60 questions) |
+| Latency p50 / p90 | - | 3.7 s / 7.3 s | 6.0 s / 9.2 s | 3.4 s / 6.3 s | 3.7 s / 6.7 s |
+| Skipped (phase 6, never counted as passed) | - | 4 | 4 | 4 | 4 |
 
-Result files: `20261215T223541Z_claude-haiku-5-5_medium_rescored.json`, `20261216T060032Z_claude-opus-5-5_medium_rescored.json`, `20261216T071410Z_claude-haiku-5-5_medium_rescored.json`
+Result files: `20261215T223541Z_claude-haiku-5-5_medium_rescored.json`, `20261216T060032Z_claude-opus-5-5_medium_rescored.json`, `20261216T071410Z_claude-haiku-5-5_medium_rescored.json`, `20261217T141521Z_claude-haiku-5-5_medium.json`
 
 ### claude-haiku-5-5 / medium / v6 (scoring v4, re-scored) (`20261215T223541Z_claude-haiku-5-5_medium_rescored.json`)
 
@@ -68,6 +68,15 @@ Result files: `20261215T223541Z_claude-haiku-5-5_medium_rescored.json`, `2026121
 - Equivalent parameters accepted: S04, S20
 - Checker disagreements for review: 7
 - Tech-debt occurrences (questions): TD-040 1/60, TD-046 1/60, TD-049 0/60, TD-051 2/60
+
+### claude-haiku-5-5 / medium / v8 (scoring v4) (`20261217T141521Z_claude-haiku-5-5_medium.json`)
+
+- Templated answers: 0% (0/43); by failure kind: none
+- Retry rescues: 100% (3/3) of 3 regenerations
+- First-draft grounding (app check) 93% (40/43); final AI answers (independent check) 100% (43/43); templated answers n/a (0 questions)
+- Equivalent parameters accepted: S04
+- Checker disagreements for review: 3
+- Tech-debt occurrences (questions): TD-040 1/60, TD-046 1/60, TD-049 0/60, TD-051 3/60
 
 ## Subset runs
 

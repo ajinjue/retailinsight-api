@@ -16,6 +16,9 @@ def _mask(text: str, start: int, end: int) -> str:
     return text[:start] + " " * (end - start) + text[end:]
 
 
+_RANGE_BEFORE = re.compile(rf"\d{_SP}*[–—-]{_SP}*$")
+
+
 def _mask_phrases(text: str, phrases: Iterable[str]) -> str:
     folded = text.casefold()
     for phrase in sorted(set(phrases), key=len, reverse=True):
@@ -25,7 +28,10 @@ def _mask_phrases(text: str, phrases: Iterable[str]) -> str:
             end = start + len(needle)
             before = folded[start - 1] if start else " "
             after = folded[end] if end < len(folded) else " "
-            if not (before.isalnum() or after.isalnum()):
+            # A shown date that ends a day range ("2–29 nov. 2026") is left to the date
+            # check, which checks both days; masked alone it would leave "2–" behind.
+            range_end = needle[:1].isdigit() and _RANGE_BEFORE.search(folded[:start])
+            if not (before.isalnum() or after.isalnum() or range_end):
                 text = _mask(text, start, end)
                 folded = _mask(folded, start, end)
             start = folded.find(needle, start + 1)
