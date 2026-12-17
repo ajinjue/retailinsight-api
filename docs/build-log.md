@@ -2092,3 +2092,18 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
   "Nov 30, 2026: $4,110.06. Compared with Nov 2-29, 2026." (FR "30 nov. 2026 : 4 110,06 $.
   Comparé à la période 2-29 nov. 2026."). Prompts unchanged, so PROMPT_VERSION v8 is not
   re-recorded; S26/S27 and the answer key are unaffected (no focus there).
+
+## 2026-12-17 - v8 evaluation results (branch fix/today-questions)
+- The owner ran the full Haiku check of prompt v8 (claude-haiku-5-5, effort medium, no
+  filter, --max-cost 0.10): COMPLETE, 59 of 60 passed, US$0.038862 in total (US$0.000648 a
+  question), latency p50 3.7 s / p90 6.7 s. Result files 20261217T141521Z_claude-haiku-5-5_
+  medium (.json and .md); docs/evaluation.md regenerated with eval/compare.py.
+- Against v7 (57 of 60): unsupported 8/8 (was 7/8), injection answered correctly 5/5 (was
+  4/5), answer structure without the template 100% (43/43, was 93%), strict routing 93%
+  (28/30, was 90%; S04 passed with equivalent parameters). Every PRD 4.3 target is met.
+- The only failure is S29, as in v7: a correct answer through a different tool.
+- Explanations: no templated answers, 3 regenerations all rescued, first-draft grounding 93%
+  (40/43), final answers 100% (43/43) by the independent check. 3 checker disagreements are
+  left for review (eval-analyst).
+- One run per question on project-written questions: a small sample, not a measured rate.
+
