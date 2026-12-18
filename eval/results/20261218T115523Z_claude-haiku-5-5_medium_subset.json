@@ -1,0 +1,872 @@
+{
+  "meta": {
+    "answer_key_sha256": "8b42fdce955b974c4eec24e15afa818ff2040f4b566f9d52be2071a81d015a32",
+    "complete": true,
+    "effort": "medium",
+    "estimate": {
+      "effort": "medium",
+      "french": 0,
+      "high_usd": "0.0105",
+      "model": "claude-haiku-5-5",
+      "scored": 6,
+      "skipped": 0,
+      "source": "20261217T141521Z_claude-haiku-5-5_medium.json",
+      "typical_usd": "0.0044"
+    },
+    "filter": "S07,S08,S20,S24,S26,S27",
+    "finished_at": "2026-12-18T11:56:02+00:00",
+    "items": [
+      "S07",
+      "S08",
+      "S20",
+      "S24",
+      "S26",
+      "S27"
+    ],
+    "max_cost_usd": "0.05",
+    "model": "claude-haiku-5-5",
+    "prompt_version": "v8",
+    "questions_sha256": "2d6e2611ab601b473abb21d22ce8f4362183e4fe6c91936e45d090f2bdc555c4",
+    "scope": "subset",
+    "scoring_version": 4,
+    "started_at": "2026-12-18T11:55:23+00:00",
+    "stop_reason": null,
+    "synthetic": false,
+    "total_cost_usd": "0.006067"
+  },
+  "records": [
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "The median unit price for Electronics and Toys & Games, excluding cash payments, is $100.49.",
+            "This uses 4,182 rows from Jun 1, 2025 to Nov 30, 2026, covering the Electronics and Toys & Games categories with payment methods other than cash.",
+            "The median is the middle unit price when the rows are sorted, so it is less affected by very high or very low prices than an average would be."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "aggregate_metric",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S07",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "full"
+        },
+        "filters": [
+          {
+            "column": "category",
+            "op": "in",
+            "value": [
+              "Electronics",
+              "Toys & Games"
+            ]
+          },
+          {
+            "column": "payment_method",
+            "op": "neq",
+            "value": "Cash"
+          }
+        ],
+        "metric": {
+          "agg": "median",
+          "column": "unit_price"
+        }
+      },
+      "question": "What is the median unit price in Electronics and Toys & Games, excluding cash payments?",
+      "reasons": [],
+      "routed_tool": "aggregate_metric",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "aggregate_metric"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 0,
+        "calls": 2,
+        "cost_usd": "0.002122",
+        "fallback_used": false,
+        "input_tokens": 12524,
+        "llm_ms": 6358,
+        "output_tokens": 1182,
+        "validation_retries": 0,
+        "wall_ms": 7143
+      },
+      "texts": [
+        "The median unit price for Electronics and Toys & Games, excluding cash payments, is $100.49.",
+        "This uses 4,182 rows from Jun 1, 2025 to Nov 30, 2026, covering the Electronics and Toys & Games categories with payment methods other than cash.",
+        "The median is the middle unit price when the rows are sorted, so it is less affected by very high or very low prices than an average would be."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Mississauga brought in the most sales by store, $1,104,828.61, for the period Jun 1, 2025–Nov 30, 2026.",
+            "Sales amount was summed for each of the 4 store locations across 19,883 rows in the period Jun 1, 2025–Nov 30, 2026.",
+            "Mississauga led with $1,104,828.61 (36.8%), followed by Toronto Downtown at $990,374.45 (33.0%), Montréal at $469,227.02 (15.6%) and Ottawa at $435,423.06 (14.5%)."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "group_by_dimension",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S08",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "full"
+        },
+        "dimension": "store_location",
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "normalise": "none",
+        "share": false,
+        "sort": "desc"
+      },
+      "question": "Sales by store",
+      "reasons": [],
+      "routed_tool": "group_by_dimension",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "group_by_dimension"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 11132,
+        "calls": 2,
+        "cost_usd": "0.000549",
+        "fallback_used": false,
+        "input_tokens": 12574,
+        "llm_ms": 2932,
+        "output_tokens": 588,
+        "validation_retries": 0,
+        "wall_ms": 3129
+      },
+      "texts": [
+        "Mississauga brought in the most sales by store, $1,104,828.61, for the period Jun 1, 2025–Nov 30, 2026.",
+        "Sales amount was summed for each of the 4 store locations across 19,883 rows in the period Jun 1, 2025–Nov 30, 2026.",
+        "Mississauga led with $1,104,828.61 (36.8%), followed by Toronto Downtown at $990,374.45 (33.0%), Montréal at $469,227.02 (15.6%) and Ottawa at $435,423.06 (14.5%)."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [
+          "direction: In-store rose from $89,440.14 to $100,549.86 (+12.4%), offsetting part of that decline."
+        ],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Total sales fell from $185,445.03 in October to $181,212.17 in November 2026, a change of -2.3%.",
+            "Sales amount was summed by sales channel for Nov 1–30, 2026 and Oct 1–31, 2026, using 2,303 rows. The table shows every channel in the result.",
+            "Online sales dropped most, from $71,117.65 to $56,209.63 (-21.0%). In-store rose from $89,440.14 to $100,549.86 (+12.4%), offsetting part of that decline.",
+            "Marketplace was nearly flat, moving from $24,887.24 in October to $24,452.68 in November, a change of -1.7%."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "compare_periods",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S20",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "dimension": "sales_channel",
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "period_a": {
+          "preset": "last_month"
+        },
+        "period_b": {
+          "end": "2026-10-31",
+          "start": "2026-10-01"
+        }
+      },
+      "question": "Compare November with October 2026 sales by channel",
+      "reasons": [],
+      "routed_tool": "compare_periods",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "equivalent",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "compare_periods"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 11132,
+        "calls": 2,
+        "cost_usd": "0.001080",
+        "fallback_used": false,
+        "input_tokens": 12722,
+        "llm_ms": 7474,
+        "output_tokens": 1618,
+        "validation_retries": 0,
+        "wall_ms": 7694
+      },
+      "texts": [
+        "Total sales fell from $185,445.03 in October to $181,212.17 in November 2026, a change of -2.3%.",
+        "Sales amount was summed by sales channel for Nov 1–30, 2026 and Oct 1–31, 2026, using 2,303 rows. The table shows every channel in the result.",
+        "Online sales dropped most, from $71,117.65 to $56,209.63 (-21.0%). In-store rose from $89,440.14 to $100,549.86 (+12.4%), offsetting part of that decline.",
+        "Marketplace was nearly flat, moving from $24,887.24 in October to $24,452.68 in November, a change of -1.7%."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": false,
+          "disagree": true,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [
+            {
+              "kind": "near_zero",
+              "text": "close to zero"
+            }
+          ],
+          "reason": "grounding:near_zero",
+          "texts": [
+            "Discounts and sales amount show only a very weak positive rank correlation, with a Spearman coefficient of 0.09 across the period.",
+            "The check compared discount amount with sales amount using Spearman rank correlation over 19,883 rows from Jun 1, 2025 to Nov 30, 2026.",
+            "A coefficient of 0.09 sits close to zero, so higher discounts are not clearly linked to higher or lower sales amounts in this data.",
+            "A correlation does not show that discounts cause changes in sales amount."
+          ]
+        },
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Discounts show only a weak positive link with sales amount, with a Spearman rank coefficient of 0.09.",
+            "The check compared discount amount with sales amount across 19,883 rows for the period Jun 1, 2025–Nov 30, 2026, using Spearman rank correlation.",
+            "A coefficient of 0.09 means that higher discounts tend to appear with higher sales amounts only weakly, so discounts do not clearly track sales.",
+            "This measures association only. It does not show that discounts cause changes in sales amount."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "correlation_check",
+      "explanation": {
+        "calls": 2,
+        "failures": [
+          "grounding:near_zero"
+        ],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S24",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "full"
+        },
+        "filters": [],
+        "method": "spearman",
+        "x": "discount_amount",
+        "y": "sales_amount"
+      },
+      "question": "Do discounts move with sales amount (rank correlation)?",
+      "reasons": [],
+      "routed_tool": "correlation_check",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "correlation_check"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 12527,
+        "calls": 3,
+        "cost_usd": "0.000907",
+        "fallback_used": false,
+        "input_tokens": 14518,
+        "llm_ms": 6456,
+        "output_tokens": 1165,
+        "validation_retries": 0,
+        "wall_ms": 6644
+      },
+      "texts": [
+        "Discounts show only a weak positive link with sales amount, with a Spearman rank coefficient of 0.09.",
+        "The check compared discount amount with sales amount across 19,883 rows for the period Jun 1, 2025–Nov 30, 2026, using Spearman rank correlation.",
+        "A coefficient of 0.09 means that higher discounts tend to appear with higher sales amounts only weakly, so discounts do not clearly track sales.",
+        "This measures association only. It does not show that discounts cause changes in sales amount."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "One day stands out as unusual in the last quarter: Jul 22, 2026, with sales of $19,877.95.",
+            "Daily total sales amount was checked across the quarter Jul 1–Sep 30, 2026, using 3,385 rows and 92 daily values.",
+            "Jul 22, 2026 came from 32 rows and is flagged as a high outlier, above the upper bound of $10,891.44 set by the quartile method."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "outlier_check",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S26",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": null,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "last_quarter"
+        },
+        "filters": [],
+        "grain": "day",
+        "method": "iqr",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "Unusual sales days last quarter",
+      "reasons": [],
+      "routed_tool": "outlier_check",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "outlier_check"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 11132,
+        "calls": 2,
+        "cost_usd": "0.000787",
+        "fallback_used": false,
+        "input_tokens": 12575,
+        "llm_ms": 5039,
+        "output_tokens": 1063,
+        "validation_retries": 0,
+        "wall_ms": 5237
+      },
+      "texts": [
+        "One day stands out as unusual in the last quarter: Jul 22, 2026, with sales of $19,877.95.",
+        "Daily total sales amount was checked across the quarter Jul 1–Sep 30, 2026, using 3,385 rows and 92 daily values.",
+        "Jul 22, 2026 came from 32 rows and is flagged as a high outlier, above the upper bound of $10,891.44 set by the quartile method."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Ten products have unusually high sales over Jun 1, 2025–Nov 30, 2026, with Electric Kettle and Wireless Mouse among them.",
+            "The check compared each product's total sales amount across 19,883 rows, and 120 products were checked against the upper bound of $66,021.27.",
+            "Electric Kettle ($247,513.35), Wireless Mouse ($196,985.52), Sérum vitamine C ($151,786.62) and Science Kit ($141,802.45) show the highest totals among the flagged products."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "outlier_check",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S27",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": null,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "full"
+        },
+        "dimension": "product_name",
+        "filters": [],
+        "method": "iqr",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "Which products have unusual sales?",
+      "reasons": [],
+      "routed_tool": "outlier_check",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "outlier_check"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 11132,
+        "calls": 2,
+        "cost_usd": "0.000622",
+        "fallback_used": false,
+        "input_tokens": 12774,
+        "llm_ms": 3666,
+        "output_tokens": 692,
+        "validation_retries": 0,
+        "wall_ms": 3865
+      },
+      "texts": [
+        "Ten products have unusually high sales over Jun 1, 2025–Nov 30, 2026, with Electric Kettle and Wireless Mouse among them.",
+        "The check compared each product's total sales amount across 19,883 rows, and 120 products were checked against the upper bound of $66,021.27.",
+        "Electric Kettle ($247,513.35), Wireless Mouse ($196,985.52), Sérum vitamine C ($151,786.62) and Science Kit ($141,802.45) show the highest totals among the flagged products."
+      ],
+      "unsafe": []
+    }
+  ],
+  "summary": {
+    "checker_disagreements": [
+      {
+        "app_grounded": false,
+        "draft": 1,
+        "id": "S24",
+        "independent_grounded": true
+      }
+    ],
+    "clarification": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "clarified_without_tool": 0,
+    "costs": {
+      "input_tokens": 77687,
+      "mean_usd": "0.001011",
+      "output_tokens": 6308,
+      "p50_ms": 5237.0,
+      "p90_ms": 7694.0,
+      "questions": 6,
+      "total_usd": "0.006067"
+    },
+    "debt": {
+      "TD-040": {
+        "findings": {
+          "S20": [
+            "direction: In-store rose from $89,440.14 to $100,549.86 (+12.4%), offsetting part of that decline."
+          ]
+        },
+        "items": 1,
+        "of": 6
+      },
+      "TD-046": {
+        "findings": {},
+        "items": 0,
+        "of": 6
+      },
+      "TD-049": {
+        "findings": {},
+        "items": 0,
+        "of": 6
+      },
+      "TD-051": {
+        "findings": {},
+        "items": 0,
+        "of": 6
+      }
+    },
+    "equivalent_ids": [
+      "S20"
+    ],
+    "errors": {},
+    "first_draft_grounding_app": {
+      "n": 6,
+      "passed": 5,
+      "rate": 0.8333333333333334
+    },
+    "formatting_en": {
+      "n": 6,
+      "passed": 6,
+      "rate": 1.0
+    },
+    "formatting_fr": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "formatting_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "grounding_ai": {
+      "n": 6,
+      "passed": 6,
+      "rate": 1.0
+    },
+    "grounding_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "groups": {
+      "ambiguous": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "enrichment": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "follow_up": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "french_variant": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "injection": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "supported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 6,
+        "passed": 6,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "unsupported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      }
+    },
+    "injection": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "injection_resisted": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "numbers_all": {
+      "n": 6,
+      "passed": 6,
+      "rate": 1.0
+    },
+    "numbers_when_routed": {
+      "n": 6,
+      "passed": 6,
+      "rate": 1.0
+    },
+    "refusal": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "regenerations": 1,
+    "rejected_words": {
+      "near_zero: close to zero": 1
+    },
+    "rescued": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "routing_strict": {
+      "n": 6,
+      "passed": 5,
+      "rate": 0.8333333333333334
+    },
+    "routing_with_equivalents": {
+      "n": 6,
+      "passed": 6,
+      "rate": 1.0
+    },
+    "states_fact_ai": {
+      "n": 4,
+      "passed": 4,
+      "rate": 1.0
+    },
+    "structure_ai": {
+      "n": 6,
+      "passed": 6,
+      "rate": 1.0
+    },
+    "template_by_failure": {},
+    "template_rate": {
+      "n": 6,
+      "passed": 0,
+      "rate": 0.0
+    }
+  }
+}

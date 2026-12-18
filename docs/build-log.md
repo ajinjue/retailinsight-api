@@ -2107,3 +2107,26 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
   left for review (eval-analyst).
 - One run per question on project-written questions: a small sample, not a measured rate.
 
+## 2026-12-17 - Explanation labels: focus row counts and readable column names (branch fix/explanation-labels)
+- Live answer: "summed daily sales_amount over the 7 days from Nov 24, 2026 to Nov 30, 2026,
+  using 1,322 rows". The 1,322 rows cover the 7 asked days and the 28 earlier days, and the
+  column name was raw.
+- Row counts: outlier_check focus now has focus.rows_used (the asked period) and
+  baseline.rows_used (the comparison period); row_count_used in the API result is unchanged
+  (their sum). The explanation payload of a focus result gives rows_used_asked_period and
+  rows_used_comparison_period and no combined rows_used, so grounding rejects 1,322. The
+  template says "Based on 325 rows for this period and 997 for the comparison period." (FR
+  too). Demo counts checked with plain pandas: Nov 30 24 / Nov 2-29 1,070; Nov 24-30 325 /
+  Oct 27-Nov 23 997.
+- Column names: the explanation payload only shows readable names (underscores and runs of
+  spaces become one space: "sales_amount" -> "sales amount") for the metric, filter and
+  grouping columns (dimension, x, y, date_column). The API result, the run record and routing
+  keep raw names. Grounding accepts both forms, names with digits included ("region_2024" and
+  "region 2024"); near misses ("region 2023", "units 20245") still fail.
+- No prompt text changed: PROMPT_VERSION stays v8 and the prompt fingerprint is unchanged.
+  Answer key, API schema and tool definitions unchanged.
+- Local environment: Windows Application Control started blocking the compiled modules of
+  Hypothesis and mypy (librt) on the development PC (same versions that ran the day before;
+  a reinstall did not help). Locally, pytest ran with a throwaway Hypothesis stand-in that
+  skips @given tests; CI ran everything, mypy included. The owner decides on the policy.
+

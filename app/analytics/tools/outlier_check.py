@@ -19,7 +19,8 @@ warning counting them; partial_period: with grain week, month or quarter, the as
 (clipped to the data) are not whole periods, so their total is not comparable). The history
 holds whole periods only: a first period the data covers in part is left out.
 data.baseline names the history dates and how many values it has. focus.value is the asked
-period's own value when it is one period with rows (left out otherwise).
+period's own value when it is one period with rows (left out otherwise). focus.rows_used and
+baseline.rows_used count the rows of each side; row_count_used is their sum.
 """
 
 from __future__ import annotations
@@ -276,6 +277,7 @@ def _focused(
         "reason": reason,
         "periods_asked": len(asked_starts),
         "periods_checked": len(asked),
+        "rows_used": asked_rows,  # rows in the asked period only (row_count_used adds both)
     }
     if len(asked_starts) == 1 and len(asked) == 1:
         # One asked period with rows: its own value, so an answer may quote it (owner review).
@@ -293,6 +295,7 @@ def _focused(
                 "start": window[0] if window else None,
                 "end": window[1] if window else None,
                 "n": len(history),
+                "rows_used": history_rows,
             },
         },
         rows_used=asked_rows + history_rows,
