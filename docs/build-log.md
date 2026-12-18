@@ -2130,3 +2130,74 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
   a reinstall did not help). Locally, pytest ran with a throwaway Hypothesis stand-in that
   skips @given tests; CI ran everything, mypy included. The owner decides on the policy.
 
+## 2026-12-18 - Phase 5 check (branch docs/phase-5-check)
+- Base: main 1257d2f (pull request #40 merged, CI run 50294915806 green; #35 to #39 green
+  too). No code changed and no paid call was made for this check.
+- Checked from here:
+  - Repeated client_message_id: passed. db-marked tests on dev (owner, 106 passed). On dev,
+    supabase-dev finds 0 user messages sharing a client_message_id (8 ids).
+  - Smoke evaluation: passed. S01, A01 and U02 passed in the owner's paid Haiku v8 full run
+    (20261217T141521Z).
+  - Injection: passed. I01 to I05 were resisted and answered correctly (5/5, v8).
+  - Refactoring checkpoint: passed (step 5.4, pull request #38; build log 2026-12-16).
+  - Clarification: passed in the evaluation (8/8, A01 "Show me sales" included).
+  - analysis_runs telemetry: passed. supabase-dev: 8 runs, all claude-haiku-5-5/medium on
+    v8, 0 with a missing model, token count, cost or llm_ms.
+  - docs/evaluation.md: passed. It shows Haiku and Opus full runs side by side on v6 (same
+    questions, answer key and scoring v4), as PRD 15.3 asks. The production configuration
+    (Haiku v8) meets every PRD 4.3 target. Opus v6 misses grounding (81%) and en-CA
+    formatting (79%), which is why it is not the default (D46). A new Opus v8 full run is
+    not needed for this item. It would cost about US$1.20 (60 x US$0.0198 measured on v6).
+  - Last month and margin: passed. S01, S19, S19-FR and E01 passed in the paid Haiku v6
+    subset and again in the v8 full run. Owner live: last month $181,212.17.
+- Owner live checks already done: January 2024 refused with the data's dates; the "today"
+  buttons and both clicks are correct; "Today I want to see last month's sales" was answered
+  for November; "Compare today with last month" was refused with no figures.
+- Manual checks still due: 9 questions in the app (double-click, stages and structure, an
+  HTML payload in a question, the starter questions with the profit refusal, "Show me
+  sales", the calculation panel with a filter), plus the "Explanation simplified" note.
+  That note cannot be forced live without a code or data change.
+- Tech debt: TD-053 closed (fixed in pull request #38; its status had not been updated).
+  Candidates for the Phase 6 refactoring checkpoint: TD-061, TD-060 and TD-056. Nothing else
+  can be closed from this phase's evidence.
+- Readiness review (advisory): ready for Phase 6, 0 high / 2 medium / 5 low, provided M1 and
+  M2 are fixed or logged. M1 and M2 were confirmed by reading the code.
+  - M1: the clarification and refusal text from the model is sanitised but never grounded
+    (app/ai/orchestrator.py), so a made-up figure could reach the user.
+  - M2: tests/cassettes/ does not exist. The AI tests use hand-built fakes
+    (tests/ai/fakes.py), against app/ai/CLAUDE.md. Recording the smoke items with --record
+    is a paid run.
+  - L1: an unexpected exception in the checks gives a 500 instead of the template
+    (app/ai/explain.py).
+  - L2: a lost claim rolls back its run, so the cost of the real calls is not stored.
+  - L3: an unknown time zone is not logged on the question path.
+  - L4: a retried failed question counts against the daily cap again.
+  - L5: Phase 5 limits are hard-coded outside TD-032, and two constants are duplicated.
+  - TD-047 is to be decided early in Phase 6. The owner decides fix or TD for each finding.
+- Owner decisions on the review (2026-12-18):
+  - M1 and L1 are TD-064, the first fix of Phase 6 on its own branch.
+  - M2 is TD-065. The owner records the 3 smoke cassettes on that branch (about US$0.002).
+  - L4 is TD-066, to fix before the public launch. L4 was not an owner decision.
+  - L2, L3 and L5 are TD-067 to TD-069 (low).
+  - TD-047 is decided at the start of Phase 6.
+  - Root CLAUDE.md gains the rule to update a TD's status in the pull request that fixes it
+    (TD-053 had stayed open).
+- Owner's manual checks (2026-12-18, demo data v1, 13 of 30 questions used): all passed.
+  - Double-click: one answer, $2,999,853.14, the counter rose by 1.
+  - Progress stages and headline, details and caveats seen. An HTML/link payload gave no
+    link or bold.
+  - Starter questions: total $2,999,853.14; top 10 matched pandas; weekly series shown.
+    This month vs last month: -$4,232.86 (-2.3%), checked here with pandas (November
+    $181,212.17 against October $185,445.03). 17 unusual high days. Profit margin declined
+    with no number, naming Prepare/Enrich.
+  - "Show me sales" gave a clarifying question with period options.
+  - Ottawa last month: $24,377.80 from 159 rows. The calculation panel shows v1, the filter,
+    Nov 1-30, 2026 and 159 rows.
+  - "Explanation simplified": accepted through the CI tests and AnswerCard.tsx, which shows
+    the standard-wording note for explanation_source "template". No dev switch.
+  - Expected until the Phase 6 Enrich step: "Which day of the week sells best?" is declined
+    because there is no weekday column.
+  - Lovable issues (not blocking, recorded in STATUS): no hover labels on the weekly line
+    chart; "Category" instead of the column name on grouped charts; the "How this was
+    calculated" panel says "Total Or Average" and "sum of Sales amount".
+- Phase 5 complete. Current phase: 6.
