@@ -2134,7 +2134,8 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
 - Base: main 1257d2f (pull request #40 merged, CI run 50294915806 green; #35 to #39 green
   too). No code changed and no paid call was made for this check.
 - Checked from here:
-  - Repeated client_message_id: passed. db-marked tests on dev (owner, 106 passed). On dev,
+  - Repeated client_message_id: passed. db-marked tests on dev (owner, 106 passed on
+    2026-12-12, step 5.1b). On dev,
     supabase-dev finds 0 user messages sharing a client_message_id (8 ids).
   - Smoke evaluation: passed. S01, A01 and U02 passed in the owner's paid Haiku v8 full run
     (20261217T141521Z).
