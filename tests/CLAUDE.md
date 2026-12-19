@@ -15,6 +15,8 @@
   around daylight-saving changes; a double-submitted question (same client_message_id).
 - Write hidden or control characters in test sources as `\uXXXX` escapes, never as the literal
   character (editors and diffs hide them, and a literal U+2028 breaks the line).
+- Build token- or key-shaped test strings at run time; CI's gitleaks scan reads the full
+  history.
 - Mutation testing (weekly, report-only) checks that tests for app/analytics, app/preparation,
   app/auth and
   app/db would catch real bugs; surviving mutants point to weak assertions.

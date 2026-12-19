@@ -137,7 +137,27 @@ def other_runs(title: str, runs: Sequence[tuple[str, dict[str, Any]]], why: str)
             f"| `{name}` | {_label(meta)} | {meta.get('scope')} ({meta.get('filter') or 'all'}) "
             f"| {state} | {summary['costs']['questions']} | US${summary['costs']['total_usd']} |"
         )
+    notes = [f"- `{name}`: {RUN_NOTES[name]}" for name, _ in runs if name in RUN_NOTES]
+    if notes:
+        lines += ["", "Notes:", "", *notes]
     return [*lines, ""]
+
+
+# The owner's reading of a run, shown under its table (facts the result file cannot hold).
+RUN_NOTES = {
+    "20261219T152734Z_claude-haiku-5-5_medium_subset.json": (
+        "TD-065 recording of the smoke items on branch fix/td-064-check-clarifications. S01 and "
+        'U02 passed and are the CI cassettes. A01 ("Show me sales") failed as routing '
+        "variation: Haiku answered with time_series_summary (full period, month grain) instead "
+        "of ask_clarification. The routing request was byte-identical to main and to the "
+        "commit of run 20261217T141521Z, where A01 clarified (TD-072)."
+    ),
+    "20261219T153833Z_claude-haiku-5-5_medium_subset.json": (
+        "A01 re-run: the same routing variation (time_series_summary, full period, month "
+        "grain); 2 of the last 3 Haiku runs answered instead of clarifying (TD-072). No A01 "
+        "cassette is recorded."
+    ),
+}
 
 
 SCORING_HISTORY = (

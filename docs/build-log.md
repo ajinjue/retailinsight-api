@@ -2307,3 +2307,103 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
   can read auth.users and bypasses RLS. postgres is the only login role on the project that
   can write the API-owned tables. Pooler connections on dev showed only postgres, so Render
   uses it too; Render's own settings were not read.
+
+## 2026-12-19 - TD-064: clarification and refusal text grounded; a check crash gives the template (branch fix/td-064-check-clarifications)
+- Prompts, tool schemas, PROMPT_VERSION (v8), the API schema and the answer key are unchanged.
+  Answer grounding is unchanged: its loop moved into a shared _check_texts first, as its own
+  refactor commit (fingerprints unchanged).
+- app/ai/grounding/control.py checks the model's control text (ask_clarification question and
+  options, report_unsupported reason, missing fields and suggestion, routing text without a
+  tool call) with the answer checks. Allowed: the question's own numbers, dates and
+  digit-bearing words; column names (raw and readable, so region_2024 is a name); the
+  coverage, anchor, comparison periods and calendar or chosen days the routing call saw;
+  the number of options offered.
+- Owner decisions (2026-12-19), each after a replay of the saved runs:
+  1. "last/past/previous N days|weeks|months", "last N or M days", "the N days|weeks|months
+     before|earlier|prior", "(les) N (ou M) derniers jours|semaines|mois", "les N jours
+     précédents" and "top/bottom N", each N within the parameter models' limits (last_n_days
+     n, top_bottom_n n, read from the models). A currency mark, % or amount word after
+     "top/bottom N" keeps N checked.
+  2. "two"/"2"/"deux" only right before periods, columns, measures or values (French nouns
+     too). No general small-number allowance: the app's limits (4 options, 50, 3,660) are not
+     plain numbers anywhere.
+  3. Any day, month, quarter or year fully inside the data's coverage. A period partly or
+     wholly outside it fails unless the context named it (U05's December 2026 fails).
+  4. In missing fields only: a scale "N-M" / "N to M" (1 <= N < M <= 10) next to scale,
+     score, rating, note, échelle, stars or étoiles.
+- Outcome: a failing option is dropped; the question and the remaining options are kept while
+  the question passes and at least 2 options remain. Otherwise the app's rephrase text (no
+  options), or for a refusal the decline text and alternative (no missing fields), in the
+  business locale, with no Claude call. One WARNING "control text not grounded" holds the
+  tool, the problem kinds, the options dropped and whether the template replaced it; never
+  text. Run telemetry (grounding_passed) still describes the explanation only.
+- L1: explain_result catches an unexpected exception in the draft check (grounding, the
+  verdict): logger.exception("draft check failed"), failure kind check_error, the template
+  at once (no regeneration: the same check would run again). A crash in the control check
+  gives the control template the same way.
+- Replays (free, eval/results without the _rescored copies, each answer once; the facts
+  rebuilt from each item's dataset):
+  - First rule: 27 distinct cases changed, almost all correct text ("last 30 days", "Top 10",
+    "two periods", quarters inside the data, "1-5 score").
+  - With decisions 1 to 4: 11 changed (A03's "the 30 days before", U01's "last 30 or 90
+    days", U07's "1-5 stars", U05 twice).
+  - With the three approved extensions: 94 answers, 92 unchanged; only U05 changes (run
+    20261215T150845Z: the option "December 2026 (data ends Nov 30, so only partial)" dropped;
+    run 20261215T223541Z: the question names December 2026, so the rephrase template).
+  - tests/ai/data/control_replay.json holds all 94 with their reviewed outcomes, as tests.
+- TD-065 preparation: the recorder (eval/run_eval.py cassette_writer) does not write a
+  cassette whose text holds an Anthropic key, an x-api-key or authorization header, a bearer
+  token or the key in use, and names the pattern only; tests/eval/test_cassettes_safe.py
+  scans every committed cassette. The owner records the smoke items on this branch.
+- Tests that force the error replace one of our own functions (the check) with monkeypatch,
+  as the owner asked for L1; the Claude API stays the fake at the network edge.
+- Code review (/code-review, 6 findings) and security review (security-reviewer: 0 high,
+  1 medium, 3 low); fixed on this branch:
+  - Partly covered periods (code review nit, security M1): the coverage now allows only the
+    months and years it holds whole, plus its first and last days; a quarter with a year
+    passes only when all three months are allowed (inside the coverage or named). The anchor's
+    year and the calendar days' years are named, so "Year to date (2026)" passes and "Full
+    year 2025" fails on the demo data. Each partial period is now tested alone.
+  - fr-CA digit groups (security L1): N is never masked when it is a group of a longer
+    number ("top 10\u202f500", "12\u202f500 derniers jours", "top 1,500").
+  - Magnitudes (security L2): "k", "M", "Md", "G", "B", "bn" and currency marks after
+    "top/bottom N" or a scale keep the number checked ("top 10 M$", "Rating 1-5 $").
+  - Cassettes (security L3): JWTs and Supabase secret keys are patterns too, and every
+    SecretStr of the settings is passed as a key (also found JSON-escaped).
+  - An empty question again shows the rephrase text with the options that pass (code review
+    nit), as before this branch.
+  - The allowed set is built once per clarification, and days inside the coverage are listed
+    one by one only up to the last_n_days limit (3,660 days); longer data allows its first
+    and last days and whole months (code review nit).
+  - Tests added: a check that raises with the draft or question in its message logs neither
+    through JsonFormatter (security missing test 5).
+- Not fixed, recorded: TD-070 (control facts narrower than the routing context: samples,
+  turns, last_result; widening the approved rule needs evidence and the owner), TD-071
+  (templated_answer raising still gives a 500; outside the owner's L1 scope). grounding_passed
+  stays None after check_error: a crash is not a grounding failure (code review nit, left as
+  is).
+- Replay after the fixes: unchanged, only U05 changes (tests/ai/data/control_replay.json).
+- TD-065 recordings (owner, 2026-12-19, Haiku v8, on this branch): runs 20261219T152734Z
+  (smoke: S01 and U02 passed, A01 failed; US$0.003313) and 20261219T153833Z (A01 again,
+  failed; US$0.001892). A01 "Show me sales" was routed to time_series_summary (full period,
+  month grain) instead of ask_clarification, both times.
+  - Free check first: the exact first routing request for A01 (system prompt, 12 tools,
+    dataset context, messages, model, output_config, tool_choice) was built through the
+    eval harness with a capturing transport on origin/main (d6210c5), on this branch
+    (1ffc60f) and on d6877d7 (the commit run 20261217T141521Z used, where A01 clarified).
+    The raw request bytes are identical on all three (SHA-256 04bdc9ee...). So this branch
+    does not change the request: A01 is routing variation, recorded in docs/evaluation.md
+    (eval/compare.py RUN_NOTES) and as TD-072.
+  - Committed: both result files, and the S01 and U02 cassettes
+    (tests/cassettes/v8/claude-haiku-5-5-medium/, 4,640 and 3,095 bytes; no secret pattern;
+    reply bodies only).
+  - Found while checking the smoke test: it looked for cassettes under the synthetic run's
+    model (claude-opus-5-5), so the recordings would never have been replayed.
+    tests/eval/synthetic.py now reads the app default model's folder (eval/run_eval.py
+    DEFAULT_MODEL and DEFAULT_EFFORT); cost tests that set token counts keep synthetic
+    replies; test_smoke asserts S01 and U02 replay their cassettes and A01 stays synthetic.
+    All ten smoke items pass.
+  - TD-065 fixed. tests/CLAUDE.md: token- or key-shaped test strings are built at run time
+    (owner-approved; the gitleaks full-history scan flagged a fake JWT literal on this branch,
+    which was amended out of the unmerged branch).
+

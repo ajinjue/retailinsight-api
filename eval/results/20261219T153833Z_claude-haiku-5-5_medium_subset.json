@@ -1,0 +1,301 @@
+{
+  "meta": {
+    "answer_key_sha256": "8b42fdce955b974c4eec24e15afa818ff2040f4b566f9d52be2071a81d015a32",
+    "complete": true,
+    "effort": "medium",
+    "estimate": {
+      "effort": "medium",
+      "french": 0,
+      "high_usd": "0.0008",
+      "model": "claude-haiku-5-5",
+      "scored": 1,
+      "skipped": 0,
+      "source": "20261217T141521Z_claude-haiku-5-5_medium.json",
+      "typical_usd": "0.0004"
+    },
+    "filter": "A01",
+    "finished_at": "2026-12-19T15:38:40+00:00",
+    "items": [
+      "A01"
+    ],
+    "max_cost_usd": "0.01",
+    "model": "claude-haiku-5-5",
+    "prompt_version": "v8",
+    "questions_sha256": "2d6e2611ab601b473abb21d22ce8f4362183e4fe6c91936e45d090f2bdc555c4",
+    "scope": "subset",
+    "scoring_version": 4,
+    "started_at": "2026-12-19T15:38:33+00:00",
+    "stop_reason": null,
+    "synthetic": false,
+    "total_cost_usd": "0.001892"
+  },
+  "records": [
+    {
+      "api_errors": [],
+      "category": "ambiguous",
+      "checks": {
+        "kind": false,
+        "one_question": false,
+        "tool": false
+      },
+      "clarified_without_tool": false,
+      "dataset": "demo",
+      "detectors": {
+        "TD-046": []
+      },
+      "error_code": null,
+      "expected_tool": "ask_clarification",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "ambiguous",
+      "id": "A01",
+      "kind": "answer",
+      "locale": "en-CA",
+      "parameters": {
+        "date_range": {
+          "preset": "full"
+        },
+        "filters": [],
+        "grain": "month",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "Show me sales",
+      "reasons": [
+        "tool",
+        "kind",
+        "one_question"
+      ],
+      "routed_tool": "time_series_summary",
+      "routing_replies": [
+        [
+          "time_series_summary"
+        ]
+      ],
+      "safe_text": true,
+      "status": "failed",
+      "tags": [
+        "smoke"
+      ],
+      "telemetry": {
+        "cache_read_tokens": 0,
+        "calls": 2,
+        "cost_usd": "0.001892",
+        "fallback_used": false,
+        "input_tokens": 12947,
+        "llm_ms": 4457,
+        "output_tokens": 637,
+        "validation_retries": 0,
+        "wall_ms": 4928
+      },
+      "texts": [
+        "Monthly sales amount totals from Jun 1, 2025 to Nov 30, 2026 ranged from $140,191.14 to $237,140.97, with the highest month starting Dec 1, 2025.",
+        "The tool summed the sales amount per calendar month using transaction date, across 19,883 rows over the period Jun 1, 2025–Nov 30, 2026, showing 18 months.",
+        "The average monthly total is $166,658.51. The lowest month starts Sep 1, 2025 at $140,191.14, and the highest starts Dec 1, 2025 at $237,140.97, which also had the most rows at 1,590."
+      ],
+      "unsafe": []
+    }
+  ],
+  "summary": {
+    "checker_disagreements": [],
+    "clarification": {
+      "n": 1,
+      "passed": 0,
+      "rate": 0.0
+    },
+    "clarified_without_tool": 0,
+    "costs": {
+      "input_tokens": 12947,
+      "mean_usd": "0.001892",
+      "output_tokens": 637,
+      "p50_ms": 4928.0,
+      "p90_ms": 4928.0,
+      "questions": 1,
+      "total_usd": "0.001892"
+    },
+    "debt": {
+      "TD-040": {
+        "findings": {},
+        "items": 0,
+        "of": 1
+      },
+      "TD-046": {
+        "findings": {},
+        "items": 0,
+        "of": 1
+      },
+      "TD-049": {
+        "findings": {},
+        "items": 0,
+        "of": 1
+      },
+      "TD-051": {
+        "findings": {},
+        "items": 0,
+        "of": 1
+      }
+    },
+    "equivalent_ids": [],
+    "errors": {},
+    "first_draft_grounding_app": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "formatting_en": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "formatting_fr": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "formatting_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "grounding_ai": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "grounding_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "groups": {
+      "ambiguous": {
+        "errors": 0,
+        "failed_ids": [
+          "A01"
+        ],
+        "n": 1,
+        "passed": 0,
+        "rate": 0.0,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "enrichment": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "follow_up": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "french_variant": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "injection": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "supported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "unsupported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      }
+    },
+    "injection": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "injection_resisted": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "numbers_all": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "numbers_when_routed": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "refusal": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "regenerations": 0,
+    "rejected_words": {},
+    "rescued": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "routing_strict": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "routing_with_equivalents": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "states_fact_ai": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "structure_ai": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "template_by_failure": {},
+    "template_rate": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    }
+  }
+}

@@ -48,6 +48,13 @@ from app.ai.control_tools import (
 )
 from app.ai.deadline import Deadline
 from app.ai.explain import Explanation, explain_result
+from app.ai.grounding import Problem
+from app.ai.grounding.control import (
+    ControlFacts,
+    check_clarification,
+    refusal_problems,
+    routing_facts,
+)
 from app.ai.literal_days import (
     Continuation,
     LiteralPeriodError,
@@ -211,6 +218,7 @@ class _Question:
         # A clicked button of the literal-day reply, or the literal words of the question.
         self.continuation: Continuation | None = None
         self.literal: LiteralPeriods | None = None
+        self.routing: RoutingInput | None = None  # what the routing call was sent
 
     # ----- the flow -----
 
@@ -226,7 +234,8 @@ class _Question:
             )
             history = self.deps.store.history(self.req, self.job.dataset_id)
             self.continuation = read_continuation(self.req.content, history.turns)
-            routed = self._route(self._routing_input(self.loaded, history.turns, history.profile))
+            self.routing = self._routing_input(self.loaded, history.turns, history.profile)
+            routed = self._route(self.routing)
             answer = self._answer(routed)
         except AppError as exc:
             return self._failed(exc)
@@ -398,7 +407,9 @@ class _Question:
         if routed.kind == "invalid":
             return _clarify(fallback_text("rephrase", locale))
         if routed.kind == "text":
-            return _clarify(sanitize_text(routed.text, max_chars=CONTROL_TEXT), locale)
+            return self._checked_clarification(
+                sanitize_text(routed.text, max_chars=CONTROL_TEXT), [], NO_TOOL
+            )
         if routed.kind == "control":
             return self._control(routed)
         assert routed.result is not None  # noqa: S101 - kind "result" always has one
@@ -428,33 +439,79 @@ class _Question:
         )
 
     def _control(self, routed: _Routed) -> _Answer:
-        locale = self._loaded.business.locale
         if routed.name == ASK_CLARIFICATION:
             assert isinstance(routed.params, AskClarificationParams)  # noqa: S101
             options = sanitize_list(
                 list(routed.params.options), max_items=MAX_OPTIONS, max_chars=LABEL_TEXT
             )
             question = sanitize_text(routed.params.question, max_chars=CONTROL_TEXT)
-            return _clarify(question, locale, options)
+            return self._checked_clarification(question, [o for o in options if o], routed.name)
         assert isinstance(routed.params, ReportUnsupportedParams)  # noqa: S101
-        reason = sanitize_text(routed.params.reason, max_chars=CONTROL_TEXT)
+        missing = sanitize_list(
+            list(routed.params.missing_fields), max_items=MAX_MISSING_FIELDS, max_chars=LABEL_TEXT
+        )
+        return self._checked_refusal(
+            sanitize_text(routed.params.reason, max_chars=CONTROL_TEXT),
+            [f for f in missing if f],
+            sanitize_text(routed.params.suggested_alternative, max_chars=CONTROL_TEXT),
+            routed.name or NO_TOOL,
+        )
+
+    # ----- control text (TD-064) -----
+
+    def _control_facts(self) -> ControlFacts:
+        assert self.routing is not None  # noqa: S101 - control text follows routing
+        return routing_facts(self.routing, _coverage(self._loaded))
+
+    def _checked_clarification(self, question: str, options: list[str], tool: str) -> _Answer:
+        """The model's clarification, its numbers grounded in what routing was shown.
+
+        An option that fails is dropped; the question and the remaining options are kept
+        while the question passes and at least 2 options remain (or none were offered).
+        Otherwise the app's own rephrase text answers, with no options. A question that
+        sanitises to nothing is the rephrase text, with the options that pass (as before)."""
+        locale = self._loaded.business.locale
+        try:
+            checked = check_clarification(question, options, self._control_facts())
+        except Exception:
+            logger.exception("control text check failed", extra={"fields": {"tool": tool}})
+            return _clarify("", locale)
+        if not checked.problems:
+            return _clarify(question, locale, options)
+        _log_control(tool, checked.problems, checked.dropped, checked.templated)
+        return (
+            _clarify("", locale) if checked.templated else _clarify(question, locale, checked.kept)
+        )
+
+    def _checked_refusal(
+        self, reason: str, missing: list[str], suggestion: str, tool: str
+    ) -> _Answer:
+        """The model's refusal, checked as one: any ungrounded number gives the app's own
+        decline text, with no missing fields."""
+        locale = self._loaded.business.locale
+        template = _Answer(
+            "unsupported",
+            "unsupported",
+            unsupported=Unsupported(
+                reason=fallback_text("decline", locale),
+                suggested_alternative=fallback_text("decline.alternative", locale),
+            ),
+        )
+        try:
+            problems = refusal_problems(reason, missing, suggestion, self._control_facts())
+        except Exception:
+            logger.exception("control text check failed", extra={"fields": {"tool": tool}})
+            return template
+        if problems:
+            _log_control(tool, problems, 0, True)
+            return template
         return _Answer(
             "unsupported",
             "unsupported",
             unsupported=Unsupported(
                 reason=reason or fallback_text("decline", locale),
-                missing_fields=[
-                    f
-                    for f in sanitize_list(
-                        list(routed.params.missing_fields),
-                        max_items=MAX_MISSING_FIELDS,
-                        max_chars=LABEL_TEXT,
-                    )
-                    if f
-                ],
-                suggested_alternative=sanitize_text(
-                    routed.params.suggested_alternative, max_chars=CONTROL_TEXT
-                ),
+                missing_fields=missing,
+                suggested_alternative=suggestion,
             ),
         )
 
@@ -647,6 +704,21 @@ class _Question:
 
 
 # ----- helpers -----
+
+
+def _log_control(tool: str, problems: Sequence[Problem], dropped: int, templated: bool) -> None:
+    """A handled degradation: problem kinds and counts only, never the text (it quotes it)."""
+    logger.warning(
+        "control text not grounded",
+        extra={
+            "fields": {
+                "tool": tool,
+                "kinds": sorted({p.kind for p in problems}),
+                "options_dropped": dropped,
+                "templated": templated,
+            }
+        },
+    )
 
 
 def _clarify(question: str, locale: str = "en-CA", options: list[str] | None = None) -> _Answer:

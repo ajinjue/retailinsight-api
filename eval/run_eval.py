@@ -24,13 +24,18 @@ the environment or .env, and only with --live.
   is never changed); it refuses when the model, effort, prompt version or questions file
   differ.
 - --record saves each live item's replies to tests/cassettes/<prompt version>/<model>-<effort>/
-  for the CI smoke test (reply bodies only, no headers or keys).
+  for the CI smoke test (reply bodies only, no headers or keys). A cassette whose text holds
+  anything shaped like a secret (an Anthropic key, an x-api-key or authorization header, a
+  bearer token, a JWT, a Supabase secret key, or any configured secret) is not written, and
+  the run says which pattern matched; tests/eval/test_cassettes_safe.py scans every
+  committed cassette the same way.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -373,8 +378,38 @@ def result_path(meta: dict[str, Any], directory: Path | None = None) -> Path:
             path = directory / f"{name}_{suffix}.json"
 
 
+# What a secret looks like in a recorded file (names only are ever printed, never the match).
+SECRET_PATTERNS = {
+    "Anthropic key": re.compile(r"sk-ant-[A-Za-z0-9_-]{8,}"),
+    "x-api-key header": re.compile(r"x-api-key", re.IGNORECASE),
+    # Quotes may be JSON-escaped when a header sits inside a string ('\"Authorization\": ').
+    "authorization header": re.compile(r"[\\\"']*authorization[\\\"']*\s*[:=]", re.IGNORECASE),
+    "bearer token": re.compile(r"\bbearer\s+[A-Za-z0-9._~+/=-]{16,}", re.IGNORECASE),
+    # A JWT (a Supabase access token or legacy service_role key) with no "Bearer" before it.
+    "JWT": re.compile(r"eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}"),
+    "Supabase secret key": re.compile(r"sb_secret_[\w-]{8,}"),
+}
+MIN_KEY_CHARS = 8  # a shorter "key" would match ordinary text
+
+
+def cassette_secrets(text: str, keys: Sequence[str] = ()) -> list[str]:
+    """The names of the secret patterns found in a cassette's text (never the text). keys:
+    every secret value configured for the run, also found JSON-escaped."""
+    found = [name for name, pattern in SECRET_PATTERNS.items() if pattern.search(text)]
+    long_keys = [key for key in keys if len(key) >= MIN_KEY_CHARS]
+    if any(key in text or json.dumps(key)[1:-1] in text for key in long_keys):
+        found.append("a configured secret")
+    return found
+
+
+def configured_secrets(settings: Any) -> list[str]:
+    """Every SecretStr value of the settings (the API key, the Supabase keys and the rest)."""
+    values = (getattr(settings, name) for name in type(settings).model_fields)
+    return [v.get_secret_value() for v in values if isinstance(v, SecretStr)]
+
+
 def cassette_writer(
-    model: str, effort: str, prompt_version: str
+    model: str, effort: str, prompt_version: str, keys: Sequence[str] = ()
 ) -> Callable[[dict[str, Any], Any], None]:
     folder = CASSETTES / prompt_version / f"{model}-{effort}"
 
@@ -382,18 +417,21 @@ def cassette_writer(
         # Only passed items: the CI smoke test replays cassettes and expects each to pass.
         if record["status"] != "passed" or not probe.calls:
             return
+        body = {
+            "item": record["id"],
+            "model": model,
+            "effort": effort,
+            "prompt_version": prompt_version,
+            "recorded_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "replies": [c.message for c in probe.calls],
+        }
+        text = json.dumps(body, indent=2, sort_keys=True, ensure_ascii=False, default=str)
+        secrets = cassette_secrets(text, keys)
+        if secrets:
+            _out(f"Not recorded {record['id']}: it holds {', '.join(secrets)}.")
+            return
         folder.mkdir(parents=True, exist_ok=True)
-        write_json(
-            folder / f"{record['id']}.json",
-            {
-                "item": record["id"],
-                "model": model,
-                "effort": effort,
-                "prompt_version": prompt_version,
-                "recorded_at": datetime.now(UTC).isoformat(timespec="seconds"),
-                "replies": [c.message for c in probe.calls],
-            },
-        )
+        write_json(folder / f"{record['id']}.json", body)
 
     return write
 
@@ -442,7 +480,11 @@ def live_run(args: argparse.Namespace, items: Sequence[Item]) -> int:
     client = claude_client(settings)
     state = RunState(meta, earlier_cost=earlier)
     on_item = (
-        cassette_writer(args.model, args.effort, settings.prompt_version) if args.record else None
+        cassette_writer(
+            args.model, args.effort, settings.prompt_version, keys=configured_secrets(settings)
+        )
+        if args.record
+        else None
     )
     opts = RunOptions(
         settings,

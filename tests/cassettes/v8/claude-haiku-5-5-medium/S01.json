@@ -1,0 +1,105 @@
+{
+  "effort": "medium",
+  "item": "S01",
+  "model": "claude-haiku-5-5",
+  "prompt_version": "v8",
+  "recorded_at": "2026-12-19T15:27:41+00:00",
+  "replies": [
+    {
+      "container": null,
+      "content": [
+        {
+          "signature": "CAQSxgkKEAgkGAI4AUIIdGhpbmtpbmcSDJjEurx4Vz94+pqWChoMEHxLkVCFEyW5vUWAIjBeWxI7NaL8nI+3hm745Hy0PoNjkhdeXjhVHyjq5tR+xCRX3sgRuDb0aL8xPq7qxoAq4wh7F3Uwz2zRTEiWOJCyA6gVweEcg8HyKz+pQwd+M8D9Rz7x/nQrgtfoUMfhoYK6CObyfgBsnctyzjcbg6e/jag56LgJAwvmv//KtIzED69RE7k3WiSGfiryXJPaKLbN9nHbEgKZPRTw4eziNyWgXsR3qtpc7BPRqhOJVHVPkiTGuQoaVsuhURbHtXyxrRQJJ6IhqJhE/z97DwHjnVLUjOLL4jKE6k1jGe82Geeeit4rYb9CyW27NHpFHTOSBsgNHcEjT/eJNo4XS0cZi+cTxSCKOmZA+D1qGThw/y8VIOSbETSXZf46ZwzRmJwwKgmv4PgB1otZQbN9JtiUHI4iAV8RdiatojVuf15Oo/30h5ljQUJXtEh8m20UiF+MwPW1rf+6aD1HmxCMTYwJiYpDACnpI9ZoPyBxz6387M3ODr3MK3cRpPdT1OcA9/tq0CSZUQ0nkwwIqKSCJTGF0XZxP8tDemooekSF8BMsT4fKxSOX16Or78+cOECK/bu8IoZOINp+QCX19SJo6wKptPBiMSXo8TflQKtSvNbYRt8b9TH2sCX78F51tmE/pxKH/FVTXDuL6NWOf1yXa3idgCD80QFjV4/RMN7AxYMpmo8Ptwupq3ppVZ+F1GLZI+k8/u9C5zZD1ynMVTUM92flSh+6VItmh7N7wFPr0Plb29JGnztMolTtY15KRtU8BOdsygytTJJBPe0URVbQXqtcJNlBqoLT0HXP8Fj2sCFpyOgBmSvdeTljhynt/eys3iCzKwl+HajIhRZr8kJXxTlZdK1iS+ML3UT7V56nLjJKbsNswEA58Emra1nJ8+2295SltDe5psGtGjWWteJXZvtz8ynw6YDDo2XTEXi/DFoMq38rKvyCm8gMCFgpeL2h8346kfO0cFKVobal2/MeSQ4qoGW0YUMQLfzxkkgqSqtMNGZnhI7tqdmlD0W+qZK37Dbd7rf60JEFlrOyS094RoYkrFHnyskrQhLKHMt8PO5oH/0HsajssqJ9AlB0Wyc8pKzonnXYDAUuhgGbOoHRVdIJkYfLx/Hp2OVp5Q7OZsDprTrYaQE3QtgUNqdgsDTINvnd6640xdDKV0hH1zt1MvRQPSSwnO05dVnMA5kdgBTXfvWJ7g+6KJQZp154ZqcN6ggsoWK9qjJLg63mmxJ+AQwR74/eL+5MciWGDFTCPWiEzD2VC7o2HHkI4PCBZ8lUA0MGGJRp/3aXKiuY4R1IXkYrOwI3RPo27TJqoomAsEOYG47+wZskc0OWJq3Be9GS602UaiCx17r5sebw1Ipz9w2vBfSACc/qI4OEKKvCgNdBs9M+gWBKkotKHAY7naxDPw7tfQjOBJW86UWhJQl5Ci+C2H1fuBKndapyiN76vzAQ9zOSwRT7En8Ltq9To3XfCjsV8juCgX8Z57sKDTuzoNuR40N33EidA5XlHEIkaQlgfy2nEbKTxlkRMs9PnXkzoybbbXC1SUvyNoSzoovRpp8PoAf0fp01iH5oGAE=",
+          "thinking": "",
+          "type": "thinking"
+        },
+        {
+          "caller": {
+            "type": "direct"
+          },
+          "id": "toolu_014rTzPnP1LXAwToNs8aJVxn",
+          "input": {
+            "agg": "sum",
+            "days": 0,
+            "end": "",
+            "filters": [],
+            "metric": "sales_amount",
+            "preset": "last_month",
+            "start": ""
+          },
+          "name": "aggregate_metric",
+          "toolset_name": null,
+          "type": "tool_use"
+        }
+      ],
+      "context_management": null,
+      "diagnostics": null,
+      "id": "msg_011CiBKXBYkkDDhZeieRd6B4",
+      "input_transformations": null,
+      "model": "claude-haiku-5-5",
+      "role": "assistant",
+      "stop_details": null,
+      "stop_reason": "tool_use",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 9737
+        },
+        "cache_creation_input_tokens": 9737,
+        "cache_read_input_tokens": 0,
+        "fallback_credit": null,
+        "inference_geo": "global",
+        "input_tokens": 1130,
+        "iterations": null,
+        "output_tokens": 392,
+        "output_tokens_details": {
+          "thinking_tokens": 204
+        },
+        "server_tool_use": null,
+        "service_tier": "standard",
+        "speed": "standard"
+      }
+    },
+    {
+      "container": null,
+      "content": [
+        {
+          "citations": null,
+          "text": "{\"headline\":\"Total sales last month were $181,212.17.\",\"details\":[\"This is the sum of the sales amount column over 1,131 rows recorded from Nov 1–30, 2026.\",\"The period covers all of November 2026, with no store, category or other filters applied.\"],\"caveats\":[]}",
+          "type": "text"
+        }
+      ],
+      "context_management": null,
+      "diagnostics": null,
+      "id": "msg_011CiBKXMY2Sba45ETtoDGnG",
+      "input_transformations": null,
+      "model": "claude-haiku-5-5",
+      "role": "assistant",
+      "stop_details": null,
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 1395
+        },
+        "cache_creation_input_tokens": 1395,
+        "cache_read_input_tokens": 0,
+        "fallback_credit": null,
+        "inference_geo": "global",
+        "input_tokens": 154,
+        "iterations": null,
+        "output_tokens": 95,
+        "output_tokens_details": {
+          "thinking_tokens": 0
+        },
+        "server_tool_use": null,
+        "service_tier": "standard",
+        "speed": "standard"
+      }
+    }
+  ]
+}

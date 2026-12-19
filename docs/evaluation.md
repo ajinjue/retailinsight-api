@@ -88,6 +88,13 @@ Runs of chosen items (for example the three smoke items). Not full results.
 | `20261216T072701Z_claude-opus-5-5_medium_subset_rescored.json` | claude-opus-5-5 / medium / v7 (scoring v4, re-scored) | subset (F01,A03,A07) | complete | 3 | US$0.093893 |
 | `20261216T113134Z_claude-haiku-5-5_medium_subset.json` | claude-haiku-5-5 / medium / v7 (scoring v4) | subset (U05,S24,S25,S30) | complete | 4 | US$0.004295 |
 | `20261218T115523Z_claude-haiku-5-5_medium_subset.json` | claude-haiku-5-5 / medium / v8 (scoring v4) | subset (S07,S08,S20,S24,S26,S27) | complete | 6 | US$0.006067 |
+| `20261219T152734Z_claude-haiku-5-5_medium_subset.json` | claude-haiku-5-5 / medium / v8 (scoring v4) | subset (smoke) | complete | 3 | US$0.003313 |
+| `20261219T153833Z_claude-haiku-5-5_medium_subset.json` | claude-haiku-5-5 / medium / v8 (scoring v4) | subset (A01) | complete | 1 | US$0.001892 |
+
+Notes:
+
+- `20261219T152734Z_claude-haiku-5-5_medium_subset.json`: TD-065 recording of the smoke items on branch fix/td-064-check-clarifications. S01 and U02 passed and are the CI cassettes. A01 ("Show me sales") failed as routing variation: Haiku answered with time_series_summary (full period, month grain) instead of ask_clarification. The routing request was byte-identical to main and to the commit of run 20261217T141521Z, where A01 clarified (TD-072).
+- `20261219T153833Z_claude-haiku-5-5_medium_subset.json`: A01 re-run: the same routing variation (time_series_summary, full period, month grain); 2 of the last 3 Haiku runs answered instead of clarifying (TD-072). No A01 cassette is recorded.
 
 ## Incomplete runs
 
