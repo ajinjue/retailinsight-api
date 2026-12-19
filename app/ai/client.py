@@ -40,7 +40,7 @@ from anthropic.types.beta import (
 
 from app.ai.deadline import Deadline
 from app.config import MODEL_PRICES, ModelPrice, Settings
-from app.errors import LlmBusyError, LlmUnavailableError
+from app.errors import AppError, LlmBusyError, LlmUnavailableError
 
 logger = logging.getLogger(__name__)
 
@@ -226,7 +226,22 @@ def _retry_wait(exc: anthropic.APIError, attempt: int) -> float | None:
     return min(BASE_BACKOFF_S * 2.0**attempt, MAX_BACKOFF_S) * jitter
 
 
-def _translate(exc: anthropic.APIError) -> Exception:
+def _possibly_billed(exc: anthropic.APIError) -> bool:
+    """A failure with no HTTP reply (a timeout or a dropped connection; APITimeoutError is an
+    APIConnectionError) may have been billed: the request may have reached Anthropic. An
+    HTTP error reply (429, 529, 5xx, 4xx) was not billed (TD-066). A connection that never
+    opened is counted as possibly billed too: telling it apart needs the SDK's transport
+    exceptions (httpx2, not a declared dependency)."""
+    return isinstance(exc, anthropic.APIConnectionError)
+
+
+def _failed(exc: anthropic.APIError, *, possibly_billed: bool) -> AppError:
+    error = _translate(exc)
+    error.possibly_billed = possibly_billed or _possibly_billed(exc)
+    return error
+
+
+def _translate(exc: anthropic.APIError) -> AppError:
     """The Appendix C error for an SDK failure (after the SDK's retries)."""
     if isinstance(exc, anthropic.RateLimitError | anthropic.OverloadedError):
         logger.warning("Claude API busy", extra={"fields": _fields(exc)})
@@ -297,7 +312,7 @@ class ClaudeClient:
         try:
             message = self._sdk.beta.messages.create(**request)
         except anthropic.APIError as exc:
-            raise _translate(exc) from exc
+            raise _failed(exc, possibly_billed=False) from exc
         return self._reply(message, int((perf_counter() - started) * 1000))
 
     def _create_within(self, request: dict[str, Any], deadline: Deadline) -> LlmReply:
@@ -313,11 +328,14 @@ class ClaudeClient:
         started = perf_counter()
         sdk = self._sdk.with_options(max_retries=0)
         attempt = 0
+        sent = False  # an earlier attempt may have been billed without a reply
         while True:
             left = deadline.remaining()
             if left < MIN_ATTEMPT_S:
                 logger.warning("no time left for a Claude call", extra={"fields": {"left_s": left}})
-                raise LlmUnavailableError
+                error = LlmUnavailableError()
+                error.possibly_billed = sent
+                raise error
             try:
                 message = sdk.with_options(timeout=min(self.timeout_s, left)).beta.messages.create(
                     **request
@@ -329,7 +347,8 @@ class ClaudeClient:
                     or wait is None
                     or wait + MIN_ATTEMPT_S > deadline.remaining()
                 ):
-                    raise _translate(exc) from exc
+                    raise _failed(exc, possibly_billed=sent) from exc
+                sent = sent or _possibly_billed(exc)
                 logger.warning(
                     "retrying a Claude call", extra={"fields": {**_fields(exc), "wait_s": wait}}
                 )

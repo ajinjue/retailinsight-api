@@ -356,7 +356,7 @@ def test_simultaneous_retries_of_a_failed_question_start_one_run(
     slots = SlotPool(16)
     req = _request(committed)
     first = store.claim(req, slots)
-    assert first.claim is not None and store.fail(req, first.claim, None)
+    assert first.claim is not None and store.fail(req, first.claim, None, refund=False)
     results = _together(4, lambda _: store.claim(req, slots))
     assert sum(not isinstance(r, AppError) for r in results) == 1
 
@@ -428,3 +428,240 @@ def test_the_question_locks_give_up_after_their_wait(committed: dict[str, Any]) 
             store.claim(_request(committed), slots)
         holder.rollback()
     assert caught.value.retry_after == 5 and slots.in_use == 0
+
+
+# ----- daily questions given back after service failures (TD-066) -----
+# The refund flag comes from the same decision the orchestrator uses (refundable), with the
+# error each live failure path raises.
+
+
+def _used(w: dict[str, Any], day: Any = None) -> int:
+    from app.db.repositories.usage import get_usage_for_day
+
+    with w["database"].connection() as c:
+        return get_usage_for_day(c, user_id=w["user"], usage_date=day or utc_today()).questions
+
+
+def _answer(store: DbQuestionStore, w: dict[str, Any], req: QuestionRequest) -> None:
+    from app.schemas.conversations import Clarification, QuestionResponse
+
+    result = store.claim(req, SlotPool(16))
+    assert result.claim is not None
+
+    def build(run_id: uuid.UUID, answer_id: uuid.UUID) -> tuple[str, dict[str, Any]]:
+        response = QuestionResponse(
+            kind="clarification",
+            conversation_id=w["cid"],
+            user_message_id=result.claim.message_id,  # type: ignore[union-attr]
+            message_id=answer_id,
+            analysis_run_id=run_id,
+            clarification=Clarification(question="Which period?"),
+        )
+        return "Which period?", response.model_dump(mode="json")
+
+    assert store.finish(req, result.claim, run(w["new"], w["cid"]), build) is not None
+
+
+def _fails(store: DbQuestionStore, req: QuestionRequest, error: AppError, *, billed: bool) -> Any:
+    """Claim and fail one question the way the orchestrator records it; its claim."""
+    from app.questions.store import refundable
+
+    result = store.claim(req, SlotPool(16))
+    assert result.claim is not None
+    assert store.fail(req, result.claim, None, refund=refundable(error, billed=billed))
+    return result.claim
+
+
+def test_an_unbilled_failure_is_given_back_and_its_retry_counts_once(
+    committed: dict[str, Any],
+) -> None:
+    from app.errors import LlmUnavailableError
+
+    store = DbQuestionStore(committed["database"], committed["settings"])
+    req = _request(committed)
+    before = _used(committed)
+    _fails(store, req, LlmUnavailableError(), billed=False)
+    assert _used(committed) == before
+    _answer(store, committed, req)  # the retry, same client_message_id
+    assert _used(committed) == before + 1
+
+
+def test_busy_then_the_automatic_retry_uses_one_question(committed: dict[str, Any]) -> None:
+    from app.errors import LlmBusyError
+
+    store = DbQuestionStore(committed["database"], committed["settings"])
+    req = _request(committed)
+    before = _used(committed)
+    _fails(store, req, LlmBusyError(), billed=False)  # busy on the first call
+    _answer(store, committed, req)
+    assert _used(committed) == before + 1
+
+
+def test_a_billed_failure_keeps_its_count_and_its_retry_counts_again(
+    committed: dict[str, Any],
+) -> None:
+    from app.errors import LlmBusyError
+
+    store = DbQuestionStore(committed["database"], committed["settings"])
+    req = _request(committed)
+    before = _used(committed)
+    _fails(store, req, LlmBusyError(), billed=True)
+    assert _used(committed) == before + 1
+    _answer(store, committed, req)
+    assert _used(committed) == before + 2  # the accepted edge, TD-073
+
+
+def test_not_found_while_running_keeps_its_count(committed: dict[str, Any]) -> None:
+    from app.errors import NotFoundError
+
+    store = DbQuestionStore(committed["database"], committed["settings"])
+    before = _used(committed)
+    _fails(store, _request(committed), NotFoundError(), billed=False)
+    assert _used(committed) == before + 1
+
+
+def test_a_refund_happens_at_most_once(committed: dict[str, Any]) -> None:
+    store = DbQuestionStore(committed["database"], committed["settings"])
+    req = _request(committed)
+    before = _used(committed)
+    claim = _fails(store, req, AppError(), billed=False)
+    assert not store.fail(req, claim, None, refund=True)  # fenced: already failed
+    assert _used(committed) == before
+
+
+def test_a_lost_claim_gives_nothing_back(committed: dict[str, Any]) -> None:
+    store = DbQuestionStore(committed["database"], committed["settings"])
+    slots = SlotPool(16)
+    req = _request(committed)
+    before = _used(committed)
+    first = store.claim(req, slots)
+    assert first.claim is not None
+    assert store.fail(req, first.claim, None, refund=False)  # e.g. the shutdown hook
+    assert store.claim(req, slots).kind == "run"  # a retry takes it over, counted
+    assert not store.fail(req, first.claim, None, refund=True)  # the old run
+    assert _used(committed) == before + 2
+
+
+def test_questions_failed_at_shutdown_keep_their_count(committed: dict[str, Any]) -> None:
+    store = DbQuestionStore(committed["database"], committed["settings"])
+    req = _request(committed)
+    before = _used(committed)
+    result = store.claim(req, SlotPool(16))
+    assert result.claim is not None
+    assert store.fail_claims([(req, result.claim)]) == 1
+    assert _used(committed) == before + 1
+
+
+def test_a_question_is_counted_and_given_back_on_its_claim_day(
+    committed: dict[str, Any],
+) -> None:
+    """A claim from before midnight UTC is refunded to that day, not to today."""
+    from datetime import timedelta
+
+    from app.db.repositories.messages import Claim
+    from app.usage import utc_day
+
+    store = DbQuestionStore(committed["database"], committed["settings"])
+    req = _request(committed)
+    result = store.claim(req, SlotPool(16))
+    assert result.claim is not None
+    assert utc_day(result.claim.claimed_at) == utc_today()
+    yesterday = utc_today() - timedelta(days=1)
+    with committed["database"].connection() as c:
+        moved = c.execute(
+            "update public.messages set created_at = created_at - interval '1 day'"
+            " where id = %s returning created_at",
+            (result.claim.message_id,),
+        ).fetchone()
+        assert moved is not None
+        record_question(c, user_id=committed["user"], day=yesterday)  # as counted then
+    today_before = _used(committed)
+    claim = Claim(message_id=result.claim.message_id, claimed_at=moved[0])
+    assert store.fail(req, claim, None, refund=True)
+    assert _used(committed, yesterday) == 0
+    assert _used(committed) == today_before
+
+
+def test_a_refund_never_goes_below_zero(conn: psycopg.Connection) -> None:
+    from app.db.repositories.usage import get_usage_for_day, refund_question
+
+    user = new_user(conn)
+    day = utc_today()
+    assert not refund_question(conn, user_id=user, usage_date=day)  # no row
+    record_question(conn, user_id=user, day=day)
+    assert refund_question(conn, user_id=user, usage_date=day)
+    assert not refund_question(conn, user_id=user, usage_date=day)
+    assert get_usage_for_day(conn, user_id=user, usage_date=day).questions == 0
+
+
+def test_a_refund_frees_exactly_one_place_under_the_global_cap(
+    committed: dict[str, Any],
+) -> None:
+    with committed["database"].connection() as c:
+        total = total_questions_for_day(c, usage_date=utc_today())
+    settings = committed["settings"].model_copy(update={"global_daily_questions": total + 1})
+    store = DbQuestionStore(committed["database"], settings)
+    slots = SlotPool(16)
+    req = _request(committed, "a?")
+    running = store.claim(req, slots)
+    assert running.claim is not None
+    with pytest.raises(GlobalLimitError):
+        store.claim(_request(committed, "b?"), slots)
+    assert store.fail(req, running.claim, None, refund=True)
+    assert store.claim(_request(committed, "c?"), slots).kind == "run"
+    with pytest.raises(GlobalLimitError):
+        store.claim(_request(committed, "d?"), slots)
+
+
+def test_a_refund_never_touches_another_users_counter(conn: psycopg.Connection) -> None:
+    from app.db.repositories.usage import get_usage_for_day, refund_question
+
+    a, b = new_user(conn), new_user(conn)
+    day = utc_today()
+    record_question(conn, user_id=a, day=day)
+    record_question(conn, user_id=b, day=day)
+    assert refund_question(conn, user_id=a, usage_date=day)
+    assert get_usage_for_day(conn, user_id=a, usage_date=day).questions == 0
+    assert get_usage_for_day(conn, user_id=b, usage_date=day).questions == 1
+
+
+def test_a_refused_cap_leaves_no_question_and_no_count(committed: dict[str, Any]) -> None:
+    settings = committed["settings"].model_copy(update={"daily_questions_registered": 2})
+    store = DbQuestionStore(committed["database"], settings)
+    slots = SlotPool(16)
+    requests = [_request(committed, f"q{i}?") for i in range(4)]
+    results = _together(4, lambda i: store.claim(requests[i], slots))
+    refused = [r for r, out in zip(requests, results, strict=True) if isinstance(out, AppError)]
+    assert len(refused) == 2
+    with committed["database"].connection() as c:
+        for req in refused:
+            row = c.execute(
+                "select count(*) from public.messages"
+                " where conversation_id = %s and client_message_id = %s",
+                (committed["cid"], req.client_message_id),
+            ).fetchone()
+            assert row == (0,)
+    assert _used(committed) == 2
+
+
+def test_a_refund_racing_claims_at_the_user_cap_never_passes_it(
+    committed: dict[str, Any],
+) -> None:
+    settings = committed["settings"].model_copy(update={"daily_questions_registered": 2})
+    store = DbQuestionStore(committed["database"], settings)
+    slots = SlotPool(16)
+    held = [_request(committed, f"held{i}?") for i in range(2)]
+    claims = [store.claim(req, slots).claim for req in held]  # at the cap, both running
+    newcomers = [_request(committed, f"new{i}?") for i in range(3)]
+
+    def act(i: int) -> Any:
+        if i == 0:
+            return store.fail(held[0], claims[0], None, refund=True)
+        return store.claim(newcomers[i - 1], slots)
+
+    results = _together(4, act)
+    assert results[0] is True
+    started = [r for r in results[1:] if not isinstance(r, AppError)]
+    assert len(started) <= 1  # only the place the refund freed
+    assert all(isinstance(r, DailyLimitError) for r in results[1:] if r not in started)
+    assert _used(committed) <= 2

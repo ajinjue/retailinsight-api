@@ -523,7 +523,7 @@ def test_a_lost_claim_never_returns_the_unsaved_answer(world_factory: Any) -> No
     assert claimed.claim is not None and claimed.dataset_id is not None
 
     def take_over(_: Any) -> httpx2.Response:
-        w.deps.store.fail(req, claimed.claim, None)  # e.g. the shutdown hook
+        w.deps.store.fail(req, claimed.claim, None, refund=False)  # e.g. the shutdown hook
         w.deps.store.claim(req, SlotPool(4))  # a retry takes it over
         return good_draft()
 

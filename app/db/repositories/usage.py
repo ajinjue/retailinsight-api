@@ -52,6 +52,19 @@ def increment_usage(
     return UsageCounts(questions=row[0], uploads=row[1])
 
 
+# A question given back after a service failure (TD-066): one statement, never below zero, and
+# nothing when the row is gone (the user was removed meanwhile).
+_REFUND_QUESTION_SQL = (
+    "update public.usage_counters set questions = questions - 1"
+    " where user_id = %s and usage_date = %s and questions > 0"
+)
+
+
+def refund_question(conn: psycopg.Connection, *, user_id: UUID, usage_date: date) -> bool:
+    """Give back one question counted on usage_date; False when there was none to give back."""
+    return conn.execute(_REFUND_QUESTION_SQL, (user_id, usage_date)).rowcount == 1
+
+
 # The global cap (PRD 14) is a total over every user for the day, so this read alone is not
 # scoped to one user; it returns a number only, never another user's row.
 _TOTAL_QUESTIONS_SQL = (

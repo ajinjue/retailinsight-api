@@ -98,3 +98,23 @@ def test_me_guest_gets_own_question_count(
         "uploads_used": 0,
         "uploads_limit": 0,
     }
+
+
+def test_utc_day_of_a_claim_time_is_the_utc_calendar_day() -> None:
+    from app.usage import utc_day
+
+    late = datetime(2026, 12, 5, 23, 30, tzinfo=timezone(timedelta(hours=-5)))
+    assert utc_day(late) == date(2026, 12, 6)
+
+
+@pytest.mark.usefixtures("fixed_clock")
+def test_record_question_on_a_given_day_and_refund_that_day() -> None:
+    from app.usage import refund_question
+
+    user_id, day = uuid.uuid4(), date(2026, 12, 5)
+    conn = FakeDbConnection(usage_row=(3, 1))
+    record_question(conn, user_id=user_id, day=day)  # type: ignore[arg-type]
+    refund_question(conn, user_id=user_id, day=day)  # type: ignore[arg-type]
+    (_, counted), (refund_sql, refunded) = conn.queries
+    assert counted == (user_id, day, 1, 0) and refunded == (user_id, day)
+    assert "user_id = %s" in refund_sql and "questions > 0" in refund_sql

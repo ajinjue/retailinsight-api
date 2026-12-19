@@ -13,7 +13,12 @@ from uuid import UUID
 import psycopg
 from psycopg import errors as pg_errors
 
-from app.db.repositories.usage import UsageCounts, get_usage_for_day, increment_usage
+from app.db.repositories.usage import (
+    UsageCounts,
+    get_usage_for_day,
+    increment_usage,
+)
+from app.db.repositories.usage import refund_question as _refund_question
 from app.errors import UnauthorizedError
 
 
@@ -26,12 +31,26 @@ def usage_today(conn: psycopg.Connection, *, user_id: UUID) -> UsageCounts:
     return get_usage_for_day(conn, user_id=user_id, usage_date=utc_today())
 
 
+def utc_day(moment: datetime) -> date:
+    """The UTC calendar day of a database timestamp (a question's claim time)."""
+    return moment.astimezone(UTC).date()
+
+
 def _increment(
-    conn: psycopg.Connection, user_id: UUID, *, questions: int, uploads: int
+    conn: psycopg.Connection,
+    user_id: UUID,
+    *,
+    questions: int,
+    uploads: int,
+    day: date | None = None,
 ) -> UsageCounts:
     try:
         return increment_usage(
-            conn, user_id=user_id, usage_date=utc_today(), questions=questions, uploads=uploads
+            conn,
+            user_id=user_id,
+            usage_date=day or utc_today(),
+            questions=questions,
+            uploads=uploads,
         )
     except pg_errors.ForeignKeyViolation as exc:
         # The account no longer exists (for example a guest removed by the 48-hour purge
@@ -39,9 +58,16 @@ def _increment(
         raise UnauthorizedError from exc
 
 
-def record_question(conn: psycopg.Connection, *, user_id: UUID) -> UsageCounts:
-    """Count one question for today and return today's new totals."""
-    return _increment(conn, user_id, questions=1, uploads=0)
+def record_question(
+    conn: psycopg.Connection, *, user_id: UUID, day: date | None = None
+) -> UsageCounts:
+    """Count one question for day (default today) and return that day's new totals."""
+    return _increment(conn, user_id, questions=1, uploads=0, day=day)
+
+
+def refund_question(conn: psycopg.Connection, *, user_id: UUID, day: date) -> bool:
+    """Give back one question counted on day (TD-066); never below zero."""
+    return _refund_question(conn, user_id=user_id, usage_date=day)
 
 
 def record_upload(conn: psycopg.Connection, *, user_id: UUID) -> UsageCounts:

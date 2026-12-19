@@ -128,7 +128,7 @@ class QuestionRunner:
                 self._running.discard(job)
             self.slots.release()
             logger.exception("could not start a question")
-            self._fail_quietly(job)
+            self._fail_quietly(job, refund=True)  # no Claude call was made (TD-066)
             raise ServiceUnavailableError from exc
         return job
 
@@ -141,7 +141,8 @@ class QuestionRunner:
             outcome = replace(outcome, explanation=None)
         except Exception:
             logger.exception("question runner failed")
-            self._fail_quietly(job)
+            # Whether a billed Claude call was made is unknown: it keeps its count (TD-066).
+            self._fail_quietly(job, refund=False)
             outcome = Outcome(error=AppError())
         finally:
             with self._lock:
@@ -149,9 +150,9 @@ class QuestionRunner:
             self.slots.release()
             job.emit(outcome if outcome is not None else Outcome(error=AppError()))
 
-    def _fail_quietly(self, job: Job) -> None:
+    def _fail_quietly(self, job: Job, *, refund: bool) -> None:
         try:
-            self.store.fail(job.question.request, job.question.claim, None)
+            self.store.fail(job.question.request, job.question.claim, None, refund=refund)
         except Exception:
             logger.exception("could not record the failed question")
 

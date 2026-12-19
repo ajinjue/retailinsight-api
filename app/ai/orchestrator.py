@@ -103,7 +103,7 @@ from app.presentation.answer import StructuredAnswer
 from app.presentation.format import present
 from app.presentation.sanitize import sanitize_list, sanitize_text
 from app.presentation.templates import fallback_text, literal_day_text, outside_data_text
-from app.questions.store import DbQuestionStore, QuestionRequest
+from app.questions.store import DbQuestionStore, QuestionRequest, refundable
 from app.schemas.analysis import PresentedResult
 from app.schemas.conversations import (
     TABLE_ROWS,
@@ -642,8 +642,9 @@ class _Question:
 
     def _record_failure(self, error: AppError | None) -> None:
         run = self._run("failed") if self.tally.reached_claude and self.loaded else None
+        refund = refundable(error, billed=_billed(self.tally.calls))
         try:
-            self.deps.store.fail(self.req, self.job.claim, run)
+            self.deps.store.fail(self.req, self.job.claim, run, refund=refund)
         except Exception:
             # The database is unreachable: the question stays pending until its lease ends,
             # then a retry may run it again.
@@ -740,6 +741,19 @@ def _plain_text(answer: _Answer) -> str:
     u = answer.unsupported
     return "\n".join(
         p for p in (u.reason, ", ".join(u.missing_fields), u.suggested_alternative) if p
+    )
+
+
+def _billed(calls: Sequence[LlmUsage]) -> bool:
+    """Whether any Claude call of this question was billed (TD-066). Only calls that returned
+    are in the tally: a busy, overloaded or timed-out call adds nothing."""
+    return any(
+        c.input_tokens
+        or c.output_tokens
+        or c.cache_read_tokens
+        or c.cache_write_tokens
+        or (c.est_cost_usd or 0) > 0
+        for c in calls
     )
 
 

@@ -179,6 +179,14 @@ class FakeDatasetConnection:
         self.state.usage[user_id] = (q + questions, u + uploads)
         return _Result([self.state.usage[user_id]])
 
+    def usage_refund(self, user_id: uuid.UUID, day: Any) -> _Result:
+        self.db.refund_days.append(day)
+        q, u = self.state.usage.get(user_id, (0, 0))
+        if user_id in self.db.deleted_users or q == 0:
+            return _Result(rowcount=0)
+        self.state.usage[user_id] = (q - 1, u)
+        return _Result(rowcount=1)
+
     # ----- datasets -----
 
     def insert_dataset(self, *p: Any) -> _Result:
@@ -632,6 +640,7 @@ class FakeDatasetDb:
 
     handlers: dict[str, Callable[..., _Result]] = {
         usage_repo._INCREMENT_SQL: FakeDatasetConnection.usage_increment,
+        usage_repo._REFUND_QUESTION_SQL: FakeDatasetConnection.usage_refund,
         USAGE_SELECT_SQL: FakeDatasetConnection.usage_select,
         repo._INSERT_DATASET_SQL: FakeDatasetConnection.insert_dataset,
         repo._INSERT_VERSION_SQL: FakeDatasetConnection.insert_version,
@@ -677,6 +686,7 @@ class FakeDatasetDb:
         self.fail_on: dict[str, Callable[[], Exception]] = {}
         self.before: dict[str, Callable[[DbState], None]] = {}
         self.deleted_users: set[uuid.UUID] = set()
+        self.refund_days: list[Any] = []  # the usage_date of every refund statement
         self.checkouts = 0
         # Every checkout is one serialisable transaction (threads take turns), so tests of
         # simultaneous requests see what the advisory lock gives the real database.

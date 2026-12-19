@@ -2407,3 +2407,60 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
     (owner-approved; the gitleaks full-history scan flagged a fake JWT literal on this branch,
     which was amended out of the unmerged branch).
 
+
+## 2026-12-19 - TD-066: a question that fails for a service reason is given back (branch fix/td-066-failed-questions-count-once)
+- Owner decisions:
+  - Refund after a service failure (option A), over "count only when a question finishes"
+    (option B). A keeps the rule the caps rely on: every running question is counted at its
+    claim, under the user and global locks. B would have needed an "in flight" count of
+    pending messages across all users under the global lock (a new cross-user scan and an
+    index migration) to keep the global cap of 150 safe.
+  - Only unbilled service failures are given back: llm_busy, llm_unavailable,
+    service_unavailable or internal_error (including a failure to save the answer), with no
+    billed tokens (input, cache or output tokens, or est_cost_usd, over the Claude calls that
+    returned). A failure after a billed call keeps its count.
+  - No migration. A per-question marker (messages.counted_on) was considered so that a
+    question holds at most one count across retries; the owner chose not to add it. A retry
+    after any failure counts again, as before, so "billed first call, then busy, then the
+    automatic retry" uses 2 questions: recorded as TD-073, with counted_on as its fix.
+- Behaviour:
+  - The claim counts the question on the UTC day of its claim time (the database clock), and
+    checks the caps for that day; a refused cap rolls back the saved question.
+  - The refund runs in the transaction that moves the question from pending to failed, only
+    when that update still matches the claim (the fence), so a question is given back at most
+    once and only by the run that counted it. It decrements the claim's day, never below
+    zero, and does nothing for a user removed meanwhile. It takes no lock: it only lowers the
+    total, so the cap check sees the old (higher) total or the exact one. Running questions
+    are always counted, so the caps (global 150 too) can never be passed by questions
+    running at once.
+  - Kept counts: every saved reply (answer, clarification, refusal, "outside the data",
+    literal-day reply), not_found while running (the user deleted the dataset or
+    conversation), billed failures, a crash in the runner and questions failed at shutdown
+    (billing unknown). A thread that cannot start made no Claude call and is given back.
+  - Double-click: the second request gets 409 and is not counted (unchanged). Busy on the
+    first call plus the website's automatic retry: 1 question.
+- Frontend (owner checked retailinsight-web): use-analyst-controller.tsx refetches /api/me
+  (query key "api-me") in the finally of every send, errors included, and in resumePending.
+  The refund commits before the job emits its error, so the counter under the question box
+  shows the given-back number. No Lovable change is needed.
+- Unchanged: API schema and openapi.json, prompts, PROMPT_VERSION v8, the answer key. No paid
+  calls.
+- Tests: tests/ai/test_question_refunds.py (unbilled refunded, billed kept, busy + automatic
+  retry = 1, the TD-073 edge = 2, save failure and not_found kept, saved replies counted);
+  store, runner and usage unit tests; db-marked tests in tests/test_db_questions.py (refund
+  and retry, busy + retry, billed kept, not_found, at most once, lost claim, shutdown, the
+  claim's day across midnight, never below zero, one place freed under the global cap).
+- Security review (security-reviewer, 2026-12-19): 0 high, 1 medium, 2 low.
+  - M1 fixed: a Claude request that got no HTTP reply (a timeout or a dropped connection) may
+    still be billed, but adds no tokens to the tally. Such failures now carry
+    possibly_billed (app/errors.py, set in app/ai/client.py, also when an earlier attempt of
+    the same call timed out) and keep their count. HTTP error replies (429, 529, 5xx) are
+    still given back: they are what an Anthropic outage returns. A connection that never
+    opened also keeps its count: telling it apart needs the SDK's httpx2 exceptions, which
+    are not a declared dependency.
+  - L2 recorded as TD-074 (the cap day from the database clock, /api/me from the app clock).
+  - L3 fixed: a refund that finds nothing to give back logs a WARNING (no user content).
+  - Missing tests added: a refund never touches another user's counter; a refused cap leaves
+    no question and no count (real database); a refund racing claims at the user cap never
+    passes it; a timeout keeps its count; a timeout then busy keeps its count; 5xx replies
+    are given back.
