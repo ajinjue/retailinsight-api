@@ -2293,3 +2293,17 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
   statement. Its two missing tests were added: a legacy insight without dataset_id survives a
   dataset delete with its link cleared; a version delete clears an insight's link (written in
   the same transaction) and deletes the rating.
+- Applied on dev (009). Owner's db-marked run: 126 passed, 1 skipped (002), 0 failed,
+  including the user-cap test that failed once before.
+- Dev verified through supabase-dev:
+  - ops.applied_migrations lists 001 and 004 to 009.
+  - Constraints and nullable columns are as written, and saved_insights_dataset_id_idx exists.
+  - Triggers fire in this order: trg_dv_no_demo_delete before trg_dv_zz_detach_runs.
+  - Both functions are security invoker with search_path "", have the 009 bodies, and anon
+    and authenticated cannot execute them.
+  - No new security advisor warnings.
+- scripts/check_migrations.py reports only 002 and 003 missing (expected until step 7.2).
+- Database role: the API connects as postgres. The local DATABASE_URL user is postgres, and it
+  can read auth.users and bypasses RLS. postgres is the only login role on the project that
+  can write the API-owned tables. Pooler connections on dev showed only postgres, so Render
+  uses it too; Render's own settings were not read.
