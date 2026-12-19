@@ -331,3 +331,28 @@ def test_a_crash_in_a_draft_check_gives_the_template_without_a_regeneration(
     assert errors[0].exc_info is not None  # the traceback is logged
     assert marker not in caplog.text and QUESTION not in caplog.text
     assert "templated answer used" in caplog.text
+
+
+@pytest.mark.parametrize("check", ["check_grounding", "verdict_problems"])
+def test_a_check_crash_whose_message_quotes_the_draft_never_logs_it(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, check: str
+) -> None:
+    """The production formatter (JsonFormatter) removes exception messages: a check that
+    raises with the draft or the question in its message logs neither (security review)."""
+    from app.observability import JsonFormatter
+
+    marker = "Marker draft text never logged"
+
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        raise ValueError(f"could not read {marker} for {QUESTION}")
+
+    import app.ai.explain as explain
+
+    monkeypatch.setattr(explain, check, broken)
+    api = FakeApi([reply(draft(caveats=[marker]))])
+    with caplog.at_level(logging.INFO):
+        explained = explain_result(api.client(), QUESTION, result())
+    assert explained.failures == ["check_error"]
+    lines = [JsonFormatter().format(r) for r in caplog.records if r.name.startswith("app.")]
+    assert any("draft check failed" in line for line in lines)
+    assert all(marker not in line and QUESTION not in line for line in lines)

@@ -45,7 +45,7 @@ def test_a_planted_secret_is_found(planted: str, name: str) -> None:
 
 def test_the_key_in_use_is_found_whatever_its_shape() -> None:
     assert cassette_secrets("reply with key-abcdef123456", keys=["key-abcdef123456"]) == [
-        "the API key in use"
+        "a configured secret"
     ]
     assert cassette_secrets("a short", keys=["short"]) == []  # too short to look for
 
@@ -71,7 +71,7 @@ def test_a_cassette_holding_a_secret_is_not_written(
     write({"id": "S01", "status": "passed"}, SimpleNamespace(calls=[call]))
     assert not (tmp_path / "cassettes").exists()
     out = capsys.readouterr().out
-    assert "Not recorded S01" in out and "the API key in use" in out
+    assert "Not recorded S01" in out and "a configured secret" in out
     assert "live-key-123456789" not in out
 
 
@@ -81,3 +81,29 @@ def test_a_clean_cassette_is_written(tmp_path: Path, monkeypatch: pytest.MonkeyP
     call = SimpleNamespace(message={"type": "message", "text": "Total sales were $10.00."})
     write({"id": "S01", "status": "passed"}, SimpleNamespace(calls=[call]))
     assert (tmp_path / "cassettes" / "v8" / "m-medium" / "S01.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("planted", "name"),
+    [
+        # Built at run time: a token-shaped literal in the source trips the CI secret scan.
+        (".".join(["eyJ" + "a" * 12, "b" * 12, "c" * 12]), "JWT"),
+        ("sb_" + "secret_" + "x" * 12, "Supabase secret key"),
+    ],
+)
+def test_supabase_tokens_and_keys_are_found(planted: str, name: str) -> None:
+    assert name in cassette_secrets(json.dumps({"replies": [{"text": planted}]}))
+
+
+def test_a_json_escaped_configured_secret_is_found() -> None:
+    secret = r'pa"ss\word-123456'  # a quote and a backslash: escaped in the JSON text
+    assert cassette_secrets(json.dumps({"text": secret}), keys=[secret]) == ["a configured secret"]
+
+
+def test_every_configured_secret_is_passed_to_the_recorder() -> None:
+    from tests.conftest import make_settings
+
+    settings = make_settings()
+    secrets = run_eval.configured_secrets(settings)
+    assert settings.anthropic_api_key.get_secret_value() in secrets
+    assert len(secrets) >= 2  # the Supabase secret key too

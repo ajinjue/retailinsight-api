@@ -26,8 +26,9 @@ the environment or .env, and only with --live.
 - --record saves each live item's replies to tests/cassettes/<prompt version>/<model>-<effort>/
   for the CI smoke test (reply bodies only, no headers or keys). A cassette whose text holds
   anything shaped like a secret (an Anthropic key, an x-api-key or authorization header, a
-  bearer token, or the key in use) is not written, and the run says which pattern matched;
-  tests/eval/test_cassettes_safe.py scans every committed cassette the same way.
+  bearer token, a JWT, a Supabase secret key, or any configured secret) is not written, and
+  the run says which pattern matched; tests/eval/test_cassettes_safe.py scans every
+  committed cassette the same way.
 """
 
 from __future__ import annotations
@@ -384,16 +385,27 @@ SECRET_PATTERNS = {
     # Quotes may be JSON-escaped when a header sits inside a string ('\"Authorization\": ').
     "authorization header": re.compile(r"[\\\"']*authorization[\\\"']*\s*[:=]", re.IGNORECASE),
     "bearer token": re.compile(r"\bbearer\s+[A-Za-z0-9._~+/=-]{16,}", re.IGNORECASE),
+    # A JWT (a Supabase access token or legacy service_role key) with no "Bearer" before it.
+    "JWT": re.compile(r"eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}"),
+    "Supabase secret key": re.compile(r"sb_secret_[\w-]{8,}"),
 }
 MIN_KEY_CHARS = 8  # a shorter "key" would match ordinary text
 
 
 def cassette_secrets(text: str, keys: Sequence[str] = ()) -> list[str]:
-    """The names of the secret patterns found in a cassette's text (never the text)."""
+    """The names of the secret patterns found in a cassette's text (never the text). keys:
+    every secret value configured for the run, also found JSON-escaped."""
     found = [name for name, pattern in SECRET_PATTERNS.items() if pattern.search(text)]
-    if any(len(key) >= MIN_KEY_CHARS and key in text for key in keys):
-        found.append("the API key in use")
+    long_keys = [key for key in keys if len(key) >= MIN_KEY_CHARS]
+    if any(key in text or json.dumps(key)[1:-1] in text for key in long_keys):
+        found.append("a configured secret")
     return found
+
+
+def configured_secrets(settings: Any) -> list[str]:
+    """Every SecretStr value of the settings (the API key, the Supabase keys and the rest)."""
+    values = (getattr(settings, name) for name in type(settings).model_fields)
+    return [v.get_secret_value() for v in values if isinstance(v, SecretStr)]
 
 
 def cassette_writer(
@@ -469,7 +481,7 @@ def live_run(args: argparse.Namespace, items: Sequence[Item]) -> int:
     state = RunState(meta, earlier_cost=earlier)
     on_item = (
         cassette_writer(
-            args.model, args.effort, settings.prompt_version, keys=[key.get_secret_value()]
+            args.model, args.effort, settings.prompt_version, keys=configured_secrets(settings)
         )
         if args.record
         else None

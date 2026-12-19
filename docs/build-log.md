@@ -2357,4 +2357,30 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
   scans every committed cassette. The owner records the smoke items on this branch.
 - Tests that force the error replace one of our own functions (the check) with monkeypatch,
   as the owner asked for L1; the Claude API stays the fake at the network edge.
+- Code review (/code-review, 6 findings) and security review (security-reviewer: 0 high,
+  1 medium, 3 low); fixed on this branch:
+  - Partly covered periods (code review nit, security M1): the coverage now allows only the
+    months and years it holds whole, plus its first and last days; a quarter with a year
+    passes only when all three months are allowed (inside the coverage or named). The anchor's
+    year and the calendar days' years are named, so "Year to date (2026)" passes and "Full
+    year 2025" fails on the demo data. Each partial period is now tested alone.
+  - fr-CA digit groups (security L1): N is never masked when it is a group of a longer
+    number ("top 10\u202f500", "12\u202f500 derniers jours", "top 1,500").
+  - Magnitudes (security L2): "k", "M", "Md", "G", "B", "bn" and currency marks after
+    "top/bottom N" or a scale keep the number checked ("top 10 M$", "Rating 1-5 $").
+  - Cassettes (security L3): JWTs and Supabase secret keys are patterns too, and every
+    SecretStr of the settings is passed as a key (also found JSON-escaped).
+  - An empty question again shows the rephrase text with the options that pass (code review
+    nit), as before this branch.
+  - The allowed set is built once per clarification, and days inside the coverage are listed
+    one by one only up to the last_n_days limit (3,660 days); longer data allows its first
+    and last days and whole months (code review nit).
+  - Tests added: a check that raises with the draft or question in its message logs neither
+    through JsonFormatter (security missing test 5).
+- Not fixed, recorded: TD-070 (control facts narrower than the routing context: samples,
+  turns, last_result; widening the approved rule needs evidence and the owner), TD-071
+  (templated_answer raising still gives a 500; outside the owner's L1 scope). grounding_passed
+  stays None after check_error: a crash is not a grounding failure (code review nit, left as
+  is).
+- Replay after the fixes: unchanged, only U05 changes (tests/ai/data/control_replay.json).
 

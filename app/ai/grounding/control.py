@@ -6,21 +6,24 @@ carries no result, so it may only use numbers the routing call was given:
 
 - the numbers, dates and digit-bearing words of the user's question,
 - the dataset's column names (raw and readable, so "region_2024" is a name, not a number),
-- the dates the dataset context named: its coverage (first and last date), the anchor date,
-  the comparison periods and the calendar or chosen days, and the months and years between
-  each start and end (so "Jun 2025 to Nov 2026", "November 2026", "Oct 1 to Nov 30, 2026"
-  and "Year to date (2026)" pass when the data covers them),
+- the dates the dataset context named: the anchor date (and its month and year), the
+  comparison periods and the calendar or chosen days (their dates and the months they touch;
+  the calendar days' years too), and the data's first and last dates,
 - the number of options offered, as a plain number or number word,
 - any day, month, quarter or year fully inside the data's coverage (owner, 2026-12-19); a
-  period partly or wholly outside it still fails unless the context named it.
+  month, quarter or year only partly inside it fails unless the context named it, and a
+  quarter needs all three of its months (so on data from Jun 1, 2025 to Nov 30, 2026 "Jun
+  2025 to Nov 2026", "Oct 1 to Nov 30, 2026" and "Year to date (2026)" pass, "Q4 2026" and
+  "Full year 2025" fail).
 
 Three wordings pass in their own words only (owner decisions, 2026-12-19), before the checks:
 - "last/past/previous N days|weeks|months" (or "last N or M days"), "the N days|weeks|months
   before|earlier|prior", "(les) N (ou M) derniers|dernières|précédents jours|semaines|mois",
   "les N jours précédents", and "top/bottom N", with each N (digits or a number word) within
   the parameter models' limits (last_n_days in days, weeks or months; top_bottom_n's n); a
-  currency mark, % or amount word right after "top/bottom N" keeps N checked. A bare limit
-  ("50", "3,660") in other words gets nothing;
+  currency mark, %, magnitude ("k", "M$") or amount word right after "top/bottom N" keeps N
+  checked, and so does a digit group around it ("top 10\u202f500"). A bare limit ("50",
+  "3,660") in other words gets nothing;
 - "two"/"2"/"deux" right before periods, columns, measures or values (and the French nouns);
 - in missing fields only (scales=True): a scale "N-M" / "N to M" / "N à M" (1 <= N < M <= 10)
   right next to scale, score, rating, note, échelle, stars or étoiles.
@@ -33,6 +36,7 @@ the text, so only their kinds may be logged.
 
 from __future__ import annotations
 
+import calendar
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -43,8 +47,8 @@ from pydantic import BaseModel
 
 from app.ai.context import RoutingInput
 from app.ai.grounding import _check_texts
-from app.ai.grounding.allowed import _add_range, _Allowed, _column, _iso
-from app.ai.grounding.dates import _date_patterns, _month_names
+from app.ai.grounding.allowed import _add_range, _Allowed, _column, _iso, _months_between
+from app.ai.grounding.dates import _QUARTER, _date_patterns, _month_names
 from app.ai.grounding.numbers import (
     _AMOUNT_AFTER,
     _core_pattern,
@@ -76,6 +80,26 @@ _UNIT_MAX = {"day": MAX_DAYS, "week": MAX_DAYS // 7, "month": MAX_DAYS // 30}
 _PERIOD = re.compile(r"(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})")
 _WORD_WITH_DIGIT = re.compile(r"[^\s()\[\]{}«»\"“”,;:!?]+")
 _MAX_QUESTION_RANK = 1000
+# A digit group around N makes it part of a longer number ("10 500", "10\u202f500", "1,500").
+_GROUP_AFTER = re.compile(r"[ \u00a0\u202f\u2009]?\d|[.,]\d")
+_GROUP_BEFORE = re.compile(r"\d[.,]?[ \u00a0\u202f\u2009]?$")
+# A magnitude after a number ("10k", "10 M$", "10 Md$"): an amount, never a count.
+_MAGNITUDE = re.compile(r"[ \u00a0\u202f]?(?:k|K|M|Md|Mds|G|B|bn|mn)(?![^\W\d_])")
+# Days inside the coverage are allowed one by one up to this span (the longest last_n_days
+# period); longer data allows its first and last days and whole months only.
+_COVERAGE_DAYS = MAX_DAYS
+
+
+@dataclass
+class _ControlAllowed(_Allowed):
+    """_Allowed whose years are only those fully inside the coverage or named (the anchor's,
+    the calendar days', the question's), never any year a month touches."""
+
+    named_years: set[int] = field(default_factory=set)
+
+    @property
+    def years(self) -> set[int]:
+        return self.named_years
 
 
 @dataclass(frozen=True)
@@ -141,11 +165,13 @@ def check_clarification(
 ) -> CheckedClarification:
     """Each option checked on its own (one that fails is dropped), then the question, which
     may name how many options are left. The template replaces the whole clarification when
-    the question fails or options were offered and fewer than MIN_OPTIONS_KEPT remain."""
-    offered = with_options(facts, len(options))
-    reports = [check_control_text([o], offered) for o in options]
+    the question fails or options were offered and fewer than MIN_OPTIONS_KEPT remain. An
+    empty question passes here: the caller shows its own rephrase text with the options."""
+    base = control_allowed(with_options(facts, 0))  # built once per clarification
+    offered = _with_count(base, len(options))
+    reports = [_check([o], facts, offered) for o in options]
     kept = [o for o, r in zip(options, reports, strict=True) if r.ok]
-    asked = check_control_text([question], with_options(facts, len(kept)))
+    asked = _check([question], facts, _with_count(base, len(kept)))
     problems = (*asked.problems, *(p for r in reports for p in r.problems))
     templated = not asked.ok or (bool(options) and len(kept) < MIN_OPTIONS_KEPT)
     return CheckedClarification(len(options), kept, templated, problems)
@@ -155,9 +181,10 @@ def refusal_problems(
     reason: str, missing: Sequence[str], suggestion: str, facts: ControlFacts
 ) -> tuple[Problem, ...]:
     """A refusal's problems; missing fields may name a rating scale ("1-5 score")."""
+    allowed = control_allowed(facts)
     return (
-        *check_control_text([reason, suggestion], facts).problems,
-        *check_control_text(missing, facts, scales=True).problems,
+        *_check([reason, suggestion], facts, allowed).problems,
+        *_check(missing, facts, allowed, scales=True).problems,
     )
 
 
@@ -166,8 +193,43 @@ def check_control_text(
 ) -> GroundingReport:
     """Every number in the texts accounted for by the facts (see the module docstring).
     scales: the texts are missing fields, where a rating scale ("1-5 score") may be named."""
-    masked = [_mask_wordings(_normal(t.replace("−", "-")), facts, scales=scales) for t in texts]
-    return _check_texts(masked, control_allowed(facts), facts.locale, facts.currency)
+    return _check(texts, facts, control_allowed(facts), scales=scales)
+
+
+def _check(
+    texts: Iterable[str], facts: ControlFacts, allowed: _ControlAllowed, *, scales: bool = False
+) -> GroundingReport:
+    problems: list[Problem] = []
+    masked = []
+    for original in texts:
+        text = _mask_wordings(_normal(original.replace("−", "-")), facts, scales=scales)
+        masked.append(_whole_quarters(text, allowed, problems))
+    report = _check_texts(masked, allowed, facts.locale, facts.currency)
+    return GroundingReport((*problems, *report.problems))
+
+
+def _with_count(allowed: _ControlAllowed, count: int) -> _ControlAllowed:
+    """allowed plus the number of options offered (a copy; the base is shared)."""
+    if not count:
+        return allowed
+    return replace(
+        allowed,
+        structural=allowed.structural | {count},
+        numbers=allowed.numbers | {_Number(Decimal(count), "plain", False)},
+    )
+
+
+def _whole_quarters(text: str, allowed: _ControlAllowed, problems: list[Problem]) -> str:
+    """A quarter with its year passes only when all three of its months are allowed (inside
+    the coverage, or named); the answer check would pass it on any one month."""
+    for found in list(_QUARTER.finditer(text)):
+        if not found[3]:
+            continue  # no year: the shared check decides
+        year, first = int(found[3]), 3 * (int(found[2]) - 1) + 1
+        if not all((year, month) in allowed.months for month in range(first, first + 3)):
+            problems.append(Problem("quarter", found.group()))
+            text = _mask(text, found.start(), found.end())
+    return text
 
 
 # ----- the wordings that pass in their own words -----
@@ -241,14 +303,26 @@ def _count(text: str) -> int | None:
 
 
 def _mask_n(text: str, found: re.Match[str], limit: int) -> str:
-    """Each N of the wording (n, and m in a list) masked when it is within the limit."""
+    """Each N of the wording (n, and m in a list) masked when it is within the limit and is
+    a whole number: never a group of a longer one ("10\u202f500" in fr-CA, "10 500", "1,500")."""
     for name in ("n", "m"):
         if name not in found.re.groupindex or found[name] is None:
             continue
+        start, end = found.start(name), found.end(name)
+        if _GROUP_AFTER.match(text, end) or _GROUP_BEFORE.search(text[:start]):
+            continue
         n = _count(found[name])
         if n is not None and 1 <= n <= limit:
-            text = _mask(text, found.start(name), found.end(name))
+            text = _mask(text, start, end)
     return text
+
+
+def _amount_follows(text: str, end: int, locale: str) -> bool:
+    """A currency mark, %, magnitude ("k", "M$") or amount word right after a number."""
+    after = text[end:]
+    return bool(
+        _AMOUNT_AFTER.match(after) or _mark_after(locale).match(after) or _MAGNITUDE.match(after)
+    )
 
 
 def _unit(word: str) -> str:
@@ -261,33 +335,34 @@ def _mask_wordings(text: str, facts: ControlFacts, *, scales: bool) -> str:
         for found in list(pattern.finditer(text)):
             text = _mask_n(text, found, _UNIT_MAX[_unit(found["unit"])])
     for found in list(_TOP.finditer(text)):
-        after = text[found.end() :]
-        if _AMOUNT_AFTER.match(after) or _mark_after(facts.locale).match(after):
-            continue  # "top 10%", "top 10 $": an amount, checked as one
+        if _amount_follows(text, found.end(), facts.locale):
+            continue  # "top 10%", "top 10 $", "top 10 M$": an amount, checked as one
         text = _mask_n(text, found, MAX_TOP)
     for found in list(_PAIR.finditer(text)):
         text = _mask(text, found.start("n"), found.end("n"))
     if scales:
         for found in list(_SCALE.finditer(text)):
             a, b = (found["a"], found["b"]) if found["a"] else (found["c"], found["d"])
-            if int(a) < int(b):
-                start = found.start("a") if found["a"] else found.start("c")
-                end = found.end("b") if found["b"] else found.end("d")
+            start = found.start("a") if found["a"] else found.start("c")
+            end = found.end("b") if found["b"] else found.end("d")
+            if int(a) < int(b) and not _amount_follows(text, end, facts.locale):
                 text = _mask(text, start, end)
     return text
 
 
-def control_allowed(facts: ControlFacts) -> _Allowed:
-    allowed = _Allowed()
+def control_allowed(facts: ControlFacts) -> _ControlAllowed:
+    allowed = _ControlAllowed()
     for name in facts.columns:
         _column(allowed, name, facts.locale)
     if facts.coverage is not None:
-        _add_range(allowed, *facts.coverage)
         _allow_coverage(allowed, *facts.coverage)
     if facts.anchor_date is not None:
         _add_range(allowed, facts.anchor_date, facts.anchor_date)
-    for text in [*facts.periods.values(), *facts.days.values()]:
+        allowed.named_years.add(facts.anchor_date.year)
+    for text in facts.periods.values():
         _allow_period_text(allowed, str(text))
+    for text in facts.days.values():
+        allowed.named_years.update(_allow_period_text(allowed, str(text)))
     _allow_question(allowed, facts)
     if facts.options:
         allowed.structural.add(facts.options)
@@ -295,24 +370,44 @@ def control_allowed(facts: ControlFacts) -> _Allowed:
     return allowed
 
 
-def _allow_coverage(allowed: _Allowed, first: date, last: date) -> None:
-    """Every day inside the data's coverage (owner decision 3): a day, or a day range such as
-    a quarter ("Jul 1–Sep 30, 2026"), the data holds. Months and years come from _add_range."""
-    day = first
-    while day <= last:
-        allowed.dates.add(day)
-        day += timedelta(days=1)
+def _allow_coverage(allowed: _ControlAllowed, first: date, last: date) -> None:
+    """What the data's coverage allows (owner decision 3): its first and last days, every day
+    inside it (up to _COVERAGE_DAYS), and the months and years it holds whole. A month or year
+    only partly inside it is not allowed by the coverage (named dates may still allow it)."""
+    if first > last:
+        return
+    allowed.dates.update({first, last})
+    if (last - first).days <= _COVERAGE_DAYS:
+        day = first
+        while day <= last:
+            allowed.dates.add(day)
+            day += timedelta(days=1)
+    for year, month in _months_between(first, last):
+        month_start = date(year, month, 1)
+        month_end = date(year, month, calendar.monthrange(year, month)[1])
+        if first <= month_start and month_end <= last:
+            allowed.months.add((year, month))
+    allowed.named_years.update(
+        y
+        for y in range(first.year, last.year + 1)
+        if first <= date(y, 1, 1) and date(y, 12, 31) <= last
+    )
 
 
-def _allow_period_text(allowed: _Allowed, text: str) -> None:
+def _allow_period_text(allowed: _Allowed, text: str) -> set[int]:
+    """The dates and months a named period or day covers; returns the years it names."""
     found = _PERIOD.search(text)
     if found and _iso(found[1]) and _iso(found[2]):
-        _add_range(allowed, date.fromisoformat(found[1]), date.fromisoformat(found[2]))
-        return
+        start, end = date.fromisoformat(found[1]), date.fromisoformat(found[2])
+        _add_range(allowed, start, end)
+        return {start.year, end.year}
+    years: set[int] = set()
     for found_day in _ISO_DATE.finditer(text):
         if _iso(found_day.group()):
             day = date.fromisoformat(found_day.group())
             _add_range(allowed, day, day)
+            years.add(day.year)
+    return years
 
 
 def _allow_question(allowed: _Allowed, facts: ControlFacts) -> None:

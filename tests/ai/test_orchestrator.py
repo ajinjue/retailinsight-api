@@ -951,3 +951,36 @@ def test_a_crash_in_the_control_check_gives_the_template_not_an_error(
     errors = [r for r in caplog.records if r.getMessage() == "control text check failed"]
     assert len(errors) == 1 and errors[0].levelno == logging.ERROR
     assert marker not in caplog.text
+
+
+def test_a_control_check_crash_quoting_the_text_never_logs_it(
+    world_factory: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from app.observability import JsonFormatter
+
+    marker = "Marker clarification text"
+
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        raise ValueError(f"bad option {marker}")
+
+    import app.ai.orchestrator as orchestrator
+
+    monkeypatch.setattr(orchestrator, "check_clarification", broken)
+    w = world_factory([routed("ask_clarification", {"question": marker})])
+    with caplog.at_level(logging.INFO):
+        outcome, _ = w.ask("Show me sales")
+    assert outcome.response is not None
+    lines = [JsonFormatter().format(r) for r in caplog.records if r.name.startswith("app.")]
+    assert any("control text check failed" in line for line in lines)
+    assert all(marker not in line for line in lines)
+
+
+def test_an_empty_question_keeps_the_options_that_pass(world_factory: Any) -> None:
+    options = ["Revenue", "Units"]
+    w = world_factory([routed("ask_clarification", {"question": "<b></b>", "options": options})])
+    outcome, _ = w.ask("Show me sales")
+    assert outcome.response is not None
+    assert outcome.response["clarification"] == {
+        "question": fallback_text("rephrase", "en-CA"),
+        "options": options,
+    }

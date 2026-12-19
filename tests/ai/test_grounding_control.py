@@ -296,7 +296,11 @@ def test_too_few_options_left_templates_the_clarification() -> None:
         "Deux magasins?",
         "$2 values?",
         "December 2026 so far?",  # partly or wholly outside the data
-        "Q4 2026 or Q1 2027?",
+        "Q4 2026?",  # 2 of its 3 months in the data (each period checked alone)
+        "Q2 2025?",  # 1 of 3
+        "Q1 2027?",  # none
+        "Full year 2025?",  # 7 of 12 months
+        "Sales in 2025 or 2027?",
         "Les 30 derniers dollars?",
     ],
 )
@@ -317,3 +321,80 @@ def test_near_misses_of_the_approved_wordings_fail(text: str) -> None:
 )
 def test_near_miss_scales_fail_even_in_missing_fields(field: str) -> None:
     assert not ok(field, scales=True)
+
+
+# ----- review findings (code review and security review, 2026-12-19) -----
+
+
+def mid_month_facts(question: str = "Show me sales") -> ControlFacts:
+    """Data from Jun 15, 2025 to Nov 10, 2026, with no named periods."""
+    return ControlFacts(
+        question, ["sales_amount"], "en-CA", "CAD", None, (date(2025, 6, 15), date(2026, 11, 10))
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "passes"),
+    [
+        ("June 2025?", False),  # the data starts on the 15th
+        ("November 2026?", False),  # it ends on the 10th
+        ("July 2025?", True),
+        ("Jun 15, 2025 to Nov 10, 2026", True),
+        ("Q3 2025?", True),
+        ("Q2 2025?", False),
+        ("2026?", False),
+        ("Sep 1, 2025?", True),
+    ],
+)
+def test_only_whole_months_quarters_and_years_inside_the_coverage_pass(
+    text: str, passes: bool
+) -> None:
+    assert ok(text, mid_month_facts()) is passes
+
+
+def test_the_year_of_the_anchor_is_named_so_year_to_date_passes() -> None:
+    assert ok("Year to date (2026)")  # the demo anchor is Nov 30, 2026
+    assert not ok("Year to date (2025)")  # 2025 is only partly in the data
+
+
+@pytest.mark.parametrize(
+    ("question", "text"),
+    [
+        ("Produits au-dessus de 500 $ ?", "Le top 10\u202f500 produits?"),
+        ("Produits au-dessus de 500 $ ?", "Le top 10\u00a0500 produits?"),
+        ("Ventes de 12 et 500 ?", "Les 12\u202f500 derniers jours?"),
+        ("Over 500?", "Top 1,500 stores?"),
+    ],
+)
+def test_n_that_is_a_digit_group_of_a_longer_number_is_never_masked(
+    question: str, text: str
+) -> None:
+    locale = "fr-CA" if "Produits" in question or "Ventes" in question else "en-CA"
+    assert not ok(text, facts(question, locale=locale))
+
+
+@pytest.mark.parametrize(
+    ("text", "locale"),
+    [
+        ("Top 10 M$ in sales?", "en-CA"),
+        ("Top 10k sales?", "en-CA"),
+        ("Top 10 k$ of sales?", "en-CA"),
+        ("Le top 10 M$ de ventes?", "fr-CA"),
+        ("Le top 10 Md$ de ventes?", "fr-CA"),
+    ],
+)
+def test_a_magnitude_after_top_n_keeps_n_checked(text: str, locale: str) -> None:
+    assert not ok(text, facts(locale=locale))
+
+
+@pytest.mark.parametrize("field", ["Rating 1-5 $", "Rating 1-5 k", "Score 1 to 5 M$", "1-5% stars"])
+def test_a_scale_followed_by_an_amount_mark_fails(field: str) -> None:
+    assert not ok(field, scales=True)
+
+
+def test_an_empty_question_keeps_the_options_that_pass() -> None:
+    checked = check_clarification("", ["Last month (November 2026)", "Sales of $9,999"], facts())
+    assert checked.kept == ["Last month (November 2026)"]
+    assert checked.templated  # fewer than 2 options left
+    checked = check_clarification("", ["Revenue", "Units"], facts())
+    assert checked.problems == () and checked.kept == ["Revenue", "Units"]

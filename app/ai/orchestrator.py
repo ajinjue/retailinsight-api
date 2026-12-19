@@ -468,10 +468,9 @@ class _Question:
 
         An option that fails is dropped; the question and the remaining options are kept
         while the question passes and at least 2 options remain (or none were offered).
-        Otherwise the app's own rephrase text answers, with no options."""
+        Otherwise the app's own rephrase text answers, with no options. A question that
+        sanitises to nothing is the rephrase text, with the options that pass (as before)."""
         locale = self._loaded.business.locale
-        if not question:
-            return _clarify("", locale)
         try:
             checked = check_clarification(question, options, self._control_facts())
         except Exception:
