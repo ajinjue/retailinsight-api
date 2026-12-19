@@ -423,9 +423,58 @@ def _one(conn: psycopg.Connection, sql: str, *args: object) -> tuple[object, ...
     return tuple(row)
 
 
+# A dataset delete cascades to dataset_versions and to conversations in one statement, in the
+# name order of the foreign keys' delete action triggers on datasets (RI_ConstraintTrigger_a_<oid>).
+# Re-adding a foreign key (rolled back with the test) gives its trigger a newer oid, so it runs
+# last. Migration 008: the detach triggers must work whichever cascade runs first.
+_CASCADE_FKS = {
+    "versions": ("dataset_versions", "dataset_versions_dataset_id_fkey"),
+    "conversations": ("conversations", "conversations_dataset_id_fkey"),
+}
+
+
+def _cascade_order(conn: psycopg.Connection) -> list[str]:
+    rows = conn.execute(
+        "select c.conname from pg_trigger t join pg_constraint c on c.oid = t.tgconstraint"
+        " where t.tgrelid = 'public.datasets'::regclass and t.tgtype & 8 = 8"
+        " and c.conname = any(%s) order by t.tgname",
+        ([name for _, name in _CASCADE_FKS.values()],),
+    ).fetchall()
+    by_name = {name: key for key, (_, name) in _CASCADE_FKS.items()}
+    return [by_name[r[0]] for r in rows]
+
+
+def _run_last(conn: psycopg.Connection, key: str) -> None:
+    table, name = _CASCADE_FKS[key]
+    row = conn.execute(
+        "select pg_get_constraintdef(oid) from pg_constraint where conname = %s"
+        " and conrelid = %s::regclass",
+        (name, f"public.{table}"),
+    ).fetchone()
+    assert row is not None
+    target = sql.Identifier("public", table)
+    # Short lock wait on the shared dev database; "not valid" skips the table scan (rolled back).
+    conn.execute("set local lock_timeout = '5s'")
+    conn.execute(sql.SQL("alter table {} drop constraint {}").format(target, sql.Identifier(name)))
+    conn.execute(
+        sql.SQL("alter table {} add constraint {} {}").format(
+            target, sql.Identifier(name), sql.SQL(row[0] + " not valid")
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "first",
+    [None, "versions", "conversations"],
+    ids=["as_installed", "versions_first", "conversations_first"],
+)
 def test_a_dataset_delete_removes_its_insights_and_keeps_cleared_runs(
-    conn: psycopg.Connection,
+    conn: psycopg.Connection, first: str | None
 ) -> None:
+    if first is not None:
+        _run_last(conn, "conversations" if first == "versions" else "versions")
+        if _cascade_order(conn)[0] != first:
+            pytest.skip("trigger oids crossed a digit boundary; name order not controllable")
     owner = new_user(conn)
     gone, kept = register(conn, owner), register(conn, owner)
     g, k = _history(conn, owner, gone), _history(conn, owner, kept)

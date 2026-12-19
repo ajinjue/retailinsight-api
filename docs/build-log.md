@@ -2242,5 +2242,29 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
     the Phase 6 writers, recorded in TD-047.
 - No API schema change: openapi.json unchanged. Only the database-schema fingerprint
   changed.
-- PRD 9.1 edits for the Word PRD are listed for the owner. Contract migration 008 (NOT NULL
+- PRD 9.1 edits for the Word PRD are listed for the owner. The contract migration (NOT NULL
   on answer_json and dataset_id) follows the Phase 6 insights API.
+- Applied on dev through Lovable. Owner's db-marked run: 122 passed, 1 skipped, 2 failed.
+  Every dataset delete with a conversation run failed with a foreign key violation on
+  analysis_runs_dataset_version_id_fkey, raised in detach_conversation_runs():
+  - A dataset delete cascades to dataset_versions and to conversations in one statement. On dev
+    the versions cascade runs first (its action trigger has the lower oid).
+  - The foreign keys' SET NULL actions are queued until the end of the statement. The version
+    trigger cleared the run's text but left the link to the deleted version.
+  - The conversation trigger then updated the same run. The row was already modified in this
+    transaction, so PostgreSQL re-checked the foreign key, and the check failed.
+- Migration 008_detach_runs_clear_links (do not edit 007): each function also clears its own
+  link (dataset_version_id or conversation_id) in the UPDATE that clears the text. Whichever
+  cascade runs first, the second UPDATE sees a null link for the deleted parent.
+- db test: the dataset-delete test (conversation run, /api/analyze run, insight, rating) runs
+  three ways: as installed, versions first and conversations first. To force an order, the test
+  drops and re-adds one foreign key inside its rolled-back transaction, which gives its trigger
+  a newer oid. It checks the resulting order and skips if the oids cannot give it.
+- Lesson: a trigger that updates rows a sibling cascade also touches must clear the link to its
+  own parent itself; the queued SET NULL comes too late.
+- Security review of 008: 0 high, 0 medium, 3 low.
+  - L3 fixed: the re-added foreign key is "not valid" and the test sets a 5 s lock_timeout.
+  - L1, the insight cascade's position, needs no change. The check queued by a detach
+    trigger's insight update fires after the saved_insights cascade, which was queued earlier
+    by the dataset delete itself. PostgreSQL skips a foreign key check on a row deleted since.
+  - L2: a forced order that the oids cannot give shows as a skip in the owner's results.
