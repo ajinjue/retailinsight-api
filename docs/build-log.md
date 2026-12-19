@@ -2202,3 +2202,45 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
     chart; "Category" instead of the column name on grouped charts; the "How this was
     calculated" panel says "Total Or Average" and "sum of Sales amount".
 - Phase 5 complete. Current phase: 6.
+
+## 2026-12-19 - TD-047: insights and cost records survive deletes (branch fix/td-047-insights-survive)
+- Owner decisions:
+  - Conversation delete: saved insights survive with their own copy of the answer and an
+    empty run link. Ratings are deleted. Runs stay as cost records: model, tokens, cost,
+    latency, status and dates are kept; parameters, result and chart are cleared.
+  - Dataset delete: its insights go, and its runs stay cleared in the same way.
+  - User delete: everything goes, as before.
+- Migration 007_insights_survive_deletes (expand step; nothing renamed or dropped):
+  - saved_insights.answer_json (an object or null) and dataset_id (FK to datasets, on delete
+    cascade). The run link is nullable, with on delete set null (analysis_run_id).
+  - analysis_runs.conversation_id and dataset_version_id become set null on delete;
+    dataset_version_id is nullable.
+  - Before-delete triggers trg_conv_zz_detach_runs and trg_dv_zz_detach_runs: clear the
+    insight links, delete the ratings and clear the text of the runs.
+  - Backfill of existing insights (0 on dev).
+- Trigger design:
+  - One function per table (the migration 005 lesson).
+  - "zz" names so trg_dv_no_demo_delete fires first. A test checks the name order. A refused
+    demo delete also rolls everything back.
+  - Runs whose auth.users row is gone are skipped, so a user-delete cascade does not clear
+    rows it deletes later. A test with a rolled-back trap trigger proves it.
+- Lock order is unchanged (TD-050 stays open, with no db test). The triggers lock existing
+  runs after the conversation or version row; a question's save inserts a new run and never
+  locks old ones.
+- Tests:
+  - The fake and the fast DELETE test now keep cleared runs.
+  - db-marked tests added for: the conversation delete (insight, rating, run telemetry, other
+    conversation and other user untouched); the dataset delete; a refused demo version delete
+    and the trigger order; a version delete scoped to its own runs; a user delete with full
+    history; the guest purge (skipped until 002 is applied); hardened functions; detached rows
+    readable only by their owner.
+- Security review: 0 high, 1 medium, 4 low.
+  - M: the conversation trigger did not clear the insight's run link, and two of my tests
+    contradicted each other. Fixed in both functions.
+  - L2 (comment accuracy) and L4 (tests that could pass trivially) fixed.
+  - L1 (derive dataset_id on the server) and L3 (refuse detached runs) are requirements for
+    the Phase 6 writers, recorded in TD-047.
+- No API schema change: openapi.json unchanged. Only the database-schema fingerprint
+  changed.
+- PRD 9.1 edits for the Word PRD are listed for the owner. Contract migration 008 (NOT NULL
+  on answer_json and dataset_id) follows the Phase 6 insights API.

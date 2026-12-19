@@ -464,9 +464,17 @@ class FakeDatasetConnection:
         c = self.state.conversations.get(cid)
         if c is None or c["user_id"] != uid:
             return _Result()
-        del self.state.conversations[cid]  # messages and runs cascade
+        del self.state.conversations[cid]  # messages cascade
         self.state.messages = [m for m in self.state.messages if m["conversation_id"] != cid]
-        self.state.runs = [r for r in self.state.runs if r["conversation_id"] != cid]
+        # Migration 007 (TD-047): runs stay as cost records, without the link or the text.
+        for r in self.state.runs:
+            if r["conversation_id"] == cid and r["user_id"] == uid:
+                r.update(
+                    conversation_id=None,
+                    parameters_json={},
+                    result_json=None,
+                    chart_spec_json=None,
+                )
         return _Result([(cid,)])
 
     def touch_conversation(self, cid: uuid.UUID, uid: uuid.UUID) -> _Result:

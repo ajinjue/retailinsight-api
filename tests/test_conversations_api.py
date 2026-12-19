@@ -626,7 +626,7 @@ def test_rename_and_delete_need_a_token(qa: Qa) -> None:
     assert_error_shape(qa.client.delete(f"/api/conversations/{cid}"), 401, "unauthorized")
 
 
-def test_a_delete_removes_messages_and_runs_but_never_lowers_the_count(
+def test_a_delete_removes_messages_keeps_cleared_runs_and_never_lowers_the_count(
     build_qa: QaFactory,
 ) -> None:
     qa = build_qa()
@@ -635,10 +635,16 @@ def test_a_delete_removes_messages_and_runs_but_never_lowers_the_count(
     assert qa.ask(cid).status_code == 200
     assert qa.db.state.messages and _runs_of(qa, cid)
     counted = qa.db.state.usage[qa.api.owner][0]
+    asked = {r["id"] for r in _runs_of(qa, cid)}
     response = _delete(qa, cid)
     assert response.status_code == 204 and response.content == b""
     assert cid not in qa.db.state.conversations and keep in qa.db.state.conversations
     assert qa.db.state.messages == [] and _runs_of(qa, cid) == []
+    kept = [r for r in qa.db.state.runs if r["id"] in asked]  # cost records (migration 007)
+    assert len(kept) == len(asked) and all(r["conversation_id"] is None for r in kept)
+    assert all(r["parameters_json"] == {} and r["result_json"] is None for r in kept)
+    assert all(r["chart_spec_json"] is None for r in kept)
+    assert any(r["model"] and r["input_tokens"] for r in kept)
     assert qa.db.state.usage[qa.api.owner][0] == counted == 1
     assert_error_shape(qa.ask(cid), 404, "not_found")  # the conversation is gone
     assert qa.db.state.usage[qa.api.owner][0] == 1  # a 404 claim is never counted
