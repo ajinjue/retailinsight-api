@@ -54,6 +54,8 @@ app/schemas (they define openapi.json).
 - If a change is hard, refactor first to make it easy, as its own commit.
 - A shortcut goes into docs/tech-debt.md as TD-nnn. A TODO or a complexity noqa must cite an
   open TD id (scripts/check_completeness.py enforces this).
+- When a change fixes a TD item, update its status in docs/tech-debt.md in the same pull
+  request.
 - Dependencies: ask before adding one. Justify it, prefer the standard library, and confirm
   the package exists, is maintained and is widely used (AI tools can invent package names).
   Add it on a branch with a pull request so dependency review runs.
