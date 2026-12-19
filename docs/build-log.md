@@ -2383,4 +2383,27 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
   stays None after check_error: a crash is not a grounding failure (code review nit, left as
   is).
 - Replay after the fixes: unchanged, only U05 changes (tests/ai/data/control_replay.json).
+- TD-065 recordings (owner, 2026-12-19, Haiku v8, on this branch): runs 20261219T152734Z
+  (smoke: S01 and U02 passed, A01 failed; US$0.003313) and 20261219T153833Z (A01 again,
+  failed; US$0.001892). A01 "Show me sales" was routed to time_series_summary (full period,
+  month grain) instead of ask_clarification, both times.
+  - Free check first: the exact first routing request for A01 (system prompt, 12 tools,
+    dataset context, messages, model, output_config, tool_choice) was built through the
+    eval harness with a capturing transport on origin/main (d6210c5), on this branch
+    (1ffc60f) and on d6877d7 (the commit run 20261217T141521Z used, where A01 clarified).
+    The raw request bytes are identical on all three (SHA-256 04bdc9ee...). So this branch
+    does not change the request: A01 is routing variation, recorded in docs/evaluation.md
+    (eval/compare.py RUN_NOTES) and as TD-072.
+  - Committed: both result files, and the S01 and U02 cassettes
+    (tests/cassettes/v8/claude-haiku-5-5-medium/, 4,640 and 3,095 bytes; no secret pattern;
+    reply bodies only).
+  - Found while checking the smoke test: it looked for cassettes under the synthetic run's
+    model (claude-opus-5-5), so the recordings would never have been replayed.
+    tests/eval/synthetic.py now reads the app default model's folder (eval/run_eval.py
+    DEFAULT_MODEL and DEFAULT_EFFORT); cost tests that set token counts keep synthetic
+    replies; test_smoke asserts S01 and U02 replay their cassettes and A01 stays synthetic.
+    All ten smoke items pass.
+  - TD-065 fixed. tests/CLAUDE.md: token- or key-shaped test strings are built at run time
+    (owner-approved; the gitleaks full-history scan flagged a fake JWT literal on this branch,
+    which was amended out of the unmerged branch).
 

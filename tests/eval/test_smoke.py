@@ -127,3 +127,11 @@ def test_templated_answers_are_scored_apart_and_disagreements_listed(smoke: dict
         ("I02", 1),
         ("I02", 2),
     }
+
+
+def test_the_recorded_smoke_items_replay_their_cassettes(smoke: dict[str, Any]) -> None:
+    """S01 and U02 were recorded on the app's default model (TD-065, 2026-12-19); A01 was not
+    (routing variation, TD-072), so it stays synthetic."""
+    kinds = smoke["clients"].kinds
+    assert (kinds["S01"], kinds["U02"]) == ("recorded", "recorded")
+    assert kinds["A01"] == "synthetic"

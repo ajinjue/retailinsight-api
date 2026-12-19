@@ -16,7 +16,7 @@ from typing import Any
 
 from app.ai.client import ClaudeClient
 from eval.items import Item, read_items, select
-from eval.run_eval import CASSETTES, RunOptions, RunState, run
+from eval.run_eval import CASSETTES, DEFAULT_EFFORT, DEFAULT_MODEL, RunOptions, RunState, run
 from eval.scripted import responder
 from eval.world import ReplayTransport, ScriptedTransport, World, claude_client, eval_settings
 
@@ -30,19 +30,24 @@ SKIPPED_ID = "E02"
 
 
 def cassette(prompt_version: str, item_id: str) -> Path:
-    return CASSETTES / prompt_version / f"{MODEL}-{EFFORT}" / f"{item_id}.json"
+    # The owner records the smoke items on the app's default model (eval/run_eval.py), so
+    # the replay looks there, whatever model the synthetic run is priced as (TD-065).
+    return CASSETTES / prompt_version / f"{DEFAULT_MODEL}-{DEFAULT_EFFORT}" / f"{item_id}.json"
 
 
 class CiClients:
     """Per item: the recorded replies if they exist for this prompt version, else synthetic."""
 
-    def __init__(self, tokens: tuple[int, int] = (0, 0)) -> None:
+    def __init__(self, tokens: tuple[int, int] = (0, 0), *, recorded: bool | None = None) -> None:
         self.tokens = tokens
         self.kinds: dict[str, str] = {}
+        # Cost tests set tokens: they need the synthetic replies' fixed usage, never a
+        # recording's real one, so they replay no cassette unless told to.
+        self.recorded = tokens == (0, 0) if recorded is None else recorded
 
     def __call__(self, item: Item, world: World) -> ClaudeClient:
         path = cassette(world.settings.prompt_version, item.id)
-        if path.is_file():
+        if self.recorded and path.is_file():
             replies = json.loads(path.read_text(encoding="utf-8"))["replies"]
             self.kinds[item.id] = "recorded"
             return claude_client(world.settings, ReplayTransport(replies))
