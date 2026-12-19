@@ -812,3 +812,72 @@ def test_demo_delete_function_stays_hardened(conn: psycopg.Connection) -> None:
     assert security_definer is False
     assert config is not None and any(c.startswith("search_path=") for c in config)
     assert (anon_can_execute, authenticated_can_execute) == (False, False)
+
+
+# ----- migration 007 (TD-047): detached runs and insights -----
+
+
+@pytest.mark.parametrize("name", ["detach_conversation_runs", "detach_version_runs"])
+def test_detach_functions_stay_hardened(conn: psycopg.Connection, name: str) -> None:
+    row = conn.execute(
+        "select p.prosecdef, p.proconfig,"
+        " has_function_privilege('anon', p.oid, 'execute'),"
+        " has_function_privilege('authenticated', p.oid, 'execute')"
+        " from pg_catalog.pg_proc p where p.oid = to_regprocedure(%s)",
+        (f"public.{name}()",),
+    ).fetchone()
+    assert row is not None
+    security_definer, config, anon_can_execute, authenticated_can_execute = row
+    assert security_definer is False
+    assert config is not None and any(c.startswith("search_path=") for c in config)
+    assert (anon_can_execute, authenticated_can_execute) == (False, False)
+
+
+def test_detached_runs_and_insights_stay_private(conn: psycopg.Connection, world: World) -> None:
+    owner = world.owner
+    conn.execute("delete from public.conversations where id = %s", (owner.conversation_id,))
+    run = conn.execute(
+        "select conversation_id from public.analysis_runs where id = %s", (owner.run_id,)
+    ).fetchone()
+    insight = conn.execute(
+        "select analysis_run_id from public.saved_insights where id = %s", (owner.insight_id,)
+    ).fetchone()
+    assert run == (None,)
+    assert insight == (None,)  # the insight keeps its copy; its run link is cleared
+    for account, anonymous in ((world.stranger, False), (world.guest, True)):
+        with as_role(conn, "authenticated", account, anonymous=anonymous):
+            assert ids_visible(conn, "analysis_runs", owner.history_ids("analysis_runs")) == set()
+            assert ids_visible(conn, "saved_insights", owner.history_ids("saved_insights")) == set()
+    with as_role(conn, "authenticated", owner):
+        assert ids_visible(conn, "analysis_runs", owner.history_ids("analysis_runs")) == {
+            owner.run_id
+        }
+        assert ids_visible(conn, "saved_insights", owner.history_ids("saved_insights")) == {
+            owner.insight_id
+        }
+    with as_role(conn, "anon"):
+        assert ids_visible(conn, "analysis_runs", owner.history_ids("analysis_runs")) == set()
+
+
+def test_deleting_a_version_keeps_its_run_without_the_link(
+    conn: psycopg.Connection, world: World
+) -> None:
+    conn.execute("delete from public.dataset_versions where id = %s", (world.owner.version_id,))
+    row = conn.execute(
+        "select dataset_version_id, parameters_json, result_json, chart_spec_json"
+        " from public.analysis_runs where id = %s",
+        (world.owner.run_id,),
+    ).fetchone()
+    assert row == (None, {}, None, None)
+    links = conn.execute(
+        "select (select analysis_run_id from public.saved_insights where id = %s),"
+        " (select count(*) from public.answer_feedback where id = %s)",
+        (world.owner.insight_id, world.owner.feedback_id),
+    ).fetchone()
+    assert links == (None, 0)
+    # The stranger's run on their own version is untouched.
+    theirs = conn.execute(
+        "select dataset_version_id from public.analysis_runs where id = %s",
+        (world.stranger.run_id,),
+    ).fetchone()
+    assert theirs == (world.stranger.version_id,)

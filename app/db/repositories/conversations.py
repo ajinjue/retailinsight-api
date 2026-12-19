@@ -136,5 +136,9 @@ def rename_conversation(
 
 
 def delete_conversation(conn: psycopg.Connection, *, user_id: UUID, conversation_id: UUID) -> bool:
-    """Delete the user's own conversation (and, by cascade, its messages and runs)."""
+    """Delete the user's own conversation and, by cascade, its messages.
+
+    Migration 007 (TD-047): its runs stay as cost records without the conversation link or
+    their text, its ratings are deleted, and saved insights keep their own copy of the answer.
+    """
     return conn.execute(_DELETE_SQL, (conversation_id, user_id)).fetchone() is not None

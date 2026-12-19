@@ -2202,3 +2202,108 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
     chart; "Category" instead of the column name on grouped charts; the "How this was
     calculated" panel says "Total Or Average" and "sum of Sales amount".
 - Phase 5 complete. Current phase: 6.
+
+## 2026-12-19 - TD-047: insights and cost records survive deletes (branch fix/td-047-insights-survive)
+- Owner decisions:
+  - Conversation delete: saved insights survive with their own copy of the answer and an
+    empty run link. Ratings are deleted. Runs stay as cost records: model, tokens, cost,
+    latency, status and dates are kept; parameters, result and chart are cleared.
+  - Dataset delete: its insights go, and its runs stay cleared in the same way.
+  - User delete: everything goes, as before.
+- Migration 007_insights_survive_deletes (expand step; nothing renamed or dropped):
+  - saved_insights.answer_json (an object or null) and dataset_id (FK to datasets, on delete
+    cascade). The run link is nullable, with on delete set null (analysis_run_id).
+  - analysis_runs.conversation_id and dataset_version_id become set null on delete;
+    dataset_version_id is nullable.
+  - Before-delete triggers trg_conv_zz_detach_runs and trg_dv_zz_detach_runs: clear the
+    insight links, delete the ratings and clear the text of the runs.
+  - Backfill of existing insights (0 on dev).
+- Trigger design:
+  - One function per table (the migration 005 lesson).
+  - "zz" names so trg_dv_no_demo_delete fires first. A test checks the name order. A refused
+    demo delete also rolls everything back.
+  - Runs whose auth.users row is gone are skipped, so a user-delete cascade does not clear
+    rows it deletes later. A test with a rolled-back trap trigger proves it.
+- Lock order is unchanged (TD-050 stays open, with no db test). The triggers lock existing
+  runs after the conversation or version row; a question's save inserts a new run and never
+  locks old ones.
+- Tests:
+  - The fake and the fast DELETE test now keep cleared runs.
+  - db-marked tests added for: the conversation delete (insight, rating, run telemetry, other
+    conversation and other user untouched); the dataset delete; a refused demo version delete
+    and the trigger order; a version delete scoped to its own runs; a user delete with full
+    history; the guest purge (skipped until 002 is applied); hardened functions; detached rows
+    readable only by their owner.
+- Security review: 0 high, 1 medium, 4 low.
+  - M: the conversation trigger did not clear the insight's run link, and two of my tests
+    contradicted each other. Fixed in both functions.
+  - L2 (comment accuracy) and L4 (tests that could pass trivially) fixed.
+  - L1 (derive dataset_id on the server) and L3 (refuse detached runs) are requirements for
+    the Phase 6 writers, recorded in TD-047.
+- No API schema change: openapi.json unchanged. Only the database-schema fingerprint
+  changed.
+- PRD 9.1 edits for the Word PRD are listed for the owner. The contract migration (NOT NULL
+  on answer_json and dataset_id) follows the Phase 6 insights API.
+- Applied on dev through Lovable. Owner's db-marked run: 122 passed, 1 skipped, 2 failed.
+  Every dataset delete with a conversation run failed with a foreign key violation on
+  analysis_runs_dataset_version_id_fkey, raised in detach_conversation_runs():
+  - A dataset delete cascades to dataset_versions and to conversations in one statement. On dev
+    the versions cascade runs first (its action trigger has the lower oid).
+  - The foreign keys' SET NULL actions are queued until the end of the statement. The version
+    trigger cleared the run's text but left the link to the deleted version.
+  - The conversation trigger then updated the same run. The row was already modified in this
+    transaction, so PostgreSQL re-checked the foreign key, and the check failed.
+- Migration 008_detach_runs_clear_links (do not edit 007): each function also clears its own
+  link (dataset_version_id or conversation_id) in the UPDATE that clears the text. Whichever
+  cascade runs first, the second UPDATE sees a null link for the deleted parent.
+- db test: the dataset-delete test (conversation run, /api/analyze run, insight, rating) runs
+  three ways: as installed, versions first and conversations first. To force an order, the test
+  drops and re-adds one foreign key inside its rolled-back transaction, which gives its trigger
+  a newer oid. It checks the resulting order and skips if the oids cannot give it.
+- Lesson: a trigger that updates rows a sibling cascade also touches must clear the link to its
+  own parent itself; the queued SET NULL comes too late.
+- Security review of 008: 0 high, 0 medium, 3 low.
+  - L3 fixed: the re-added foreign key is "not valid" and the test sets a 5 s lock_timeout.
+  - L1, the insight cascade's position: I judged it harmless, and that was wrong (see 009).
+  - L2: a forced order that the oids cannot give shows as a skip in the owner's results.
+- Applied on dev (008). Owner's db-marked run: 122 passed, 1 skipped, 4 failed.
+  - All three dataset-delete cases failed with a foreign key violation on
+    saved_insights_dataset_id_fkey. My reasoning for L1 was wrong: a statement inside a
+    plpgsql trigger runs its own foreign key checks when it ends, not at the end of the outer
+    delete. In a dataset delete the dataset row is already gone, so updating an insight
+    written earlier in the same transaction re-checked its dataset_id and failed.
+  - test_simultaneous_questions_stop_exactly_at_the_user_cap: 0 DailyLimitError instead of
+    2, with two LockNotAvailable warnings. Not caused by this branch: its app changes are
+    docstrings only, and 007 to 009 add only BEFORE DELETE triggers on conversations and
+    dataset_versions, which a question claim never fires. The migrations' lock_timeout is
+    "set local" and ends with their own transaction. The test passed in the owner's run after
+    007. The claims serialise on the question locks and each waits at most LOCK_WAIT_S (2 s);
+    two that wait longer get 503 instead of the daily limit. This is a timing flake against
+    the remote dev database, left unchanged.
+- Migration 009_detach_runs_skip_deleted_datasets (007 and 008 untouched): both functions
+  update only insights whose dataset_id is null or whose dataset still exists. The insights of
+  a deleted dataset are deleted by the dataset_id cascade anyway. The other statements were
+  checked for the same problem and are listed in the migration header: the feedback delete
+  checks no foreign key; the runs update nulls its own link, and its other link is null or
+  points at a row that still exists.
+- Lesson: foreign key checks of statements inside a trigger function run when each statement
+  ends, so they see every row the outer statement has already deleted.
+- Security review of 009: no findings; it confirmed the header's claims for every delete path,
+  and that a skipped insight is always deleted by the dataset_id cascade queued in the same
+  statement. Its two missing tests were added: a legacy insight without dataset_id survives a
+  dataset delete with its link cleared; a version delete clears an insight's link (written in
+  the same transaction) and deletes the rating.
+- Applied on dev (009). Owner's db-marked run: 126 passed, 1 skipped (002), 0 failed,
+  including the user-cap test that failed once before.
+- Dev verified through supabase-dev:
+  - ops.applied_migrations lists 001 and 004 to 009.
+  - Constraints and nullable columns are as written, and saved_insights_dataset_id_idx exists.
+  - Triggers fire in this order: trg_dv_no_demo_delete before trg_dv_zz_detach_runs.
+  - Both functions are security invoker with search_path "", have the 009 bodies, and anon
+    and authenticated cannot execute them.
+  - No new security advisor warnings.
+- scripts/check_migrations.py reports only 002 and 003 missing (expected until step 7.2).
+- Database role: the API connects as postgres. The local DATABASE_URL user is postgres, and it
+  can read auth.users and bypasses RLS. postgres is the only login role on the project that
+  can write the API-owned tables. Pooler connections on dev showed only postgres, so Render
+  uses it too; Render's own settings were not read.

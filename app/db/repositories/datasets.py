@@ -323,6 +323,9 @@ def delete_dataset(
 ) -> list[str] | None:
     """Delete the user's own non-demo dataset (versions and columns cascade).
 
+    Migration 007 (TD-047): its conversations, messages, ratings and saved insights go; its
+    runs stay as cost records without the version and conversation links or their text.
+
     Returns the storage keys of every version, or None when there is no such dataset. The
     caller commits the row delete first and removes the files afterwards: a Storage failure
     then leaves only orphaned files, which are logged for clean-up (TD-021), never a ready

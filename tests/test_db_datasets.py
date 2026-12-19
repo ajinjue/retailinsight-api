@@ -17,6 +17,7 @@ from contextlib import contextmanager
 import psycopg
 import pytest
 from psycopg import errors as pg_errors
+from psycopg import sql
 
 from app.db import Database
 from app.db.repositories.analysis_runs import NewAnalysisRun, insert_analysis_run
@@ -386,3 +387,272 @@ def test_business_settings_come_from_the_dataset_owners_profile(conn: psycopg.Co
     # A demo dataset uses its owner's profile for every visitor.
     make_demo(conn, own)
     assert get_business_settings(conn, user_id=visitor, dataset_id=own.dataset_id) == expected
+
+
+# ----- migration 007 (TD-047): what a dataset, demo version or user delete leaves behind -----
+
+_RUN_COLUMNS = (
+    "select conversation_id, dataset_version_id, parameters_json, result_json, chart_spec_json,"
+    " tool_name, status, tool_ms, created_at from public.analysis_runs where id = %s"
+)
+
+
+def _history(conn: psycopg.Connection, user_id: uuid.UUID, new: NewDataset) -> dict[str, uuid.UUID]:
+    """A conversation run, an /api/analyze run (no conversation), an insight and a rating."""
+    cid = create_conversation(conn, user_id=user_id, dataset_id=new.dataset_id, is_guest=False)
+    assert cid is not None
+    asked = insert_analysis_run(conn, user_id=user_id, run=run_for(new.version_id, cid))
+    analyzed = insert_analysis_run(conn, user_id=user_id, run=run_for(new.version_id))
+    assert asked is not None and analyzed is not None
+    insight = conn.execute(
+        "insert into public.saved_insights (user_id, analysis_run_id, title, answer_json,"
+        " dataset_id) values (%s, %s, 'Saved', '{\"v\": 1}', %s) returning id",
+        (user_id, asked, new.dataset_id),
+    ).fetchone()
+    assert insight is not None
+    conn.execute(
+        "insert into public.answer_feedback (analysis_run_id, user_id, rating) values (%s, %s, 1)",
+        (asked, user_id),
+    )
+    return {"cid": cid, "asked": asked, "analyzed": analyzed, "insight": insight[0]}
+
+
+def _one(conn: psycopg.Connection, sql: str, *args: object) -> tuple[object, ...]:
+    row = conn.execute(sql, args).fetchone()
+    assert row is not None
+    return tuple(row)
+
+
+# A dataset delete cascades to dataset_versions and to conversations in one statement, in the
+# name order of the foreign keys' delete action triggers on datasets (RI_ConstraintTrigger_a_<oid>).
+# Re-adding a foreign key (rolled back with the test) gives its trigger a newer oid, so it runs
+# last. Migration 008: the detach triggers must work whichever cascade runs first.
+_CASCADE_FKS = {
+    "versions": ("dataset_versions", "dataset_versions_dataset_id_fkey"),
+    "conversations": ("conversations", "conversations_dataset_id_fkey"),
+}
+
+
+def _cascade_order(conn: psycopg.Connection) -> list[str]:
+    rows = conn.execute(
+        "select c.conname from pg_trigger t join pg_constraint c on c.oid = t.tgconstraint"
+        " where t.tgrelid = 'public.datasets'::regclass and t.tgtype & 8 = 8"
+        " and c.conname = any(%s) order by t.tgname",
+        ([name for _, name in _CASCADE_FKS.values()],),
+    ).fetchall()
+    by_name = {name: key for key, (_, name) in _CASCADE_FKS.items()}
+    return [by_name[r[0]] for r in rows]
+
+
+def _run_last(conn: psycopg.Connection, key: str) -> None:
+    table, name = _CASCADE_FKS[key]
+    row = conn.execute(
+        "select pg_get_constraintdef(oid) from pg_constraint where conname = %s"
+        " and conrelid = %s::regclass",
+        (name, f"public.{table}"),
+    ).fetchone()
+    assert row is not None
+    target = sql.Identifier("public", table)
+    # Short lock wait on the shared dev database; "not valid" skips the table scan (rolled back).
+    conn.execute("set local lock_timeout = '5s'")
+    conn.execute(sql.SQL("alter table {} drop constraint {}").format(target, sql.Identifier(name)))
+    conn.execute(
+        sql.SQL("alter table {} add constraint {} {}").format(
+            target, sql.Identifier(name), sql.SQL(row[0] + " not valid")
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "first",
+    [None, "versions", "conversations"],
+    ids=["as_installed", "versions_first", "conversations_first"],
+)
+def test_a_dataset_delete_removes_its_insights_and_keeps_cleared_runs(
+    conn: psycopg.Connection, first: str | None
+) -> None:
+    if first is not None:
+        _run_last(conn, "conversations" if first == "versions" else "versions")
+        if _cascade_order(conn)[0] != first:
+            pytest.skip("trigger oids crossed a digit boundary; name order not controllable")
+    owner = new_user(conn)
+    gone, kept = register(conn, owner), register(conn, owner)
+    g, k = _history(conn, owner, gone), _history(conn, owner, kept)
+    before = {r: _one(conn, _RUN_COLUMNS, r) for r in (g["asked"], g["analyzed"])}
+    kept_runs = {r: _one(conn, _RUN_COLUMNS, r) for r in (k["asked"], k["analyzed"])}
+    # A legacy insight without dataset_id (written before 007's backfill) is not cascaded: it
+    # survives with its run link cleared (migration 009 still updates it).
+    legacy = _one(
+        conn,
+        "insert into public.saved_insights (user_id, analysis_run_id, title) values (%s, %s,"
+        " 'Legacy') returning id",
+        owner,
+        g["analyzed"],
+    )[0]
+
+    assert delete_dataset(conn, user_id=owner, dataset_id=gone.dataset_id) is not None
+
+    assert _one(
+        conn, "select analysis_run_id from public.saved_insights where id = %s", legacy
+    ) == (None,)
+
+    for run_id, old in before.items():
+        conv, version, params, result, chart, *telemetry = _one(conn, _RUN_COLUMNS, run_id)
+        assert (conv, version, params, result, chart) == (None, None, {}, None, None)
+        assert tuple(telemetry) == old[5:]  # tool, status, tool_ms, created_at kept
+    assert _one(conn, "select count(*) from public.saved_insights where id = %s", g["insight"]) == (
+        0,
+    )
+    assert _one(
+        conn, "select count(*) from public.answer_feedback where analysis_run_id = %s", g["asked"]
+    ) == (0,)
+    # The other dataset's history is untouched.
+    assert {r: _one(conn, _RUN_COLUMNS, r) for r in kept_runs} == kept_runs
+    assert _one(
+        conn, "select analysis_run_id from public.saved_insights where id = %s", k["insight"]
+    ) == (k["asked"],)
+    assert _one(
+        conn, "select count(*) from public.answer_feedback where analysis_run_id = %s", k["asked"]
+    ) == (1,)
+
+
+def test_a_refused_demo_version_delete_changes_no_run(conn: psycopg.Connection) -> None:
+    owner = new_user(conn)
+    demo = register(conn, owner)
+    h = _history(conn, owner, demo)
+    make_demo(conn, demo)
+    before = _one(conn, _RUN_COLUMNS, h["asked"])
+    # The demo guard fires first: triggers on one event fire in name order.
+    names = [
+        r[0]
+        for r in conn.execute(
+            "select tgname from pg_trigger where tgrelid = 'public.dataset_versions'::regclass"
+            " and not tgisinternal order by tgname"
+        ).fetchall()
+    ]
+    assert names.index("trg_dv_no_demo_delete") < names.index("trg_dv_zz_detach_runs")
+    with savepoint(conn), pytest.raises(pg_errors.RaiseException):
+        conn.execute("delete from public.dataset_versions where id = %s", (demo.version_id,))
+    assert _one(conn, _RUN_COLUMNS, h["asked"]) == before
+    assert _one(
+        conn, "select count(*) from public.answer_feedback where analysis_run_id = %s", h["asked"]
+    ) == (1,)
+
+
+_USER_ROWS = (
+    "select (select count(*) from public.datasets where user_id = %(u)s),"
+    " (select count(*) from public.conversations where user_id = %(u)s),"
+    " (select count(*) from public.analysis_runs where user_id = %(u)s),"
+    " (select count(*) from public.messages where user_id = %(u)s),"
+    " (select count(*) from public.saved_insights where user_id = %(u)s),"
+    " (select count(*) from public.answer_feedback where user_id = %(u)s)"
+)
+
+
+def test_deleting_a_user_removes_everything_of_theirs(conn: psycopg.Connection) -> None:
+    """The user-delete cascade runs after the user row is gone, so the detach triggers skip
+    those runs and never update rows the same statement deletes."""
+    user, other = new_user(conn), new_user(conn)
+    own = register(conn, user)
+    _history(conn, user, own)
+    _history(conn, user, register(conn, user))
+    theirs = _history(conn, other, register(conn, other))
+    their_run = _one(conn, _RUN_COLUMNS, theirs["asked"])
+
+    # Proof that the detach triggers skip a deleted user's runs: any clearing of a run's text
+    # inside this transaction raises (the temporary trigger is rolled back with the test).
+    guard = f"forbid_clear_{uuid.uuid4().hex}"
+    conn.execute(
+        sql.SQL(
+            "create function public.{f}() returns trigger language plpgsql as $$"
+            " begin raise exception 'a deleted user''s run was cleared'; end $$"
+        ).format(f=sql.Identifier(guard))
+    )
+    conn.execute(
+        sql.SQL(
+            "create trigger {t} before update on public.analysis_runs for each row"
+            " when (old.parameters_json is distinct from new.parameters_json"
+            " or old.result_json is distinct from new.result_json)"
+            " execute function public.{f}()"
+        ).format(t=sql.Identifier(guard), f=sql.Identifier(guard))
+    )
+
+    conn.execute("delete from auth.users where id = %s", (user,))
+
+    row = conn.execute(_USER_ROWS, {"u": user}).fetchone()
+    assert row == (0, 0, 0, 0, 0, 0)
+    assert _one(conn, _RUN_COLUMNS, theirs["asked"]) == their_run
+
+
+def test_a_version_delete_touches_only_that_versions_runs(conn: psycopg.Connection) -> None:
+    owner = new_user(conn)
+    new = register(conn, owner)
+    second = uuid.uuid4()
+    conn.execute(
+        "insert into public.dataset_versions (id, dataset_id, version_no, parent_version_id,"
+        " kind) values (%s, %s, 2, %s, 'prepared')",
+        (second, new.dataset_id, new.version_id),
+    )
+    first_run = insert_analysis_run(conn, user_id=owner, run=run_for(new.version_id))
+    conn.execute("update public.dataset_versions set status = 'ready' where id = %s", (second,))
+    second_run = insert_analysis_run(conn, user_id=owner, run=run_for(second))
+    assert first_run is not None and second_run is not None
+    kept = _one(conn, _RUN_COLUMNS, second_run)
+    # Written in this transaction, so the version delete re-checks every foreign key of the
+    # insight it updates (dataset_id included; the dataset still exists).
+    insight = _one(
+        conn,
+        "insert into public.saved_insights (user_id, analysis_run_id, title, answer_json,"
+        " dataset_id) values (%s, %s, 'Saved', '{}', %s) returning id",
+        owner,
+        first_run,
+        new.dataset_id,
+    )[0]
+    conn.execute(
+        "insert into public.answer_feedback (analysis_run_id, user_id, rating) values (%s, %s, 1)",
+        (first_run, owner),
+    )
+
+    conn.execute("delete from public.dataset_versions where id = %s", (new.version_id,))
+
+    assert _one(conn, _RUN_COLUMNS, first_run)[1:5] == (None, {}, None, None)
+    assert _one(conn, _RUN_COLUMNS, second_run) == kept
+    assert _one(
+        conn, "select analysis_run_id from public.saved_insights where id = %s", insight
+    ) == (None,)
+    assert _one(
+        conn, "select count(*) from public.answer_feedback where analysis_run_id = %s", first_run
+    ) == (0,)
+
+
+def test_the_guest_purge_removes_a_guest_with_history(conn: psycopg.Connection) -> None:
+    purge = conn.execute("select to_regprocedure('ops.purge_guest_users()')").fetchone()
+    if purge is None or purge[0] is None:
+        pytest.skip("migration 002 (ops.purge_guest_users) is not applied to this database")
+    owner = new_user(conn)
+    demo = register(conn, owner)
+    make_demo(conn, demo)
+    guest = new_user(conn, anonymous=True)
+    conn.execute(
+        "update auth.users set created_at = now() - interval '3 days' where id = %s", (guest,)
+    )
+    cid = create_conversation(conn, user_id=guest, dataset_id=demo.dataset_id, is_guest=True)
+    assert cid is not None
+    run_id = insert_analysis_run(conn, user_id=guest, run=run_for(demo.version_id, cid))
+    assert run_id is not None
+    conn.execute(
+        "insert into public.saved_insights (user_id, analysis_run_id, title, dataset_id)"
+        " values (%s, %s, 'Guest', %s)",
+        (guest, run_id, demo.dataset_id),
+    )
+    conn.execute(
+        "insert into public.answer_feedback (analysis_run_id, user_id, rating) values (%s, %s, 1)",
+        (run_id, guest),
+    )
+
+    conn.execute("select ops.purge_guest_users()")
+
+    assert conn.execute(_USER_ROWS, {"u": guest}).fetchone() == (0, 0, 0, 0, 0, 0)
+    assert _one(conn, "select is_demo from public.datasets where id = %s", demo.dataset_id) == (
+        True,
+    )

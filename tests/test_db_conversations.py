@@ -2,9 +2,11 @@
 
 Covers the SQL behind PATCH and DELETE /api/conversations/{id}: a rename keeps the
 conversation's place (migration 006; a new question still moves it up), the same title
-writes nothing, a delete cascades to messages, runs, insights and ratings but never to the
-daily count, another user's conversation is never touched, and a delete at the same moment
-as a claim or a save neither fails them with a 500 nor deadlocks nor leaves rows behind.
+writes nothing, a delete removes the messages and ratings but keeps the saved insights (their
+own copy of the answer) and the runs' cost records (migration 007, TD-047) and never lowers
+the daily count, another user's conversation is never touched, and a delete at the same
+moment as a claim or a save neither fails them with a 500 nor deadlocks nor leaves messages
+behind.
 
 The tests commit their rows (each step is its own transaction, so now() moves on) and remove
 their users at the end; every row cascades from auth.users.
@@ -19,6 +21,7 @@ from typing import Any
 
 import psycopg
 import pytest
+from psycopg.types.json import Jsonb
 
 from app.db.repositories.conversations import (
     create_conversation,
@@ -30,7 +33,7 @@ from app.errors import NotFoundError
 from app.questions.slots import SlotPool
 from app.questions.store import DbQuestionStore
 from app.usage import utc_today
-from tests.test_db_datasets import TEST_DATABASE_URL, new_user
+from tests.test_db_datasets import TEST_DATABASE_URL, new_user, register
 from tests.test_db_questions import _request, run
 from tests.test_db_questions import committed as committed  # noqa: F401 - fixture
 
@@ -63,6 +66,37 @@ def _count(w: dict[str, Any], table: str, cid: uuid.UUID) -> int:
         ).fetchone()
     assert row is not None
     return int(row[0])
+
+
+def _user_runs(w: dict[str, Any]) -> list[tuple[Any, ...]]:
+    """The user's runs: conversation link, text columns and telemetry."""
+    with w["database"].connection() as c:
+        rows: list[tuple[Any, ...]] = c.execute(
+            "select conversation_id, parameters_json, result_json, chart_spec_json, model,"
+            " input_tokens, output_tokens, est_cost_usd, llm_ms, status, dataset_version_id"
+            " from public.analysis_runs where user_id = %s order by created_at",
+            (w["user"],),
+        ).fetchall()
+    return rows
+
+
+def _assert_detached(before: list[tuple[Any, ...]], after: list[tuple[Any, ...]]) -> None:
+    """Each run lost its conversation link and text and kept every telemetry column
+    (model, tokens, cost, latency, status, dataset version) exactly (migration 007)."""
+    assert before and len(after) == len(before)
+    for old, new in zip(before, after, strict=True):
+        assert new[0] is None and new[1] == {} and new[2] is None and new[3] is None
+        assert new[4:] == old[4:]
+
+
+def _assert_cleared(runs: list[tuple[Any, ...]]) -> None:
+    """For runs saved during a race (no "before" to compare): link and text gone, the
+    telemetry of tests.test_db_questions.telemetry() still there."""
+    assert runs
+    for conv, params, result, chart, model, tokens_in, tokens_out, _, llm_ms, _, ver in runs:
+        assert conv is None and params == {} and result is None and chart is None
+        assert model == "claude-opus-5-5" and (tokens_in, tokens_out, llm_ms) == (1200, 300, 900)
+        assert ver is not None
 
 
 def _questions_today(w: dict[str, Any]) -> int:
@@ -143,20 +177,33 @@ def test_another_users_conversation_is_never_renamed_or_deleted(
 # ----- delete -----
 
 
-def test_a_delete_cascades_but_never_lowers_the_daily_count(committed: dict[str, Any]) -> None:
+def test_a_delete_keeps_insights_and_cost_records_and_drops_ratings(
+    committed: dict[str, Any],
+) -> None:
+    """TD-047 (migration 007): the conversation's messages and ratings go; its insight keeps
+    its own copy with no run link; its run keeps the telemetry, loses the text and the
+    conversation link; the daily count never goes down."""
     w = committed
     cid = w["cid"]
     _answer(w, cid)
+    snapshot = {"answer": {"headline": "Sales were $10."}, "v": 1}
     with w["database"].connection() as c:
         run_row = c.execute(
             "select id from public.analysis_runs where conversation_id = %s", (cid,)
         ).fetchone()
         assert run_row is not None
         c.execute(
-            "insert into public.saved_insights (user_id, analysis_run_id, title)"
-            " values (%s, %s, 'Kept?')",
-            (w["user"], run_row[0]),
+            "update public.analysis_runs set result_json = %s, chart_spec_json = %s,"
+            " parameters_json = %s, est_cost_usd = 0.004200 where id = %s",
+            (Jsonb({"data": {"value": 10}}), Jsonb({"type": "kpi"}), Jsonb({"n": 5}), run_row[0]),
         )
+        insight = c.execute(
+            "insert into public.saved_insights"
+            " (user_id, analysis_run_id, title, answer_json, dataset_id)"
+            " values (%s, %s, 'Kept', %s, %s) returning id",
+            (w["user"], run_row[0], Jsonb(snapshot), w["new"].dataset_id),
+        ).fetchone()
+        assert insight is not None
         c.execute(
             "insert into public.answer_feedback (analysis_run_id, user_id, rating)"
             " values (%s, %s, 1)",
@@ -164,17 +211,74 @@ def test_a_delete_cascades_but_never_lowers_the_daily_count(committed: dict[str,
         )
     counted = _questions_today(w)
     assert counted >= 1
+    before = _user_runs(w)
+    assert len(before) == 1 and before[0][7] is not None  # a cost to keep
     with w["database"].connection() as c:
         assert delete_conversation(c, user_id=w["user"], conversation_id=cid)
     assert _count(w, "messages", cid) == 0 and _count(w, "analysis_runs", cid) == 0
+    _assert_detached(before, _user_runs(w))
     with w["database"].connection() as c:
-        left = c.execute(
-            "select (select count(*) from public.saved_insights where analysis_run_id = %s),"
-            " (select count(*) from public.answer_feedback where analysis_run_id = %s)",
-            (run_row[0], run_row[0]),
+        kept = c.execute(
+            "select analysis_run_id, answer_json, dataset_id, title from public.saved_insights"
+            " where id = %s",
+            (insight[0],),
         ).fetchone()
-    assert left == (0, 0)  # TD-047: insights and ratings go with the conversation
+        ratings = c.execute(
+            "select count(*) from public.answer_feedback where analysis_run_id = %s",
+            (run_row[0],),
+        ).fetchone()
+    assert kept == (None, snapshot, w["new"].dataset_id, "Kept")
+    assert ratings == (0,)
     assert _questions_today(w) == counted
+
+
+def test_deleting_one_conversation_leaves_the_other_and_other_users_alone(
+    committed: dict[str, Any],
+) -> None:
+    w = committed
+    other = _second_conversation(w)
+    _answer(w, w["cid"])
+    _answer(w, other)
+    with w["database"].connection() as c:
+        stranger = new_user(c)
+        w["users"].append(stranger)
+        their_new = register(c, stranger)
+        their_cid = create_conversation(
+            c, user_id=stranger, dataset_id=their_new.dataset_id, is_guest=False
+        )
+    assert their_cid is not None
+    them = {**w, "user": stranger, "new": their_new, "cid": their_cid}
+    _answer(them, their_cid)
+    with w["database"].connection() as c:
+        their_run = c.execute(
+            "select id from public.analysis_runs where user_id = %s", (stranger,)
+        ).fetchone()
+        assert their_run is not None
+        c.execute(
+            "insert into public.saved_insights (user_id, analysis_run_id, title, dataset_id)"
+            " values (%s, %s, 'Theirs', %s)",
+            (stranger, their_run[0], their_new.dataset_id),
+        )
+        c.execute(
+            "insert into public.answer_feedback (analysis_run_id, user_id, rating)"
+            " values (%s, %s, -1)",
+            (their_run[0], stranger),
+        )
+    their_before = _user_runs(them)
+    with w["database"].connection() as c:
+        assert delete_conversation(c, user_id=w["user"], conversation_id=w["cid"])
+    runs = _user_runs(w)
+    assert sorted(r[0] is None for r in runs) == [False, True]
+    assert [r[0] for r in runs if r[0] is not None] == [other]
+    assert _count(w, "messages", other) == 2
+    assert _user_runs(them) == their_before
+    with w["database"].connection() as c:
+        theirs = c.execute(
+            "select (select analysis_run_id from public.saved_insights where user_id = %s),"
+            " (select count(*) from public.answer_feedback where user_id = %s)",
+            (stranger, stranger),
+        ).fetchone()
+    assert theirs == (their_run[0], 1)
 
 
 # ----- a delete at the same moment as a claim or a save (two real connections) -----
@@ -244,7 +348,7 @@ def test_a_claim_first_makes_the_delete_wait_then_both_succeed(
     assert _count(w, "messages", w["cid"]) == 0
 
 
-def test_a_delete_during_the_save_waits_and_then_removes_everything(
+def test_a_delete_during_the_save_waits_then_removes_the_messages_and_detaches_the_run(
     committed: dict[str, Any],
 ) -> None:
     w = committed
@@ -276,6 +380,7 @@ def test_a_delete_during_the_save_waits_and_then_removes_everything(
     thread.join(10)
     assert out == [True]
     assert _count(w, "messages", w["cid"]) == 0 and _count(w, "analysis_runs", w["cid"]) == 0
+    _assert_cleared(_user_runs(w))  # the saved run stays as a cost record (migration 007)
 
 
 def test_a_save_after_the_delete_writes_nothing(committed: dict[str, Any]) -> None:
