@@ -1,0 +1,66 @@
+{
+  "effort": "medium",
+  "item": "U02",
+  "model": "claude-haiku-5-5",
+  "prompt_version": "v8",
+  "recorded_at": "2026-12-19T15:27:51+00:00",
+  "replies": [
+    {
+      "container": null,
+      "content": [
+        {
+          "signature": "CAQSqwUKEAgkGAI4AUIIdGhpbmtpbmcSDO0m7/M4iOPBI3xK9hoMu+7Am7uOK5eD4hrxIjBuVEai89uOJJ9j01kSdSp4r/nsXOgm65D+uJPkMaSNwQxCyZOKpna7tzfogs/rTBEqyAScaP96Qa0msKP5TEuVvS46lzvmBJH+4+U0y7MYjxVhxoIs+cWCR+qCormYX43uftChXyhDEOD9xDeCnj2XWbyC2XmyPe0JbThDboq5/SdzTlq65xmnJnTdrRwDPL5Qou+skXYSePsF1K246bB7SK2t06h4iMtwYJDfW24RR2OJIbpOEMOMSTnsq+z9P8roLVMed+2fwzzHtblXOnBhufF3vHUSBMmdwx+yuXDb3xzLGCvU/aNcXMX7FHz4NJDJKnt7DAMtLLH8MFsP1Vf1JXx8kiGL8jv5FBOqwhCUn6AfWwy+qYsEpwMtrgCivoLWSkAYLt6P76w5kORSIiHoDPRHD6RSD3Hxc9TSynPPdmKCfTE+ioBdyd4HJ85/SQ7PmHcU3EDFsO7BoT8VhTA/3ajiirJxGueusxP/en+2TuhIk+divrjvSNAQe7bYpLqW+VvhSSUCVm0SH8Zk5f5ix9oatzP8/MzZHWsQ0pt0QPFhBB2tvxdubuGT6LAaEnTp8tFL1BiYX/0y6EyKJBAIR1GA2/fLu31XeN5hxl/HnvIivJlMhM8qWO2qv1pc4voygCi/qOm8aEVVrFPKM7qijyvDA+6k74fq1ZTd/9WWRDeWdd5pTFCemxWROGmgIM9hlpsnAlM5oZ9USD6hr2DzQdqCnsTWmiV1pHN8RFegM0miaJkkQTN6woU+7uP1l5qOa2pRefmyiQmMTnrQx+W/4/CJegy7VYCHzWm9zUosly/GPFsgAyaLnvHz2LPblpSclE2cJ0GWSwvJ5hgB",
+          "thinking": "",
+          "type": "thinking"
+        },
+        {
+          "caller": {
+            "type": "direct"
+          },
+          "id": "toolu_01G32aWcDJekoyFvh8onj7eU",
+          "input": {
+            "missing_fields": [
+              "Forecasting model or method for projecting sales",
+              "Planned promotions, pricing or inventory changes for next month",
+              "Historical data beyond the current dataset, if a longer history is needed"
+            ],
+            "reason": "Forecasting future sales is not supported: this tool answers questions about the recorded transactions only, and it does not project future periods.",
+            "suggested_alternative": "Look at recent trends instead: show monthly sales over the past year with a time series summary, or compare the last month with the same month a year earlier to see the recent direction of sales."
+          },
+          "name": "report_unsupported",
+          "toolset_name": null,
+          "type": "tool_use"
+        }
+      ],
+      "context_management": null,
+      "diagnostics": null,
+      "id": "msg_011CiBKY7XC5KYrYWcit4UnT",
+      "input_transformations": null,
+      "model": "claude-haiku-5-5",
+      "role": "assistant",
+      "stop_details": null,
+      "stop_reason": "tool_use",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 9737,
+        "fallback_credit": null,
+        "inference_geo": "global",
+        "input_tokens": 1131,
+        "iterations": null,
+        "output_tokens": 276,
+        "output_tokens_details": {
+          "thinking_tokens": 22
+        },
+        "server_tool_use": null,
+        "service_tier": "standard",
+        "speed": "standard"
+      }
+    }
+  ]
+}
