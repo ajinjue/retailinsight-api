@@ -480,8 +480,21 @@ def test_a_dataset_delete_removes_its_insights_and_keeps_cleared_runs(
     g, k = _history(conn, owner, gone), _history(conn, owner, kept)
     before = {r: _one(conn, _RUN_COLUMNS, r) for r in (g["asked"], g["analyzed"])}
     kept_runs = {r: _one(conn, _RUN_COLUMNS, r) for r in (k["asked"], k["analyzed"])}
+    # A legacy insight without dataset_id (written before 007's backfill) is not cascaded: it
+    # survives with its run link cleared (migration 009 still updates it).
+    legacy = _one(
+        conn,
+        "insert into public.saved_insights (user_id, analysis_run_id, title) values (%s, %s,"
+        " 'Legacy') returning id",
+        owner,
+        g["analyzed"],
+    )[0]
 
     assert delete_dataset(conn, user_id=owner, dataset_id=gone.dataset_id) is not None
+
+    assert _one(
+        conn, "select analysis_run_id from public.saved_insights where id = %s", legacy
+    ) == (None,)
 
     for run_id, old in before.items():
         conv, version, params, result, chart, *telemetry = _one(conn, _RUN_COLUMNS, run_id)
@@ -585,11 +598,31 @@ def test_a_version_delete_touches_only_that_versions_runs(conn: psycopg.Connecti
     second_run = insert_analysis_run(conn, user_id=owner, run=run_for(second))
     assert first_run is not None and second_run is not None
     kept = _one(conn, _RUN_COLUMNS, second_run)
+    # Written in this transaction, so the version delete re-checks every foreign key of the
+    # insight it updates (dataset_id included; the dataset still exists).
+    insight = _one(
+        conn,
+        "insert into public.saved_insights (user_id, analysis_run_id, title, answer_json,"
+        " dataset_id) values (%s, %s, 'Saved', '{}', %s) returning id",
+        owner,
+        first_run,
+        new.dataset_id,
+    )[0]
+    conn.execute(
+        "insert into public.answer_feedback (analysis_run_id, user_id, rating) values (%s, %s, 1)",
+        (first_run, owner),
+    )
 
     conn.execute("delete from public.dataset_versions where id = %s", (new.version_id,))
 
     assert _one(conn, _RUN_COLUMNS, first_run)[1:5] == (None, {}, None, None)
     assert _one(conn, _RUN_COLUMNS, second_run) == kept
+    assert _one(
+        conn, "select analysis_run_id from public.saved_insights where id = %s", insight
+    ) == (None,)
+    assert _one(
+        conn, "select count(*) from public.answer_feedback where analysis_run_id = %s", first_run
+    ) == (0,)
 
 
 def test_the_guest_purge_removes_a_guest_with_history(conn: psycopg.Connection) -> None:

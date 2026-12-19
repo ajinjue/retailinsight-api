@@ -2264,7 +2264,32 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
   own parent itself; the queued SET NULL comes too late.
 - Security review of 008: 0 high, 0 medium, 3 low.
   - L3 fixed: the re-added foreign key is "not valid" and the test sets a 5 s lock_timeout.
-  - L1, the insight cascade's position, needs no change. The check queued by a detach
-    trigger's insight update fires after the saved_insights cascade, which was queued earlier
-    by the dataset delete itself. PostgreSQL skips a foreign key check on a row deleted since.
+  - L1, the insight cascade's position: I judged it harmless, and that was wrong (see 009).
   - L2: a forced order that the oids cannot give shows as a skip in the owner's results.
+- Applied on dev (008). Owner's db-marked run: 122 passed, 1 skipped, 4 failed.
+  - All three dataset-delete cases failed with a foreign key violation on
+    saved_insights_dataset_id_fkey. My reasoning for L1 was wrong: a statement inside a
+    plpgsql trigger runs its own foreign key checks when it ends, not at the end of the outer
+    delete. In a dataset delete the dataset row is already gone, so updating an insight
+    written earlier in the same transaction re-checked its dataset_id and failed.
+  - test_simultaneous_questions_stop_exactly_at_the_user_cap: 0 DailyLimitError instead of
+    2, with two LockNotAvailable warnings. Not caused by this branch: its app changes are
+    docstrings only, and 007 to 009 add only BEFORE DELETE triggers on conversations and
+    dataset_versions, which a question claim never fires. The migrations' lock_timeout is
+    "set local" and ends with their own transaction. The test passed in the owner's run after
+    007. The claims serialise on the question locks and each waits at most LOCK_WAIT_S (2 s);
+    two that wait longer get 503 instead of the daily limit. This is a timing flake against
+    the remote dev database, left unchanged.
+- Migration 009_detach_runs_skip_deleted_datasets (007 and 008 untouched): both functions
+  update only insights whose dataset_id is null or whose dataset still exists. The insights of
+  a deleted dataset are deleted by the dataset_id cascade anyway. The other statements were
+  checked for the same problem and are listed in the migration header: the feedback delete
+  checks no foreign key; the runs update nulls its own link, and its other link is null or
+  points at a row that still exists.
+- Lesson: foreign key checks of statements inside a trigger function run when each statement
+  ends, so they see every row the outer statement has already deleted.
+- Security review of 009: no findings; it confirmed the header's claims for every delete path,
+  and that a skipped insight is always deleted by the dataset_id cascade queued in the same
+  statement. Its two missing tests were added: a legacy insight without dataset_id survives a
+  dataset delete with its link cleared; a version delete clears an insight's link (written in
+  the same transaction) and deletes the rating.
