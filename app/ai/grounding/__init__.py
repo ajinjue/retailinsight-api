@@ -121,7 +121,14 @@ def check_grounding(texts: Iterable[str], result: PresentedResult) -> GroundingR
     """Every number in the texts accounted for by the result (see the module docstring)."""
     payload = explanation_payload(result)
     allowed = _allowed(result, payload)
-    locale = result.display.locale
+    display = result.display
+    return _check_texts(texts, allowed, display.locale, display.currency)
+
+
+def _check_texts(
+    texts: Iterable[str], allowed: _Allowed, locale: str, currency: str
+) -> GroundingReport:
+    """Every number in the texts accounted for by what allowed holds (steps 1-6 above)."""
     problems: list[Problem] = []
     phrases = [_normal(p) for p in allowed.phrases]
     for original in texts:
@@ -137,5 +144,5 @@ def check_grounding(texts: Iterable[str], result: PresentedResult) -> GroundingR
         text = _ranks(text, allowed, problems)
         text = _counts(text, allowed, locale, problems)
         _words(text, allowed, problems)
-        _numbers(text, allowed, locale, result.display.currency, problems)
+        _numbers(text, allowed, locale, currency, problems)
     return GroundingReport(tuple(problems))
