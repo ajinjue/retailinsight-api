@@ -775,3 +775,179 @@ def test_a_conversation_renamed_while_explaining_still_saves_the_answer(
     assert outcome.response is not None and outcome.response["kind"] == "answer"
     assert w.db.state.conversations[w.conversation_id]["title"] == "Renamed"
     assert the_question(w, req)["status"] == "complete"
+
+
+# ----- control text grounded (TD-064) -----
+
+INVENTED = "Revenue fell 40% to $9,999.00 last month"
+
+
+def control_logs(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [r for r in caplog.records if r.getMessage() == "control text not grounded"]
+
+
+def assert_no_text_logged(caplog: pytest.LogCaptureFixture, *texts: str) -> None:
+    logged = caplog.text + json.dumps([getattr(r, "fields", {}) for r in caplog.records])
+    for item in texts:
+        assert item not in logged
+    assert "9,999" not in logged and "40%" not in logged
+
+
+def test_a_clarification_with_grounded_numbers_is_kept(world_factory: Any) -> None:
+    options = ["September 2026", "October 2026", "Sep 3 to Nov 28, 2026", "Last 30 days"]
+    w = world_factory(
+        [routed("ask_clarification", {"question": "Which period?", "options": options})]
+    )
+    outcome, _ = w.ask("Show me sales")
+    assert outcome.response is not None
+    assert outcome.response["clarification"] == {"question": "Which period?", "options": options}
+
+
+def test_an_ungrounded_option_is_dropped_and_the_rest_kept(
+    world_factory: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    options = ["September 2026", INVENTED, "October 2026"]
+    w = world_factory(
+        [routed("ask_clarification", {"question": "Which period?", "options": options})]
+    )
+    with caplog.at_level(logging.WARNING):
+        outcome, _ = w.ask("Show me sales")
+    assert outcome.response is not None
+    assert outcome.response["clarification"] == {
+        "question": "Which period?",
+        "options": ["September 2026", "October 2026"],
+    }
+    [record] = control_logs(caplog)
+    assert record.fields == {  # type: ignore[attr-defined]
+        "tool": "ask_clarification",
+        "kinds": ["number"],
+        "options_dropped": 1,
+        "templated": False,
+    }
+    assert_no_text_logged(caplog, INVENTED)
+    assert len(w.api.requests) == 1  # no new Claude call
+
+
+def test_fewer_than_two_options_left_gives_the_rephrase_text(world_factory: Any) -> None:
+    options = ["September 2026", INVENTED]
+    w = world_factory(
+        [routed("ask_clarification", {"question": "Which period?", "options": options})]
+    )
+    outcome, _ = w.ask("Show me sales")
+    assert outcome.response is not None
+    assert outcome.response["clarification"] == {
+        "question": fallback_text("rephrase", "en-CA"),
+        "options": [],
+    }
+    assert len(w.api.requests) == 1
+
+
+def test_an_ungrounded_question_gives_the_rephrase_text(
+    world_factory: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    w = world_factory(
+        [
+            routed(
+                "ask_clarification",
+                {"question": f"{INVENTED}; by store?", "options": ["North", "South"]},
+            )
+        ]
+    )
+    with caplog.at_level(logging.WARNING):
+        outcome, _ = w.ask("Show me sales")
+    assert outcome.response is not None
+    assert outcome.response["clarification"] == {
+        "question": fallback_text("rephrase", "en-CA"),
+        "options": [],
+    }
+    [record] = control_logs(caplog)
+    assert record.fields["templated"] is True  # type: ignore[attr-defined]
+    assert_no_text_logged(caplog, INVENTED)
+
+
+def test_ungrounded_text_without_a_tool_call_gives_the_rephrase_text(world_factory: Any) -> None:
+    w = world_factory([said("Hmm."), said(f"{INVENTED}. Do you mean net sales?")])
+    outcome, _ = w.ask()
+    assert outcome.response is not None
+    assert outcome.response["clarification"]["question"] == fallback_text("rephrase", "en-CA")
+    assert w.runs()[0]["tool_name"] == NO_TOOL
+
+
+@pytest.mark.parametrize("field", ["reason", "suggested_alternative", "missing_fields"])
+def test_an_ungrounded_refusal_gives_the_decline_text(
+    world_factory: Any, caplog: pytest.LogCaptureFixture, field: str
+) -> None:
+    arguments: dict[str, Any] = {
+        "reason": "There is no cost data.",
+        "missing_fields": ["cost_amount"],
+        "suggested_alternative": "Look at sales_amount by month.",
+    }
+    arguments[field] = [INVENTED] if field == "missing_fields" else INVENTED
+    w = world_factory([routed("report_unsupported", arguments)])
+    with caplog.at_level(logging.WARNING):
+        outcome, _ = w.ask("What was my profit?")
+    assert outcome.response is not None
+    assert outcome.response["unsupported"] == {
+        "reason": fallback_text("decline", "en-CA"),
+        "missing_fields": [],
+        "suggested_alternative": fallback_text("decline.alternative", "en-CA"),
+    }
+    [record] = control_logs(caplog)
+    assert record.fields["tool"] == "report_unsupported"  # type: ignore[attr-defined]
+    assert_no_text_logged(caplog, INVENTED)
+    assert len(w.api.requests) == 1
+
+
+def test_a_grounded_refusal_with_a_rating_scale_is_kept(world_factory: Any) -> None:
+    arguments = {
+        "reason": "There is no satisfaction data.",
+        "missing_fields": ["Customer rating (e.g. 1-5 stars)"],
+        "suggested_alternative": "Look at sales for the last 30 days.",
+    }
+    w = world_factory([routed("report_unsupported", arguments)])
+    outcome, _ = w.ask("Are customers happy?")
+    assert outcome.response is not None
+    assert outcome.response["unsupported"] == arguments
+
+
+def test_a_french_business_gets_the_french_templates(world_factory: Any) -> None:
+    w = world_factory([routed("report_unsupported", {"reason": "Les ventes ont baissé de 40 %."})])
+    w.db.state.business[USER] = ("America/Toronto", "fr-CA", "CAD")
+    outcome, _ = w.ask("Quel est mon profit?")
+    assert outcome.response is not None
+    assert outcome.response["unsupported"]["reason"] == fallback_text("decline", "fr-CA")
+
+
+class CheckBrokeError(RuntimeError):
+    pass
+
+
+@pytest.mark.parametrize("tool", ["ask_clarification", "report_unsupported"])
+def test_a_crash_in_the_control_check_gives_the_template_not_an_error(
+    world_factory: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    tool: str,
+) -> None:
+    marker = "Marker text 77 never logged"
+
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        raise CheckBrokeError("check failed")
+
+    # A bug in the check is forced here (TD-064 L1); nothing else of the app is replaced.
+    import app.ai.orchestrator as orchestrator
+
+    monkeypatch.setattr(orchestrator, "check_clarification", broken)
+    monkeypatch.setattr(orchestrator, "refusal_problems", broken)
+    arguments = {"question": marker} if tool == "ask_clarification" else {"reason": marker}
+    w = world_factory([routed(tool, arguments)])
+    with caplog.at_level(logging.WARNING):
+        outcome, _ = w.ask("Show me sales")
+    assert outcome.error is None and outcome.response is not None
+    if tool == "ask_clarification":
+        assert outcome.response["clarification"]["question"] == fallback_text("rephrase", "en-CA")
+    else:
+        assert outcome.response["unsupported"]["reason"] == fallback_text("decline", "en-CA")
+    errors = [r for r in caplog.records if r.getMessage() == "control text check failed"]
+    assert len(errors) == 1 and errors[0].levelno == logging.ERROR
+    assert marker not in caplog.text

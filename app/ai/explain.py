@@ -14,7 +14,9 @@ tag). The draft itself is never sent back.
 Each question's deadline (TD-041) bounds both attempts; when too little time is left, the
 template answers without another call.
 
-If Claude is busy or unavailable at this point the numbers are already computed, so the
+If Claude is busy or unavailable at this point, or a check itself raises an unexpected error
+(failure kind "check_error", logged with its traceback and never the draft; no
+regeneration), the numbers are already computed, so the
 templated answer is returned rather than an error (also logged as a WARNING); the caller
 still learns which attempts failed and why from Explanation.failures, and each checked draft
 from Explanation.drafts (telemetry for the evaluation, TD-053). The log holds the kinds
@@ -60,6 +62,7 @@ SYSTEM_PROMPT = "explanation_system.md"
 RETRY_PROMPT = "explanation_retry.md"
 REJECTED_ITEMS = 5  # rejected words or numbers sent back to the regeneration
 REJECTED_CHARS = 40
+CHECK_ERROR = "check_error"  # a check raised: the template answers at once
 
 
 @dataclass(frozen=True)
@@ -205,7 +208,17 @@ def explain_result(
             message = retry_content(content, reply.kind, ())
             continue
         text = reply.text()
-        checked = _check_draft(text, result, chosen)
+        try:
+            checked = _check_draft(text, result, chosen)
+        except Exception:
+            # A bug in a check (grounding, the verdict) must not fail an answer whose numbers
+            # exist (TD-064 L1): the template answers, with no regeneration (the same check
+            # would run again). The traceback is logged; the draft is not.
+            logger.exception("draft check failed", extra={"fields": {"tool": result.tool_name}})
+            drafts.append(CheckedDraft(CHECK_ERROR, (), text))
+            failures.append(CHECK_ERROR)
+            rejected_words.append([])
+            break
         drafts.append(CheckedDraft(checked.reason, checked.problems, text))
         if checked.answer is not None:
             return Explanation(checked.answer, calls, failures, drafts)

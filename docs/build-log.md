@@ -2307,3 +2307,54 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
   can read auth.users and bypasses RLS. postgres is the only login role on the project that
   can write the API-owned tables. Pooler connections on dev showed only postgres, so Render
   uses it too; Render's own settings were not read.
+
+## 2026-12-19 - TD-064: clarification and refusal text grounded; a check crash gives the template (branch fix/td-064-check-clarifications)
+- Prompts, tool schemas, PROMPT_VERSION (v8), the API schema and the answer key are unchanged.
+  Answer grounding is unchanged: its loop moved into a shared _check_texts first, as its own
+  refactor commit (fingerprints unchanged).
+- app/ai/grounding/control.py checks the model's control text (ask_clarification question and
+  options, report_unsupported reason, missing fields and suggestion, routing text without a
+  tool call) with the answer checks. Allowed: the question's own numbers, dates and
+  digit-bearing words; column names (raw and readable, so region_2024 is a name); the
+  coverage, anchor, comparison periods and calendar or chosen days the routing call saw;
+  the number of options offered.
+- Owner decisions (2026-12-19), each after a replay of the saved runs:
+  1. "last/past/previous N days|weeks|months", "last N or M days", "the N days|weeks|months
+     before|earlier|prior", "(les) N (ou M) derniers jours|semaines|mois", "les N jours
+     précédents" and "top/bottom N", each N within the parameter models' limits (last_n_days
+     n, top_bottom_n n, read from the models). A currency mark, % or amount word after
+     "top/bottom N" keeps N checked.
+  2. "two"/"2"/"deux" only right before periods, columns, measures or values (French nouns
+     too). No general small-number allowance: the app's limits (4 options, 50, 3,660) are not
+     plain numbers anywhere.
+  3. Any day, month, quarter or year fully inside the data's coverage. A period partly or
+     wholly outside it fails unless the context named it (U05's December 2026 fails).
+  4. In missing fields only: a scale "N-M" / "N to M" (1 <= N < M <= 10) next to scale,
+     score, rating, note, échelle, stars or étoiles.
+- Outcome: a failing option is dropped; the question and the remaining options are kept while
+  the question passes and at least 2 options remain. Otherwise the app's rephrase text (no
+  options), or for a refusal the decline text and alternative (no missing fields), in the
+  business locale, with no Claude call. One WARNING "control text not grounded" holds the
+  tool, the problem kinds, the options dropped and whether the template replaced it; never
+  text. Run telemetry (grounding_passed) still describes the explanation only.
+- L1: explain_result catches an unexpected exception in the draft check (grounding, the
+  verdict): logger.exception("draft check failed"), failure kind check_error, the template
+  at once (no regeneration: the same check would run again). A crash in the control check
+  gives the control template the same way.
+- Replays (free, eval/results without the _rescored copies, each answer once; the facts
+  rebuilt from each item's dataset):
+  - First rule: 27 distinct cases changed, almost all correct text ("last 30 days", "Top 10",
+    "two periods", quarters inside the data, "1-5 score").
+  - With decisions 1 to 4: 11 changed (A03's "the 30 days before", U01's "last 30 or 90
+    days", U07's "1-5 stars", U05 twice).
+  - With the three approved extensions: 94 answers, 92 unchanged; only U05 changes (run
+    20261215T150845Z: the option "December 2026 (data ends Nov 30, so only partial)" dropped;
+    run 20261215T223541Z: the question names December 2026, so the rephrase template).
+  - tests/ai/data/control_replay.json holds all 94 with their reviewed outcomes, as tests.
+- TD-065 preparation: the recorder (eval/run_eval.py cassette_writer) does not write a
+  cassette whose text holds an Anthropic key, an x-api-key or authorization header, a bearer
+  token or the key in use, and names the pattern only; tests/eval/test_cassettes_safe.py
+  scans every committed cassette. The owner records the smoke items on this branch.
+- Tests that force the error replace one of our own functions (the check) with monkeypatch,
+  as the owner asked for L1; the Claude API stays the fake at the network edge.
+

@@ -301,3 +301,33 @@ def test_drafts_that_are_never_checked_are_not_recorded() -> None:
     explained = explain_result(api.client(), QUESTION, result())
     assert explained.answer.explanation_source == "template"
     assert [(d.reason, d.text) for d in explained.drafts] == [("not_json", "not json")]
+
+
+# ----- a check that raises (TD-064 L1) -----
+
+
+@pytest.mark.parametrize("check", ["check_grounding", "verdict_problems"])
+def test_a_crash_in_a_draft_check_gives_the_template_without_a_regeneration(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, check: str
+) -> None:
+    marker = "Marker draft text never logged"
+
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("the check failed")
+
+    # A bug in the check is forced here; the API stays the fake at the network edge.
+    import app.ai.explain as explain
+
+    monkeypatch.setattr(explain, check, broken)
+    api = FakeApi([reply(draft(caveats=[marker])), reply(draft())])
+    with caplog.at_level(logging.INFO):  # the production level (the SDK logs bodies at DEBUG)
+        explained = explain_result(api.client(), QUESTION, result())
+    assert explained.answer.explanation_source == "template"
+    assert explained.failures == ["check_error"]
+    assert len(api.requests) == 1  # no regeneration
+    assert [d.reason for d in explained.drafts] == ["check_error"]
+    errors = [r for r in caplog.records if r.getMessage() == "draft check failed"]
+    assert len(errors) == 1 and errors[0].levelno == logging.ERROR
+    assert errors[0].exc_info is not None  # the traceback is logged
+    assert marker not in caplog.text and QUESTION not in caplog.text
+    assert "templated answer used" in caplog.text
