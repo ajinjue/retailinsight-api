@@ -323,7 +323,7 @@ def test_a_claim_first_makes_the_delete_wait_then_both_succeed(
     store = DbQuestionStore(w["database"], w["settings"])
     req = _request(w)
     first = store.claim(req, SlotPool(4))
-    assert first.claim is not None and store.fail(req, first.claim, None)
+    assert first.claim is not None and store.fail(req, first.claim, None, refund=False)
     with psycopg.connect(TEST_DATABASE_URL, prepare_threshold=None, autocommit=False) as holder:
         # Hold the failed question's row: the retry's claim takes the conversation lock, then
         # waits here (within its 2 s lock wait).
@@ -408,7 +408,9 @@ def test_a_failed_question_with_a_run_and_a_delete_never_deadlock(
     claim = claimed.claim
     with psycopg.connect(TEST_DATABASE_URL, prepare_threshold=None, autocommit=False) as deleter:
         assert delete_conversation(deleter, user_id=w["user"], conversation_id=w["cid"])
-        thread, out = _in_thread(lambda: store.fail(req, claim, run(w["new"], w["cid"])))
+        thread, out = _in_thread(
+            lambda: store.fail(req, claim, run(w["new"], w["cid"]), refund=False)
+        )
         time.sleep(PAUSE_S)
         assert thread.is_alive()  # waiting for the delete, holding nothing it needs
         deleter.commit()

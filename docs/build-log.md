@@ -2407,3 +2407,99 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
     (owner-approved; the gitleaks full-history scan flagged a fake JWT literal on this branch,
     which was amended out of the unmerged branch).
 
+
+## 2026-12-19 - TD-066: a question that fails for a service reason is given back (branch fix/td-066-failed-questions-count-once)
+- Owner decisions:
+  - Refund after a service failure (option A), over "count only when a question finishes"
+    (option B). A keeps the rule the caps rely on: every running question is counted at its
+    claim, under the user and global locks. B would have needed an "in flight" count of
+    pending messages across all users under the global lock (a new cross-user scan and an
+    index migration) to keep the global cap of 150 safe.
+  - Only unbilled service failures are given back: llm_busy, llm_unavailable,
+    service_unavailable or internal_error (including a failure to save the answer), with no
+    billed tokens (input, cache or output tokens, or est_cost_usd, over the Claude calls that
+    returned). A failure after a billed call keeps its count.
+  - No migration. A per-question marker (messages.counted_on) was considered so that a
+    question holds at most one count across retries; the owner chose not to add it. A retry
+    after any failure counts again, as before, so "billed first call, then busy, then the
+    automatic retry" uses 2 questions: recorded as TD-073, with counted_on as its fix.
+- Behaviour:
+  - The claim counts the question on the UTC day of its claim time (the database clock), and
+    checks the caps for that day. The save (or re-run), both cap checks and the count are one
+    statement (_CLAIM_QUESTION_SQL); a refused cap writes nothing.
+  - The refund runs in the transaction that moves the question from pending to failed, only
+    when that update still matches the claim (the fence), so a question is given back at most
+    once and only by the run that counted it. It decrements the claim's day, never below
+    zero, and does nothing for a user removed meanwhile. It takes no lock: it only lowers the
+    total, so the cap check sees the old (higher) total or the exact one. Running questions
+    are always counted, so the caps (global 150 too) can never be passed by questions
+    running at once.
+  - Kept counts: every saved reply (answer, clarification, refusal, "outside the data",
+    literal-day reply), not_found while running (the user deleted the dataset or
+    conversation), billed failures, a crash in the runner and questions failed at shutdown
+    (billing unknown). A thread that cannot start made no Claude call and is given back.
+  - Double-click: the second request gets 409 and is not counted (unchanged). Busy on the
+    first call plus the website's automatic retry: 1 question.
+- Frontend (owner checked retailinsight-web): use-analyst-controller.tsx refetches /api/me
+  (query key "api-me") in the finally of every send, errors included, and in resumePending.
+  The refund commits before the job emits its error, so the counter under the question box
+  shows the given-back number. No Lovable change is needed.
+- Unchanged: API schema and openapi.json, prompts, PROMPT_VERSION v8, the answer key. No paid
+  calls.
+- Tests: tests/ai/test_question_refunds.py (unbilled refunded, billed kept, busy + automatic
+  retry = 1, the TD-073 edge = 2, save failure and not_found kept, saved replies counted);
+  store, runner and usage unit tests; db-marked tests in tests/test_db_questions.py (refund
+  and retry, busy + retry, billed kept, not_found, at most once, lost claim, shutdown, the
+  claim's day across midnight, never below zero, one place freed under the global cap).
+- Security review (security-reviewer, 2026-12-19): 0 high, 1 medium, 2 low.
+  - M1 fixed: a Claude request that got no HTTP reply (a timeout or a dropped connection) may
+    still be billed, but adds no tokens to the tally. Such failures now carry
+    possibly_billed (app/errors.py, set in app/ai/client.py, also when an earlier attempt of
+    the same call timed out) and keep their count. HTTP error replies (429, 529, 5xx) are
+    still given back: they are what an Anthropic outage returns. A connection that never
+    opened also keeps its count: telling it apart needs the SDK's httpx2 exceptions, which
+    are not a declared dependency.
+  - L2 recorded as TD-074 (the cap day from the database clock, /api/me from the app clock).
+  - L3 fixed: a refund that finds nothing to give back logs a WARNING (no user content).
+  - Missing tests added: a refund never touches another user's counter; a refused cap leaves
+    no question and no count (real database); a refund racing claims at the user cap never
+    passes it; a timeout keeps its count; a timeout then busy keeps its count; 5xx replies
+    are given back.
+- Owner db run (first push, 5a4eace): 138 passed, 1 skipped, 1 failed
+  (test_simultaneous_questions_stop_exactly_at_the_user_cap); the cap tests alone: that test
+  and test_a_refund_racing_claims_at_the_user_cap_never_passes_it failed with
+  LockNotAvailable (a claim waited over LOCK_WAIT_S = 2 s for the user lock). On main the
+  first test had failed about one run in four. Cause: the statements sent while the user lock
+  is held (after the lock, commit or rollback included):
+  - main: 11 for a claim that runs (the conversation FOR KEY SHARE, the global key, the
+    conversation again in _decide, the question row twice, the user's count, the global
+    total, the count, the insert, the conversation again for its dataset, the commit); 7 for
+    a claim refused at the user cap; 8 at the global cap.
+  - first push: the same 11, but a refused claim saved the question first and rolled it back:
+    8 and 9. Four claims together at the cap: the last waits for three holders, each a
+    remote round trip per statement, so it came closer to the 2 s limit than on main.
+  - fix: 5 in every case (the conversation, once, also giving its dataset; the global key;
+    the question row, once; the claim statement; the commit). Same lock order, same rules,
+    same caps; LOCK_WAIT_S and the tests are unchanged. A fast test pins the four statements
+    under the lock (tests/questions/test_store.py).
+  - Hold times on the dev database (owner's run of a timing script, no Claude calls; median
+    from the user lock to the commit or rollback):
+    - main: 11 statements, 947.6 ms for a claim that runs; 7 statements, 592.0 ms refused.
+      Four claims together at a cap of 2, five rounds: 10 runs, 6 daily_limit and 4
+      service_unavailable (LockNotAvailable). main itself returned 503 for 4 of 20
+      simultaneous claims, which explains the earlier flaky
+      test_simultaneous_questions_stop_exactly_at_the_user_cap.
+    - this branch: 5 statements, 468.4 ms for a claim that runs; 421.1 ms refused. The same
+      five rounds: 10 runs, 10 daily_limit, no service_unavailable. So the branch also fixes
+      that flaky cap test.
+  - Owner db runs after the fix: the cap tests three times in a row, 6 passed each time; the
+    full db suite 141 passed, 1 skipped, 0 failed.
+  - Security review of the one-statement claim (security-reviewer, 2026-12-19): 0 high,
+    0 medium, 2 low. Ownership, exact caps under the locks, the fence and claim day, and lock
+    order were all confirmed, with no PostgreSQL or psycopg problems found. L1 fixed:
+    db-marked tests call the claim statement directly as another user (a new question in the
+    victim's conversation, a re-run of the victim's question: nothing claimed, nothing
+    counted) and check that a refusal at the global cap writes nothing. L2: the 401 for a
+    purged account is defensive (on PostgreSQL the purge removes the conversation, so the
+    claim is 404 first); this is now commented. insert_question and reclaim_question are no
+    longer used by the app; the db tests of the fence and ownership still use them.

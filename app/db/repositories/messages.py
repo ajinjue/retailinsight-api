@@ -56,6 +56,51 @@ _RECLAIM_QUESTION_SQL = (
     " where id = %s and user_id = %s and role = 'user' and status <> 'complete'"
     " returning created_at"
 )
+# A counted claim in one statement (one round trip under the question locks): the claim time
+# (now() for a new question, as the column default; clock_timestamp() for a re-run, as
+# _RECLAIM_QUESTION_SQL), the user's and the global count for its UTC day, and, only when
+# both are under their caps, the insert or re-run and the count for that day. A refused
+# claim writes nothing. Run it only under lock_questions(): the cap reads are then exact.
+# Parameters: reclaim (the earlier question's id, or null for a new one), user_id,
+# conversation_id, client_message_id, content, user_cap, global_cap.
+_CLAIM_QUESTION_SQL = (
+    "with t as materialized ("
+    " select claim_at, (claim_at at time zone 'UTC')::date as day from (select case"
+    " when %(reclaim)s::uuid is null then now() else clock_timestamp() end as claim_at) s),"
+    " caps as materialized ("
+    " select t.claim_at, t.day,"
+    " coalesce((select u.questions from public.usage_counters u"
+    " where u.user_id = %(user_id)s and u.usage_date = t.day), 0) >= %(user_cap)s"
+    " as user_full,"
+    " (select coalesce(sum(u.questions), 0) from public.usage_counters u"
+    " where u.usage_date = t.day) >= %(global_cap)s as global_full"
+    " from t),"
+    " ins as ("
+    " insert into public.messages"
+    " (conversation_id, user_id, role, content, status, client_message_id, created_at)"
+    " select c.id, c.user_id, 'user', %(content)s::text, 'pending', %(cmid)s::uuid, caps.claim_at"
+    " from public.conversations c cross join caps"
+    " where %(reclaim)s::uuid is null and not caps.user_full and not caps.global_full"
+    " and c.id = %(conversation_id)s and c.user_id = %(user_id)s"
+    " on conflict (conversation_id, client_message_id) where client_message_id is not null"
+    " do nothing"
+    " returning id, created_at),"
+    " rec as ("
+    " update public.messages m set status = 'pending', created_at = caps.claim_at from caps"
+    " where %(reclaim)s::uuid is not null and not caps.user_full and not caps.global_full"
+    " and m.id = %(reclaim)s::uuid and m.user_id = %(user_id)s and m.role = 'user'"
+    " and m.status <> 'complete'"
+    " returning m.id, m.created_at),"
+    " claimed as (select id, created_at from ins union all select id, created_at from rec),"
+    " counted as ("
+    " insert into public.usage_counters as u (user_id, usage_date, questions, uploads)"
+    " select %(user_id)s, caps.day, 1, 0 from caps where exists (select 1 from claimed)"
+    " on conflict (user_id, usage_date) do update set questions = u.questions + 1"
+    " returning questions)"
+    " select caps.user_full, caps.global_full, claimed.id, claimed.created_at,"
+    " (select count(*) from counted)"
+    " from caps left join claimed on true"
+)
 _SAVED_ANSWER_SQL = (
     "select a.id, a.answer_json from public.messages a"
     " where a.analysis_run_id = %s and a.user_id = %s and a.role = 'assistant'"
@@ -186,6 +231,66 @@ def reclaim_question(conn: psycopg.Connection, *, user_id: UUID, message_id: UUI
     """Mark a failed or abandoned question pending again with a new claim time."""
     row = conn.execute(_RECLAIM_QUESTION_SQL, (message_id, user_id)).fetchone()
     return None if row is None else Claim(message_id=message_id, claimed_at=row[0])
+
+
+@dataclass(frozen=True)
+class CountedClaim:
+    """The outcome of claim_question: a claim, or the cap that refused it (nothing written)."""
+
+    claim: Claim | None
+    refused: Literal["user", "global"] | None = None
+
+
+@dataclass(frozen=True)
+class NewQuestion:
+    conversation_id: UUID
+    client_message_id: UUID
+    content: str
+
+
+@dataclass(frozen=True)
+class QuestionCaps:
+    user: int  # the user's daily cap (registered or guest)
+    total: int  # the global daily cap
+
+
+def claim_question(
+    conn: psycopg.Connection,
+    *,
+    user_id: UUID,
+    question: NewQuestion,
+    reclaim: UUID | None,
+    caps: QuestionCaps,
+) -> CountedClaim:
+    """Save the question as pending (or re-run the failed or abandoned one, reclaim) and
+    count it for the UTC day of its claim time, in one statement, when the user's and the
+    global count for that day are under their caps (the user's cap first). Only under
+    lock_questions(). claim is None, with refused None, when nothing could be claimed (the
+    conversation or the question is not the user's, or is complete)."""
+    row = conn.execute(
+        _CLAIM_QUESTION_SQL,
+        {
+            "reclaim": reclaim,
+            "user_id": user_id,
+            "conversation_id": question.conversation_id,
+            "cmid": question.client_message_id,
+            "content": question.content,
+            "user_cap": caps.user,
+            "global_cap": caps.total,
+        },
+    ).fetchone()
+    if row is None:  # pragma: no cover - the statement always returns its caps row
+        raise RuntimeError("question claim returned no row")
+    user_full, global_full, message_id, claimed_at, counted = row
+    if user_full:
+        return CountedClaim(None, "user")
+    if global_full:
+        return CountedClaim(None, "global")
+    if message_id is None:
+        return CountedClaim(None)
+    if counted != 1:  # pragma: no cover - the upsert always returns its row
+        raise RuntimeError("question claim was not counted")
+    return CountedClaim(Claim(message_id=message_id, claimed_at=claimed_at))
 
 
 def get_saved_answer(

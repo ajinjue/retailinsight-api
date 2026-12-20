@@ -20,7 +20,7 @@ import pytest
 from app.ai.deadline import Deadline
 from app.ai.explain import CheckedDraft, Explanation
 from app.ai.orchestrator import Outcome, QuestionJob
-from app.errors import LlmUnavailableError, QuestionInProgressError
+from app.errors import LlmUnavailableError, QuestionInProgressError, ServiceUnavailableError
 from app.presentation.answer import StructuredAnswer
 from app.questions import sse
 from app.questions.runner import QuestionRunner
@@ -135,6 +135,23 @@ def test_a_crashing_worker_releases_its_slot_and_fails_the_question(world: World
     wait_until(lambda: runner.slots.in_use == 0)
     [row] = [m for m in world.db.state.messages if m["id"] == question.claim.message_id]
     assert row["status"] == "failed"
+    assert world.questions_counted() == 1  # a billed call may have been made: kept (TD-066)
+
+
+def test_a_question_whose_thread_cannot_start_is_given_back(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(self: threading.Thread) -> None:
+        raise RuntimeError("can't start new thread")
+
+    runner = runner_with(world, saving_work(world, threading.Event()))
+    question = claim(world, runner)
+    monkeypatch.setattr(threading.Thread, "start", refuse)
+    with pytest.raises(ServiceUnavailableError):
+        runner.start(question, deps=None)  # type: ignore[arg-type]
+    [row] = [m for m in world.db.state.messages if m["id"] == question.claim.message_id]
+    assert row["status"] == "failed" and runner.slots.in_use == 0
+    assert world.questions_counted() == 0  # no Claude call was made (TD-066)
 
 
 def test_an_error_outcome_releases_the_slot(world: World) -> None:

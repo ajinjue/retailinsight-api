@@ -33,6 +33,7 @@ from app.errors import (
 from app.questions.slots import SlotPool
 from app.questions.store import ANSWER_GONE_MESSAGE, DbQuestionStore, QuestionRequest
 from app.schemas.conversations import Clarification, QuestionResponse
+from app.usage import utc_day
 from tests.conftest import make_settings
 from tests.fakes import FakeDatasetDb
 from tests.questions.helpers import message_rows, seed_conversation, seed_dataset
@@ -176,7 +177,7 @@ def test_a_failed_question_runs_again_counted_again_on_the_same_message(world: W
     req = world.request()
     first = world.store.claim(req, world.slots)
     assert first.claim is not None
-    assert world.store.fail(req, first.claim, None)
+    assert world.store.fail(req, first.claim, None, refund=False)
     world.slots.release()
     second = world.store.claim(req, world.slots)
     assert second.claim is not None
@@ -239,7 +240,7 @@ def test_without_a_free_slot_only_a_new_run_is_refused(world: World) -> None:
 def test_the_slot_is_released_when_the_claim_fails(world: World, failure: Exception) -> None:
     from app.db.repositories import messages as messages_repo
 
-    world.db.fail_on[messages_repo._INSERT_QUESTION_SQL] = lambda: failure
+    world.db.fail_on[messages_repo._CLAIM_QUESTION_SQL] = lambda: failure
     with pytest.raises(ServiceUnavailableError):
         world.store.claim(world.request(), world.slots)
     assert world.slots.in_use == 0
@@ -283,13 +284,55 @@ def test_a_rerun_is_refused_by_the_cap_too(world: World) -> None:
     req = world.request()
     first = world.store.claim(req, world.slots)
     assert first.claim is not None
-    world.store.fail(req, first.claim, None)
+    world.store.fail(req, first.claim, None, refund=False)
     world.slots.release()
     world.db.state.usage[USER] = (30, 0)
     with pytest.raises(DailyLimitError):
         world.store.claim(req, world.slots)
     [row] = message_rows(world.db, client_message_id=req.client_message_id)
     assert row["status"] == "failed"
+
+
+def _under_the_user_lock(world: World) -> list[str]:
+    from app.db.repositories import messages as messages_repo
+
+    sent = world.db.statements
+    return sent[sent.index(messages_repo.LOCK_USER_SQL) + 1 :]
+
+
+@pytest.mark.parametrize("usage", [0, 30])  # a claim that runs; one refused at the cap
+def test_a_claim_holds_the_locks_for_four_statements(world: World, usage: int) -> None:
+    # Every claim of this user, and every counted claim, waits for these locks (a wait over
+    # LOCK_WAIT_S is 503): the conversation, the global key, the question's row, then one
+    # statement that claims, checks the caps and counts. The commit follows.
+    from app.db.repositories import conversations as conversations_repo
+    from app.db.repositories import messages as messages_repo
+
+    world.db.state.usage[USER] = (usage, 0)
+    world.db.statements.clear()
+    try:
+        world.store.claim(world.request(), world.slots)
+    except DailyLimitError:
+        assert usage == 30
+    assert _under_the_user_lock(world) == [
+        conversations_repo._LOCK_OWNED_CONVERSATION_SQL,
+        messages_repo.LOCK_GLOBAL_SQL,
+        messages_repo._FIND_QUESTION_LOCKED_SQL,
+        messages_repo._CLAIM_QUESTION_SQL,
+    ]
+
+
+def test_a_rerun_holds_the_locks_for_four_statements_too(world: World) -> None:
+    from app.db.repositories import messages as messages_repo
+
+    req = world.request()
+    first = world.store.claim(req, world.slots)
+    assert first.claim is not None and world.store.fail(req, first.claim, None, refund=True)
+    world.db.statements.clear()
+    assert world.store.claim(req, world.slots).kind == "run"
+    under = _under_the_user_lock(world)
+    assert len(under) == 4 and under[-1] == messages_repo._CLAIM_QUESTION_SQL
+    assert world.questions_counted() == 1
 
 
 def _together(count: int, action: Any) -> list[Any]:
@@ -330,7 +373,7 @@ def test_simultaneous_retries_of_a_failed_question_start_one_run(
     req = w.request()
     first = w.store.claim(req, w.slots)
     assert first.claim is not None
-    w.store.fail(req, first.claim, None)
+    w.store.fail(req, first.claim, None, refund=False)
     w.slots.release()
     results = _together(8, lambda _: w.store.claim(req, w.slots))
     assert sum(not isinstance(r, AppError) for r in results) == 1
@@ -366,7 +409,7 @@ def test_an_answer_is_after_its_question_also_after_a_rerun(world: World) -> Non
     req = world.request()
     first = world.store.claim(req, world.slots)
     assert first.claim is not None
-    world.store.fail(req, first.claim, None)
+    world.store.fail(req, first.claim, None, refund=False)
     world.slots.release()
     world.db.clock_offset = timedelta(seconds=-5)  # the database clock moves back a little
     world.answer(req)
@@ -378,11 +421,11 @@ def test_a_lost_claim_writes_nothing(world: World) -> None:
     req = world.request()
     first = world.store.claim(req, world.slots)
     assert first.claim is not None
-    world.store.fail(req, first.claim, None)  # e.g. the shutdown hook
+    world.store.fail(req, first.claim, None, refund=False)  # e.g. the shutdown hook
     second = world.store.claim(req, world.slots)  # a retry takes the question over
     assert second.claim is not None
     assert world.store.finish(req, first.claim, world.run(), build) is None
-    assert not world.store.fail(req, first.claim, world.run("failed"))
+    assert not world.store.fail(req, first.claim, world.run("failed"), refund=False)
     assert world.db.state.runs == []
     [row] = message_rows(world.db, client_message_id=req.client_message_id)
     assert row["status"] == "pending" and row["created_at"] == second.claim.claimed_at
@@ -406,7 +449,7 @@ def test_fail_records_the_run_and_the_status(world: World) -> None:
     req = world.request()
     result = world.store.claim(req, world.slots)
     assert result.claim is not None
-    assert world.store.fail(req, result.claim, world.run("failed", tool="no_tool"))
+    assert world.store.fail(req, result.claim, world.run("failed", tool="no_tool"), refund=False)
     [run] = world.db.state.runs
     assert run["tool_name"] == "no_tool" and run["status"] == "failed"
     assert message_rows(world.db, client_message_id=req.client_message_id)[0]["status"] == (
@@ -427,7 +470,7 @@ def test_history_has_only_completed_turns_oldest_first(world: World) -> None:
     failed = world.request("failed?")
     result = world.store.claim(failed, world.slots)
     assert result.claim is not None
-    world.store.fail(failed, result.claim, None)
+    world.store.fail(failed, result.claim, None, refund=False)
     world.slots.release()
     world.store.claim(world.request("pending?"), world.slots)
     world.slots.release()
@@ -458,6 +501,58 @@ def test_fail_claims_marks_running_questions_failed(world: World) -> None:
         claims.append((req, result.claim))
     assert world.store.fail_claims(claims) == 2
     assert {m["status"] for m in world.db.state.messages} == {"failed"}
+    assert world.questions_counted() == 2  # billing unknown: they keep their count
+
+
+# ----- refunds after service failures (TD-066) -----
+
+
+def test_a_refund_gives_the_question_back_once_on_its_claim_day(world: World) -> None:
+    req = world.request()
+    first = world.store.claim(req, world.slots)
+    assert first.claim is not None and world.questions_counted() == 1
+    assert world.store.fail(req, first.claim, None, refund=True)
+    assert world.questions_counted() == 0
+    assert world.db.refund_days == [utc_day(first.claim.claimed_at)]
+    # The same claim again (a second failure path): fenced, nothing given back twice.
+    assert not world.store.fail(req, first.claim, None, refund=True)
+    assert world.db.refund_days == [utc_day(first.claim.claimed_at)]
+
+
+def test_a_refunded_question_is_counted_once_when_asked_again(world: World) -> None:
+    req = world.request()
+    first = world.store.claim(req, world.slots)
+    assert first.claim is not None
+    world.store.fail(req, first.claim, None, refund=True)
+    world.slots.release()
+    world.answer(req)
+    assert world.questions_counted() == 1
+
+
+def test_a_lost_claim_gives_nothing_back(world: World) -> None:
+    req = world.request()
+    first = world.store.claim(req, world.slots)
+    assert first.claim is not None
+    world.store.fail(req, first.claim, None, refund=False)  # e.g. the shutdown hook
+    world.slots.release()
+    world.store.claim(req, world.slots)  # a retry takes it over and is counted
+    assert world.questions_counted() == 2
+    assert not world.store.fail(req, first.claim, None, refund=True)  # the old run
+    assert world.questions_counted() == 2 and world.db.refund_days == []
+
+
+def test_a_refund_frees_exactly_one_place_under_the_global_cap(world: World) -> None:
+    world.db.state.usage[OTHER] = (149, 0)
+    req = world.request()
+    running = world.store.claim(req, world.slots)  # the 150th, still running
+    assert running.claim is not None
+    with pytest.raises(GlobalLimitError):
+        world.store.claim(world.request("one more?"), world.slots)
+    assert world.store.fail(req, running.claim, None, refund=True)  # no longer running
+    world.slots.release()
+    world.store.claim(world.request("next?"), world.slots)
+    with pytest.raises(GlobalLimitError):
+        world.store.claim(world.request("and another?"), world.slots)
 
 
 # ----- security review fixes (M1, L3, L4) -----
@@ -587,3 +682,17 @@ def test_only_the_locked_phase_locks_the_question_row(world: World) -> None:
     assert messages_repo._FIND_QUESTION_LOCKED_SQL not in world.db.statements
     world.store.claim(world.request("new?"), world.slots)  # a counted claim
     assert messages_repo._FIND_QUESTION_LOCKED_SQL in world.db.statements
+
+
+def test_a_refund_with_nothing_to_give_back_is_logged(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    req = world.request()
+    first = world.store.claim(req, world.slots)
+    assert first.claim is not None
+    world.db.state.usage[USER] = (0, 0)  # the counters drifted (e.g. a manual reset)
+    with caplog.at_level(logging.WARNING):
+        assert world.store.fail(req, first.claim, None, refund=True)
+    assert "question refund found nothing to give back" in caplog.text
+    [row] = message_rows(world.db, client_message_id=req.client_message_id)
+    assert row["status"] == "failed" and world.questions_counted() == 0

@@ -169,6 +169,7 @@ class FakeDbConnection:
     def __init__(self, usage_row: tuple[int, int] | None) -> None:
         self.usage_row = usage_row
         self.queries: list[tuple[str, tuple[Any, ...]]] = []
+        self.rowcount = 1  # an update's affected rows (the refund of a question)
 
     def execute(self, query: str, params: tuple[Any, ...] = ()) -> FakeDbConnection:
         self.queries.append((query, params))

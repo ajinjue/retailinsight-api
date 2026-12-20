@@ -14,8 +14,17 @@ server instances are serialised; a wait over LOCK_WAIT_S is 503):
 - it failed, or it is pending and older than the lease -> run it again (counted again);
 - it is new -> save it as pending and count it.
 A new run needs a slot (MAX_CONCURRENT_QUESTIONS) and passes the caps (the user's
-registered or guest cap, then the global cap) before anything is saved or counted; a refusal
-rolls the transaction back. The slot is released whenever the claim does not end in a run.
+registered or guest cap, then the global cap) for the UTC day of its claim time (the
+database clock). The save (or re-run), the two cap checks and the count are one statement,
+so the locks are held for four statements (TD-066 db run: every claim of the user waits for
+them); a refused claim writes nothing. The slot is released whenever the claim does not end
+in a run.
+
+Refund (TD-066): a question that fails for a service reason before any billed Claude call is
+given back to the day its claim counted it, in the transaction that moves it from pending to
+failed. The claim fences that move, so a question is given back at most once, and only by the
+run that counted it. Every running question stays counted, so the caps (the global one too)
+can never be passed by questions running at once.
 """
 
 from __future__ import annotations
@@ -41,30 +50,32 @@ from app.db.repositories.conversations import (
 from app.db.repositories.messages import (
     Claim,
     NewAnswer,
+    NewQuestion,
+    QuestionCaps,
     SavedQuestion,
     SavedTurn,
+    claim_question,
     complete_question,
     fail_question,
     find_question,
     get_saved_answer,
     insert_answer,
-    insert_question,
     lock_global_questions,
     lock_user_questions,
     recent_turns,
-    reclaim_question,
 )
-from app.db.repositories.usage import get_usage_for_day, total_questions_for_day
 from app.errors import (
+    AppError,
     DailyLimitError,
     GlobalLimitError,
     InvalidParametersError,
     NotFoundError,
     QuestionInProgressError,
     ServiceUnavailableError,
+    UnauthorizedError,
 )
 from app.schemas.conversations import QuestionResponse
-from app.usage import record_question, utc_today
+from app.usage import refund_question, utc_day
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +88,22 @@ SHUTDOWN_STATEMENT_S = 1.0
 DIFFERENT_TEXT_MESSAGE = "This message id was already used for a different question."
 ANSWER_GONE_MESSAGE = "This answer is no longer available."
 BUSY_MESSAGE = "Too many questions are being answered right now. Please try again in a moment."
+
+# Failures caused by the service, not by the question or the user (TD-066). A question that
+# ends in one of these before any billed Claude call is not counted. not_found (the user
+# deleted the dataset or conversation while it ran) keeps its count.
+SERVICE_FAILURES = frozenset(
+    {"llm_busy", "llm_unavailable", "service_unavailable", "internal_error"}
+)
+
+
+def refundable(error: AppError | None, *, billed: bool) -> bool:
+    """Whether a failed question is given back: a service failure (None: the answer could
+    not be saved) with no billed Claude tokens, and no request that may have been billed
+    without a reply."""
+    if billed or (error is not None and error.possibly_billed):
+        return False
+    return error is None or error.code in SERVICE_FAILURES
 
 
 class Slots(Protocol):
@@ -169,41 +196,44 @@ class DbQuestionStore:
         return result
 
     def _claim_locked(self, req: QuestionRequest) -> ClaimResult:
+        """Under the locks, as few round trips as possible (every claim of this user, and
+        every counted claim, waits for them): the conversation, the global key, the
+        question's row, then one statement that claims, checks the caps and counts."""
         with self._db.connection() as conn:
             lock_user_questions(conn, user_id=req.user_id, wait_s=LOCK_WAIT_S)
             # The conversation before the global key, so waiting for a delete never holds
-            # up other users' claims (security review L3).
-            if (
-                lock_owned_conversation(
-                    conn, user_id=req.user_id, conversation_id=req.conversation_id
-                )
-                is None
-            ):
-                raise NotFoundError
-            lock_global_questions(conn)
-            decided = self._decide(conn, req, locked=True)
-            if decided is not None:
-                return decided
-            saved = self._find(conn, req, lock=True)
-            self._check_caps(conn, req)
-            record_question(conn, user_id=req.user_id)
-            if saved is None:
-                claim = insert_question(
-                    conn,
-                    user_id=req.user_id,
-                    conversation_id=req.conversation_id,
-                    client_message_id=req.client_message_id,
-                    content=req.content,
-                )
-            else:
-                claim = reclaim_question(conn, user_id=req.user_id, message_id=saved.id)
-            if claim is None:  # pragma: no cover - the lock and the checks above prevent it
-                raise QuestionInProgressError
-            conversation = get_owned_conversation(
+            # up other users' claims (security review L3). Held until the claim commits.
+            conversation = lock_owned_conversation(
                 conn, user_id=req.user_id, conversation_id=req.conversation_id
             )
-            assert conversation is not None  # noqa: S101 - checked by _decide in this transaction
-        return ClaimResult("run", claim=claim, dataset_id=conversation.dataset_id)
+            if conversation is None:
+                raise NotFoundError
+            lock_global_questions(conn)
+            saved = self._find(conn, req, lock=True)
+            decided = self._decide_saved(conn, req, saved)
+            if decided is not None:
+                return decided
+            # Counted on the claim's own day (the database clock), so a refund after midnight
+            # gives it back to the same day. A refused cap writes nothing.
+            try:
+                counted = claim_question(
+                    conn,
+                    user_id=req.user_id,
+                    question=NewQuestion(req.conversation_id, req.client_message_id, req.content),
+                    reclaim=None if saved is None else saved.id,
+                    caps=self._caps(req),
+                )
+            except pg_errors.ForeignKeyViolation as exc:
+                # Defensive: the account no longer exists. On PostgreSQL a purge cascades to
+                # the conversation, so the lock above gives 404 first; as for uploads.
+                raise UnauthorizedError from exc
+            if counted.refused == "user":
+                raise DailyLimitError
+            if counted.refused == "global":
+                raise GlobalLimitError
+            if counted.claim is None:  # pragma: no cover - the lock and the checks above prevent it
+                raise QuestionInProgressError
+        return ClaimResult("run", claim=counted.claim, dataset_id=conversation.dataset_id)
 
     def _find(self, conn: Any, req: QuestionRequest, *, lock: bool = False) -> SavedQuestion | None:
         return find_question(
@@ -215,16 +245,19 @@ class DbQuestionStore:
             lock=lock,
         )
 
-    def _decide(
-        self, conn: Any, req: QuestionRequest, *, locked: bool = False
-    ) -> ClaimResult | None:
-        """The answer for every case that needs no run; None when a run is needed.
-        Locked: the conversation row is held FOR KEY SHARE until the claim commits."""
-        owned = lock_owned_conversation if locked else get_owned_conversation
-        conversation = owned(conn, user_id=req.user_id, conversation_id=req.conversation_id)
+    def _decide(self, conn: Any, req: QuestionRequest) -> ClaimResult | None:
+        """The answer for every case that needs no run; None when a run is needed."""
+        conversation = get_owned_conversation(
+            conn, user_id=req.user_id, conversation_id=req.conversation_id
+        )
         if conversation is None:
             raise NotFoundError
-        saved = self._find(conn, req, lock=locked)
+        return self._decide_saved(conn, req, self._find(conn, req))
+
+    def _decide_saved(
+        self, conn: Any, req: QuestionRequest, saved: SavedQuestion | None
+    ) -> ClaimResult | None:
+        """_decide for the question's row already read (None: a new question)."""
         if saved is None:
             return None
         if saved.content != req.content:
@@ -252,14 +285,10 @@ class DbQuestionStore:
             raise NotFoundError(ANSWER_GONE_MESSAGE) from None
         return answer
 
-    def _check_caps(self, conn: Any, req: QuestionRequest) -> None:
+    def _caps(self, req: QuestionRequest) -> QuestionCaps:
         s = self._settings
-        today = utc_today()
         cap = s.daily_questions_guest if req.is_guest else s.daily_questions_registered
-        if get_usage_for_day(conn, user_id=req.user_id, usage_date=today).questions >= cap:
-            raise DailyLimitError
-        if total_questions_for_day(conn, usage_date=today) >= s.global_daily_questions:
-            raise GlobalLimitError
+        return QuestionCaps(user=cap, total=s.global_daily_questions)
 
     # ----- reads -----
 
@@ -340,13 +369,19 @@ class DbQuestionStore:
             return None
         except _GoneError:
             # Never left pending (security review L4): failed if it still exists, then 404.
-            self.fail(req, claim, None)
+            # Deleted by the user: it keeps its count.
+            self.fail(req, claim, None, refund=False)
             raise NotFoundError from None
         return SavedAnswer(answer_json)
 
-    def fail(self, req: QuestionRequest, claim: Claim, run: NewAnalysisRun | None) -> bool:
+    def fail(
+        self, req: QuestionRequest, claim: Claim, run: NewAnalysisRun | None, *, refund: bool
+    ) -> bool:
         """Record a failed question (and its run, when Claude was reached). False when the
         claim was lost meanwhile, or the conversation was deleted.
+
+        With refund, the question is given back to the day its claim counted it, in the same
+        transaction and only when this claim still held it (TD-066): at most once.
 
         With a run, the conversation row is taken FOR KEY SHARE first, as in finish: the run
         insert needs it, and taking it after the message row could deadlock with a delete
@@ -363,12 +398,19 @@ class DbQuestionStore:
                 return False  # deleted: its messages are gone with it
             if not fail_question(conn, user_id=req.user_id, claim=claim):
                 return False
+            if refund and not refund_question(
+                conn, user_id=req.user_id, day=utc_day(claim.claimed_at)
+            ):
+                # The claim counted it in this day's row: the counters drifted (security
+                # review L3). Nothing to give back; the question is still failed.
+                logger.warning("question refund found nothing to give back")
             if run is not None:
                 insert_analysis_run(conn, user_id=req.user_id, run=run)
         return True
 
     def fail_claims(self, claims: list[tuple[QuestionRequest, Claim]]) -> int:
-        """At shutdown: mark these still-running questions failed, with short limits."""
+        """At shutdown: mark these still-running questions failed, with short limits. They
+        keep their count: whether their run made a billed Claude call is unknown (TD-066)."""
         failed = 0
         with self._db.connection(
             wait_s=SHUTDOWN_DB_WAIT_S, statement_timeout_s=SHUTDOWN_STATEMENT_S

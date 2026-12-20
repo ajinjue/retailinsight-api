@@ -25,6 +25,10 @@ class AppError(Exception):
     status_code: int = 500
     code: ErrorCode = "internal_error"
     message: str = "Something went wrong. Please try again."
+    # A Claude request was sent before this failure and may have been billed although no
+    # reply came back (a read timeout or a dropped connection): such a question keeps its
+    # count (TD-066).
+    possibly_billed: bool = False
 
     def __init__(
         self,
