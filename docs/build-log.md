@@ -2572,3 +2572,29 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
     a db-marked race of a rating against a dataset delete on two connections, in both orders.
     The guest-purge race is not tested: migration 002 is not on the development database yet
     (step 7.2).
+- Owner decision, later the same day (reverses "formatted values as shown"): the CSV keeps
+  the presentation rule "CSV exports keep raw numbers (machine-readable)"; app/presentation/
+  CLAUDE.md is unchanged.
+  - Same rows, columns and readable headings as the table; each numeric column's heading
+    carries its unit: "Value (CAD)", "Change (CAD)", "Change (%)", "Share (%)" (a heading
+    ending in " %" drops it before the unit). Counts and plain numbers have no unit.
+  - Numbers from format.raw_display / raw_number, using format.py's own key rules and the
+    display's rounding: dot decimal, no grouping, no currency sign or plus sign; currency with
+    2 decimals (-4232.86), percentages as numbers in percent units with 1 decimal (-2.3 means
+    -2.3%), counts whole (a fractional count with up to 2 decimals, as on screen), ratios
+    with 2 decimals, other numbers with up to 2. Empty values are empty cells; booleans are
+    true or false.
+  - Dates ISO (2026-11-30); a week, month or quarter by its start date (2025-05-26). No
+    table holds a period range today, so no start and end columns were needed.
+  - Text labels as shown (Asked, Earlier, High, Low and the data's own labels).
+  - Raw columns follow display.table.columns: a saved answer's data rows do not keep their
+    key order (PostgreSQL jsonb reorders object keys), found by the shared-fixture test.
+  - Formula protection as built (every cell quoted; = + - @ tab CR at the start, or after
+    ";", "," or tab inside a cell); the number exemption is now only a plain raw number
+    (-?digits with an optional dot decimal): "-4232.86" and "-2.3" stay numbers, while
+    "-$4,232.86", "-2+3" and "-SUM(A1)" get the leading quote.
+  - Unchanged: the full-row re-run, its 409 check (still on the display strings), the 2
+    re-run slots, the body cap, the security fixes. tests/fixtures/table_export_cases.json now
+    holds both the screen table ("expected", for the website test) and the CSV ("csv").
+  - Re-run time after the change (same test, this PC): 66 to 293 ms per tool on 50,000 rows,
+    Parquet read 102 ms.

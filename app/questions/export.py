@@ -1,14 +1,16 @@
 """A saved answer's table as a CSV file (GET /api/runs/{run_id}/export.csv, Phase 6 step 1).
 
 The export holds the table the website shows (app/presentation/table_export.py), from the
-saved answer. The saved answer keeps at most TABLE_ROWS table rows; when the answer showed
-fewer rows than its table had (table_rows_total), the export rebuilds the whole table by
-running the same tool again, without Claude, on the version the answer was given from:
+saved answer, with raw values (numbers machine-readable, units in the headings). The saved
+answer keeps at most TABLE_ROWS table rows; when the answer showed fewer rows than its table
+had (table_rows_total), the export rebuilds the whole table by running the same tool again,
+without Claude, on the version the answer was given from:
 - the run's own parameters and dataset version (not the dataset's current version), the
   frame through the shared cache, relative periods anchored on that version's last date (as
   the orchestrator runs tools), and the locale and currency the answer was shown in;
 - up to the tool's own limit (MAX_RESULT_ROWS, 1,000 rows);
-- its first rows must equal the saved ones exactly, and its row count table_rows_total;
+- its first rows must equal the saved ones exactly (compared as display strings), and its
+  row count table_rows_total;
   otherwise the tool, the column types or the profile's time zone changed, and the export is
   refused (ExportChangedError, 409) rather than a different table.
 A re-run counts no daily question and writes nothing. At most RERUN_SLOTS run at once per
@@ -75,22 +77,27 @@ def build_export(sources: ExportSources, *, user_id: UUID, run_id: UUID) -> CsvE
     except ValidationError:
         raise NotFoundError(ANSWER_GONE_MESSAGE) from None
     result = answer.result
-    table = shown_table(result) if result is not None else None
-    if result is None or table is None:
+    shown = shown_table(result) if result is not None else None
+    if result is None or shown is None:
         raise NotFoundError(NO_TABLE_MESSAGE)
-    rows_shown = len(table.rows)
+    rows_shown = len(shown.rows)
     saved = result.display.table
     total = answer.table_rows_total
-    if (
+    capped = (
         uses_display_table(result)
         and saved is not None
         and total is not None
         and total > len(saved.rows)
-    ):
-        table = _rerun(sources, user_id=user_id, run=run, saved=result, total=total)
-    locale, currency = result.display.locale, result.display.currency
+    )
+    table = (
+        _rerun(sources, user_id=user_id, run=run, saved=result, total=total or 0)
+        if capped
+        else shown_table(result, raw=True)
+    )
+    if table is None:  # pragma: no cover - the shown table above is there
+        raise NotFoundError(NO_TABLE_MESSAGE)
     return CsvExport(
-        content=to_csv(table, locale, currency),
+        content=to_csv(table),
         filename=_filename(result.tool_name, result.executed_at),
         rows_shown=rows_shown,
         rows_total=len(table.rows),
@@ -131,7 +138,7 @@ def _rerun(
             extra={"fields": {"tool": run.tool_name}},
         )
         raise ExportChangedError
-    table = shown_table(presented)
+    table = shown_table(presented, raw=True)
     if table is None:  # pragma: no cover - the display table above is there
         raise ExportChangedError
     return table

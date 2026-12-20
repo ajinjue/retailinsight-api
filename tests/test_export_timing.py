@@ -75,9 +75,9 @@ def test_an_export_re_run_on_50000_rows() -> None:
         spec, params = validate_arguments(name, arguments)
         started = time.perf_counter()
         result = present(spec.run(params, ctx), "en-CA", "CAD", types)
-        table = shown_table(result)
+        table = shown_table(result, raw=True)
         assert table is not None
-        to_csv(table, "en-CA", "CAD")
+        to_csv(table)
         timings.append((name, time.perf_counter() - started, len(table.rows)))
     report = ", ".join(f"{n} {s * 1000:.0f} ms ({r} rows)" for n, s, r in timings)
     print(f"Parquet read {cold_s * 1000:.0f} ms ({len(parquet) / 1e6:.1f} MB); {report}")  # noqa: T201

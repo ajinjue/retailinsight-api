@@ -16,7 +16,9 @@ import psycopg
 import pytest
 
 from app.db.repositories import feedback as feedback_repo
+from app.presentation.table_export import shown_table
 from app.questions.slots import SlotPool
+from app.schemas.analysis import PresentedResult
 from tests.conftest import assert_error_shape
 from tests.test_analyze_api import TOTAL_SALES, analyze
 from tests.test_conversations_api import Qa, QaFactory, draft, routed
@@ -206,8 +208,12 @@ def test_the_export_is_the_table_the_answer_shows(build_qa: QaFactory) -> None:
     assert response.headers["content-disposition"].startswith("attachment; filename=")
     table = answer["result"]["display"]["table"]
     rows = read_csv(response.content)
-    assert rows[0][0] == "Store location" and len(rows[0]) == len(table["columns"])
-    assert rows[1:] == table["rows"]  # the shown display strings, accents included
+    assert rows[0][:2] == ["Store location", "Value (CAD)"]
+    assert len(rows) - 1 == len(table["rows"]) and len(rows[0]) == len(table["columns"])
+    # Raw numbers: the screen's "$12,345.67" is 12345.67 here.
+    for raw, display in zip(rows[1:], table["rows"], strict=True):
+        assert raw[0] == display[0]  # the same text label
+        assert raw[1] == display[1].replace("$", "").replace(",", "")
     assert any("Montr\u00e9al" in r[0] for r in rows[1:])
     shown = str(len(table["rows"]))
     assert response.headers["x-rows-shown"] == response.headers["x-rows-total"] == shown
@@ -229,7 +235,10 @@ def test_a_capped_answer_exports_every_row(build_qa: QaFactory) -> None:
     response = export(qa, answer["analysis_run_id"])
     assert response.status_code == 200, response.text
     rows = read_csv(response.content)[1:]
-    assert len(rows) == total and rows[:50] == shown
+    saved = shown_table(PresentedResult.model_validate(answer["result"]), raw=True)
+    assert saved is not None and len(saved.rows) == 50
+    assert len(rows) == total and rows[:50] == saved.rows  # the shown rows, raw, then the rest
+    assert rows[0][1] == shown[0][1].replace("$", "").replace(",", "")
     assert response.headers["x-rows-shown"] == "50"
     assert response.headers["x-rows-total"] == str(total)
     # A re-render: no new run, no daily question.

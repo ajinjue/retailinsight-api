@@ -8,11 +8,14 @@ and a High or Low "Unusual?" column. A focus-mode outlier answer (one asked peri
 its history) shows two tables; its export is one table with a "Period" column saying Asked or
 Earlier (owner decision). The rules exist twice until the API sends the headings (TD-075).
 
-Cells are the display strings as shown (owner decision: formatted values, not raw numbers).
-A cell starting with =, +, -, @, tab or carriage return gets a leading single quote so a
-spreadsheet never runs it as a formula, unless it is exactly a number this app formats for
-the answer's locale and currency ("-$4,232.86", "-4 232,86 $" with no-break spaces): that one
-stays a number. The file is UTF-8 with a BOM (Excel shows French accents) and CRLF line ends.
+The CSV keeps the presentation rule "CSV exports keep raw numbers (machine-readable)"
+(owner, 2026-12-20): the same rows, columns and readable headings as the table, the unit
+in each numeric heading ("Value (CAD)", "Change (%)"), numbers raw (format.raw_display:
+dot decimal, no grouping or currency sign, percentages in percent units, whole counts),
+dates ISO, text labels as shown. Every cell is quoted; a cell starting with =, +, -, @,
+tab or carriage return gets a leading single quote so a spreadsheet never runs it as a
+formula, unless it is a plain raw number ("-2.3"). The file is UTF-8 with a BOM (Excel
+shows French accents) and CRLF line ends.
 """
 
 from __future__ import annotations
@@ -23,18 +26,11 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Decimal
 from typing import Any, Literal, TypeGuard
 
 from babel import dates as babel_dates
 
-from app.presentation.format import (
-    format_count,
-    format_currency,
-    format_number,
-    format_percent,
-    parse_number,
-)
+from app.presentation.format import raw_display
 from app.schemas.analysis import PresentedResult
 
 Unusual = Literal["high", "low", "yes"]
@@ -63,13 +59,14 @@ _GRAINS = frozenset({"day", "week", "month", "quarter"})
 _UNUSUAL_COLUMNS = ("direction", "outlier", "side", "unusual", "flag")
 _ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _MISSING: Any = object()  # JavaScript's undefined (a key that is not there), unlike None (null)
-DASH = "—"
+DASH = "\u2014"
 
 
 @dataclass(frozen=True)
 class HeadedTable:
     headings: list[str]
     rows: list[list[str]]
+    keys: list[str]  # the data key of each column ("" for one the website adds)
 
 
 # ----- the website's naming rules (src/lib/analyst-result.ts) -----
@@ -396,7 +393,11 @@ def _outlier_table(result: PresentedResult, view: _OutlierView) -> HeadedTable |
             for position, (_, i) in enumerate(keep)
         ]
         rows.append(cells + ([added[r] or ""] if append else []))
-    return HeadedTable(headings=headings + (["Unusual?"] if append else []), rows=rows)
+    return HeadedTable(
+        headings=headings + (["Unusual?"] if append else []),
+        rows=rows,
+        keys=[c for c, _ in keep] + ([""] if append else []),
+    )
 
 
 def _axis_date(value: Any, locale: str, monthly: bool) -> str:
@@ -413,20 +414,22 @@ def _axis_date(value: Any, locale: str, monthly: bool) -> str:
     return str(babel_dates.format_skeleton(skeleton, day, locale=locale.replace("-", "_")))
 
 
-def _focus_table(result: PresentedResult, view: _OutlierView) -> HeadedTable | None:
+def _focus_table(result: PresentedResult, view: _OutlierView, *, raw: bool) -> HeadedTable | None:
     """The two on-screen tables (asked period, unusual earlier periods) as one, with a Period
-    column saying which (owner decision)."""
+    column saying which (owner decision). Raw: ISO dates and raw values."""
     if view.focus is None or view.rows is None:
         return None
     x = result.chart_spec.x or "key"
+    y = result.chart_spec.y or "value"
     monthly = view.grain in ("month", "quarter")
     locale = result.display.locale
 
     def point(row: dict[str, Any], earlier: bool) -> list[str]:
         status = _unusual_text(row.get("__unusual")) if earlier or view.checked else "Not checked"
+        key = row.get(x)
         return [
-            _axis_date(row.get(x), locale, monthly),
-            row.get("__pointLabel") or DASH,
+            (key if isinstance(key, str) else "") if raw else _axis_date(key, locale, monthly),
+            row.get("__pointLabel") or ("" if raw else DASH),
             status,
             "Earlier" if earlier else "Asked",
         ]
@@ -436,23 +439,64 @@ def _focus_table(result: PresentedResult, view: _OutlierView) -> HeadedTable | N
     return HeadedTable(
         headings=[view.x_label or "Period", view.y_label or "Value", "Unusual?", "Period"],
         rows=asked + earlier,
+        keys=[x, y, "", ""],
     )
 
 
-def shown_table(result: PresentedResult) -> HeadedTable | None:
-    """The table the website shows for this result, or None when it shows none."""
+def _with_raw_cells(result: PresentedResult) -> tuple[PresentedResult, dict[str, str]]:
+    """The result with its table and point labels as raw text (format.raw_display), the same
+    rows and column order as its display table, and each numeric key's unit.
+
+    The column order comes from display.table.columns: the data rows' key order is not kept
+    by a saved answer (PostgreSQL jsonb reorders object keys)."""
+    raw = raw_display(result)
+    shown = result.display.table
+    table = None
+    if raw.table is not None and shown is not None:
+        at = {column: i for i, column in enumerate(raw.table.columns)}
+        rows = [
+            [row[at[c]] if c in at and at[c] < len(row) else "" for c in shown.columns]
+            for row in raw.table.rows[: len(shown.rows)]
+        ]
+        table = raw.table.model_copy(update={"columns": list(shown.columns), "rows": rows})
+    display = result.display.model_copy(update={"table": table, "point_labels": raw.point_labels})
+    return result.model_copy(update={"display": display}), raw.units
+
+
+def shown_table(result: PresentedResult, *, raw: bool = False) -> HeadedTable | None:
+    """The table the website shows for this result, or None when it shows none.
+
+    raw (the CSV export): the same rows and columns with raw values (format.raw_display:
+    dot decimals, no grouping or currency sign, percentages in percent units, ISO dates) and
+    the unit in each numeric column's heading ("Value (CAD)", "Share (%)")."""
     if result.status != "ok":
         return None
+    units: dict[str, str] = {}
+    if raw:
+        result, units = _with_raw_cells(result)
+    table = _shown(result, raw=raw)
+    if table is None or not units:
+        return table
+    headings = [
+        f"{heading.removesuffix(' %')} ({units[key]})" if key in units else heading
+        for heading, key in zip(table.headings, table.keys, strict=True)
+    ]
+    return HeadedTable(headings=headings, rows=table.rows, keys=table.keys)
+
+
+def _shown(result: PresentedResult, *, raw: bool) -> HeadedTable | None:
     view = _outlier_view(result)
     if view is not None and view.focus is not None and view.rows is not None:
-        return _focus_table(result, view)
+        return _focus_table(result, view, raw=raw)
     if view is not None:
         return _outlier_table(result, view)
     table = result.display.table
     if table is None:
         return None
     return HeadedTable(
-        headings=_table_headings(result, table.columns), rows=[list(r) for r in table.rows]
+        headings=_table_headings(result, table.columns),
+        rows=[list(r) for r in table.rows],
+        keys=list(table.columns),
     )
 
 
@@ -465,53 +509,28 @@ def uses_display_table(result: PresentedResult) -> bool:
 # ----- formula protection and the file -----
 
 _TRIGGERS = ("=", "+", "-", "@", "\t", "\r")
-
-
-def _formatted_forms(value: Decimal, locale: str, currency: str) -> set[str]:
-    """Every way this app writes this number in this locale and currency (format.py)."""
-    forms: set[str] = set()
-    for signed in (False, True):
-        forms.add(format_currency(value, locale, currency, signed=signed))
-        forms.add(format_count(value, locale, signed=signed))
-        forms.add(format_percent(value, locale, signed=signed))
-        for decimals in (0, 1, 2):
-            for fixed in (False, True):
-                forms.add(
-                    format_number(value, locale, decimals=decimals, fixed=fixed, signed=signed)
-                )
-    return forms
-
-
-def is_formatted_number(cell: str, locale: str, currency: str) -> bool:
-    """True only when the cell is exactly one of this app's own number strings for the
-    locale and currency (the Unicode minus and narrow no-break space read as the hyphen and
-    no-break space the formatter writes)."""
-    text = cell.replace("−", "-").replace(" ", " ")
-    try:
-        value = parse_number(text, locale)
-    except ValueError:
-        return False
-    return value is not None and text in _formatted_forms(value, locale, currency)
-
-
+# The export's own numbers (format.raw_number): an optional minus, digits, a dot decimal.
+_PLAIN_NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 # A spreadsheet that splits on ";" or tab (Excel where the list separator is ";", as in
 # fr-CA) could start a new cell inside one: such a cell is protected too (security review M1),
 # and every cell is quoted, so a separator inside it never splits it.
 _INNER_START = re.compile(r"[;,\t]\s*[=+\-@\t\r]")
 
 
-def protect_cell(cell: str, locale: str, currency: str) -> str:
-    if cell.startswith(_TRIGGERS) and not is_formatted_number(cell, locale, currency):
+def protect_cell(cell: str) -> str:
+    """A leading single quote on a cell a spreadsheet could read as a formula; a plain raw
+    number ("-2.3", "-4232.86") is a number, not a formula."""
+    if cell.startswith(_TRIGGERS) and not _PLAIN_NUMBER.fullmatch(cell):
         return "'" + cell
     if _INNER_START.search(cell):
         return "'" + cell
     return cell
 
 
-def to_csv(table: HeadedTable, locale: str, currency: str) -> bytes:
+def to_csv(table: HeadedTable) -> bytes:
     """UTF-8 with a BOM, CRLF line ends, every cell quoted and protected."""
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\r\n", quoting=csv.QUOTE_ALL)
     for row in [table.headings, *table.rows]:
-        writer.writerow([protect_cell(c, locale, currency) for c in row])
-    return ("﻿" + out.getvalue()).encode("utf-8")
+        writer.writerow([protect_cell(c) for c in row])
+    return ("\ufeff" + out.getvalue()).encode("utf-8")

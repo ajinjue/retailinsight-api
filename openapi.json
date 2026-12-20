@@ -3717,7 +3717,7 @@
                 }
               }
             },
-            "description": "The table the answer shows (UTF-8 with a BOM). X-Rows-Shown: rows on screen; X-Rows-Total: rows in the file (more when the answer showed the first rows)."
+            "description": "The table the answer shows: its rows, columns and headings (with each numeric column's unit, such as \"Value (CAD)\" or \"Change (%)\"), raw numbers (dot decimal, no grouping or currency sign, percentages in percent units), ISO dates; UTF-8 with a BOM. X-Rows-Shown: rows on screen; X-Rows-Total: rows in the file (more when the answer showed the first rows)."
           },
           "401": {
             "content": {
