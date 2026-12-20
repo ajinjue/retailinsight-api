@@ -18,6 +18,7 @@ from app.api import ERROR_RESPONSES, analyze, conversations, datasets, health, m
 from app.api.analyze import ANALYZE_PATH, MAX_JSON_BODY
 from app.api.conversations import CONVERSATIONS_PATH
 from app.api.conversations import MAX_JSON_BODY as MAX_QUESTION_BODY
+from app.api.datasets import COLUMNS_PATH, MAX_COLUMNS_BODY
 from app.api.runs import (
     FEEDBACK_PATH,
     MAX_FEEDBACK_BODY,
@@ -107,6 +108,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.add_middleware(
         UploadSizeLimitMiddleware,
+        path=COLUMNS_PATH,
+        max_bytes=MAX_COLUMNS_BODY,
+        message=REQUEST_TOO_LARGE_MESSAGE,
+        methods=frozenset({"PATCH"}),  # column roles, descriptions and units (TD-048)
+    )
+    app.add_middleware(
+        UploadSizeLimitMiddleware,
         path=FEEDBACK_PATH,
         max_bytes=MAX_FEEDBACK_BODY,
         message=REQUEST_TOO_LARGE_MESSAGE,
@@ -119,7 +127,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
-        expose_headers=[REQUEST_ID_HEADER, ROWS_SHOWN_HEADER, ROWS_TOTAL_HEADER],
+        # Content-Disposition: the website names the downloaded CSV export from it.
+        expose_headers=[
+            REQUEST_ID_HEADER,
+            ROWS_SHOWN_HEADER,
+            ROWS_TOTAL_HEADER,
+            "Content-Disposition",
+        ],
     )
 
     app.include_router(health.router)

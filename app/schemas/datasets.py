@@ -197,8 +197,12 @@ class ColumnUpdate(BaseModel):
         return _plain_text(value)
 
 
+# The most column edits one PATCH may carry; app/api/datasets.py sizes its body cap from it.
+MAX_COLUMN_UPDATES = 100
+
+
 class ColumnsUpdateRequest(BaseModel):
-    columns: Annotated[list[ColumnUpdate], Field(min_length=1, max_length=100)]
+    columns: Annotated[list[ColumnUpdate], Field(min_length=1, max_length=MAX_COLUMN_UPDATES)]
 
     @model_validator(mode="after")
     def _unique_names(self) -> ColumnsUpdateRequest:

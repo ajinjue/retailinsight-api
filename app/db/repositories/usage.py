@@ -52,6 +52,42 @@ def increment_usage(
     return UsageCounts(questions=row[0], uploads=row[1])
 
 
+# An upload is counted only while the day's count is below the limit (TD-022), in one
+# statement so concurrent uploads cannot both take the last place: the first upload of the day
+# inserts the row (nothing when the limit is 0), later ones add to it under the row lock, and
+# at the limit the conflict's WHERE is false, so nothing is written and no row is returned.
+_RESERVE_UPLOAD_SQL = (
+    "insert into public.usage_counters as u (user_id, usage_date, questions, uploads)"
+    " select %(user_id)s, %(usage_date)s, 0, 1 where %(limit)s > 0"
+    " on conflict (user_id, usage_date) do update set uploads = u.uploads + 1"
+    " where u.uploads < %(limit)s"
+    " returning questions, uploads"
+)
+
+
+def reserve_upload(
+    conn: psycopg.Connection, *, user_id: UUID, usage_date: date, limit: int
+) -> UsageCounts | None:
+    """Count one upload unless the day's count has reached limit; None when it has."""
+    row = conn.execute(
+        _RESERVE_UPLOAD_SQL, {"user_id": user_id, "usage_date": usage_date, "limit": limit}
+    ).fetchone()
+    return None if row is None else UsageCounts(questions=row[0], uploads=row[1])
+
+
+# An upload given back after it failed for a size limit or a service reason (TD-022): one
+# statement, never below zero, and nothing when the row is gone.
+_REFUND_UPLOAD_SQL = (
+    "update public.usage_counters set uploads = uploads - 1"
+    " where user_id = %s and usage_date = %s and uploads > 0"
+)
+
+
+def refund_upload(conn: psycopg.Connection, *, user_id: UUID, usage_date: date) -> bool:
+    """Give back one upload counted on usage_date; False when there was none to give back."""
+    return conn.execute(_REFUND_UPLOAD_SQL, (user_id, usage_date)).rowcount == 1
+
+
 # A question given back after a service failure (TD-066): one statement, never below zero, and
 # nothing when the row is gone (the user was removed meanwhile).
 _REFUND_QUESTION_SQL = (

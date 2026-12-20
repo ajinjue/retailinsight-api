@@ -26,7 +26,7 @@ from app.db.probe import DB_HEALTH_CACHE_SECONDS, DatabaseProbe
 from app.db.repositories.usage import get_usage_for_day, increment_usage
 from app.errors import ServiceUnavailableError
 from app.factory import create_app
-from app.usage import record_question, usage_today
+from app.usage import record_question, reserve_upload, usage_today, utc_today
 from tests.conftest import (
     FakeClock,
     FakeJwksEndpoint,
@@ -302,6 +302,32 @@ def test_concurrent_increments_are_not_lost(dev_database: Database, dev_user: uu
     with dev_database.connection() as conn:
         today = usage_today(conn, user_id=dev_user)
     assert (today.questions, today.uploads) == (8, 0)
+
+
+@pytest.mark.db
+def test_the_last_upload_place_is_taken_once_across_connections(
+    dev_database: Database, dev_user: uuid.UUID
+) -> None:
+    """TD-022: two connections race for the last place; the second waits on the row lock."""
+    day = utc_today()
+    with dev_database.connection() as conn:
+        increment_usage(conn, user_id=dev_user, usage_date=day, uploads=2)
+    second: list[Any] = []
+    with dev_database.connection() as first:
+        assert reserve_upload(first, user_id=dev_user, day=day, limit=3) is not None
+
+        def other() -> None:
+            with dev_database.connection() as conn:
+                second.append(reserve_upload(conn, user_id=dev_user, day=day, limit=3))
+
+        thread = threading.Thread(target=other)
+        thread.start()
+        thread.join(timeout=1)
+        assert thread.is_alive()  # blocked by the first, uncommitted reservation
+    thread.join(timeout=10)  # the first committed when its block ended
+    assert second == [None]
+    with dev_database.connection() as conn:
+        assert usage_today(conn, user_id=dev_user).uploads == 3
 
 
 @pytest.mark.db

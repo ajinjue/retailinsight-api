@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.usage.counters
-from app.usage import record_question, record_upload, usage_today, utc_today
+from app.usage import record_question, refund_upload, reserve_upload, usage_today, utc_today
 from tests.conftest import FakeConnectionPool, FakeDbConnection, TokenFactory
 
 
@@ -44,15 +44,27 @@ def test_today_is_the_utc_calendar_day() -> None:
 
 
 @pytest.mark.usefixtures("fixed_clock")
-def test_record_question_and_upload_increment_today() -> None:
+def test_record_question_increments_today() -> None:
     user_id = uuid.uuid4()
     conn = FakeDbConnection(usage_row=(3, 1))
     record_question(conn, user_id=user_id)  # type: ignore[arg-type]
-    record_upload(conn, user_id=user_id)  # type: ignore[arg-type]
-    assert [params for _, params in conn.queries] == [
-        (user_id, date(2026, 12, 6), 1, 0),
-        (user_id, date(2026, 12, 6), 0, 1),
-    ]
+    assert [params for _, params in conn.queries] == [(user_id, date(2026, 12, 6), 1, 0)]
+
+
+def test_an_upload_is_reserved_only_below_the_limit_and_refunded_that_day() -> None:
+    user_id, day = uuid.uuid4(), date(2026, 12, 5)
+    conn = FakeDbConnection(usage_row=(3, 2))
+    counts = reserve_upload(conn, user_id=user_id, day=day, limit=10)  # type: ignore[arg-type]
+    assert counts is not None and counts.uploads == 2
+    reserve_sql, params = conn.queries[-1]
+    assert params == {"user_id": user_id, "usage_date": day, "limit": 10}
+    assert "u.uploads < %(limit)s" in reserve_sql and "%(limit)s > 0" in reserve_sql
+    conn.usage_row = None  # at the limit the statement returns no row
+    assert reserve_upload(conn, user_id=user_id, day=day, limit=10) is None  # type: ignore[arg-type]
+    refund_upload(conn, user_id=user_id, day=day)  # type: ignore[arg-type]
+    refund_sql, refunded = conn.queries[-1]
+    assert refunded == (user_id, day)
+    assert "user_id = %s" in refund_sql and "uploads > 0" in refund_sql
 
 
 @pytest.mark.usefixtures("fixed_clock")

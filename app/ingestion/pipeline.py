@@ -42,6 +42,12 @@ PARSE_WAIT_S = 10.0
 RETRY_AFTER_S = 10
 _parse_slot = threading.BoundedSemaphore(1)
 
+
+class ParseSlotBusyError(ServiceUnavailableError):
+    """Another upload holds the parse slot: this one was not parsed (the route gives the
+    upload back, TD-022)."""
+
+
 CONTENT_TYPES = {
     "csv": "text/csv",
     "tsv": "text/tab-separated-values",
@@ -78,12 +84,16 @@ def to_parquet(table: ProfiledTable) -> bytes:
     return buffer.getvalue()
 
 
-def prepare_upload(filename: str | None, data: bytes, settings: Settings) -> PreparedUpload:
-    """Validate, parse, profile and convert in memory; nothing is stored."""
-    kind = check_upload(filename, data, settings)
+def prepare_upload(
+    filename: str | None, data: bytes, settings: Settings, *, kind: UploadKind | None = None
+) -> PreparedUpload:
+    """Validate (unless the caller passes the kind check_upload gave), parse, profile and
+    convert in memory; nothing is stored."""
+    if kind is None:
+        kind = check_upload(filename, data, settings)
     if not _parse_slot.acquire(timeout=PARSE_WAIT_S):
         logger.warning("upload waited too long for the parse slot")
-        raise ServiceUnavailableError(
+        raise ParseSlotBusyError(
             "Another upload is being processed. Please try again in a few seconds.",
             retry_after=RETRY_AFTER_S,
             headers={"Retry-After": str(RETRY_AFTER_S)},

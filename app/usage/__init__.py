@@ -2,8 +2,9 @@
 
 from app.usage.counters import (
     record_question,
-    record_upload,
     refund_question,
+    refund_upload,
+    reserve_upload,
     usage_today,
     utc_day,
     utc_today,
@@ -11,8 +12,9 @@ from app.usage.counters import (
 
 __all__ = [
     "record_question",
-    "record_upload",
     "refund_question",
+    "refund_upload",
+    "reserve_upload",
     "usage_today",
     "utc_day",
     "utc_today",

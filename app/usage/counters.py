@@ -2,7 +2,7 @@
 
 Days are UTC calendar days for every user, so a counter resets at 00:00 UTC. The caps
 themselves (PRD 14) are enforced by the endpoints (uploads: app/api/datasets.py); this module
-owns the counting.
+owns the counting. An upload is reserved only below the cap, so the count never passes it.
 """
 
 from __future__ import annotations
@@ -19,6 +19,8 @@ from app.db.repositories.usage import (
     increment_usage,
 )
 from app.db.repositories.usage import refund_question as _refund_question
+from app.db.repositories.usage import refund_upload as _refund_upload
+from app.db.repositories.usage import reserve_upload as _reserve_upload
 from app.errors import UnauthorizedError
 
 
@@ -70,6 +72,19 @@ def refund_question(conn: psycopg.Connection, *, user_id: UUID, day: date) -> bo
     return _refund_question(conn, user_id=user_id, usage_date=day)
 
 
-def record_upload(conn: psycopg.Connection, *, user_id: UUID) -> UsageCounts:
-    """Count one upload for today and return today's new totals."""
-    return _increment(conn, user_id, questions=0, uploads=1)
+def reserve_upload(
+    conn: psycopg.Connection, *, user_id: UUID, day: date, limit: int
+) -> UsageCounts | None:
+    """Count one upload on day unless that day's count has reached limit (TD-022).
+
+    Returns the day's new totals, or None at the limit (nothing is counted then).
+    """
+    try:
+        return _reserve_upload(conn, user_id=user_id, usage_date=day, limit=limit)
+    except pg_errors.ForeignKeyViolation as exc:
+        raise UnauthorizedError from exc  # the account no longer exists (TD-020)
+
+
+def refund_upload(conn: psycopg.Connection, *, user_id: UUID, day: date) -> bool:
+    """Give back one upload counted on day (TD-022); never below zero."""
+    return _refund_upload(conn, user_id=user_id, usage_date=day)
