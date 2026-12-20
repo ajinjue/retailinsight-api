@@ -2503,3 +2503,100 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
     purged account is defensive (on PostgreSQL the purge removes the conversation, so the
     claim is 404 first); this is now commented. insert_question and reclaim_question are no
     longer used by the app; the db tests of the fence and ownership still use them.
+
+## 2026-12-20 - Phase 6 step 1: answer ratings and CSV export (branch feat/feedback-and-csv-export)
+- Owner decisions:
+  - A rating can be changed: one row per answer and user, the latest replaces the earlier one.
+    A comment (at most 500 characters) can be added, changed or cleared with it. A rating can
+    be removed (DELETE; the website removes it when the active thumb is clicked again).
+  - Guests can rate (their own answers on the demo).
+  - The CSV is built by the API from the saved answer: exactly the rows and columns the table
+    shows, formatted values as shown, UTF-8 with a BOM, formula protection.
+  - Formula protection: a cell starting with =, +, -, @, tab or carriage return gets a leading
+    single quote, except an exact match of this app's own number strings for the answer's
+    locale and currency. That check parses the cell with format.parse_number and formats the
+    value again with every format.py number form (currency, count, number, percent, signed or
+    not): only an identical string is kept as a number. The Unicode minus and narrow no-break
+    space are read as the hyphen and no-break space Babel writes. Babel writes negatives with
+    a hyphen, never U+2212.
+  - Capped answers (more table rows than the 50 the answer keeps): the export runs the same
+    tool again, without Claude, on the run's own parameters and dataset version, shown in the
+    answer's own locale and currency, up to the tool's limit (MAX_RESULT_ROWS, 1,000). The
+    first rows must equal the saved ones exactly and the row count must equal
+    table_rows_total; otherwise 409 export_changed (a new error code), never a different
+    table. A re-run counts no question and writes nothing.
+  - Focus-mode unusual-values answers (two tables on screen): one CSV with a Period column
+    (Asked or Earlier).
+  - Only the answer's owner, and only runs whose conversation and dataset version links are
+    set (TD-047 rule): another user's run, an /analyze run and a detached run are 404.
+- API: PUT and DELETE /api/runs/{run_id}/feedback, GET /api/runs/{run_id}/export.csv
+  (X-Rows-Shown and X-Rows-Total exposed through CORS; PUT added to the CORS methods). No GET
+  for ratings: the website reads its own through Supabase (answer_feedback select policy).
+  No migration: answer_feedback already had unique (analysis_run_id, user_id) and the checks.
+- Saving a rating takes the run's dataset version, then its conversation, FOR KEY SHARE (the
+  order a dataset delete cascades in), then upserts in one statement. A delete in progress
+  makes the rating find the run detached; a later delete removes the rating (migration 007).
+- Limits: the PUT body is capped at 4 KB before parsing (401 without a token, 413 above);
+  at most 2 export re-runs at once per instance (503 with retry_after 5); no per-user rate
+  limit, as on every other route (both endpoints added to TD-019).
+- Same table as the screen: app/presentation/table_export.py ports the website's naming and
+  unusual-values rules; tests/fixtures/table_export_cases.json pins four real cases and goes
+  into the website test. The rules now exist twice: TD-075.
+- Conflict with a folder rule: app/presentation/CLAUDE.md says "CSV exports keep raw numbers
+  (machine-readable)"; the owner chose formatted values as shown. The rule's wording is to be
+  changed with the owner's approval.
+- Re-run time (tests/test_export_timing.py, slow marker, demo rows repeated to 50,000, this
+  PC): group_by_dimension by product 129 ms (120 rows), time_series_summary by day 260 ms
+  (548 rows), outlier_check by day 278 ms (22 rows), top_bottom_n 66 ms; the Parquet read of
+  a cache miss 100 ms (0.6 MB). Storage's download comes on top of a cache miss (not measured
+  here; the largest allowed frame is about 33 MB in memory).
+- Tests: tests/test_runs_api.py (22), tests/test_table_export.py (34), the timing test, and
+  db-marked tests/test_db_feedback.py (7, run by the owner).
+- Security review (security-reviewer, 2026-12-20): 0 high, 1 medium, 2 low.
+  - M1 fixed: Python's csv writer quoted only cells with a comma, quote or line break, so a
+    cell such as `Shoes;=cmd|...` (from an uploaded file) could open as a formula in Excel where
+    the list separator is ";" (fr-CA). Every cell is now quoted (QUOTE_ALL), and a cell where a
+    ";", "," or tab is followed by =, +, -, @, tab or carriage return also gets the leading
+    quote. Headings go through the same protection.
+  - L1: a rating can deadlock with the guest purge (the purge locks the user row, then the
+    conversations; a rating locks the conversation, then its insert checks the user row).
+    psycopg raises DeadlockDetected and LockNotAvailable as OperationalError, which
+    app/db/pool.py already answers with 503 after rolling back, so the user can send the rating
+    again (tested). Taking the auth.users row first was not done: FOR KEY SHARE needs UPDATE
+    privilege on that table, which the API role may not have.
+  - L2 fixed with tests: the CORS preflight allows PUT on the feedback route, and X-Rows-Shown
+    and X-Rows-Total are exposed. test_disallowed_method_preflight now uses TRACE and CONNECT
+    (PUT is allowed on purpose).
+  - Added tests: hidden characters in comments (NUL, lone surrogate, U+202E, CRLF), a capped
+    export whose version is no longer readable (404), no comment or cell text in the logs, and
+    a db-marked race of a rating against a dataset delete on two connections, in both orders.
+    The guest-purge race is not tested: migration 002 is not on the development database yet
+    (step 7.2).
+- Owner decision, later the same day (reverses "formatted values as shown"): the CSV keeps
+  the presentation rule "CSV exports keep raw numbers (machine-readable)"; app/presentation/
+  CLAUDE.md is unchanged.
+  - Same rows, columns and readable headings as the table; each numeric column's heading
+    carries its unit: "Value (CAD)", "Change (CAD)", "Change (%)", "Share (%)" (a heading
+    ending in " %" drops it before the unit). Counts and plain numbers have no unit.
+  - Numbers from format.raw_display / raw_number, using format.py's own key rules and the
+    display's rounding: dot decimal, no grouping, no currency sign or plus sign; currency with
+    2 decimals (-4232.86), percentages as numbers in percent units with 1 decimal (-2.3 means
+    -2.3%), counts whole (a fractional count with up to 2 decimals, as on screen), ratios
+    with 2 decimals, other numbers with up to 2. Empty values are empty cells; booleans are
+    true or false.
+  - Dates ISO (2026-11-30); a week, month or quarter by its start date (2025-05-26). No
+    table holds a period range today, so no start and end columns were needed.
+  - Text labels as shown (Asked, Earlier, High, Low and the data's own labels).
+  - Raw columns follow display.table.columns: a saved answer's data rows do not keep their
+    key order (PostgreSQL jsonb reorders object keys), found by the shared-fixture test.
+  - Formula protection as built (every cell quoted; = + - @ tab CR at the start, or after
+    ";", "," or tab inside a cell); the number exemption is now only a plain raw number
+    (-?digits with an optional dot decimal): "-4232.86" and "-2.3" stay numbers, while
+    "-$4,232.86", "-2+3" and "-SUM(A1)" get the leading quote.
+  - Unchanged: the full-row re-run, its 409 check (still on the display strings), the 2
+    re-run slots, the body cap, the security fixes. tests/fixtures/table_export_cases.json now
+    holds both the screen table ("expected", for the website test) and the CSV ("csv").
+  - Re-run time after the change (same test, this PC): 66 to 293 ms per tool on 50,000 rows,
+    Parquet read 102 ms.
+- Owner db run on b49aa64: 150 passed, 1 skipped (002, not on the development database), 0
+  failed.

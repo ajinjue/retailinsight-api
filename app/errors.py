@@ -121,6 +121,18 @@ class QuestionInProgressError(AppError):
         super().__init__(message, retry_after=retry_after)
 
 
+class ExportChangedError(AppError):
+    """A capped answer's full table could not be rebuilt as it was shown (the tool, the
+    column types or the profile's time zone changed since): never a different table."""
+
+    status_code = 409
+    code = "export_changed"
+    message = (
+        "This answer's data has changed since it was given. Ask the question again to export"
+        " the full table."
+    )
+
+
 class LlmBusyError(AppError):
     """Anthropic rate limit or overload after the SDK's retries (carries retry_after)."""
 

@@ -74,9 +74,28 @@ def test_settings_reject_non_exact_origins(origins: str) -> None:
         make_settings(cors_origins=origins)
 
 
-def test_disallowed_method_preflight(client: TestClient) -> None:
-    headers = {"Origin": ALLOWED_ORIGIN, "Access-Control-Request-Method": "PUT"}
+@pytest.mark.parametrize("method", ["TRACE", "CONNECT"])
+def test_disallowed_method_preflight(client: TestClient, method: str) -> None:
+    headers = {"Origin": ALLOWED_ORIGIN, "Access-Control-Request-Method": method}
     assert client.options("/api/me", headers=headers).status_code == 400
+
+
+def test_the_website_may_rate_an_answer(client: TestClient) -> None:
+    response = client.options(
+        "/api/runs/00000000-0000-0000-0000-000000000000/feedback",
+        headers={**PREFLIGHT, "Origin": ALLOWED_ORIGIN, "Access-Control-Request-Method": "PUT"},
+    )
+    assert response.status_code == 200
+    assert "PUT" in response.headers["access-control-allow-methods"]
+
+
+def test_the_website_reads_the_export_row_counts(client: TestClient) -> None:
+    response = client.get(
+        "/api/runs/00000000-0000-0000-0000-000000000000/export.csv",
+        headers={"Origin": ALLOWED_ORIGIN},
+    )  # 401 without a token; the CORS headers are on every response
+    exposed = response.headers["access-control-expose-headers"].lower()
+    assert "x-rows-shown" in exposed and "x-rows-total" in exposed
 
 
 @pytest.mark.parametrize("method", ["PATCH", "DELETE"])

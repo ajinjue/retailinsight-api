@@ -14,10 +14,16 @@ from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.ai.client import ClaudeClient
-from app.api import ERROR_RESPONSES, analyze, conversations, datasets, health, me
+from app.api import ERROR_RESPONSES, analyze, conversations, datasets, health, me, runs
 from app.api.analyze import ANALYZE_PATH, MAX_JSON_BODY
 from app.api.conversations import CONVERSATIONS_PATH
 from app.api.conversations import MAX_JSON_BODY as MAX_QUESTION_BODY
+from app.api.runs import (
+    FEEDBACK_PATH,
+    MAX_FEEDBACK_BODY,
+    ROWS_SHOWN_HEADER,
+    ROWS_TOTAL_HEADER,
+)
 from app.auth import TokenVerifier, get_current_user
 from app.config import Settings, get_settings
 from app.db import Database
@@ -26,7 +32,9 @@ from app.errors import register_error_handlers
 from app.frames import FrameCache
 from app.ingestion.validate import MB
 from app.observability import REQUEST_ID_HEADER, RequestContextMiddleware, configure_logging
+from app.questions.export import RERUN_SLOTS
 from app.questions.runner import QuestionRunner
+from app.questions.slots import SlotPool
 from app.questions.store import DbQuestionStore
 from app.storage import StorageClient
 from app.upload_limit import (
@@ -73,6 +81,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.claude_client = ClaudeClient(settings)
     app.state.question_store = DbQuestionStore(database, settings)
     app.state.question_runner = QuestionRunner(settings, app.state.question_store)
+    # CSV exports that re-run a tool (capped answers): a few at once per instance.
+    app.state.export_slots = SlotPool(RERUN_SLOTS)
 
     register_error_handlers(app)
     # Added first = innermost. CORS is outermost so error responses carry CORS headers too.
@@ -95,14 +105,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         message=REQUEST_TOO_LARGE_MESSAGE,
         methods=frozenset({"POST", "PATCH"}),  # PATCH: rename (security review M1)
     )
+    app.add_middleware(
+        UploadSizeLimitMiddleware,
+        path=FEEDBACK_PATH,
+        max_bytes=MAX_FEEDBACK_BODY,
+        message=REQUEST_TOO_LARGE_MESSAGE,
+        methods=frozenset({"PUT"}),
+    )
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
-        expose_headers=[REQUEST_ID_HEADER],
+        expose_headers=[REQUEST_ID_HEADER, ROWS_SHOWN_HEADER, ROWS_TOTAL_HEADER],
     )
 
     app.include_router(health.router)
@@ -114,5 +131,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(datasets.router)
     api.include_router(analyze.router)
     api.include_router(conversations.router)
+    api.include_router(runs.router)
     app.include_router(api)
     return app

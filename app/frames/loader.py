@@ -27,7 +27,12 @@ import pyarrow.parquet as pq
 
 from app.db import Database
 from app.db.repositories.business_profiles import BusinessSettings, get_business_settings
-from app.db.repositories.datasets import DatasetVersionRef, get_readable_dataset, list_columns
+from app.db.repositories.datasets import (
+    DatasetVersionRef,
+    get_readable_dataset,
+    get_readable_version,
+    list_columns,
+)
 from app.errors import NotFoundError, ServiceUnavailableError
 from app.schemas.datasets import DatasetColumn
 from app.storage import StorageClient
@@ -105,10 +110,37 @@ def load_dataset(
             raise NotFoundError
         columns = list_columns(conn, user_id=user_id, version=version)
         business = get_business_settings(conn, user_id=user_id, dataset_id=dataset_id)
+    frame = _frame(storage, cache, version)
+    return LoadedDataset(version=version, columns=columns, frame=frame, business=business)
+
+
+def load_version(
+    *,
+    database: Database,
+    storage: StorageClient,
+    cache: FrameCache,
+    user_id: UUID,
+    version_id: UUID,
+) -> LoadedDataset:
+    """A given version (current or not) of a dataset the user may read, as load_dataset; used
+    to re-run a saved answer's tool on the version it was answered from. The same errors."""
+    with database.connection() as conn:
+        version = get_readable_version(conn, user_id=user_id, version_id=version_id)
+        if version is None:
+            raise NotFoundError
+        columns = list_columns(conn, user_id=user_id, version=version)
+        business = get_business_settings(conn, user_id=user_id, dataset_id=version.dataset_id)
+    frame = _frame(storage, cache, version)
+    return LoadedDataset(version=version, columns=columns, frame=frame, business=business)
+
+
+def _frame(storage: StorageClient, cache: FrameCache, version: DatasetVersionRef) -> pd.DataFrame:
+    """The version's frame from the cache, or read from Storage and cached (after the access
+    check of the caller's read)."""
     if version.parquet_path is None:  # pragma: no cover - ready versions always have one
         raise NotFoundError
     frame = cache.get(version.version_id)
     if frame is None:
         frame = read_parquet_frame(storage.download(version.parquet_path))
         cache.put(version.version_id, frame)
-    return LoadedDataset(version=version, columns=columns, frame=frame, business=business)
+    return frame

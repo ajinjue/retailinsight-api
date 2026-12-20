@@ -32,6 +32,7 @@ import copy
 import functools
 import re
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from typing import Any
@@ -403,14 +404,17 @@ class _Formatter:
                 out[path] = self.leaf(str(key), value)
         return out
 
-    def table(self, data: Any) -> DisplayTable | None:
+    def table(
+        self, data: Any, cell: Callable[[str, Any], str] | None = None
+    ) -> DisplayTable | None:
         if not isinstance(data, Mapping):
             return None
+        render = cell or self.leaf
         for name in _TABLE_KEYS:
             rows = data.get(name)
             if isinstance(rows, list) and all(isinstance(r, Mapping) for r in rows):
                 columns = list(dict.fromkeys(k for r in rows for k in r))
-                cells = [[self.leaf(c, r.get(c)) for c in columns] for r in rows]
+                cells = [[render(c, r.get(c)) for c in columns] for r in rows]
                 return DisplayTable(columns=columns, rows=cells)
         return None
 
@@ -494,3 +498,109 @@ def present(
     )
     fields = {name: getattr(result, name) for name in ToolResult.model_fields}
     return PresentedResult(**{**fields, "chart_spec": chart, "display": display})
+
+
+# ----- raw values for machine-readable exports (CSV) -----
+# The same key rules as the display strings above, without the locale: a dot decimal, no
+# grouping, no currency sign. Rounding is the display's (cents for currency, one decimal for
+# percentages, whole counts), so a CSV value matches the number on screen. Percentages are
+# numbers in percent units (25.04% is 25.0, its heading says "(%)"). Dates stay ISO text.
+
+
+def _raw_kind(fmt: _Formatter, key: str) -> str:
+    """The number kind of a data key, as _Formatter._number decides it."""
+    if fmt.change_in_days and key in _CHANGE_KEYS:
+        return "count"
+    if key in _METRIC_KEYS or key in _CHANGE_KEYS:
+        return fmt.unit if fmt.unit in ("currency", "count", "ratio") else "number"
+    if key in _SIGNED_PERCENT_KEYS or key in _PERCENT_KEYS:
+        return "percent"
+    if key in _COUNT_KEYS:
+        return "count"
+    if key in _RATIO_KEYS:
+        return "ratio"
+    return "number"
+
+
+def _plain(value: Decimal, *, trim: bool) -> str:
+    text = f"{value:f}"
+    if trim and "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text
+
+
+def raw_number(value: float | int | Decimal, kind: str) -> str:
+    """A number as plain text: currency with 2 decimals, a percentage with 1, a count whole
+    (2 decimals when it is not), a ratio with 2, anything else with up to 2."""
+    if kind == "currency":
+        return _plain(_round(value, _CENT), trim=False)
+    if kind == "percent":
+        return _plain(_round(value, _TENTH), trim=False)
+    if kind == "ratio":
+        return _plain(_round(value, _CENT), trim=False)
+    if kind == "count" and _decimal(value) == _decimal(value).to_integral_value():
+        return _plain(_round(value, Decimal(1)), trim=False)
+    return _plain(_round(value, _CENT), trim=True)
+
+
+def _raw_leaf(fmt: _Formatter, key: str, value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, list | tuple):
+        return ", ".join(_raw_leaf(fmt, "", v) for v in value)
+    if not _is_number(value):
+        return str(value)  # text labels, and dates as their ISO text
+    return raw_number(value, _raw_kind(fmt, key))
+
+
+@dataclass(frozen=True)
+class RawDisplay:
+    """A result's table and chart point values as raw text, and each numeric key's unit
+    ("CAD", "%", "days"; none for counts and plain numbers)."""
+
+    table: DisplayTable | None
+    point_labels: list[str]
+    units: dict[str, str]
+
+
+def _raw_labels(fmt: _Formatter, result: PresentedResult, data: Mapping[str, Any]) -> list[str]:
+    """point_labels as raw text: the chart's y value of each row."""
+    y = result.chart_spec.y
+    if result.chart_spec.type not in _POINT_CHARTS or y is None:
+        return []
+    rows = data.get("rows") if isinstance(data.get("rows"), list) else data.get("values")
+    if not isinstance(rows, list):
+        return []
+    return [_raw_leaf(fmt, y, r.get(y)) for r in rows if isinstance(r, Mapping)]
+
+
+def _raw_units(fmt: _Formatter, currency: str, data: Mapping[str, Any]) -> dict[str, str]:
+    """The unit of every key that holds a number in the result's row lists."""
+    numeric: set[str] = set()
+    for name in (*_TABLE_KEYS, "values"):
+        items = data.get(name)
+        rows = [r for r in items if isinstance(r, Mapping)] if isinstance(items, list) else []
+        for row in rows:
+            numeric.update(k for k, v in row.items() if _is_number(v))
+    units: dict[str, str] = {}
+    for key in sorted(numeric):
+        kind = _raw_kind(fmt, key)
+        if fmt.change_in_days and key in _CHANGE_KEYS:
+            units[key] = "days"
+        elif kind == "currency":
+            units[key] = currency
+        elif kind == "percent":
+            units[key] = "%"
+    return units
+
+
+def raw_display(result: PresentedResult) -> RawDisplay:
+    fmt = _Formatter(result, result.display.locale, result.display.currency, {})
+    data = result.data if isinstance(result.data, Mapping) else {}
+    return RawDisplay(
+        table=fmt.table(result.data, cell=lambda key, value: _raw_leaf(fmt, key, value)),
+        point_labels=_raw_labels(fmt, result, data),
+        units=_raw_units(fmt, result.display.currency, data),
+    )

@@ -1,0 +1,1360 @@
+[
+ {
+  "csv": {
+   "headings": [
+    "Category",
+    "Value (CAD)",
+    "Rows",
+    "Share (%)"
+   ],
+   "rows": [
+    [
+     "Electronics",
+     "870018.76",
+     "1856",
+     "29.0"
+    ],
+    [
+     "Home & Kitchen",
+     "603765.81",
+     "3081",
+     "20.1"
+    ],
+    [
+     "Toys & Games",
+     "456075.11",
+     "2664",
+     "15.2"
+    ],
+    [
+     "Sports & Outdoors",
+     "315469.02",
+     "1212",
+     "10.5"
+    ],
+    [
+     "Beauty",
+     "314567.03",
+     "4043",
+     "10.5"
+    ],
+    [
+     "Apparel",
+     "302289.85",
+     "2308",
+     "10.1"
+    ],
+    [
+     "Grocery",
+     "79141.91",
+     "3484",
+     "2.6"
+    ],
+    [
+     "Books & Stationery",
+     "58525.65",
+     "1235",
+     "2.0"
+    ]
+   ]
+  },
+  "expected": {
+   "headings": [
+    "Category",
+    "Value",
+    "Rows",
+    "Share"
+   ],
+   "rows": [
+    [
+     "Electronics",
+     "$870,018.76",
+     "1,856",
+     "29.0%"
+    ],
+    [
+     "Home & Kitchen",
+     "$603,765.81",
+     "3,081",
+     "20.1%"
+    ],
+    [
+     "Toys & Games",
+     "$456,075.11",
+     "2,664",
+     "15.2%"
+    ],
+    [
+     "Sports & Outdoors",
+     "$315,469.02",
+     "1,212",
+     "10.5%"
+    ],
+    [
+     "Beauty",
+     "$314,567.03",
+     "4,043",
+     "10.5%"
+    ],
+    [
+     "Apparel",
+     "$302,289.85",
+     "2,308",
+     "10.1%"
+    ],
+    [
+     "Grocery",
+     "$79,141.91",
+     "3,484",
+     "2.6%"
+    ],
+    [
+     "Books & Stationery",
+     "$58,525.65",
+     "1,235",
+     "2.0%"
+    ]
+   ]
+  },
+  "name": "grouped",
+  "result": {
+   "anchor_date": "2026-11-30",
+   "chart_spec": {
+    "currency": "CAD",
+    "locale": "en-CA",
+    "orientation": "horizontal",
+    "sorted": true,
+    "type": "bar",
+    "unit": "currency",
+    "x": "key",
+    "y": "value"
+   },
+   "data": {
+    "groups": 8,
+    "rows": [
+     {
+      "key": "Electronics",
+      "rows": 1856,
+      "share_pct": 29.002045080113486,
+      "value": 870018.76
+     },
+     {
+      "key": "Home & Kitchen",
+      "rows": 3081,
+      "share_pct": 20.126512259863496,
+      "value": 603765.81
+     },
+     {
+      "key": "Toys & Games",
+      "rows": 2664,
+      "share_pct": 15.203247916329664,
+      "value": 456075.11
+     },
+     {
+      "key": "Sports & Outdoors",
+      "rows": 1212,
+      "share_pct": 10.516148800537616,
+      "value": 315469.02
+     },
+     {
+      "key": "Beauty",
+      "rows": 4043,
+      "share_pct": 10.48608099528499,
+      "value": 314567.03
+     },
+     {
+      "key": "Apparel",
+      "rows": 2308,
+      "share_pct": 10.076821627341396,
+      "value": 302289.85
+     },
+     {
+      "key": "Grocery",
+      "rows": 3484,
+      "share_pct": 2.638192814998937,
+      "value": 79141.91
+     },
+     {
+      "key": "Books & Stationery",
+      "rows": 1235,
+      "share_pct": 1.950950505530414,
+      "value": 58525.65
+     }
+    ]
+   },
+   "dataset_id": null,
+   "dataset_version_id": null,
+   "date_range": {
+    "anchor": "data",
+    "anchor_date": "2026-11-30",
+    "column": "transaction_date",
+    "data_end": "2026-11-30",
+    "data_start": "2025-06-01",
+    "empty": false,
+    "end": "2026-11-30",
+    "partial": false,
+    "period_end": "2026-11-30",
+    "period_start": "2025-06-01",
+    "preset": "full",
+    "start": "2025-06-01",
+    "time_zone": "America/Toronto",
+    "warnings": []
+   },
+   "display": {
+    "currency": "CAD",
+    "date_range": "Jun 1, 2025–Nov 30, 2026",
+    "kpi": null,
+    "locale": "en-CA",
+    "point_labels": [
+     "$870,018.76",
+     "$603,765.81",
+     "$456,075.11",
+     "$315,469.02",
+     "$314,567.03",
+     "$302,289.85",
+     "$79,141.91",
+     "$58,525.65"
+    ],
+    "table": {
+     "columns": [
+      "key",
+      "value",
+      "rows",
+      "share_pct"
+     ],
+     "rows": [
+      [
+       "Electronics",
+       "$870,018.76",
+       "1,856",
+       "29.0%"
+      ],
+      [
+       "Home & Kitchen",
+       "$603,765.81",
+       "3,081",
+       "20.1%"
+      ],
+      [
+       "Toys & Games",
+       "$456,075.11",
+       "2,664",
+       "15.2%"
+      ],
+      [
+       "Sports & Outdoors",
+       "$315,469.02",
+       "1,212",
+       "10.5%"
+      ],
+      [
+       "Beauty",
+       "$314,567.03",
+       "4,043",
+       "10.5%"
+      ],
+      [
+       "Apparel",
+       "$302,289.85",
+       "2,308",
+       "10.1%"
+      ],
+      [
+       "Grocery",
+       "$79,141.91",
+       "3,484",
+       "2.6%"
+      ],
+      [
+       "Books & Stationery",
+       "$58,525.65",
+       "1,235",
+       "2.0%"
+      ]
+     ]
+    },
+    "values": {
+     "groups": "8"
+    }
+   },
+   "duration_ms": 30,
+   "executed_at": "2026-12-07T15:00:00Z",
+   "filters": [],
+   "grouping": {
+    "dimension": "category",
+    "normalise": "none"
+   },
+   "metric": {
+    "agg": "sum",
+    "column": "sales_amount"
+   },
+   "row_count_used": 19883,
+   "status": "ok",
+   "tool_name": "group_by_dimension",
+   "unit": "currency",
+   "warnings": []
+  }
+ },
+ {
+  "csv": {
+   "headings": [
+    "Month",
+    "Value (CAD)",
+    "Rows"
+   ],
+   "rows": [
+    [
+     "2025-06-01",
+     "151473.05",
+     "990"
+    ],
+    [
+     "2025-07-01",
+     "147719.91",
+     "1061"
+    ],
+    [
+     "2025-08-01",
+     "180022.53",
+     "1063"
+    ],
+    [
+     "2025-09-01",
+     "140191.14",
+     "956"
+    ],
+    [
+     "2025-10-01",
+     "148301.44",
+     "974"
+    ],
+    [
+     "2025-11-01",
+     "165489.81",
+     "1113"
+    ],
+    [
+     "2025-12-01",
+     "237140.97",
+     "1590"
+    ],
+    [
+     "2026-01-01",
+     "158496.56",
+     "1076"
+    ],
+    [
+     "2026-02-01",
+     "156199.93",
+     "1004"
+    ],
+    [
+     "2026-03-01",
+     "151159.83",
+     "1121"
+    ],
+    [
+     "2026-04-01",
+     "144537.32",
+     "1038"
+    ],
+    [
+     "2026-05-01",
+     "169408.81",
+     "1141"
+    ],
+    [
+     "2026-06-01",
+     "157673.18",
+     "1068"
+    ],
+    [
+     "2026-07-01",
+     "186819.67",
+     "1103"
+    ],
+    [
+     "2026-08-01",
+     "169476.98",
+     "1175"
+    ],
+    [
+     "2026-09-01",
+     "169084.81",
+     "1107"
+    ],
+    [
+     "2026-10-01",
+     "185445.03",
+     "1172"
+    ],
+    [
+     "2026-11-01",
+     "181212.17",
+     "1131"
+    ]
+   ]
+  },
+  "expected": {
+   "headings": [
+    "Month",
+    "Value",
+    "Rows"
+   ],
+   "rows": [
+    [
+     "1 juin 2025",
+     "151 473,05 $",
+     "990"
+    ],
+    [
+     "1 juill. 2025",
+     "147 719,91 $",
+     "1 061"
+    ],
+    [
+     "1 août 2025",
+     "180 022,53 $",
+     "1 063"
+    ],
+    [
+     "1 sept. 2025",
+     "140 191,14 $",
+     "956"
+    ],
+    [
+     "1 oct. 2025",
+     "148 301,44 $",
+     "974"
+    ],
+    [
+     "1 nov. 2025",
+     "165 489,81 $",
+     "1 113"
+    ],
+    [
+     "1 déc. 2025",
+     "237 140,97 $",
+     "1 590"
+    ],
+    [
+     "1 janv. 2026",
+     "158 496,56 $",
+     "1 076"
+    ],
+    [
+     "1 févr. 2026",
+     "156 199,93 $",
+     "1 004"
+    ],
+    [
+     "1 mars 2026",
+     "151 159,83 $",
+     "1 121"
+    ],
+    [
+     "1 avr. 2026",
+     "144 537,32 $",
+     "1 038"
+    ],
+    [
+     "1 mai 2026",
+     "169 408,81 $",
+     "1 141"
+    ],
+    [
+     "1 juin 2026",
+     "157 673,18 $",
+     "1 068"
+    ],
+    [
+     "1 juill. 2026",
+     "186 819,67 $",
+     "1 103"
+    ],
+    [
+     "1 août 2026",
+     "169 476,98 $",
+     "1 175"
+    ],
+    [
+     "1 sept. 2026",
+     "169 084,81 $",
+     "1 107"
+    ],
+    [
+     "1 oct. 2026",
+     "185 445,03 $",
+     "1 172"
+    ],
+    [
+     "1 nov. 2026",
+     "181 212,17 $",
+     "1 131"
+    ]
+   ]
+  },
+  "name": "time series fr-CA",
+  "result": {
+   "anchor_date": "2026-11-30",
+   "chart_spec": {
+    "currency": "CAD",
+    "locale": "fr-CA",
+    "orientation": "vertical",
+    "sorted": false,
+    "type": "line",
+    "unit": "currency",
+    "x": "period_start",
+    "y": "value"
+   },
+   "data": {
+    "rows": [
+     {
+      "period_start": "2025-06-01",
+      "rows": 990,
+      "value": 151473.05
+     },
+     {
+      "period_start": "2025-07-01",
+      "rows": 1061,
+      "value": 147719.91
+     },
+     {
+      "period_start": "2025-08-01",
+      "rows": 1063,
+      "value": 180022.53
+     },
+     {
+      "period_start": "2025-09-01",
+      "rows": 956,
+      "value": 140191.13999999998
+     },
+     {
+      "period_start": "2025-10-01",
+      "rows": 974,
+      "value": 148301.44
+     },
+     {
+      "period_start": "2025-11-01",
+      "rows": 1113,
+      "value": 165489.81
+     },
+     {
+      "period_start": "2025-12-01",
+      "rows": 1590,
+      "value": 237140.97
+     },
+     {
+      "period_start": "2026-01-01",
+      "rows": 1076,
+      "value": 158496.56000000003
+     },
+     {
+      "period_start": "2026-02-01",
+      "rows": 1004,
+      "value": 156199.93
+     },
+     {
+      "period_start": "2026-03-01",
+      "rows": 1121,
+      "value": 151159.83
+     },
+     {
+      "period_start": "2026-04-01",
+      "rows": 1038,
+      "value": 144537.31999999998
+     },
+     {
+      "period_start": "2026-05-01",
+      "rows": 1141,
+      "value": 169408.81000000003
+     },
+     {
+      "period_start": "2026-06-01",
+      "rows": 1068,
+      "value": 157673.18
+     },
+     {
+      "period_start": "2026-07-01",
+      "rows": 1103,
+      "value": 186819.67
+     },
+     {
+      "period_start": "2026-08-01",
+      "rows": 1175,
+      "value": 169476.98
+     },
+     {
+      "period_start": "2026-09-01",
+      "rows": 1107,
+      "value": 169084.81
+     },
+     {
+      "period_start": "2026-10-01",
+      "rows": 1172,
+      "value": 185445.02999999997
+     },
+     {
+      "period_start": "2026-11-01",
+      "rows": 1131,
+      "value": 181212.17
+     }
+    ],
+    "summary": {
+     "max": 237140.97,
+     "max_period": "2025-12-01",
+     "mean": 166658.50777777776,
+     "min": 140191.13999999998,
+     "min_period": "2025-09-01"
+    }
+   },
+   "dataset_id": null,
+   "dataset_version_id": null,
+   "date_range": {
+    "anchor": "data",
+    "anchor_date": "2026-11-30",
+    "column": "transaction_date",
+    "data_end": "2026-11-30",
+    "data_start": "2025-06-01",
+    "empty": false,
+    "end": "2026-11-30",
+    "partial": false,
+    "period_end": "2026-11-30",
+    "period_start": "2025-06-01",
+    "preset": "full",
+    "start": "2025-06-01",
+    "time_zone": "America/Toronto",
+    "warnings": []
+   },
+   "display": {
+    "currency": "CAD",
+    "date_range": "1 juin 2025 – 30 nov. 2026",
+    "kpi": null,
+    "locale": "fr-CA",
+    "point_labels": [
+     "151 473,05 $",
+     "147 719,91 $",
+     "180 022,53 $",
+     "140 191,14 $",
+     "148 301,44 $",
+     "165 489,81 $",
+     "237 140,97 $",
+     "158 496,56 $",
+     "156 199,93 $",
+     "151 159,83 $",
+     "144 537,32 $",
+     "169 408,81 $",
+     "157 673,18 $",
+     "186 819,67 $",
+     "169 476,98 $",
+     "169 084,81 $",
+     "185 445,03 $",
+     "181 212,17 $"
+    ],
+    "table": {
+     "columns": [
+      "period_start",
+      "value",
+      "rows"
+     ],
+     "rows": [
+      [
+       "1 juin 2025",
+       "151 473,05 $",
+       "990"
+      ],
+      [
+       "1 juill. 2025",
+       "147 719,91 $",
+       "1 061"
+      ],
+      [
+       "1 août 2025",
+       "180 022,53 $",
+       "1 063"
+      ],
+      [
+       "1 sept. 2025",
+       "140 191,14 $",
+       "956"
+      ],
+      [
+       "1 oct. 2025",
+       "148 301,44 $",
+       "974"
+      ],
+      [
+       "1 nov. 2025",
+       "165 489,81 $",
+       "1 113"
+      ],
+      [
+       "1 déc. 2025",
+       "237 140,97 $",
+       "1 590"
+      ],
+      [
+       "1 janv. 2026",
+       "158 496,56 $",
+       "1 076"
+      ],
+      [
+       "1 févr. 2026",
+       "156 199,93 $",
+       "1 004"
+      ],
+      [
+       "1 mars 2026",
+       "151 159,83 $",
+       "1 121"
+      ],
+      [
+       "1 avr. 2026",
+       "144 537,32 $",
+       "1 038"
+      ],
+      [
+       "1 mai 2026",
+       "169 408,81 $",
+       "1 141"
+      ],
+      [
+       "1 juin 2026",
+       "157 673,18 $",
+       "1 068"
+      ],
+      [
+       "1 juill. 2026",
+       "186 819,67 $",
+       "1 103"
+      ],
+      [
+       "1 août 2026",
+       "169 476,98 $",
+       "1 175"
+      ],
+      [
+       "1 sept. 2026",
+       "169 084,81 $",
+       "1 107"
+      ],
+      [
+       "1 oct. 2026",
+       "185 445,03 $",
+       "1 172"
+      ],
+      [
+       "1 nov. 2026",
+       "181 212,17 $",
+       "1 131"
+      ]
+     ]
+    },
+    "values": {
+     "summary.max": "237 140,97 $",
+     "summary.max_period": "1 déc. 2025",
+     "summary.mean": "166 658,51 $",
+     "summary.min": "140 191,14 $",
+     "summary.min_period": "1 sept. 2025"
+    }
+   },
+   "duration_ms": 41,
+   "executed_at": "2026-12-07T15:00:00Z",
+   "filters": [],
+   "grouping": {
+    "date_column": "transaction_date",
+    "grain": "month"
+   },
+   "metric": {
+    "agg": "sum",
+    "column": "sales_amount"
+   },
+   "row_count_used": 19883,
+   "status": "ok",
+   "tool_name": "time_series_summary",
+   "unit": "currency",
+   "warnings": []
+  }
+ },
+ {
+  "csv": {
+   "headings": [
+    "Month",
+    "Value (CAD)",
+    "Rows",
+    "Unusual?"
+   ],
+   "rows": [
+    [
+     "2025-12-01",
+     "237140.97",
+     "1590",
+     "High"
+    ]
+   ]
+  },
+  "expected": {
+   "headings": [
+    "Month",
+    "Value",
+    "Rows",
+    "Unusual?"
+   ],
+   "rows": [
+    [
+     "Dec 1, 2025",
+     "$237,140.97",
+     "1,590",
+     "High"
+    ]
+   ]
+  },
+  "name": "unusual months",
+  "result": {
+   "anchor_date": "2026-11-30",
+   "chart_spec": {
+    "currency": "CAD",
+    "locale": "en-CA",
+    "orientation": "vertical",
+    "sorted": false,
+    "type": "line",
+    "unit": "currency",
+    "x": "key",
+    "y": "value"
+   },
+   "data": {
+    "bounds": {
+     "iqr": 26148.007500000036,
+     "lower": 112016.12374999993,
+     "q1": 151238.13499999998,
+     "q3": 177386.14250000002,
+     "upper": 216608.15375000006
+    },
+    "flagged": [
+     {
+      "direction": "high",
+      "key": "2025-12-01",
+      "rows": 1590,
+      "value": 237140.97
+     }
+    ],
+    "k": 1.5,
+    "values": [
+     {
+      "key": "2025-06-01",
+      "outlier": false,
+      "rows": 990,
+      "value": 151473.05
+     },
+     {
+      "key": "2025-07-01",
+      "outlier": false,
+      "rows": 1061,
+      "value": 147719.91
+     },
+     {
+      "key": "2025-08-01",
+      "outlier": false,
+      "rows": 1063,
+      "value": 180022.53
+     },
+     {
+      "key": "2025-09-01",
+      "outlier": false,
+      "rows": 956,
+      "value": 140191.13999999998
+     },
+     {
+      "key": "2025-10-01",
+      "outlier": false,
+      "rows": 974,
+      "value": 148301.44
+     },
+     {
+      "key": "2025-11-01",
+      "outlier": false,
+      "rows": 1113,
+      "value": 165489.81
+     },
+     {
+      "key": "2025-12-01",
+      "outlier": true,
+      "rows": 1590,
+      "value": 237140.97
+     },
+     {
+      "key": "2026-01-01",
+      "outlier": false,
+      "rows": 1076,
+      "value": 158496.56000000003
+     },
+     {
+      "key": "2026-02-01",
+      "outlier": false,
+      "rows": 1004,
+      "value": 156199.93
+     },
+     {
+      "key": "2026-03-01",
+      "outlier": false,
+      "rows": 1121,
+      "value": 151159.83
+     },
+     {
+      "key": "2026-04-01",
+      "outlier": false,
+      "rows": 1038,
+      "value": 144537.31999999998
+     },
+     {
+      "key": "2026-05-01",
+      "outlier": false,
+      "rows": 1141,
+      "value": 169408.81000000003
+     },
+     {
+      "key": "2026-06-01",
+      "outlier": false,
+      "rows": 1068,
+      "value": 157673.18
+     },
+     {
+      "key": "2026-07-01",
+      "outlier": false,
+      "rows": 1103,
+      "value": 186819.67
+     },
+     {
+      "key": "2026-08-01",
+      "outlier": false,
+      "rows": 1175,
+      "value": 169476.98
+     },
+     {
+      "key": "2026-09-01",
+      "outlier": false,
+      "rows": 1107,
+      "value": 169084.81
+     },
+     {
+      "key": "2026-10-01",
+      "outlier": false,
+      "rows": 1172,
+      "value": 185445.02999999997
+     },
+     {
+      "key": "2026-11-01",
+      "outlier": false,
+      "rows": 1131,
+      "value": 181212.17
+     }
+    ],
+    "values_checked": 18
+   },
+   "dataset_id": null,
+   "dataset_version_id": null,
+   "date_range": {
+    "anchor": "data",
+    "anchor_date": "2026-11-30",
+    "column": "transaction_date",
+    "data_end": "2026-11-30",
+    "data_start": "2025-06-01",
+    "empty": false,
+    "end": "2026-11-30",
+    "partial": false,
+    "period_end": "2026-11-30",
+    "period_start": "2025-06-01",
+    "preset": "full",
+    "start": "2025-06-01",
+    "time_zone": "America/Toronto",
+    "warnings": []
+   },
+   "display": {
+    "currency": "CAD",
+    "date_range": "Jun 1, 2025–Nov 30, 2026",
+    "kpi": null,
+    "locale": "en-CA",
+    "point_labels": [
+     "$151,473.05",
+     "$147,719.91",
+     "$180,022.53",
+     "$140,191.14",
+     "$148,301.44",
+     "$165,489.81",
+     "$237,140.97",
+     "$158,496.56",
+     "$156,199.93",
+     "$151,159.83",
+     "$144,537.32",
+     "$169,408.81",
+     "$157,673.18",
+     "$186,819.67",
+     "$169,476.98",
+     "$169,084.81",
+     "$185,445.03",
+     "$181,212.17"
+    ],
+    "table": {
+     "columns": [
+      "key",
+      "value",
+      "rows",
+      "direction"
+     ],
+     "rows": [
+      [
+       "Dec 1, 2025",
+       "$237,140.97",
+       "1,590",
+       "high"
+      ]
+     ]
+    },
+    "values": {
+     "bounds.iqr": "$26,148.01",
+     "bounds.lower": "$112,016.12",
+     "bounds.q1": "$151,238.13",
+     "bounds.q3": "$177,386.14",
+     "bounds.upper": "$216,608.15",
+     "k": "1.5",
+     "values_checked": "18"
+    }
+   },
+   "duration_ms": 46,
+   "executed_at": "2026-12-07T15:00:00Z",
+   "filters": [],
+   "grouping": {
+    "grain": "month"
+   },
+   "metric": {
+    "agg": "sum",
+    "column": "sales_amount"
+   },
+   "row_count_used": 19883,
+   "status": "ok",
+   "tool_name": "outlier_check",
+   "unit": "currency",
+   "warnings": []
+  }
+ },
+ {
+  "csv": {
+   "headings": [
+    "Day",
+    "Sales amount (CAD)",
+    "Unusual?",
+    "Period"
+   ],
+   "rows": [
+    [
+     "2026-11-30",
+     "4110.06",
+     "No",
+     "Asked"
+    ],
+    [
+     "2026-11-27",
+     "13431.17",
+     "High",
+     "Earlier"
+    ]
+   ]
+  },
+  "expected": {
+   "headings": [
+    "Day",
+    "Sales amount",
+    "Unusual?",
+    "Period"
+   ],
+   "rows": [
+    [
+     "30 nov. 2026",
+     "4 110,06 $",
+     "No",
+     "Asked"
+    ],
+    [
+     "27 nov. 2026",
+     "13 431,17 $",
+     "High",
+     "Earlier"
+    ]
+   ]
+  },
+  "name": "unusual day asked",
+  "result": {
+   "anchor_date": "2026-11-30",
+   "chart_spec": {
+    "currency": "CAD",
+    "locale": "fr-CA",
+    "orientation": "vertical",
+    "sorted": false,
+    "type": "line",
+    "unit": "currency",
+    "x": "key",
+    "y": "value"
+   },
+   "data": {
+    "baseline": {
+     "end": "2026-11-29",
+     "n": 28,
+     "rows_used": 1070,
+     "start": "2026-11-02"
+    },
+    "bounds": {
+     "iqr": 3559.3950000000004,
+     "lower": -945.670000000001,
+     "q1": 4393.4225,
+     "q3": 7952.8175,
+     "upper": 13291.91
+    },
+    "flagged": [
+     {
+      "asked": false,
+      "direction": "high",
+      "key": "2026-11-27",
+      "value": 13431.169999999998
+     }
+    ],
+    "focus": {
+     "end": "2026-11-30",
+     "periods_asked": 1,
+     "periods_checked": 1,
+     "reason": null,
+     "rows_used": 24,
+     "start": "2026-11-30",
+     "unusual": false,
+     "value": 4110.0599999999995
+    },
+    "k": 1.5,
+    "values": [
+     {
+      "key": "2026-11-02",
+      "value": 5138.87
+     },
+     {
+      "key": "2026-11-03",
+      "value": 9968.23
+     },
+     {
+      "key": "2026-11-04",
+      "value": 3924.0600000000004
+     },
+     {
+      "key": "2026-11-05",
+      "value": 6777.639999999999
+     },
+     {
+      "key": "2026-11-06",
+      "value": 6683.82
+     },
+     {
+      "key": "2026-11-07",
+      "value": 7932.68
+     },
+     {
+      "key": "2026-11-08",
+      "value": 5129.249999999999
+     },
+     {
+      "key": "2026-11-09",
+      "value": 1779.17
+     },
+     {
+      "key": "2026-11-10",
+      "value": 3679.539999999999
+     },
+     {
+      "key": "2026-11-11",
+      "value": 4704.529999999999
+     },
+     {
+      "key": "2026-11-12",
+      "value": 5351.400000000001
+     },
+     {
+      "key": "2026-11-13",
+      "value": 3853.8900000000003
+     },
+     {
+      "key": "2026-11-14",
+      "value": 7800.53
+     },
+     {
+      "key": "2026-11-15",
+      "value": 4472.38
+     },
+     {
+      "key": "2026-11-16",
+      "value": 9360.92
+     },
+     {
+      "key": "2026-11-17",
+      "value": 4822.919999999998
+     },
+     {
+      "key": "2026-11-18",
+      "value": 5687.959999999999
+     },
+     {
+      "key": "2026-11-19",
+      "value": 3517.9900000000002
+     },
+     {
+      "key": "2026-11-20",
+      "value": 5050.909999999999
+     },
+     {
+      "key": "2026-11-21",
+      "value": 8404.46
+     },
+     {
+      "key": "2026-11-22",
+      "value": 8013.23
+     },
+     {
+      "key": "2026-11-23",
+      "value": 3395.4399999999987
+     },
+     {
+      "key": "2026-11-24",
+      "value": 4156.549999999999
+     },
+     {
+      "key": "2026-11-25",
+      "value": 9013.079999999998
+     },
+     {
+      "key": "2026-11-26",
+      "value": 7249.23
+     },
+     {
+      "key": "2026-11-27",
+      "value": 13431.169999999998
+     },
+     {
+      "key": "2026-11-28",
+      "value": 8074.929999999999
+     },
+     {
+      "key": "2026-11-29",
+      "value": 5103.469999999999
+     },
+     {
+      "key": "2026-11-30",
+      "value": 4110.0599999999995
+     }
+    ],
+    "values_checked": 29
+   },
+   "dataset_id": null,
+   "dataset_version_id": null,
+   "date_range": {
+    "anchor": "data",
+    "anchor_date": "2026-11-30",
+    "column": "transaction_date",
+    "data_end": "2026-11-30",
+    "data_start": "2025-06-01",
+    "empty": false,
+    "end": "2026-11-30",
+    "partial": false,
+    "period_end": "2026-11-30",
+    "period_start": "2026-11-30",
+    "preset": null,
+    "start": "2026-11-30",
+    "time_zone": "America/Toronto",
+    "warnings": []
+   },
+   "display": {
+    "currency": "CAD",
+    "date_range": "30 nov. 2026",
+    "kpi": null,
+    "locale": "fr-CA",
+    "point_labels": [
+     "5 138,87 $",
+     "9 968,23 $",
+     "3 924,06 $",
+     "6 777,64 $",
+     "6 683,82 $",
+     "7 932,68 $",
+     "5 129,25 $",
+     "1 779,17 $",
+     "3 679,54 $",
+     "4 704,53 $",
+     "5 351,40 $",
+     "3 853,89 $",
+     "7 800,53 $",
+     "4 472,38 $",
+     "9 360,92 $",
+     "4 822,92 $",
+     "5 687,96 $",
+     "3 517,99 $",
+     "5 050,91 $",
+     "8 404,46 $",
+     "8 013,23 $",
+     "3 395,44 $",
+     "4 156,55 $",
+     "9 013,08 $",
+     "7 249,23 $",
+     "13 431,17 $",
+     "8 074,93 $",
+     "5 103,47 $",
+     "4 110,06 $"
+    ],
+    "table": {
+     "columns": [
+      "key",
+      "value",
+      "direction",
+      "asked"
+     ],
+     "rows": [
+      [
+       "27 nov. 2026",
+       "13 431,17 $",
+       "high",
+       "Non"
+      ]
+     ]
+    },
+    "values": {
+     "baseline.end": "29 nov. 2026",
+     "baseline.n": "28",
+     "baseline.rows_used": "1 070",
+     "baseline.start": "2 nov. 2026",
+     "bounds.iqr": "3 559,40 $",
+     "bounds.lower": "-945,67 $",
+     "bounds.q1": "4 393,42 $",
+     "bounds.q3": "7 952,82 $",
+     "bounds.upper": "13 291,91 $",
+     "focus.end": "30 nov. 2026",
+     "focus.periods_asked": "1",
+     "focus.periods_checked": "1",
+     "focus.reason": "—",
+     "focus.rows_used": "24",
+     "focus.start": "30 nov. 2026",
+     "focus.unusual": "Non",
+     "focus.value": "4 110,06 $",
+     "k": "1,5",
+     "values_checked": "29"
+    }
+   },
+   "duration_ms": 73,
+   "executed_at": "2026-12-07T15:00:00Z",
+   "filters": [],
+   "grouping": {
+    "grain": "day"
+   },
+   "metric": {
+    "agg": "sum",
+    "column": "sales_amount"
+   },
+   "row_count_used": 1094,
+   "status": "ok",
+   "tool_name": "outlier_check",
+   "unit": "currency",
+   "warnings": []
+  }
+ }
+]
