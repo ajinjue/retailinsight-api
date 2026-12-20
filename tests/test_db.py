@@ -305,29 +305,69 @@ def test_concurrent_increments_are_not_lost(dev_database: Database, dev_user: uu
 
 
 @pytest.mark.db
+@pytest.mark.parametrize("first_commits", [True, False], ids=["commit", "rollback"])
 def test_the_last_upload_place_is_taken_once_across_connections(
-    dev_database: Database, dev_user: uuid.UUID
+    dev_user: uuid.UUID, first_commits: bool
 ) -> None:
-    """TD-022: two connections race for the last place; the second waits on the row lock."""
+    """TD-022: two connections race for the last place. The second waits on the first's row
+    lock; when the first commits it gets None, when the first rolls back it takes the place.
+
+    Its own Database with a 10 s statement timeout: dev_database's 0.5 s would cancel the
+    waiting statement while the test still holds the first transaction open.
+    """
+    if not TEST_DATABASE_URL:
+        pytest.skip("TEST_DATABASE_URL is not set")
+    database = Database(make_settings(database_url=TEST_DATABASE_URL, db_statement_timeout_s=10))
     day = utc_today()
-    with dev_database.connection() as conn:
-        increment_usage(conn, user_id=dev_user, usage_date=day, uploads=2)
-    second: list[Any] = []
-    with dev_database.connection() as first:
-        assert reserve_upload(first, user_id=dev_user, day=day, limit=3) is not None
+    try:
+        with database.connection() as conn:
+            increment_usage(conn, user_id=dev_user, usage_date=day, uploads=2)
+        outcome: list[Any] = []
 
         def other() -> None:
-            with dev_database.connection() as conn:
-                second.append(reserve_upload(conn, user_id=dev_user, day=day, limit=3))
+            try:
+                with database.connection() as conn:
+                    outcome.append(reserve_upload(conn, user_id=dev_user, day=day, limit=3))
+            except ServiceUnavailableError as exc:  # a mapped database failure
+                outcome.append(exc)
 
         thread = threading.Thread(target=other)
-        thread.start()
-        thread.join(timeout=1)
-        assert thread.is_alive()  # blocked by the first, uncommitted reservation
-    thread.join(timeout=10)  # the first committed when its block ended
-    assert second == [None]
-    with dev_database.connection() as conn:
-        assert usage_today(conn, user_id=dev_user).uploads == 3
+        with database.connection() as first:
+            assert reserve_upload(first, user_id=dev_user, day=day, limit=3) is not None
+            thread.start()
+            _wait_until_blocked_on_a_lock(database, thread)
+            assert outcome == []  # still waiting on the first, uncommitted reservation
+            if not first_commits:
+                first.rollback()
+        thread.join(timeout=10)
+        assert not thread.is_alive()
+        taken = outcome[0] if outcome else None
+        if first_commits:
+            assert outcome == [None]
+        else:
+            assert taken is not None and not isinstance(taken, Exception), outcome
+            assert taken.uploads == 3
+        with database.connection() as conn:
+            assert usage_today(conn, user_id=dev_user).uploads == 3
+    finally:
+        database.close()
+
+
+def _wait_until_blocked_on_a_lock(database: Database, thread: threading.Thread) -> None:
+    """Poll pg_stat_activity until the other connection's reservation waits on a lock."""
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        assert thread.is_alive(), "the second reservation finished without waiting"
+        with database.connection() as conn:
+            row = conn.execute(
+                "select count(*) from pg_stat_activity"
+                " where wait_event_type = 'Lock' and query like %s",
+                ("%insert into public.usage_counters%",),
+            ).fetchone()
+        if row is not None and row[0] > 0:
+            return
+        time.sleep(0.05)
+    raise AssertionError("the second reservation never waited on the row lock")
 
 
 @pytest.mark.db
