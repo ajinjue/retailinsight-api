@@ -2628,3 +2628,8 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
   - Review L2: a db-marked test races two connections for the last place.
 - CORS exposes Content-Disposition, so the website can read the CSV export's file name.
 - No migration, no API contract change (fingerprints unchanged), no paid calls.
+- Owner db run: the full suite 154 passed, 1 skipped (002), 1 failed (the race test: the
+  dev_database fixture's 0.5 s statement timeout cancelled the waiting insert while the test
+  held the first transaction for 1 s). Fixed in the test (own 10 s timeout, waits on
+  pg_stat_activity, commit and rollback outcomes); reserve_upload unchanged.
+  tests/test_db.py then passed 3 times in a row (8 passed each).
