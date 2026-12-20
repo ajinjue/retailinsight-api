@@ -28,6 +28,7 @@ from app.db.repositories import analysis_runs as runs_repo
 from app.db.repositories import business_profiles as profiles_repo
 from app.db.repositories import conversations as conversations_repo
 from app.db.repositories import datasets as repo
+from app.db.repositories import feedback as feedback_repo
 from app.db.repositories import messages as messages_repo
 from app.db.repositories import usage as usage_repo
 
@@ -126,6 +127,8 @@ class DbState:
     runs: list[dict[str, Any]] = field(default_factory=list)
     conversations: dict[uuid.UUID, dict[str, Any]] = field(default_factory=dict)
     messages: list[dict[str, Any]] = field(default_factory=list)
+    # (run id, user id) -> {rating, comment}: public.answer_feedback
+    feedback: dict[tuple[uuid.UUID, uuid.UUID], dict[str, Any]] = field(default_factory=dict)
     # user id -> the whole business profile row, for the routing context
     profile_text: dict[uuid.UUID, tuple[Any, ...]] = field(default_factory=dict)
 
@@ -289,6 +292,76 @@ class FakeDatasetConnection:
 
     def readable(self, did: uuid.UUID, uid: uuid.UUID) -> _Result:
         return self._ref(did, lambda d: d["user_id"] == uid or d["is_demo"])
+
+    def readable_version(self, vid: uuid.UUID, uid: uuid.UUID) -> _Result:
+        d = self._dataset_of_version(vid)
+        v = self.state.versions.get(vid)
+        if d is None or v is None or not (d["user_id"] == uid or d["is_demo"]):
+            return _Result()
+        if d["status"] != "ready" or v["status"] != "ready":
+            return _Result()
+        row = (d["id"], d["name"], d["is_demo"], v["id"], v["version_no"], v["parquet_path"])
+        return _Result([(*row, v["row_count"], copy.deepcopy(v["profile_json"]))])
+
+    # ----- answer_feedback (app/db/repositories/feedback.py) -----
+
+    def _qualifying_run(self, rid: uuid.UUID, uid: uuid.UUID) -> dict[str, Any] | None:
+        return next(
+            (
+                r
+                for r in self.state.runs
+                if r["id"] == rid
+                and r["user_id"] == uid
+                and r["conversation_id"] is not None
+                and r["dataset_version_id"] is not None
+            ),
+            None,
+        )
+
+    def _answer_of(self, rid: uuid.UUID, uid: uuid.UUID) -> dict[str, Any] | None:
+        found = [
+            m
+            for m in self.state.messages
+            if m["analysis_run_id"] == rid and m["user_id"] == uid and m["role"] == "assistant"
+        ]
+        return max(found, key=lambda m: m["created_at"]) if found else None
+
+    def answered_run(self, rid: uuid.UUID, uid: uuid.UUID) -> _Result:
+        r = self._qualifying_run(rid, uid)
+        a = self._answer_of(rid, uid) if r is not None else None
+        if r is None or a is None:
+            return _Result()
+        row = (r["tool_name"], copy.deepcopy(r["parameters_json"]), r["dataset_version_id"])
+        return _Result([(*row, copy.deepcopy(a["answer_json"]))])
+
+    def lock_run_version(self, rid: uuid.UUID, uid: uuid.UUID) -> _Result:
+        r = self._qualifying_run(rid, uid)
+        ok = r is not None and r["dataset_version_id"] in self.state.versions
+        return _Result([(r["dataset_version_id"],)] if ok and r is not None else [])
+
+    def lock_run_conversation(self, rid: uuid.UUID, uid: uuid.UUID) -> _Result:
+        r = self._qualifying_run(rid, uid)
+        c = self.state.conversations.get(r["conversation_id"]) if r is not None else None
+        return _Result([(c["id"],)] if c is not None and c["user_id"] == uid else [])
+
+    def has_answer(self, rid: uuid.UUID, uid: uuid.UUID) -> _Result:
+        ok = self._qualifying_run(rid, uid) is not None and self._answer_of(rid, uid) is not None
+        return _Result([(1,)] if ok else [])
+
+    def upsert_feedback(
+        self, rating: int, comment: str | None, rid: uuid.UUID, uid: uuid.UUID
+    ) -> _Result:
+        if not self.has_answer(rid, uid).rows:
+            return _Result()
+        if uid in self.db.deleted_users:
+            raise pg_errors.ForeignKeyViolation("answer_feedback_user_id_fkey")
+        assert rating in (-1, 1) and (comment is None or len(comment) <= 500)  # table checks
+        self.state.feedback[(rid, uid)] = {"rating": rating, "comment": comment}
+        return _Result([(rating, comment)])
+
+    def delete_feedback(self, rid: uuid.UUID, uid: uuid.UUID) -> _Result:
+        removed = self.state.feedback.pop((rid, uid), None)
+        return _Result(rowcount=0 if removed is None else 1)
 
     def owned(self, did: uuid.UUID, uid: uuid.UUID) -> _Result:
         return self._ref(did, lambda d: d["user_id"] == uid and not d["is_demo"])
@@ -476,6 +549,10 @@ class FakeDatasetConnection:
             return _Result()
         del self.state.conversations[cid]  # messages cascade
         self.state.messages = [m for m in self.state.messages if m["conversation_id"] != cid]
+        detached = {r["id"] for r in self.state.runs if r["conversation_id"] == cid}
+        self.state.feedback = {  # migration 007: the conversation's ratings are deleted
+            k: v for k, v in self.state.feedback.items() if k[0] not in detached
+        }
         # Migration 007 (TD-047): runs stay as cost records, without the link or the text.
         for r in self.state.runs:
             if r["conversation_id"] == cid and r["user_id"] == uid:
@@ -676,6 +753,13 @@ class FakeDatasetDb:
         repo._VERSION_READY_SQL: FakeDatasetConnection.version_ready,
         repo._DATASET_READY_SQL: FakeDatasetConnection.dataset_ready,
         repo._READABLE_SQL: FakeDatasetConnection.readable,
+        repo._READABLE_VERSION_SQL: FakeDatasetConnection.readable_version,
+        feedback_repo._ANSWERED_RUN_SQL: FakeDatasetConnection.answered_run,
+        feedback_repo._LOCK_VERSION_SQL: FakeDatasetConnection.lock_run_version,
+        feedback_repo._LOCK_CONVERSATION_SQL: FakeDatasetConnection.lock_run_conversation,
+        feedback_repo._UPSERT_SQL: FakeDatasetConnection.upsert_feedback,
+        feedback_repo._HAS_ANSWER_SQL: FakeDatasetConnection.has_answer,
+        feedback_repo._DELETE_SQL: FakeDatasetConnection.delete_feedback,
         repo._OWNED_SQL: FakeDatasetConnection.owned,
         repo._COLUMNS_SQL: FakeDatasetConnection.list_columns,
         repo._UPDATE_COLUMN_SQL: FakeDatasetConnection.update_column,
