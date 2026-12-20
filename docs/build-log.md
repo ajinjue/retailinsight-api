@@ -2622,6 +2622,7 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
     those would let one user repeat full parses, which hold the single parse slot, with no
     daily limit (TD-019, no per-user rate limit, is still open). Tested: repeated row-limit
     refusals reach the 429.
+  - Owner decision (2026-12-20): the row-limit 413 stays counted.
   - Review L1, accepted and recorded in TD-022: a lost commit acknowledgement becomes a 503
     that is given back while the row may exist (the TD-021/TD-027 case).
   - Review L2: a db-marked test races two connections for the last place.
