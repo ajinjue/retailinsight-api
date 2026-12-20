@@ -151,7 +151,7 @@ class FakeDatasetConnection:
         for row in rows:
             self.execute(query, row)
 
-    def execute(self, query: str, params: tuple[Any, ...] = ()) -> _Result:
+    def execute(self, query: str, params: tuple[Any, ...] | dict[str, Any] = ()) -> _Result:
         self.db.statements.append(query)
         if query in self.db.fail_on:
             raise self.db.fail_on[query]()
@@ -162,6 +162,8 @@ class FakeDatasetConnection:
         handler = self.db.handlers.get(query)
         if handler is None:
             raise AssertionError(f"unexpected SQL: {query[:80]}")
+        if isinstance(params, dict):
+            return handler(self, **params)
         return handler(self, *params)
 
     # ----- usage -----
@@ -549,6 +551,32 @@ class FakeDatasetConnection:
         )
         return _Result([(mid, now)])
 
+    def claim_question(  # noqa: PLR0913 - the statement's named parameters
+        self,
+        *,
+        reclaim: uuid.UUID | None,
+        user_id: uuid.UUID,
+        conversation_id: uuid.UUID,
+        cmid: uuid.UUID,
+        content: str,
+        user_cap: int,
+        global_cap: int,
+    ) -> _Result:
+        """_CLAIM_QUESTION_SQL: the caps, then the insert or re-run and its count (one day)."""
+        user_full = self.state.usage.get(user_id, (0, 0))[0] >= user_cap
+        global_full = sum(q for q, _ in self.state.usage.values()) >= global_cap
+        if user_full or global_full:
+            return _Result([(user_full, global_full, None, None, 0)])
+        if reclaim is None:
+            row = self.insert_question(content, cmid, conversation_id, user_id).fetchone()
+        else:
+            again = self.reclaim_question(reclaim, user_id).fetchone()
+            row = None if again is None else (reclaim, again[0])
+        if row is None:
+            return _Result([(False, False, None, None, 0)])
+        self.usage_increment(user_id, None, 1, 0)  # raises for a removed user
+        return _Result([(False, False, row[0], row[1], 1)])
+
     def _message(self, mid: uuid.UUID, uid: uuid.UUID) -> dict[str, Any] | None:
         return next(
             (m for m in self.state.messages if m["id"] == mid and m["user_id"] == uid), None
@@ -671,6 +699,7 @@ class FakeDatasetDb:
         messages_repo._FIND_QUESTION_LOCKED_SQL: FakeDatasetConnection.find_question,
         messages_repo._INSERT_QUESTION_SQL: FakeDatasetConnection.insert_question,
         messages_repo._RECLAIM_QUESTION_SQL: FakeDatasetConnection.reclaim_question,
+        messages_repo._CLAIM_QUESTION_SQL: FakeDatasetConnection.claim_question,
         messages_repo._SAVED_ANSWER_SQL: FakeDatasetConnection.saved_answer,
         messages_repo._COMPLETE_QUESTION_SQL: FakeDatasetConnection.complete_question,
         messages_repo._FAIL_QUESTION_SQL: FakeDatasetConnection.fail_question,

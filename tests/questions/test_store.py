@@ -240,7 +240,7 @@ def test_without_a_free_slot_only_a_new_run_is_refused(world: World) -> None:
 def test_the_slot_is_released_when_the_claim_fails(world: World, failure: Exception) -> None:
     from app.db.repositories import messages as messages_repo
 
-    world.db.fail_on[messages_repo._INSERT_QUESTION_SQL] = lambda: failure
+    world.db.fail_on[messages_repo._CLAIM_QUESTION_SQL] = lambda: failure
     with pytest.raises(ServiceUnavailableError):
         world.store.claim(world.request(), world.slots)
     assert world.slots.in_use == 0
@@ -291,6 +291,48 @@ def test_a_rerun_is_refused_by_the_cap_too(world: World) -> None:
         world.store.claim(req, world.slots)
     [row] = message_rows(world.db, client_message_id=req.client_message_id)
     assert row["status"] == "failed"
+
+
+def _under_the_user_lock(world: World) -> list[str]:
+    from app.db.repositories import messages as messages_repo
+
+    sent = world.db.statements
+    return sent[sent.index(messages_repo.LOCK_USER_SQL) + 1 :]
+
+
+@pytest.mark.parametrize("usage", [0, 30])  # a claim that runs; one refused at the cap
+def test_a_claim_holds_the_locks_for_four_statements(world: World, usage: int) -> None:
+    # Every claim of this user, and every counted claim, waits for these locks (a wait over
+    # LOCK_WAIT_S is 503): the conversation, the global key, the question's row, then one
+    # statement that claims, checks the caps and counts. The commit follows.
+    from app.db.repositories import conversations as conversations_repo
+    from app.db.repositories import messages as messages_repo
+
+    world.db.state.usage[USER] = (usage, 0)
+    world.db.statements.clear()
+    try:
+        world.store.claim(world.request(), world.slots)
+    except DailyLimitError:
+        assert usage == 30
+    assert _under_the_user_lock(world) == [
+        conversations_repo._LOCK_OWNED_CONVERSATION_SQL,
+        messages_repo.LOCK_GLOBAL_SQL,
+        messages_repo._FIND_QUESTION_LOCKED_SQL,
+        messages_repo._CLAIM_QUESTION_SQL,
+    ]
+
+
+def test_a_rerun_holds_the_locks_for_four_statements_too(world: World) -> None:
+    from app.db.repositories import messages as messages_repo
+
+    req = world.request()
+    first = world.store.claim(req, world.slots)
+    assert first.claim is not None and world.store.fail(req, first.claim, None, refund=True)
+    world.db.statements.clear()
+    assert world.store.claim(req, world.slots).kind == "run"
+    under = _under_the_user_lock(world)
+    assert len(under) == 4 and under[-1] == messages_repo._CLAIM_QUESTION_SQL
+    assert world.questions_counted() == 1
 
 
 def _together(count: int, action: Any) -> list[Any]:

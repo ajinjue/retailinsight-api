@@ -29,7 +29,11 @@ from app.db.repositories.analysis_runs import (
 )
 from app.db.repositories.conversations import create_conversation, get_owned_conversation
 from app.db.repositories.messages import (
+    CountedClaim,
     NewAnswer,
+    NewQuestion,
+    QuestionCaps,
+    claim_question,
     complete_question,
     fail_question,
     find_question,
@@ -247,6 +251,77 @@ def test_another_users_conversation_messages_and_runs_are_invisible(
     )
     with savepoint(conn):  # a run in someone else's conversation is refused
         assert insert_analysis_run(conn, user_id=intruder, run=run(new, cid)) is None
+
+
+def _usage_rows(conn: psycopg.Connection, *users: uuid.UUID) -> list[tuple[Any, ...]]:
+    return conn.execute(
+        "select user_id, questions from public.usage_counters where user_id = any(%s)",
+        (list(users),),
+    ).fetchall()
+
+
+def test_the_claim_statement_never_claims_or_counts_for_another_user(
+    conn: psycopg.Connection,
+) -> None:
+    # The live claim SQL (security review of the one-statement claim, L1): the store would
+    # 404 before it, so the statement's own user_id filters are checked here.
+    user, _new, cid = setup(conn)
+    intruder = new_user(conn)
+    caps = QuestionCaps(user=30, total=10**6)
+    mine = claim_question(
+        conn,
+        user_id=user,
+        question=NewQuestion(cid, uuid.uuid4(), "q?"),
+        reclaim=None,
+        caps=caps,
+    )
+    assert mine.claim is not None
+    assert fail_question(conn, user_id=user, claim=mine.claim)
+    before = _usage_rows(conn, user, intruder)
+    stolen = claim_question(  # a new question in the victim's conversation
+        conn,
+        user_id=intruder,
+        question=NewQuestion(cid, uuid.uuid4(), "mine?"),
+        reclaim=None,
+        caps=caps,
+    )
+    rerun = claim_question(  # a re-run of the victim's failed question
+        conn,
+        user_id=intruder,
+        question=NewQuestion(cid, uuid.uuid4(), "q?"),
+        reclaim=mine.claim.message_id,
+        caps=caps,
+    )
+    assert stolen == CountedClaim(None) and rerun == CountedClaim(None)
+    row = conn.execute(
+        "select status, created_at from public.messages where id = %s", (mine.claim.message_id,)
+    ).fetchone()
+    assert row == ("failed", mine.claim.claimed_at)
+    count = conn.execute(
+        "select count(*) from public.messages where conversation_id = %s", (cid,)
+    ).fetchone()
+    assert count == (1,)
+    assert _usage_rows(conn, user, intruder) == before  # the intruder has no row at all
+    assert all(u != intruder for u, _ in before)
+
+
+def test_the_claim_statement_refused_at_the_global_cap_writes_nothing(
+    conn: psycopg.Connection,
+) -> None:
+    user, _new, cid = setup(conn)
+    total = total_questions_for_day(conn, usage_date=utc_today())
+    refused = claim_question(
+        conn,
+        user_id=user,
+        question=NewQuestion(cid, uuid.uuid4(), "q?"),
+        reclaim=None,
+        caps=QuestionCaps(user=30, total=total),
+    )
+    assert refused == CountedClaim(None, "global")
+    count = conn.execute(
+        "select count(*) from public.messages where conversation_id = %s", (cid,)
+    ).fetchone()
+    assert count == (0,) and _usage_rows(conn, user) == []
 
 
 def test_a_guest_asks_about_the_demo_in_their_own_conversation(conn: psycopg.Connection) -> None:

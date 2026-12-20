@@ -2425,7 +2425,8 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
     automatic retry" uses 2 questions: recorded as TD-073, with counted_on as its fix.
 - Behaviour:
   - The claim counts the question on the UTC day of its claim time (the database clock), and
-    checks the caps for that day; a refused cap rolls back the saved question.
+    checks the caps for that day. The save (or re-run), both cap checks and the count are one
+    statement (_CLAIM_QUESTION_SQL); a refused cap writes nothing.
   - The refund runs in the transaction that moves the question from pending to failed, only
     when that update still matches the claim (the fence), so a question is given back at most
     once and only by the run that counted it. It decrements the claim's day, never below
@@ -2464,3 +2465,31 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
     no question and no count (real database); a refund racing claims at the user cap never
     passes it; a timeout keeps its count; a timeout then busy keeps its count; 5xx replies
     are given back.
+- Owner db run (first push, 5a4eace): 138 passed, 1 skipped, 1 failed
+  (test_simultaneous_questions_stop_exactly_at_the_user_cap); the cap tests alone: that test
+  and test_a_refund_racing_claims_at_the_user_cap_never_passes_it failed with
+  LockNotAvailable (a claim waited over LOCK_WAIT_S = 2 s for the user lock). On main the
+  first test had failed about one run in four. Cause: the statements sent while the user lock
+  is held (after the lock, commit or rollback included):
+  - main: 11 for a claim that runs (the conversation FOR KEY SHARE, the global key, the
+    conversation again in _decide, the question row twice, the user's count, the global
+    total, the count, the insert, the conversation again for its dataset, the commit); 7 for
+    a claim refused at the user cap; 8 at the global cap.
+  - first push: the same 11, but a refused claim saved the question first and rolled it back:
+    8 and 9. Four claims together at the cap: the last waits for three holders, each a
+    remote round trip per statement, so it came closer to the 2 s limit than on main.
+  - fix: 5 in every case (the conversation, once, also giving its dataset; the global key;
+    the question row, once; the claim statement; the commit). Same lock order, same rules,
+    same caps; LOCK_WAIT_S and the tests are unchanged. A fast test pins the four statements
+    under the lock (tests/questions/test_store.py).
+  - Hold times measured on the dev database with a timing script that the owner runs, no
+    Claude calls; results below.
+  - Security review of the one-statement claim (security-reviewer, 2026-12-19): 0 high,
+    0 medium, 2 low. Ownership, exact caps under the locks, the fence and claim day, and lock
+    order were all confirmed, with no PostgreSQL or psycopg problems found. L1 fixed:
+    db-marked tests call the claim statement directly as another user (a new question in the
+    victim's conversation, a re-run of the victim's question: nothing claimed, nothing
+    counted) and check that a refusal at the global cap writes nothing. L2: the 401 for a
+    purged account is defensive (on PostgreSQL the purge removes the conversation, so the
+    claim is 404 first); this is now commented. insert_question and reclaim_question are no
+    longer used by the app; the db tests of the fence and ownership still use them.
