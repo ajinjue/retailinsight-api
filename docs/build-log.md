@@ -2598,3 +2598,5 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
     holds both the screen table ("expected", for the website test) and the CSV ("csv").
   - Re-run time after the change (same test, this PC): 66 to 293 ms per tool on 50,000 rows,
     Parquet read 102 ms.
+- Owner db run on b49aa64: 150 passed, 1 skipped (002, not on the development database), 0
+  failed.
