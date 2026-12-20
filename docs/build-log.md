@@ -2482,8 +2482,18 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
     the question row, once; the claim statement; the commit). Same lock order, same rules,
     same caps; LOCK_WAIT_S and the tests are unchanged. A fast test pins the four statements
     under the lock (tests/questions/test_store.py).
-  - Hold times measured on the dev database with a timing script that the owner runs, no
-    Claude calls; results below.
+  - Hold times on the dev database (owner's run of a timing script, no Claude calls; median
+    from the user lock to the commit or rollback):
+    - main: 11 statements, 947.6 ms for a claim that runs; 7 statements, 592.0 ms refused.
+      Four claims together at a cap of 2, five rounds: 10 runs, 6 daily_limit and 4
+      service_unavailable (LockNotAvailable). main itself returned 503 for 4 of 20
+      simultaneous claims, which explains the earlier flaky
+      test_simultaneous_questions_stop_exactly_at_the_user_cap.
+    - this branch: 5 statements, 468.4 ms for a claim that runs; 421.1 ms refused. The same
+      five rounds: 10 runs, 10 daily_limit, no service_unavailable. So the branch also fixes
+      that flaky cap test.
+  - Owner db runs after the fix: the cap tests three times in a row, 6 passed each time; the
+    full db suite 141 passed, 1 skipped, 0 failed.
   - Security review of the one-statement claim (security-reviewer, 2026-12-19): 0 high,
     0 medium, 2 low. Ownership, exact caps under the locks, the fence and claim day, and lock
     order were all confirmed, with no PostgreSQL or psycopg problems found. L1 fixed:
