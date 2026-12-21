@@ -164,6 +164,8 @@ def remove_exact_duplicates(
     subset = step.columns or list(frame.columns)
     keys = frame[subset]
     duplicated = keys.duplicated(keep="first")  # missing values count as equal
+    if step.columns:  # by selected columns: an unknown id is not a repeated one
+        duplicated &= keys.notna().all(axis=1)
     result = frame[~duplicated]
     removed = frame.index[duplicated]
     examples = []

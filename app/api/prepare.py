@@ -2,26 +2,32 @@
 
 Owner-only: guests get 403 on every route (previews included), and a demo dataset or another
 user's dataset answers 404, like a missing one. Cleaning is rule-based: no Claude call and no
-question count. Preview and suggestions are free; applying counts as one upload of the day
-(given back when it fails without creating a version: a busy server, a Storage or database
-failure, or a dataset that changed or went away meanwhile).
+question count. Preview and suggestions are free; applying counts as one upload of the day,
+given back whenever the apply fails without creating a version (a busy server, a Storage or
+database failure, a dataset that changed or went away meanwhile, an unexpected error). Unlike
+an upload's failed parse (TD-022), nothing is gained by keeping it counted: the same work is
+free as a preview. When the commit itself fails, the version is looked up: if it exists (or
+the lookup fails) its file is kept and the upload stays counted. Each user runs one of these
+requests at a time per process (security review M1).
 
 Applying never changes the base version: the cleaned frame is stored as a new Parquet file
 (named by the new version id), then one transaction checks that the base is still current,
-inserts the version with its columns and makes it current. If anything fails, the new file
-is removed again.
+inserts the version with its columns and makes it current. If anything fails before the
+commit, the new file is removed again.
 """
 
 from __future__ import annotations
 
 import logging
 import re
+import threading
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date
 from typing import Any
 from uuid import UUID
 
-import psycopg
 from fastapi import APIRouter, Request, status
 
 from app.api.datasets import give_back_upload, require_registered
@@ -34,6 +40,7 @@ from app.db.repositories.datasets import (
     PreparedVersion,
     VersionChangedError,
     create_prepared_version,
+    get_readable_version,
 )
 from app.errors import (
     DailyLimitError,
@@ -44,7 +51,7 @@ from app.errors import (
 from app.frames import FrameCache, LoadedDataset, load_owned_dataset
 from app.ingestion.pipeline import (
     PARQUET_CONTENT_TYPE,
-    ParseSlotBusyError,
+    RETRY_AFTER_S,
     parse_slot,
     to_parquet,
 )
@@ -85,6 +92,17 @@ router = APIRouter(
 PREPARE_PATH = re.compile(r"/api/datasets/[^/]+/prepare/(?:preview|apply)")
 MAX_PREPARE_BODY = 2 * 1024 * 1024
 BUSY_MESSAGE = "Another file is being processed. Please try again in a few seconds."
+MAYBE_SAVED_MESSAGE = (
+    "The new version may have been saved, but the server could not confirm it. Reload the "
+    "dataset to check before applying again."
+)
+_busy_users: set[UUID] = set()
+_busy_lock = threading.Lock()
+
+
+class _MaybeSavedError(ServiceUnavailableError):
+    """The commit failed but the version exists, or could not be checked: its file is kept
+    and the upload stays counted."""
 
 
 def _error(description: str) -> dict[str, Any]:
@@ -154,13 +172,47 @@ def _run(loaded: LoadedDataset, body: PrepareRequest) -> tuple[ProfiledTable, li
     return profiled, effects
 
 
+def _run_to_parquet(
+    loaded: LoadedDataset, body: PrepareRequest
+) -> tuple[ProfiledTable, list[StepEffect], bytes]:
+    """As _run, with the Parquet conversion inside the same slot (as an upload's)."""
+    rule = currency_rule(loaded.business.currency, loaded.business.locale)
+    with parse_slot(BUSY_MESSAGE):
+        cleaned, effects = run_steps(loaded.frame, body.steps, rule)
+        profiled = profile_result(cleaned, _base_profile(loaded))
+        parquet = to_parquet(profiled)
+    return profiled, effects, parquet
+
+
+@contextmanager
+def _one_per_user(user_id: UUID) -> Iterator[None]:
+    """One heavy preparation request per user at a time in this process (security review M1):
+    a user cannot hold the shared parse slot with parallel previews. Across instances this is
+    TD-019 (no per-user rate limit)."""
+    with _busy_lock:
+        if user_id in _busy_users:
+            raise ServiceUnavailableError(
+                "Your previous request on this data is still running. Please try again in a few "
+                "seconds.",
+                retry_after=RETRY_AFTER_S,
+                headers={"Retry-After": str(RETRY_AFTER_S)},
+            )
+        _busy_users.add(user_id)
+    try:
+        yield
+    finally:
+        with _busy_lock:
+            _busy_users.discard(user_id)
+
+
 @router.get("/{dataset_id}/prepare/suggestions", responses=_RESPONSES)
 def get_suggestions(user: CurrentUser, request: Request, dataset_id: UUID) -> SuggestionsResponse:
     require_registered(user)
-    loaded = _load(request, user, dataset_id)
-    rule = currency_rule(loaded.business.currency, loaded.business.locale)
-    with parse_slot(BUSY_MESSAGE):
-        steps = suggest_steps(loaded.frame, _base_profile(loaded), loaded.columns, rule)
+    with _one_per_user(user.id):
+        loaded = _load(request, user, dataset_id)
+        rule = currency_rule(loaded.business.currency, loaded.business.locale)
+        with parse_slot(BUSY_MESSAGE):
+            steps = suggest_steps(loaded.frame, _base_profile(loaded), loaded.columns, rule)
     return SuggestionsResponse(
         dataset_id=loaded.version.dataset_id,
         version_id=loaded.version.version_id,
@@ -173,8 +225,10 @@ def get_suggestions(user: CurrentUser, request: Request, dataset_id: UUID) -> Su
 def preview_steps(
     user: CurrentUser, request: Request, dataset_id: UUID, body: PrepareRequest
 ) -> PreparePreviewResponse:
-    loaded = _checked(request, user, dataset_id, body)
-    profiled, effects = _run(loaded, body)
+    require_registered(user)
+    with _one_per_user(user.id):
+        loaded = _checked(request, user, dataset_id, body)
+        profiled, effects = _run(loaded, body)
     base = _base_profile(loaded)
     after = profiled.profile
     return PreparePreviewResponse(
@@ -211,16 +265,38 @@ def _remove_file(storage: StorageClient, key: str) -> None:
         logger.exception("could not remove the file of a failed preparation")
 
 
+def _saved(database: Database, user_id: UUID, version_id: UUID) -> bool | None:
+    """After a failed commit: whether the version exists (None when that cannot be checked)."""
+    try:
+        with database.connection() as conn:
+            return get_readable_version(conn, user_id=user_id, version_id=version_id) is not None
+    except Exception:
+        logger.exception("could not check whether a prepared version was saved")
+        return None
+
+
+def _prep_steps(body: PrepareRequest, effects: list[StepEffect]) -> list[dict[str, Any]]:
+    """The applied steps with their counts, for prep_steps_json (no example values)."""
+    return [
+        {
+            "step": step.model_dump(mode="json"),
+            "effect": effect.model_dump(mode="json", exclude={"examples", "example_columns"}),
+        }
+        for step, effect in zip(ordered_steps(body.steps), effects, strict=True)
+    ]
+
+
 def _store(
     request: Request,
     user: AuthenticatedUser,
     loaded: LoadedDataset,
     profiled: ProfiledTable,
-    effects: list[StepEffect],
-    body: PrepareRequest,
+    prep_steps: list[dict[str, Any]],
+    parquet: bytes,
 ) -> tuple[UUID, PreparedVersion]:
-    """Store the file, then the version in one transaction; the file is removed on failure."""
-    parquet = to_parquet(profiled)
+    """Store the file, then the version in one transaction. The file is removed again when the
+    transaction failed before its commit; when the commit itself failed, the version may exist
+    and point at the file, so the file is kept (logged for clean-up, TD-021)."""
     version_id = uuid.uuid4()
     key = prepared_parquet_key(user.id, loaded.version.dataset_id, version_id)
     new = NewPreparedVersion(
@@ -229,19 +305,18 @@ def _store(
         parquet_path=key,
         file_size_bytes=len(parquet),
         profile=profiled.profile,
-        prep_steps=[
-            {
-                "step": step.model_dump(mode="json"),
-                "effect": effect.model_dump(mode="json", exclude={"examples", "example_columns"}),
-            }
-            for step, effect in zip(ordered_steps(body.steps), effects, strict=True)
-        ],
+        prep_steps=prep_steps,
     )
+    committing = False
     try:
         _storage(request).upload(key, parquet, PARQUET_CONTENT_TYPE)  # a timeout may still land
         with _database(request).connection() as conn:
             created = create_prepared_version(conn, user_id=user.id, new=new)
-    except BaseException:
+            committing = True  # leaving the block commits
+    except BaseException as exc:
+        if committing and _saved(_database(request), user.id, version_id) is not False:
+            logger.warning("a prepared version's commit failed; its file is kept (TD-021)")
+            raise _MaybeSavedError(MAYBE_SAVED_MESSAGE) from exc
         _remove_file(_storage(request), key)
         raise
     if created is None:
@@ -258,24 +333,23 @@ def _store(
 def apply_steps(
     user: CurrentUser, request: Request, dataset_id: UUID, body: PrepareRequest
 ) -> PrepareApplyResponse:
-    loaded = _checked(request, user, dataset_id, body)  # 403, 404, 409 and 422 count nothing
-    settings, database = _settings(request), _database(request)
-    day = utc_today()
-    _reserve(database, settings, user.id, day)
-    try:
-        profiled, effects = _run(loaded, body)
-        version_id, created = _store(request, user, loaded, profiled, effects, body)
-    except (
-        ParseSlotBusyError,
-        ServiceUnavailableError,
-        psycopg.Error,
-        VersionChangedError,
-        NotFoundError,
-    ) as exc:
-        give_back_upload(database, user.id, day, exc)
-        if isinstance(exc, VersionChangedError):
-            raise DatasetChangedError from exc
-        raise
+    require_registered(user)
+    with _one_per_user(user.id):
+        loaded = _checked(request, user, dataset_id, body)  # 403, 404, 409, 422: not counted
+        settings, database = _settings(request), _database(request)
+        day = utc_today()
+        _reserve(database, settings, user.id, day)
+        try:
+            profiled, effects, parquet = _run_to_parquet(loaded, body)
+            steps = _prep_steps(body, effects)
+            version_id, created = _store(request, user, loaded, profiled, steps, parquet)
+        except _MaybeSavedError:
+            raise  # the version exists or may exist: the upload stays counted
+        except Exception as exc:  # no version was created
+            give_back_upload(database, user.id, day, exc)
+            if isinstance(exc, VersionChangedError):
+                raise DatasetChangedError from exc
+            raise
     return PrepareApplyResponse(
         dataset_id=loaded.version.dataset_id,
         version_id=version_id,

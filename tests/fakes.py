@@ -902,6 +902,8 @@ class FakeDatasetDb:
         # simultaneous requests see what the advisory lock gives the real database.
         self._tx = threading.RLock()
         self.clock_offset = timedelta(0)  # tests move the database clock forward
+        self.lose_commit_ack = False  # the next commit lands but raises
+        self.fail_commit = False  # the next commit raises and does not land
 
     def now(self) -> datetime:
         # Strictly increasing, like clock_timestamp() between statements.
@@ -931,6 +933,13 @@ class FakeDatasetDb:
             except BaseException:
                 self.state = snapshot  # rollback
                 raise
+            if self.lose_commit_ack:  # committed, but the acknowledgement never arrives
+                self.lose_commit_ack = False
+                raise psycopg.OperationalError("connection lost during commit")
+            if self.fail_commit:  # the commit never lands
+                self.fail_commit = False
+                self.state = snapshot
+                raise psycopg.OperationalError("connection lost before commit")
 
     def fail_with_operational_error(self, query: str) -> None:
         self.fail_on[query] = lambda: psycopg.OperationalError("connection lost")

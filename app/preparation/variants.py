@@ -20,12 +20,18 @@ class VariantGroup:
 
 
 def _fold_accents(value: str) -> str:
+    """Accents and invisible characters (control and format, such as U+200B) removed."""
     decomposed = unicodedata.normalize("NFKD", value)
-    return "".join(c for c in decomposed if not unicodedata.combining(c))
+    return "".join(
+        c
+        for c in decomposed
+        if not unicodedata.combining(c) and unicodedata.category(c) not in ("Cc", "Cf")
+    )
 
 
 def _key(value: str) -> str:
-    """Case, spacing, accents and "and" against "&" do not make a different category."""
+    """Case, spacing, accents, invisible characters and "and" against "&" do not make a
+    different category."""
     return " ".join(_fold_accents(value).casefold().split()).replace(" and ", " & ")
 
 

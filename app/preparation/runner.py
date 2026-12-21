@@ -25,6 +25,7 @@ from app.schemas.preparation import (
     MAX_FROM_VALUE,
     MAX_MERGES,
     MAX_NAME,
+    MAX_STEPS,
     CategoryMerge,
     ConvertToNumeric,
     MergeCategoryVariants,
@@ -40,6 +41,8 @@ from app.schemas.preparation import (
 TEXT_TYPES = frozenset({"string", "category"})
 ID_REPEAT_SHARE = 0.01
 _SAMPLE = 200
+# Merge steps leave room for trim, convert and duplicates within one request's MAX_STEPS.
+MAX_MERGE_STEPS = MAX_STEPS - 3
 _FORMATTED = r"[^0-9.+\-]"  # anything beyond a plain signed number
 ORDER = {
     "merge_category_variants": 0,
@@ -147,14 +150,15 @@ def _group_merges(group: VariantGroup, counts: Counter[str]) -> list[MergeSugges
 def _merge_suggestions(
     frame: pd.DataFrame, text_columns: list[str], categories: set[str]
 ) -> list[SuggestedStep]:
-    found = []
+    found: list[SuggestedStep] = []
     total = 0
     for column in text_columns:
-        if column not in categories:
+        if column not in categories or len(found) == MAX_MERGE_STEPS:
             continue
         counts = Counter({str(k): int(n) for k, n in frame[column].value_counts().items()})
         merges = [m for group in variant_groups(counts) for m in _group_merges(group, counts)]
-        merges = merges[: MAX_MERGES - total]
+        targets = {m.to_value for m in merges}
+        merges = [m for m in merges if m.from_value not in targets][: MAX_MERGES - total]
         total += len(merges)
         if merges:
             step = MergeCategoryVariants(
@@ -244,6 +248,8 @@ def _duplicate_suggestions(
         step = RemoveExactDuplicates(operation="remove_exact_duplicates")
         found.append(SuggestedStep(step=step, selected=True, rows=exact))
     distinct = cleaned.drop_duplicates()
+    # One choice by identifier at most: a request takes one duplicate step (the website makes
+    # it and the full-row step alternatives).
     for c in columns:
         if (c.confirmed_role or c.suggested_role) != "identifier":
             continue
@@ -256,6 +262,7 @@ def _duplicate_suggestions(
                 operation="remove_exact_duplicates", columns=[c.column_name]
             )
             found.append(SuggestedStep(step=step, selected=False, rows=exact + repeats))
+            break
     return found
 
 

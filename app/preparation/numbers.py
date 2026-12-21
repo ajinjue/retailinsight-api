@@ -6,8 +6,9 @@ counted apart ("3 values in another currency"). Without a business currency, any
 mark fails.
 
 Separators: thousands separators and decimal commas follow the clear evidence of the value
-("1,234,567", "1,234.50", "12,5", "1.234,50"); a value that fits both ("1,234") is read with the
-business locale's decimal symbol. Spaces (also no-break spaces) are dropped. "(12.00)" is the
+("1,234,567", "1,234.50", "12,5", "1.234,50"); a value that fits both ("1,234", "1.234") is read
+with the business locale's decimal symbol. Numbers of more than 15 significant digits fail
+(a float would change them). Spaces (also no-break spaces) are dropped. "(12.00)" is the
 accounting form of -12.00.
 
 The result is plain number text ("1234.5", "-12", "1200"), read back by the profiler's type
@@ -32,6 +33,7 @@ _PLAIN = re.compile(r"[0-9]+(?:\.[0-9]+)?|\.[0-9]+")
 _THOUSANDS = re.compile(r"[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?")
 _DOT_THOUSANDS_COMMA_DECIMAL = re.compile(r"[0-9]{1,3}(?:\.[0-9]{3})+,[0-9]+")
 _COMMA_DECIMAL = re.compile(r"[0-9]+,[0-9]+")
+_DOT_THOUSANDS = re.compile(r"[0-9]{1,3}(?:\.[0-9]{3})+")
 _ISO_CODE = re.compile(r"[A-Z]{3}")
 _MAX_DIGITS = 15  # whole numbers beyond this stay exact only as text
 
@@ -80,8 +82,10 @@ def _is_currency_mark(mark: str) -> bool:
 
 def _number_text(body: str, rule: CurrencyRule) -> str | None:
     """Plain number text for a body of digits and separators, or None."""
-    if _PLAIN.fullmatch(body):
+    if _PLAIN.fullmatch(body) and not (rule.decimal_comma and _DOT_THOUSANDS.fullmatch(body)):
         plain = body
+    elif rule.decimal_comma and _DOT_THOUSANDS.fullmatch(body):
+        plain = body.replace(".", "")  # "1.234" in a decimal-comma locale
     elif _DOT_THOUSANDS_COMMA_DECIMAL.fullmatch(body):
         plain = body.replace(".", "").replace(",", ".")
     elif _THOUSANDS.fullmatch(body) and _COMMA_DECIMAL.fullmatch(body):
@@ -92,9 +96,11 @@ def _number_text(body: str, rule: CurrencyRule) -> str | None:
         plain = body.replace(",", ".")
     else:
         return None
+    digits = plain.replace(".", "").lstrip("0") or "0"
+    if len(digits.rstrip("0") if "." in plain else digits) > _MAX_DIGITS:
+        return None  # beyond what a number keeps exactly
     if "." not in plain:
-        digits = plain.lstrip("0") or "0"
-        return digits if len(digits) <= _MAX_DIGITS else None
+        return digits
     return repr(float(plain))
 
 
@@ -118,7 +124,8 @@ def convert_value(value: str, rule: CurrencyRule) -> Converted:
     text = _SPACES.sub("", value)
     marks = _MARK.findall(text)
     if marks:
-        currency = [m for m in marks if _is_currency_mark(m)]
+        own = [m for m in marks if m.upper() in rule.own_marks]  # also letter symbols ("kr")
+        currency = own + [m for m in marks if m not in own and _is_currency_mark(m)]
         if len(currency) != len(marks):
             return Converted(Outcome.FAILED, None)  # letters or signs that are not a currency
         if any(m.upper() not in rule.own_marks for m in currency):

@@ -106,6 +106,29 @@ def test_the_business_currency_and_locale_decide() -> None:
     assert convert_value("$12", EUR).outcome is Outcome.OTHER_CURRENCY
 
 
+def test_dots_in_a_decimal_comma_locale_are_thousands() -> None:
+    de = currency_rule("EUR", "de-DE")
+    assert convert_value("1.234", de).text == "1234"
+    assert convert_value("1.234 €", de).text == "1234"
+    assert convert_value("1.234.567", de).text == "1234567"
+    assert convert_value("1.5", de).text == "1.5"
+    assert convert_value("12,50 €", de).text == "12.5"
+
+
+def test_a_currency_written_in_letters_is_the_business_own() -> None:
+    sek = currency_rule("SEK", "sv-SE")
+    assert convert_value("100 kr", sek).text == "100"
+    assert convert_value("100 SEK", sek).text == "100"
+    assert convert_value("100 €", sek).outcome is Outcome.OTHER_CURRENCY
+    assert convert_value("100 kr", CAD).outcome is Outcome.FAILED  # letters, not a currency here
+
+
+def test_numbers_beyond_15_significant_digits_fail() -> None:
+    assert convert_value("12345678901234567.5", CAD).outcome is Outcome.FAILED
+    assert convert_value("12345678901234.5", CAD).text == "12345678901234.5"
+    assert convert_value("1.50000000000000000", CAD).text == "1.5"  # trailing zeros are fine
+
+
 def test_without_a_business_currency_any_currency_mark_fails() -> None:
     assert convert_value("$12", NO_CURRENCY).outcome is Outcome.FAILED
     assert convert_value("12", NO_CURRENCY).text == "12"
@@ -233,6 +256,25 @@ def test_validation_messages_never_repeat_data_values() -> None:
             validate_steps([step], columns, frame)
         assert "Secret" not in error.value.message
     validate_steps([RemoveExactDuplicates(operation="remove_exact_duplicates")], columns, frame)
+
+
+def test_invisible_characters_never_make_a_merge_that_cannot_be_sent() -> None:
+    values = ["Toys\u200b"] * 3 + ["toys\u200b"] + ["toys"] * 5 + ["Toys"]
+    frame = pd.DataFrame({"category": values}, dtype=object)
+    columns = [_column("category", "category")]
+    profiled = profile_table(read_csv(frame.to_csv(index=False).encode(), make_settings()))
+    steps = suggest_steps(frame, profiled.profile, columns, CAD)
+    merge = next(s.step for s in steps if isinstance(s.step, MergeCategoryVariants))
+    result, _ = run_steps(frame, [merge], CAD)
+    assert result["category"].nunique() == 1
+
+
+def test_duplicates_by_an_identifier_never_remove_rows_without_one() -> None:
+    frame = pd.DataFrame({"id": ["a", None, None, "a", "b"], "x": ["1", "2", "3", "4", "5"]})
+    step = RemoveExactDuplicates(operation="remove_exact_duplicates", columns=["id"])
+    result, effects = run_steps(frame, [step], CAD)
+    assert list(result.index) == [0, 1, 2, 4]
+    assert effects[0].rows_removed == 1
 
 
 # ----- the messy demo file: known answer from the clean demo file -----

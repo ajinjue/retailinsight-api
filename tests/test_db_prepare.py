@@ -178,21 +178,21 @@ def test_deleting_the_dataset_returns_the_prepared_file_too(conn: psycopg.Connec
     assert sorted(paths or []) == sorted([v1.original_path, v1.parquet_path, new.parquet_path])
 
 
-def _wait_until_blocked_on_the_dataset_lock(database: Database, thread: threading.Thread) -> None:
-    """Poll pg_stat_activity until the other transaction waits on the dataset row lock."""
+def _wait_until_blocked_on_a_lock(database: Database, thread: threading.Thread, query: str) -> None:
+    """Poll pg_stat_activity until the other transaction's query waits on a lock."""
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:
-        assert thread.is_alive(), "the second cleaning finished without waiting"
+        assert thread.is_alive(), "the other transaction finished without waiting"
         with database.connection() as conn:
             row = conn.execute(
                 "select count(*) from pg_stat_activity"
                 " where wait_event_type = 'Lock' and query like %s",
-                ("%select current_version_id from public.datasets%",),
+                (query,),
             ).fetchone()
         if row is not None and row[0] > 0:
             return
         time.sleep(0.05)
-    raise AssertionError("the second cleaning never waited on the dataset lock")
+    raise AssertionError("the other transaction never waited on the lock")
 
 
 def test_two_cleanings_at_once_give_one_version_and_one_conflict() -> None:
@@ -225,7 +225,9 @@ def test_two_cleanings_at_once_give_one_version_and_one_conflict() -> None:
         with database.connection() as first:
             created = create_prepared_version(first, user_id=owner, new=new_version(owner, base))
             first_holds_lock.set()
-            _wait_until_blocked_on_the_dataset_lock(database, thread)
+            _wait_until_blocked_on_a_lock(
+                database, thread, "%select current_version_id from public.datasets%"
+            )
         thread.join(timeout=20)
         assert created is not None and created.version_no == 2
         assert len(outcome) == 1 and isinstance(outcome[0], VersionChangedError)
@@ -236,6 +238,60 @@ def test_two_cleanings_at_once_give_one_version_and_one_conflict() -> None:
                 (v1.dataset_id,),
             ).fetchall()
         assert numbers == [(1,), (2,)]
+    finally:
+        with database.connection() as cleanup:
+            cleanup.execute("delete from auth.users where id = %s", (owner,))
+        database.close()
+
+
+def test_a_column_edit_waits_for_an_apply_and_then_edits_the_new_version() -> None:
+    """Security review L3: PATCH /columns and apply serialise on the dataset row lock, so an
+    edit made while a cleaning commits never lands on the old version: after the wait it either
+    finds the new current version or finds none (PostgreSQL re-checks the locked row against
+    the version it was joined to; the route then answers 404 and the user retries)."""
+    if not TEST_DATABASE_URL:
+        pytest.skip("TEST_DATABASE_URL is not set")
+    database = Database(make_settings(database_url=TEST_DATABASE_URL))
+    owner = uuid.uuid4()
+    try:
+        with database.connection() as setup:
+            setup.execute("insert into auth.users (id) values (%s)", (owner,))
+            v1 = register(setup, owner)
+            base = owned(setup, owner, v1.dataset_id)
+        edited: list[uuid.UUID | None] = []
+        apply_holds_lock = threading.Event()
+
+        def edit() -> None:
+            apply_holds_lock.wait(timeout=10)
+            with database.connection() as other:
+                ref = get_owned_dataset(other, user_id=owner, dataset_id=v1.dataset_id)
+                if ref is None:
+                    edited.append(None)
+                    return
+                update_columns(
+                    other,
+                    user_id=owner,
+                    version=ref,
+                    updates=[ColumnUpdate(column_name="category", description="Edited")],
+                )
+                edited.append(ref.version_id)
+
+        thread = threading.Thread(target=edit)
+        thread.start()
+        with database.connection() as first:
+            new = new_version(owner, base)
+            assert create_prepared_version(first, user_id=owner, new=new) is not None
+            apply_holds_lock.set()
+            _wait_until_blocked_on_a_lock(database, thread, "%from public.datasets d%")
+        thread.join(timeout=20)
+        assert edited in ([new.version_id], [None])
+        with database.connection() as check:
+            rows = check.execute(
+                "select dataset_version_id from public.dataset_columns"
+                " where description = 'Edited' and dataset_version_id in (%s, %s)",
+                (v1.version_id, new.version_id),
+            ).fetchall()
+        assert rows == ([(new.version_id,)] if edited[0] else [])  # never version 1
     finally:
         with database.connection() as cleanup:
             cleanup.execute("delete from auth.users where id = %s", (owner,))

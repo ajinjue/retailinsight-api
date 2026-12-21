@@ -9,7 +9,9 @@ from __future__ import annotations
 import hashlib
 import json
 import threading
+import time
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -392,6 +394,9 @@ def test_a_stale_base_version_is_409_and_counts_nothing(api: Api) -> None:
 
 
 def test_a_clean_applied_meanwhile_makes_the_second_409_and_removes_its_file(api: Api) -> None:
+    """Two applies on different instances (one instance runs one per user at a time): the
+    second finds another version current under the lock. The real lock is tested in
+    tests/test_db_prepare.py."""
     dataset_id = api.uploaded(SMALL)
     body = suggested_body(api, dataset_id)
     other = uuid.uuid4()
@@ -407,27 +412,6 @@ def test_a_clean_applied_meanwhile_makes_the_second_409_and_removes_its_file(api
     assert api.storage.objects == files  # the new file was removed again
     assert api.db.state.usage[api.owner][1] == used  # given back
     assert len(api.db.state.versions) == 1
-
-
-def test_two_applies_at_once_give_one_version_and_one_409(api: Api) -> None:
-    dataset_id = api.uploaded(SMALL)
-    body = suggested_body(api, dataset_id)
-    both_stored = threading.Barrier(2, timeout=10)
-    api.storage.on_upload = lambda key: both_stored.wait() if "/versions/" in key else None
-    results: list[int] = []
-
-    def apply() -> None:
-        results.append(post(api, dataset_id, "apply", body).status_code)
-
-    threads = [threading.Thread(target=apply) for _ in range(2)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join(timeout=30)
-    assert sorted(results) == [201, 409]
-    assert sorted(v["version_no"] for v in api.db.state.versions.values()) == [1, 2]
-    assert len(api.storage.objects) == 3  # original, v1 and the one v2 file
-    assert current(api, dataset_id)["parquet_path"] in api.storage.objects
 
 
 def test_a_storage_failure_removes_nothing_of_version_1_and_gives_the_upload_back(
@@ -619,3 +603,139 @@ def test_unexpected_errors_after_the_file_is_stored_still_remove_it(api: Api) ->
     assert response.status_code >= 500
     assert api.storage.objects == files
     assert len(api.db.state.versions) == 1
+
+
+def _at_the_version_commit(api: Api, flag: str) -> None:
+    def switch(_state: Any) -> None:
+        setattr(api.db, flag, True)
+
+    api.db.before[repo._SWITCH_CURRENT_SQL] = switch
+
+
+def test_a_lost_commit_acknowledgement_keeps_the_file_and_the_count(api: Api) -> None:
+    """The commit landed: the file must stay, or the current version would lose it."""
+    dataset_id = api.uploaded(SMALL)
+    body = suggested_body(api, dataset_id)
+    _at_the_version_commit(api, "lose_commit_ack")
+    used = api.db.state.usage[api.owner][1]
+    files = len(api.storage.objects)
+    response = post(api, dataset_id, "apply", body)
+    error = assert_error_shape(response, 503, "service_unavailable")
+    assert "may have been saved" in error["message"]
+    v2 = current(api, dataset_id)
+    assert v2["version_no"] == 2
+    assert v2["parquet_path"] in api.storage.objects
+    assert len(api.storage.objects) == files + 1
+    assert api.db.state.usage[api.owner][1] == used + 1  # a version was made: counted
+
+
+def test_a_failed_commit_removes_the_file_and_gives_the_upload_back(api: Api) -> None:
+    dataset_id = api.uploaded(SMALL)
+    body = suggested_body(api, dataset_id)
+    _at_the_version_commit(api, "fail_commit")
+    before = snapshot(api)
+    used = api.db.state.usage[api.owner][1]
+    response = post(api, dataset_id, "apply", body)
+    assert_error_shape(response, 503, "service_unavailable")
+    assert snapshot(api) == before
+    assert api.db.state.usage[api.owner][1] == used
+
+
+def test_one_preparation_request_per_user_at_a_time(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A user cannot hold the shared parse slot with parallel requests (security review M1)."""
+    import app.api.prepare as prepare
+
+    dataset_id = api.uploaded(SMALL)
+    body = suggested_body(api, dataset_id)
+    monkeypatch.setattr(pipeline, "PARSE_WAIT_S", 5.0)
+    assert pipeline._parse_slot.acquire(timeout=1)
+    results: list[int] = []
+    first = threading.Thread(
+        target=lambda: results.append(post(api, dataset_id, "preview", body).status_code)
+    )
+    try:
+        first.start()
+        deadline = time.monotonic() + 5
+        while api.owner not in prepare._busy_users and time.monotonic() < deadline:
+            time.sleep(0.01)
+        for action in ("preview", "apply"):
+            response = post(api, dataset_id, action, body)
+            error = assert_error_shape(response, 503, "service_unavailable")
+            assert "previous request" in error["message"]
+            assert response.headers["Retry-After"] == "10"
+        other = api.client.get(url(uuid.uuid4(), "suggestions"), headers=api.auth(api.stranger))
+        assert_error_shape(other, 404, "not_found")  # another user is not held up
+    finally:
+        pipeline._parse_slot.release()
+    first.join(timeout=20)
+    assert results == [200]
+    assert api.owner not in prepare._busy_users
+    assert api.db.state.usage[api.owner][1] == 1  # the refused apply counted nothing
+
+
+@pytest.mark.parametrize("action", ["preview", "apply"])
+def test_a_chunked_body_over_the_cap_is_cut_off(api: Api, action: str) -> None:
+    def body() -> Iterator[bytes]:
+        yield b'{"steps": "'
+        for _ in range(3):
+            yield b"a" * (MAX_PREPARE_BODY // 2)  # no Content-Length
+
+    response = api.client.post(
+        url(uuid.uuid4(), action), content=body(), headers={**api.auth(api.owner), **JSON_TYPE}
+    )
+    assert_error_shape(response, 413, "file_too_large")
+
+
+def test_an_unexpected_error_gives_the_upload_back(api: Api) -> None:
+    dataset_id = api.uploaded(SMALL)
+    body = suggested_body(api, dataset_id)
+    used = api.db.state.usage[api.owner][1]
+    api.db.fail_on[repo._NEXT_VERSION_NO_SQL] = lambda: RuntimeError("unexpected")
+    response = post(api, dataset_id, "apply", body)
+    assert_error_shape(response, 500, "internal_error")
+    assert api.db.state.usage[api.owner][1] == used
+    assert len(api.db.state.versions) == 1
+
+
+def test_removing_rows_by_identifier_keeps_rows_without_one(api: Api) -> None:
+    content = b"ticket_id,amount\nT1,1\nT1,2\n,3\n,4\nT2,5\n"
+    dataset_id = api.uploaded(content)
+    version = str(current(api, dataset_id)["id"])
+    step = {"operation": "remove_exact_duplicates", "columns": ["ticket_id"]}
+    response = post(api, dataset_id, "preview", {"base_version_id": version, "steps": [step]})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["rows_before"], body["rows_after"]) == (5, 4)  # only the repeated T1
+    assert [x["row_number"] for x in body["steps"][0]["examples"]] == [2]
+
+
+def test_the_suggested_steps_can_always_be_sent_back(api: Api) -> None:
+    """At most one duplicate step by identifier, and no more steps than a request takes."""
+    header = ",".join([f"c{i}" for i in range(19)] + ["order_id", "ticket_id", "amount"])
+    lines = [header]
+    for j in range(120):
+        spelling = "Home" if j % 3 else "home"
+        cells = [spelling] * 19 + [f"O{j}", f"T{j}", "$1"]
+        lines.append(",".join(cells))
+    lines.append(",".join(["Home"] * 19 + ["O1", "T1", "$2"]))  # repeats both ids
+    lines.append(lines[1])  # an exact copy
+    dataset_id = api.uploaded("\n".join(lines).encode())
+    api.client.patch(
+        f"/api/datasets/{dataset_id}/columns",
+        json={
+            "columns": [
+                {"column_name": "order_id", "confirmed_role": "identifier"},
+                {"column_name": "ticket_id", "confirmed_role": "identifier"},
+            ]
+        },
+        headers=api.auth(api.owner),
+    )
+    body = suggested_body(api, dataset_id, all_steps=True)
+    operations = [s["operation"] for s in body["steps"]]
+    assert operations.count("remove_exact_duplicates") == 2  # full rows, and one identifier
+    assert len(body["steps"]) <= 20
+    selected = suggested_body(api, dataset_id)
+    response = post(api, dataset_id, "preview", selected)
+    assert response.status_code == 200, response.text
