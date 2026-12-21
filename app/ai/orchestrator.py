@@ -69,6 +69,7 @@ from app.ai.literal_days import (
 from app.ai.tools import CONTROL_TOOLS, parse_tool_call, tool_definitions, wire_tools
 from app.analytics.contract import ToolContext, ToolResult
 from app.analytics.params import (
+    BlankLabelFilterError,
     DatasetContext,
     DateRange,
     ParameterError,
@@ -102,7 +103,12 @@ from app.frames import FrameCache, LoadedDataset, load_dataset
 from app.presentation.answer import StructuredAnswer
 from app.presentation.format import present
 from app.presentation.sanitize import sanitize_list, sanitize_text
-from app.presentation.templates import fallback_text, literal_day_text, outside_data_text
+from app.presentation.templates import (
+    blank_filter_text,
+    fallback_text,
+    literal_day_text,
+    outside_data_text,
+)
 from app.questions.store import DbQuestionStore, QuestionRequest, refundable
 from app.schemas.analysis import PresentedResult
 from app.schemas.conversations import (
@@ -179,7 +185,7 @@ class _Tally:
 
 @dataclass(frozen=True)
 class _Routed:
-    kind: Literal["result", "control", "text", "invalid", "refusal", "outside", "literal"]
+    kind: Literal["result", "control", "text", "invalid", "refusal", "outside", "literal", "blank"]
     name: str | None = None
     params: BaseModel | None = None
     result: ToolResult | None = None
@@ -314,6 +320,10 @@ class _Question:
         except PeriodOutsideDataError as exc:
             # The app answers itself (TD-057): no number, no retry, no explanation call.
             return _Routed("outside", name=name, params=params, outside=exc)
+        except BlankLabelFilterError as exc:
+            # A filter on "(no category)" would match no row: the app answers itself, never
+            # with $0 or "no rows" (TD-078).
+            return _Routed("blank", name=name, params=params, text=exc.column)
         finally:
             self.tally.tool_ms = int((perf_counter() - started) * 1000)
         return _Routed("result", name=name, params=params, result=result)
@@ -402,7 +412,7 @@ class _Question:
                     suggested_alternative=fallback_text("decline.alternative", locale),
                 ),
             )
-        if routed.kind in ("outside", "literal"):
+        if routed.kind in ("outside", "literal", "blank"):
             return self._no_data(routed)
         if routed.kind == "invalid":
             return _clarify(fallback_text("rephrase", locale))
@@ -417,8 +427,16 @@ class _Question:
 
     def _no_data(self, routed: _Routed) -> _Answer:
         """The app's own reply, with no figure: a period wholly outside the data (TD-057),
-        or a literal word whose real dates have no data (buttons, literal_days)."""
+        a literal word whose real dates have no data (buttons, literal_days), or a filter on
+        the blank group's label, which no row could match (TD-078)."""
         locale = self._loaded.business.locale
+        if routed.kind == "blank":
+            reason, alternative = blank_filter_text(routed.text, locale)
+            return _Answer(
+                "unsupported",
+                "unsupported",
+                unsupported=Unsupported(reason=reason, suggested_alternative=alternative),
+            )
         if routed.kind == "literal":
             literal = self.literal
             assert literal is not None  # noqa: S101 - kind "literal" comes with literal words

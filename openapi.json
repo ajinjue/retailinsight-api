@@ -2484,6 +2484,17 @@
         "additionalProperties": false,
         "description": "Display strings for the business locale; None values are shown as a dash.",
         "properties": {
+          "blank_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blank Label"
+          },
           "currency": {
             "title": "Currency",
             "type": "string"
@@ -2536,6 +2547,17 @@
                 "type": "null"
               }
             ]
+          },
+          "undated_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undated Note"
           },
           "values": {
             "additionalProperties": {
@@ -2878,7 +2900,8 @@
               "constant_values",
               "too_few_values",
               "truncated",
-              "missing_values"
+              "missing_values",
+              "undated_rows"
             ],
             "title": "Code",
             "type": "string"
@@ -2916,6 +2939,17 @@
               }
             ],
             "title": "End"
+          },
+          "included": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Included"
           },
           "start": {
             "anyOf": [

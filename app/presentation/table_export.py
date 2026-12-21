@@ -151,9 +151,14 @@ def _outlier_metric_label(result: PresentedResult) -> str | None:
     return name if metric.agg == "sum" else f"{_AGGREGATIONS.get(metric.agg, metric.agg)} of {name}"
 
 
-def _drawable(row: dict[str, Any] | None, x: str, y: str, chart_type: str) -> bool:
-    """One getChartRows row check: its x and y are there and can be drawn."""
-    if row is None or x not in row or y not in row or row[x] is None:
+def _drawable(
+    row: dict[str, Any] | None, x: str, y: str, chart_type: str, blank: str | None = None
+) -> bool:
+    """One getChartRows row check: its x and y are there and can be drawn. A null x is the
+    blank group, drawn under its label when the result has one (display.blank_label)."""
+    if row is None or x not in row or y not in row:
+        return False
+    if row[x] is None and (blank is None or chart_type == "line"):
         return False
     if chart_type == "line" and not (isinstance(row[x], str) and _ISO.match(row[x])):
         return False
@@ -176,7 +181,7 @@ def _chart_rows(result: PresentedResult) -> list[dict[str, Any]] | None:
     rows: list[dict[str, Any]] = []
     for index, value in enumerate(source):
         row = _record(value)
-        if row is None or not _drawable(row, x, y, spec.type):
+        if row is None or not _drawable(row, x, y, spec.type, result.display.blank_label):
             return None
         point = labels[index] if index < len(labels) else None
         rows.append({**row, **({"__pointLabel": point} if point else {})})

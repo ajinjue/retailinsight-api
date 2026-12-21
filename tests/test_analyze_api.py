@@ -553,3 +553,18 @@ def test_a_period_partly_outside_or_in_the_data_is_still_answered(api: Api) -> N
     }
     empty = analyze(api, dataset_id, {"tool": "aggregate_metric", "params": nothing})
     assert empty.status_code == 200 and empty.json()["data"]["value"] == 0
+
+
+@pytest.mark.parametrize("label", ["(no category)", "(non renseigné)"])
+def test_a_filter_on_the_blank_label_is_422_never_a_zero(api: Api, label: str) -> None:
+    """TD-078: the label of the blank group is not a value; filtering on it would give $0."""
+    dataset_id = api.uploaded()
+    body = {
+        "tool": "aggregate_metric",
+        "params": {
+            "metric": {"column": "sales_amount", "agg": "sum"},
+            "filters": [{"column": "category", "op": "eq", "value": label}],
+        },
+    }
+    error = assert_error_shape(analyze(api, dataset_id, body), 422, "invalid_parameters")
+    assert "cannot be selected with a filter" in error["message"]

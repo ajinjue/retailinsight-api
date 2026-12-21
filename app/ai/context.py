@@ -259,6 +259,8 @@ def _warning(warning: ToolWarning, locale: str) -> dict[str, Any]:
         out["count"] = format_count(warning.count, locale)
     if warning.start is not None and warning.end is not None:
         out["period"] = format_period(warning.start, warning.end, locale)
+    if warning.included is not None:  # undated_rows: in the result, or left out
+        out["included"] = warning.included
     return out
 
 
