@@ -2676,3 +2676,28 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
 - Suggestions offer convert_to_numeric for a text column flagged by the profile, or where
   at least 80% of values convert and some carry a currency mark, separator or bracket
   (identifier columns are never offered).
+- /code-review (8 findings, all fixed): removing duplicates by an identifier no longer drops
+  rows whose identifier is blank; in a decimal-comma locale "1.234" is read as 1234; the
+  business currency's own letter symbols ("kr", "zł") are accepted; invisible characters
+  (U+200B) no longer split variant groups, and a merge whose spelling is another merge's
+  target is dropped, so suggestions never answer 500; suggestions can always be sent back
+  (one identifier duplicate step at most, merge steps capped at MAX_STEPS - 3); a failed
+  apply gives the upload back whatever the error; numbers of more than 15 significant digits
+  fail instead of changing; a failed commit is handled as below.
+- security-reviewer (0 high, 1 medium, 3 low; all addressed):
+  - M1: previews and suggestions are free and held the shared parse slot. Now each user
+    runs one preparation request at a time per process (503 with Retry-After for a second
+    one); across instances this stays TD-019 (no per-user rate limit).
+  - L1: when the commit of a new version fails, the version is looked up: if it exists or
+    cannot be checked, its file is kept, the upload stays counted and the user is told to
+    reload (503); only a version known to be absent has its file removed and its upload
+    given back.
+  - L2: the apply's Parquet conversion now runs inside the parse slot, as an upload's.
+  - L3: a db-marked test shows a column edit waits for an apply's lock and never edits the
+    old version (after the wait PostgreSQL may find no row, so the PATCH answers 404 and the
+    user retries).
+  - Not a finding: prep_steps_json keeps raw category spellings; if it is ever sent to the
+    LLM it must be wrapped as untrusted dataset text and bounded.
+- The in-process race test of two applies was replaced: one instance now runs one request
+  per user, so the race between instances is tested with the fake database's concurrent
+  change and, for real, in tests/test_db_prepare.py.
