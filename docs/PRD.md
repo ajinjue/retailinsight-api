@@ -952,6 +952,22 @@ period is outside the data, gets the "no data" refusal above. Other
 relative periods (last month, this month, last 7 days and so on) keep
 the anchor date. Limits: TD-062.
 
+Rows without a date (fix/undated-rows, owner 2026-12-21): when no period
+is asked (no range, or the "full" preset), totals, groups, rankings,
+correlations and outliers by category use every row that matches the
+filters, those without a date too. A real period (explicit dates as
+well, even when they cover all the data), time series, period
+comparisons and outliers by period leave them out. Either way the
+result carries an undated_rows warning with the count of filtered rows
+without a date, and the app writes the caveat itself, first in every
+answer ("60 rows have no date and are not included." / "Includes 60
+rows that have no date."), with one note under "Rows used" in "How this
+was calculated". An answer that claims the whole file while rows were
+left out is rejected. A group whose value is missing is labelled by the
+app: "(no category)" in English, "(non renseigné)" in French; a filter
+on that label is answered by the app (rows without a value cannot be
+selected yet, TD-078), never with $0.
+
 ## 10.6 Analysis execution flow
 
 1.  Receive the question with conversation ID; verify the user owns the
