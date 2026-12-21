@@ -6,6 +6,7 @@ step, so the warning and the proposed merges always agree.
 
 from __future__ import annotations
 
+import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
@@ -18,8 +19,14 @@ class VariantGroup:
     variants: list[str]  # the other spellings, in first-seen order
 
 
+def _fold_accents(value: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", value)
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
 def _key(value: str) -> str:
-    return " ".join(value.casefold().split()).replace(" and ", " & ")
+    """Case, spacing, accents and "and" against "&" do not make a different category."""
+    return " ".join(_fold_accents(value).casefold().split()).replace(" and ", " & ")
 
 
 def _merge_abbreviations(groups: dict[str, list[str]]) -> None:
