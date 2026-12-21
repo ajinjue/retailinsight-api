@@ -162,6 +162,7 @@ class PreviewColumn(BaseModel):
 class PreviewResponse(BaseModel):
     dataset_id: UUID
     version_id: UUID
+    version_no: int  # the current version (1 = as uploaded)
     row_count: int
     columns: list[PreviewColumn]
     # At most 50 rows of raw values (not display strings), in column order.
@@ -171,11 +172,12 @@ class PreviewResponse(BaseModel):
 class ProfileResponse(BaseModel):
     dataset_id: UUID
     version_id: UUID
+    version_no: int  # the current version (1 = as uploaded)
     profile: DatasetProfile
     columns: list[DatasetColumn]
 
 
-def _plain_text(value: str | None) -> str | None:
+def plain_text(value: str | None) -> str | None:
     if value is None:
         return None
     text = "".join(ch for ch in value if unicodedata.category(ch) not in ("Cc", "Cf"))
@@ -194,7 +196,7 @@ class ColumnUpdate(BaseModel):
     @field_validator("description", "unit")
     @classmethod
     def _clean(cls, value: str | None) -> str | None:
-        return _plain_text(value)
+        return plain_text(value)
 
 
 # The most column edits one PATCH may carry; app/api/datasets.py sizes its body cap from it.

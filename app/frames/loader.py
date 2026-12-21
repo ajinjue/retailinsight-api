@@ -29,6 +29,7 @@ from app.db import Database
 from app.db.repositories.business_profiles import BusinessSettings, get_business_settings
 from app.db.repositories.datasets import (
     DatasetVersionRef,
+    get_owned_dataset,
     get_readable_dataset,
     get_readable_version,
     list_columns,
@@ -106,6 +107,26 @@ def load_dataset(
     """
     with database.connection() as conn:
         version = get_readable_dataset(conn, user_id=user_id, dataset_id=dataset_id)
+        if version is None:
+            raise NotFoundError
+        columns = list_columns(conn, user_id=user_id, version=version)
+        business = get_business_settings(conn, user_id=user_id, dataset_id=dataset_id)
+    frame = _frame(storage, cache, version)
+    return LoadedDataset(version=version, columns=columns, frame=frame, business=business)
+
+
+def load_owned_dataset(
+    *,
+    database: Database,
+    storage: StorageClient,
+    cache: FrameCache,
+    user_id: UUID,
+    dataset_id: UUID,
+) -> LoadedDataset:
+    """The current version of the user's own non-demo dataset (for preparation), as
+    load_dataset; a demo dataset or another user's dataset is NotFoundError."""
+    with database.connection() as conn:
+        version = get_owned_dataset(conn, user_id=user_id, dataset_id=dataset_id)
         if version is None:
             raise NotFoundError
         columns = list_columns(conn, user_id=user_id, version=version)

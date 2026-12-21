@@ -133,6 +133,15 @@ class ExportChangedError(AppError):
     )
 
 
+class DatasetChangedError(AppError):
+    """The dataset's current version is no longer the one the cleaning steps were chosen for
+    (another cleaning was applied since): the steps are not applied."""
+
+    status_code = 409
+    code = "dataset_changed"
+    message = "This dataset changed since your preview. Preview the steps again."
+
+
 class LlmBusyError(AppError):
     """Anthropic rate limit or overload after the SDK's retries (carries retry_after)."""
 

@@ -24,3 +24,9 @@ def parquet_key(user_id: UUID, dataset_id: UUID, version_no: int) -> str:
     if version_no < 1:
         raise ValueError("version numbers start at 1")
     return f"{dataset_prefix(user_id, dataset_id)}v{version_no}.parquet"
+
+
+def prepared_parquet_key(user_id: UUID, dataset_id: UUID, version_id: UUID) -> str:
+    """A prepared version's file: named by the version id, so two cleanings that run at once
+    never write (or, on failure, delete) the same object."""
+    return f"{dataset_prefix(user_id, dataset_id)}versions/{version_id}.parquet"

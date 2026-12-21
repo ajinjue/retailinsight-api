@@ -53,6 +53,7 @@ class FakeStorage:
         self.store_before_timeout = False  # the timed-out upload still lands
         self.fail_delete = False
         self.fail_download = False
+        self.on_upload: Callable[[str], None] | None = None  # runs before an upload lands
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.handle)
@@ -87,6 +88,8 @@ class FakeStorage:
 
     def _upload(self, request: httpx.Request, key: str) -> httpx.Response:
         self.upload_calls += 1
+        if self.on_upload is not None:
+            self.on_upload(key)
         if self.upload_calls == self.timeout_upload_on:
             if self.store_before_timeout:
                 self.objects[key] = request.content
@@ -456,6 +459,73 @@ class FakeDatasetConnection:
         self.state.columns = [c for c in self.state.columns if c["dataset_version_id"] not in gone]
         return _Result([(did,)])
 
+    # ----- prepared versions (create_prepared_version) -----
+
+    def lock_current(self, did: uuid.UUID, uid: uuid.UUID) -> _Result:
+        d = self.state.datasets.get(did)
+        if d is None or d["user_id"] != uid or d["is_demo"] or d["status"] != "ready":
+            return _Result()
+        return _Result([(d["current_version_id"],)])
+
+    def next_version_no(self, did: uuid.UUID) -> _Result:
+        numbers = [v["version_no"] for v in self.state.versions.values() if v["dataset_id"] == did]
+        return _Result([(max(numbers, default=0) + 1,)])
+
+    def insert_prepared_version(self, *p: Any) -> _Result:
+        vid, did, number, parent, parquet, rows, cols, size, profile, steps = p
+        assert did in self.state.datasets
+        assert self.state.versions[parent]["dataset_id"] == did
+        if any(
+            v["dataset_id"] == did and v["version_no"] == number
+            for v in self.state.versions.values()
+        ):
+            raise pg_errors.UniqueViolation("dataset_versions_dataset_id_version_no_key")
+        self.state.versions[vid] = {
+            "id": vid,
+            "dataset_id": did,
+            "version_no": number,
+            "parent_version_id": parent,
+            "kind": "prepared",
+            "original_path": None,
+            "parquet_path": parquet,
+            "row_count": rows,
+            "column_count": cols,
+            "file_size_bytes": size,
+            "profile_json": _json(profile),
+            "prep_steps_json": _json(steps),
+            "status": "processing",
+        }
+        return _Result()
+
+    def insert_prepared_column(self, *p: Any) -> _Result:
+        keys = (
+            "dataset_version_id",
+            "position",
+            "column_name",
+            "source_name",
+            "inferred_type",
+            "suggested_role",
+            "role_confidence",
+            "confirmed_role",
+            "description",
+            "unit",
+            "null_count",
+            "distinct_count",
+            "sample_values_json",
+        )
+        row = dict(zip(keys, p, strict=True))
+        assert row["dataset_version_id"] in self.state.versions
+        row["sample_values_json"] = _json(row["sample_values_json"])
+        self.state.columns.append(row)
+        return _Result()
+
+    def switch_current(self, vid: uuid.UUID, did: uuid.UUID, uid: uuid.UUID) -> _Result:
+        d = self.state.datasets.get(did)
+        if d is None or d["user_id"] != uid or d["is_demo"]:
+            return _Result()
+        d["current_version_id"] = vid
+        return _Result([(did,)])
+
     # ----- business settings and analysis runs -----
 
     def business_settings(self, did: uuid.UUID, uid: uuid.UUID) -> _Result:
@@ -787,6 +857,11 @@ class FakeDatasetDb:
         repo._LOCK_OWNED_SQL: FakeDatasetConnection.lock_owned,
         repo._VERSION_PATHS_SQL: FakeDatasetConnection.version_paths,
         repo._DELETE_DATASET_SQL: FakeDatasetConnection.delete_dataset,
+        repo._LOCK_CURRENT_SQL: FakeDatasetConnection.lock_current,
+        repo._NEXT_VERSION_NO_SQL: FakeDatasetConnection.next_version_no,
+        repo._INSERT_PREPARED_VERSION_SQL: FakeDatasetConnection.insert_prepared_version,
+        repo._INSERT_PREPARED_COLUMN_SQL: FakeDatasetConnection.insert_prepared_column,
+        repo._SWITCH_CURRENT_SQL: FakeDatasetConnection.switch_current,
         profiles_repo._SETTINGS_SQL: FakeDatasetConnection.business_settings,
         runs_repo._INSERT_RUN_SQL: FakeDatasetConnection.insert_run,
         conversations_repo._INSERT_CONVERSATION_SQL: FakeDatasetConnection.insert_conversation,

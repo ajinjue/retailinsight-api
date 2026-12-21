@@ -14,11 +14,21 @@ from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.ai.client import ClaudeClient
-from app.api import ERROR_RESPONSES, analyze, conversations, datasets, health, me, runs
+from app.api import (
+    ERROR_RESPONSES,
+    analyze,
+    conversations,
+    datasets,
+    health,
+    me,
+    prepare,
+    runs,
+)
 from app.api.analyze import ANALYZE_PATH, MAX_JSON_BODY
 from app.api.conversations import CONVERSATIONS_PATH
 from app.api.conversations import MAX_JSON_BODY as MAX_QUESTION_BODY
 from app.api.datasets import COLUMNS_PATH, MAX_COLUMNS_BODY
+from app.api.prepare import MAX_PREPARE_BODY, PREPARE_PATH
 from app.api.runs import (
     FEEDBACK_PATH,
     MAX_FEEDBACK_BODY,
@@ -115,6 +125,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.add_middleware(
         UploadSizeLimitMiddleware,
+        path=PREPARE_PATH,
+        max_bytes=MAX_PREPARE_BODY,
+        message=REQUEST_TOO_LARGE_MESSAGE,
+    )
+    app.add_middleware(
+        UploadSizeLimitMiddleware,
         path=FEEDBACK_PATH,
         max_bytes=MAX_FEEDBACK_BODY,
         message=REQUEST_TOO_LARGE_MESSAGE,
@@ -143,6 +159,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     api.include_router(me.router)
     api.include_router(datasets.router)
+    api.include_router(prepare.router)
     api.include_router(analyze.router)
     api.include_router(conversations.router)
     api.include_router(runs.router)

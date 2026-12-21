@@ -239,6 +239,28 @@
         "title": "CategoricalSummary",
         "type": "object"
       },
+      "CategoryMerge": {
+        "properties": {
+          "from_value": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "From Value",
+            "type": "string"
+          },
+          "to_value": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "To Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_value",
+          "to_value"
+        ],
+        "title": "CategoryMerge",
+        "type": "object"
+      },
       "Clarification": {
         "additionalProperties": false,
         "properties": {
@@ -551,6 +573,33 @@
           "created_at"
         ],
         "title": "ConversationResponse",
+        "type": "object"
+      },
+      "ConvertToNumeric": {
+        "description": "Read text columns as numbers: the business currency's marks, thousands separators,\ndecimal commas and accounting negatives \"(12.00)\" are understood; a value in another\ncurrency or one that is not a number becomes empty and is counted.",
+        "properties": {
+          "columns": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Columns",
+            "type": "array"
+          },
+          "operation": {
+            "const": "convert_to_numeric",
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "columns"
+        ],
+        "title": "ConvertToNumeric",
         "type": "object"
       },
       "CreateConversationRequest": {
@@ -902,6 +951,7 @@
               "global_limit",
               "question_in_progress",
               "export_changed",
+              "dataset_changed",
               "llm_busy",
               "llm_unavailable",
               "service_unavailable",
@@ -967,6 +1017,85 @@
           "error"
         ],
         "title": "ErrorResponse",
+        "type": "object"
+      },
+      "ExampleRow": {
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Before",
+            "type": "array"
+          },
+          "duplicate_of": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duplicate Of"
+          },
+          "row_number": {
+            "title": "Row Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row_number",
+          "before",
+          "after"
+        ],
+        "title": "ExampleRow",
         "type": "object"
       },
       "FeedbackRequest": {
@@ -1217,6 +1346,61 @@
         "title": "MeResponse",
         "type": "object"
       },
+      "MergeCategoryVariants": {
+        "description": "Replace exact spellings of a text column by the chosen name.",
+        "properties": {
+          "column": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "mapping": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryMerge"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Mapping",
+            "type": "array"
+          },
+          "operation": {
+            "const": "merge_category_variants",
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "column",
+          "mapping"
+        ],
+        "title": "MergeCategoryVariants",
+        "type": "object"
+      },
+      "MergeSuggestion": {
+        "properties": {
+          "from_value": {
+            "title": "From Value",
+            "type": "string"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          },
+          "to_value": {
+            "title": "To Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_value",
+          "to_value",
+          "rows"
+        ],
+        "title": "MergeSuggestion",
+        "type": "object"
+      },
       "Metric": {
         "additionalProperties": false,
         "properties": {
@@ -1395,6 +1579,178 @@
           "code"
         ],
         "title": "ParamWarning",
+        "type": "object"
+      },
+      "PrepareApplyResponse": {
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/DatasetColumn"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "dataset_id": {
+            "format": "uuid",
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "parent_version_id": {
+            "format": "uuid",
+            "title": "Parent Version Id",
+            "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/DatasetProfile"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepEffect"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          },
+          "version_no": {
+            "title": "Version No",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "version_id",
+          "version_no",
+          "parent_version_id",
+          "steps",
+          "profile",
+          "columns"
+        ],
+        "title": "PrepareApplyResponse",
+        "type": "object"
+      },
+      "PreparePreviewResponse": {
+        "properties": {
+          "base_version_id": {
+            "format": "uuid",
+            "title": "Base Version Id",
+            "type": "string"
+          },
+          "base_version_no": {
+            "title": "Base Version No",
+            "type": "integer"
+          },
+          "dataset_id": {
+            "format": "uuid",
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "failed_values": {
+            "title": "Failed Values",
+            "type": "integer"
+          },
+          "rows_after": {
+            "title": "Rows After",
+            "type": "integer"
+          },
+          "rows_before": {
+            "title": "Rows Before",
+            "type": "integer"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepEffect"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "type_changes": {
+            "items": {
+              "$ref": "#/components/schemas/TypeChange"
+            },
+            "title": "Type Changes",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/QualityWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
+          },
+          "warnings_after": {
+            "title": "Warnings After",
+            "type": "integer"
+          },
+          "warnings_before": {
+            "title": "Warnings Before",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "base_version_id",
+          "base_version_no",
+          "rows_before",
+          "rows_after",
+          "failed_values",
+          "steps",
+          "type_changes",
+          "warnings_before",
+          "warnings_after",
+          "warnings"
+        ],
+        "title": "PreparePreviewResponse",
+        "type": "object"
+      },
+      "PrepareRequest": {
+        "description": "The steps to preview or apply on the version they were chosen for.",
+        "properties": {
+          "base_version_id": {
+            "format": "uuid",
+            "title": "Base Version Id",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "convert_to_numeric": "#/components/schemas/ConvertToNumeric",
+                  "merge_category_variants": "#/components/schemas/MergeCategoryVariants",
+                  "remove_exact_duplicates": "#/components/schemas/RemoveExactDuplicates",
+                  "trim_and_normalise_text": "#/components/schemas/TrimAndNormaliseText"
+                },
+                "propertyName": "operation"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/MergeCategoryVariants"
+                },
+                {
+                  "$ref": "#/components/schemas/TrimAndNormaliseText"
+                },
+                {
+                  "$ref": "#/components/schemas/ConvertToNumeric"
+                },
+                {
+                  "$ref": "#/components/schemas/RemoveExactDuplicates"
+                }
+              ]
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "base_version_id",
+          "steps"
+        ],
+        "title": "PrepareRequest",
         "type": "object"
       },
       "PresentedChartSpec": {
@@ -1713,11 +2069,16 @@
             "format": "uuid",
             "title": "Version Id",
             "type": "string"
+          },
+          "version_no": {
+            "title": "Version No",
+            "type": "integer"
           }
         },
         "required": [
           "dataset_id",
           "version_id",
+          "version_no",
           "row_count",
           "columns",
           "rows"
@@ -1746,11 +2107,16 @@
             "format": "uuid",
             "title": "Version Id",
             "type": "string"
+          },
+          "version_no": {
+            "title": "Version No",
+            "type": "integer"
           }
         },
         "required": [
           "dataset_id",
           "version_id",
+          "version_no",
           "profile",
           "columns"
         ],
@@ -1968,6 +2334,39 @@
           "analysis_run_id"
         ],
         "title": "QuestionResponse",
+        "type": "object"
+      },
+      "RemoveExactDuplicates": {
+        "description": "Drop rows identical to an earlier row in every column (columns null) or in the selected\ncolumns; the first row is kept.",
+        "properties": {
+          "columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Columns"
+          },
+          "operation": {
+            "const": "remove_exact_duplicates",
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation"
+        ],
+        "title": "RemoveExactDuplicates",
         "type": "object"
       },
       "ResolvedDateRange": {
@@ -2238,6 +2637,72 @@
         "title": "StageEvent",
         "type": "object"
       },
+      "StepEffect": {
+        "properties": {
+          "cells_changed": {
+            "title": "Cells Changed",
+            "type": "integer"
+          },
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "example_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Example Columns",
+            "type": "array"
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/ExampleRow"
+            },
+            "title": "Examples",
+            "type": "array"
+          },
+          "failed_values": {
+            "default": 0,
+            "title": "Failed Values",
+            "type": "integer"
+          },
+          "operation": {
+            "enum": [
+              "merge_category_variants",
+              "trim_and_normalise_text",
+              "convert_to_numeric",
+              "remove_exact_duplicates"
+            ],
+            "title": "Operation",
+            "type": "string"
+          },
+          "other_currency": {
+            "default": 0,
+            "title": "Other Currency",
+            "type": "integer"
+          },
+          "rows_changed": {
+            "title": "Rows Changed",
+            "type": "integer"
+          },
+          "rows_removed": {
+            "default": 0,
+            "title": "Rows Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "operation",
+          "columns",
+          "rows_changed",
+          "cells_changed"
+        ],
+        "title": "StepEffect",
+        "type": "object"
+      },
       "StreamEventDoc": {
         "description": "One Server-Sent Event of the stream route: its data line is this JSON (OpenAPI only).",
         "discriminator": {
@@ -2302,6 +2767,102 @@
           "explanation_source"
         ],
         "title": "StructuredAnswer",
+        "type": "object"
+      },
+      "SuggestedStep": {
+        "description": "A step the data suggests, ready to send back in PrepareRequest.steps.",
+        "properties": {
+          "failed_values": {
+            "default": 0,
+            "title": "Failed Values",
+            "type": "integer"
+          },
+          "merges": {
+            "items": {
+              "$ref": "#/components/schemas/MergeSuggestion"
+            },
+            "title": "Merges",
+            "type": "array"
+          },
+          "other_currency": {
+            "default": 0,
+            "title": "Other Currency",
+            "type": "integer"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "boolean"
+          },
+          "step": {
+            "discriminator": {
+              "mapping": {
+                "convert_to_numeric": "#/components/schemas/ConvertToNumeric",
+                "merge_category_variants": "#/components/schemas/MergeCategoryVariants",
+                "remove_exact_duplicates": "#/components/schemas/RemoveExactDuplicates",
+                "trim_and_normalise_text": "#/components/schemas/TrimAndNormaliseText"
+              },
+              "propertyName": "operation"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MergeCategoryVariants"
+              },
+              {
+                "$ref": "#/components/schemas/TrimAndNormaliseText"
+              },
+              {
+                "$ref": "#/components/schemas/ConvertToNumeric"
+              },
+              {
+                "$ref": "#/components/schemas/RemoveExactDuplicates"
+              }
+            ],
+            "title": "Step"
+          }
+        },
+        "required": [
+          "step",
+          "selected",
+          "rows"
+        ],
+        "title": "SuggestedStep",
+        "type": "object"
+      },
+      "SuggestionsResponse": {
+        "properties": {
+          "dataset_id": {
+            "format": "uuid",
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/SuggestedStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "version_id": {
+            "format": "uuid",
+            "title": "Version Id",
+            "type": "string"
+          },
+          "version_no": {
+            "title": "Version No",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "version_id",
+          "version_no",
+          "steps"
+        ],
+        "title": "SuggestionsResponse",
         "type": "object"
       },
       "ToolWarning": {
@@ -2418,6 +2979,67 @@
           "count"
         ],
         "title": "TopValue",
+        "type": "object"
+      },
+      "TrimAndNormaliseText": {
+        "description": "Trim spaces, collapse repeated spaces and optionally change case in text columns.",
+        "properties": {
+          "case": {
+            "default": "keep",
+            "enum": [
+              "keep",
+              "lower",
+              "upper",
+              "title"
+            ],
+            "title": "Case",
+            "type": "string"
+          },
+          "columns": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Columns",
+            "type": "array"
+          },
+          "operation": {
+            "const": "trim_and_normalise_text",
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "columns"
+        ],
+        "title": "TrimAndNormaliseText",
+        "type": "object"
+      },
+      "TypeChange": {
+        "properties": {
+          "after": {
+            "title": "After",
+            "type": "string"
+          },
+          "before": {
+            "title": "Before",
+            "type": "string"
+          },
+          "column": {
+            "title": "Column",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column",
+          "before",
+          "after"
+        ],
+        "title": "TypeChange",
         "type": "object"
       },
       "Unsupported": {
@@ -3461,6 +4083,360 @@
         "summary": "Patch Columns",
         "tags": [
           "datasets"
+        ]
+      }
+    },
+    "/api/datasets/{dataset_id}/prepare/apply": {
+      "post": {
+        "operationId": "apply_steps_api_datasets__dataset_id__prepare_apply_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dataset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrepareApplyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Guests may not prepare data"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing, demo, or not the user's dataset"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The dataset's current version is not base_version_id"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid steps"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Daily upload limit reached"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected failure"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A dependency is temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Apply Steps",
+        "tags": [
+          "preparation"
+        ]
+      }
+    },
+    "/api/datasets/{dataset_id}/prepare/preview": {
+      "post": {
+        "operationId": "preview_steps_api_datasets__dataset_id__prepare_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dataset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparePreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Guests may not prepare data"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing, demo, or not the user's dataset"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The dataset's current version is not base_version_id"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid steps"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected failure"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A dependency is temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Steps",
+        "tags": [
+          "preparation"
+        ]
+      }
+    },
+    "/api/datasets/{dataset_id}/prepare/suggestions": {
+      "get": {
+        "operationId": "get_suggestions_api_datasets__dataset_id__prepare_suggestions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dataset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Guests may not prepare data"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing, demo, or not the user's dataset"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The dataset's current version is not base_version_id"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid steps"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected failure"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A dependency is temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Suggestions",
+        "tags": [
+          "preparation"
         ]
       }
     },
