@@ -1268,7 +1268,7 @@ and contains the umbrella documentation.
 | POST /api/datasets | Upload, validate, store, profile and register (registered users). |
 | GET /api/datasets/{id}/preview | First 50 rows of the current version. |
 | GET /api/datasets/{id}/profile | Profile and quality warnings of the current version. |
-| PATCH /api/datasets/{id}/columns | Confirm roles, descriptions and units. |
+| PATCH /api/datasets/{id}/columns | Confirm roles, descriptions and units (a number role needs a number column and the date role a date column, otherwise 422). |
 | POST /api/datasets/{id}/prepare/preview | Preview cleaning and enrichment steps without saving. |
 | POST /api/datasets/{id}/prepare/apply | Apply the steps and create a new version. |
 | DELETE /api/datasets/{id} | Delete dataset, versions, files and linked records. |

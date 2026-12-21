@@ -43,9 +43,11 @@ from app.errors import (
 from app.ingestion.pipeline import ParseSlotBusyError, prepare_upload, store_and_register
 from app.ingestion.validate import MB, check_upload
 from app.profiling.jsonsafe import to_json_value
+from app.profiling.roles import role_fits_type
 from app.schemas.datasets import (
     ColumnsUpdateRequest,
     ColumnsUpdateResponse,
+    DatasetColumn,
     DatasetProfile,
     DatasetUploadResponse,
     PreviewColumn,
@@ -249,6 +251,24 @@ def get_profile(user: CurrentUser, request: Request, dataset_id: UUID) -> Profil
     )
 
 
+UNKNOWN_COLUMN_MESSAGE = "Invalid request: check columns (a column name is not in this dataset)."
+ROLE_TYPE_MESSAGE = (
+    "Invalid request: check columns (a role does not fit its column: amount, price, quantity, "
+    "cost, discount, profit and margin roles need a number column, and the date role a date "
+    "column)."
+)
+
+
+def _check_roles_fit(columns: list[DatasetColumn], body: ColumnsUpdateRequest) -> None:
+    """422 when a confirmed role does not fit its column's inferred type (TD-034); unknown
+    names are left to update_columns, which gives its own message."""
+    types = {c.column_name: c.inferred_type for c in columns}
+    for update in body.columns:
+        role, inferred = update.confirmed_role, types.get(update.column_name)
+        if role is not None and inferred is not None and not role_fits_type(role, inferred):
+            raise InvalidParametersError(ROLE_TYPE_MESSAGE)
+
+
 @router.patch("/{dataset_id}/columns", responses=_NOT_FOUND | _GUEST)
 def patch_columns(
     user: CurrentUser, request: Request, dataset_id: UUID, body: ColumnsUpdateRequest
@@ -258,12 +278,11 @@ def patch_columns(
         version = get_owned_dataset(conn, user_id=user.id, dataset_id=dataset_id)
         if version is None:
             raise NotFoundError
+        _check_roles_fit(list_columns(conn, user_id=user.id, version=version), body)
         try:
             update_columns(conn, user_id=user.id, version=version, updates=body.columns)
         except UnknownColumnError as exc:
-            raise InvalidParametersError(
-                "Invalid request: check columns (a column name is not in this dataset)."
-            ) from exc
+            raise InvalidParametersError(UNKNOWN_COLUMN_MESSAGE) from exc
         columns = list_columns(conn, user_id=user.id, version=version)
     return ColumnsUpdateResponse(
         dataset_id=version.dataset_id, version_id=version.version_id, columns=columns
