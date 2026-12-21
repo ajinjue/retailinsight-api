@@ -48,6 +48,7 @@ The streaming endpoint sends the same object as the data of its final error even
 | 403 | guest_not_allowed | Guest tried to upload, clean, enrich, edit columns or delete |
 | 404 | not_found | Resource missing or not owned (never reveals which) |
 | 422 | invalid_parameters | Tool, cleaning or enrichment parameters failed validation (including missing required column roles) |
+| 409 | dataset_changed | Cleaning steps were previewed or applied on a version that is no longer the dataset's current version |
 | 429 | daily_limit | Per-user daily cap reached |
 | 429 | global_limit | Global daily cap reached |
 | 503 | llm_busy | Anthropic rate limit after SDK retries (includes retry_after) |
@@ -64,6 +65,7 @@ The streaming endpoint sends the same object as the data of its final error even
 | daily_limit | You've reached today's question limit ({limit}) | This demo limits daily questions to keep it free for everyone. Your limit resets at midnight UTC. Your datasets, profiles and past answers are still available. |
 | global_limit | The demo is very busy today | The demo has reached its daily question limit across all visitors. Please come back tomorrow, or watch the demo video in the README. |
 | guest_not_allowed | Not available in the guest demo | Guests can explore the sample dataset. Create a free account to upload, clean and enrich your own data. |
+| dataset_changed | This dataset has changed | Another cleaning was applied since your preview. Preview the steps again to see what they would change now. [Preview again] |
 | file_too_large | This file is too large | The demo accepts CSV files up to 10 MB, Excel files up to 5 MB and up to 50,000 rows. Try a smaller extract. |
 | invalid_file | We couldn't read this file | {message from API}. Please upload a .csv or .xlsx file (macro-enabled files are not accepted). |
 | waking up | Waking up the server… | The demo server sleeps when nobody is using it. This usually takes a few seconds. |

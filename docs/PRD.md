@@ -1062,6 +1062,22 @@ sample) before it is applied. Cleaning and enrichment steps can be
 combined in one preparation; applying them creates a new version;
 confirmed column roles are copied forward.
 
+Cleaning rules (Phase 6, owner decisions 2026-12-20): steps run in a fixed
+order (merges, trimming, number conversion, duplicate removal last);
+cleaning is rule-based and never calls Claude. Category merges are
+proposed by the profile's variant rule (case, spaces, accents, "and" for
+"&", an abbreviation such as "Elec.") into the most frequent spelling.
+convert_to_numeric never converts across currencies: the business
+currency's ISO code and its symbols ("$", "CA$" for CAD) are removed, any
+other currency mark ("€12", "US$5", "12 USD" for a CAD business) makes the
+value empty and is counted separately; accounting negatives "(12.00)"
+become -12.00. Values that become empty are counted per step, and the
+user confirms them before applying. Removing duplicates by selected
+columns (a repeated transaction id) is offered, unticked, only when ids
+still repeat after exact copies are removed. fill_missing,
+drop_rows_with_missing and parse_dates follow before the enrichment step.
+The applied steps and their counts are stored in prep_steps_json.
+
 ## 10.9 LLM configuration
 
 | **Setting** | **Value** |
@@ -1266,11 +1282,12 @@ and contains the umbrella documentation.
 | GET /health · GET /health/db | Liveness (no DB) and database check (used by the keep-alive job). |
 | GET /api/me | Verified identity, guest flag, today's usage and limits. |
 | POST /api/datasets | Upload, validate, store, profile and register (registered users). |
-| GET /api/datasets/{id}/preview | First 50 rows of the current version. |
+| GET /api/datasets/{id}/preview | First 50 rows of the current version (with its version number). |
 | GET /api/datasets/{id}/profile | Profile and quality warnings of the current version. |
 | PATCH /api/datasets/{id}/columns | Confirm roles, descriptions and units (a number role needs a number column and the date role a date column, otherwise 422). |
-| POST /api/datasets/{id}/prepare/preview | Preview cleaning and enrichment steps without saving. |
-| POST /api/datasets/{id}/prepare/apply | Apply the steps and create a new version. |
+| GET /api/datasets/{id}/prepare/suggestions | The cleaning steps the current version calls for, ready to send back (one line per proposed category merge, each of which can be unticked); registered owners only. |
+| POST /api/datasets/{id}/prepare/preview | Preview cleaning and enrichment steps without saving (counts, failed values, before/after examples, type changes, warnings before and after); free. |
+| POST /api/datasets/{id}/prepare/apply | Apply the steps and create a new version, which becomes current; counts as one upload of the day; 409 dataset_changed when the current version is no longer the one previewed. |
 | DELETE /api/datasets/{id} | Delete dataset, versions, files and linked records. |
 | POST /api/datasets/{id}/analyze | Run one tool directly with explicit parameters (suggested-analysis buttons, testing). |
 | POST /api/conversations | Create a conversation for a dataset. |

@@ -2633,3 +2633,46 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
   held the first transaction for 1 s). Fixed in the test (own 10 s timeout, waits on
   pg_stat_activity, commit and rollback outcomes); reserve_upload unchanged.
   tests/test_db.py then passed 3 times in a row (8 passed each).
+
+## 2026-12-21 - Phase 6 step 3: Clean (branch feat/clean-dataset)
+- Owner decisions (2026-12-20, all ten as recommended): four of the seven PRD 10.8 cleaning
+  operations now (merge_category_variants, trim_and_normalise_text, convert_to_numeric,
+  remove_exact_duplicates); fill_missing, drop_rows_with_missing and parse_dates on the next
+  branch before Enrich. Merges can be unticked one by one (targets not editable in the UI yet;
+  the API accepts any target). GET /prepare/suggestions added to PRD 11.6. No migration.
+  Applying counts as one upload; preview and suggestions are free. A stale or concurrent
+  apply gets 409 dataset_changed (new code). TD-030 and TD-034 fixed here. No "switch back to
+  version 1" yet. Accent folding in the variant rule. Removing rows by a repeated identifier
+  is offered unticked, only when ids still repeat after exact copies go.
+- Owner additions: convert_to_numeric never converts across currencies (the business's ISO
+  code and its symbols in the business locale, "en" and "en_CA" are removed; any other
+  currency mark makes the value empty and is counted as other_currency); accounting negatives
+  "(12.00)" become -12.00 (an unbalanced bracket fails); failed values are counted per step
+  and in the preview summary, and the Lovable prompt makes the user confirm them before Apply.
+- Known answer (tests/test_preparation.py, from plain pandas on the clean demo file and the
+  messy file's raw text): cleaning the messy CSV (and XLSX, slow) with every suggested step
+  gives 19,883 rows and sales $2,999,853.14. Category totals cannot match the clean file
+  exactly: 203 messy rows had their category blanked and cleaning does not fill them, so the
+  test checks the totals over the ids whose category is present, the blank-category total,
+  and that both add up to $2,999,853.14 (owner's literal match needs fill_missing).
+- Design: app/preparation (variants, numbers, steps, runner). Steps are pure functions over
+  the base version's frame, run in a fixed order (merges, trim, convert, duplicates last);
+  each writes text and the result is typed and profiled again by profile_table, so a
+  converted column gets the type an uploaded column of plain numbers would. The new file is
+  stored as datasets/{user}/{dataset}/versions/{version_id}.parquet (never shared by two
+  attempts, so a failed attempt cannot delete another's file), then
+  create_prepared_version locks the dataset row, checks the base is still current, inserts
+  the version (kind prepared, parent, prep_steps_json with counts) and its columns
+  (confirmed role, description and unit carried by name; a role that no longer fits the
+  type is dropped, TD-034) and makes it current. Questions use the new version at once;
+  earlier answers, exports and insights keep version 1, which stays ready and unchanged.
+  Heavy work shares the upload parse slot (now pipeline.parse_slot).
+- Refactor first (own commit, fingerprints unchanged): the variant grouping moved from
+  app/profiling/warnings.py to app/preparation/variants.py.
+- Timing (development PC): the messy demo file takes 0.7 s for suggestions and 1.5 s for
+  preview or apply; a 50,000-row demo-shaped file 1.1 s and 3.7 s (slow test, limit 15 s).
+  A text-heavy frame at the 2,000,000-cell limit takes about 25 s to profile, for uploads and
+  cleaning alike: TD-076.
+- Suggestions offer convert_to_numeric for a text column flagged by the profile, or where
+  at least 80% of values convert and some carry a currency mark, separator or bracket
+  (identifier columns are never offered).
