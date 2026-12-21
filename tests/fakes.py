@@ -184,6 +184,25 @@ class FakeDatasetConnection:
         self.state.usage[user_id] = (q + questions, u + uploads)
         return _Result([self.state.usage[user_id]])
 
+    def usage_reserve_upload(self, user_id: uuid.UUID, usage_date: Any, limit: int) -> _Result:
+        """_RESERVE_UPLOAD_SQL: counts one upload only while below limit."""
+        self.db.upload_days.append(usage_date)
+        if user_id in self.db.deleted_users and limit > 0:
+            raise pg_errors.ForeignKeyViolation("usage_counters_user_id_fkey")
+        q, u = self.state.usage.get(user_id, (0, 0))
+        if u >= limit:
+            return _Result([])
+        self.state.usage[user_id] = (q, u + 1)
+        return _Result([self.state.usage[user_id]])
+
+    def usage_refund_upload(self, user_id: uuid.UUID, day: Any) -> _Result:
+        self.db.refund_days.append(day)
+        q, u = self.state.usage.get(user_id, (0, 0))
+        if user_id in self.db.deleted_users or u == 0:
+            return _Result(rowcount=0)
+        self.state.usage[user_id] = (q, u - 1)
+        return _Result(rowcount=1)
+
     def usage_refund(self, user_id: uuid.UUID, day: Any) -> _Result:
         self.db.refund_days.append(day)
         q, u = self.state.usage.get(user_id, (0, 0))
@@ -746,6 +765,8 @@ class FakeDatasetDb:
     handlers: dict[str, Callable[..., _Result]] = {
         usage_repo._INCREMENT_SQL: FakeDatasetConnection.usage_increment,
         usage_repo._REFUND_QUESTION_SQL: FakeDatasetConnection.usage_refund,
+        usage_repo._RESERVE_UPLOAD_SQL: FakeDatasetConnection.usage_reserve_upload,
+        usage_repo._REFUND_UPLOAD_SQL: FakeDatasetConnection.usage_refund_upload,
         USAGE_SELECT_SQL: FakeDatasetConnection.usage_select,
         repo._INSERT_DATASET_SQL: FakeDatasetConnection.insert_dataset,
         repo._INSERT_VERSION_SQL: FakeDatasetConnection.insert_version,
@@ -800,6 +821,7 @@ class FakeDatasetDb:
         self.before: dict[str, Callable[[DbState], None]] = {}
         self.deleted_users: set[uuid.UUID] = set()
         self.refund_days: list[Any] = []  # the usage_date of every refund statement
+        self.upload_days: list[Any] = []  # the usage_date of every upload reservation
         self.checkouts = 0
         # Every checkout is one serialisable transaction (threads take turns), so tests of
         # simultaneous requests see what the advisory lock gives the real database.

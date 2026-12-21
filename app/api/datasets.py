@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import io
 import logging
+import re
+from datetime import date
 from typing import Any
 from uuid import UUID
 
+import psycopg
 import pyarrow as pa
 import pyarrow.parquet as pq
 from fastapi import APIRouter, Request, Response, UploadFile, status
@@ -30,14 +33,15 @@ from app.db.repositories.datasets import (
 )
 from app.errors import (
     DailyLimitError,
+    FileTooLargeError,
     GuestNotAllowedError,
     InvalidFileError,
     InvalidParametersError,
     NotFoundError,
     ServiceUnavailableError,
 )
-from app.ingestion.pipeline import prepare_upload, store_and_register
-from app.ingestion.validate import MB
+from app.ingestion.pipeline import ParseSlotBusyError, prepare_upload, store_and_register
+from app.ingestion.validate import MB, check_upload
 from app.profiling.jsonsafe import to_json_value
 from app.schemas.datasets import (
     ColumnsUpdateRequest,
@@ -50,7 +54,7 @@ from app.schemas.datasets import (
 )
 from app.schemas.errors import ErrorResponse
 from app.storage import StorageClient, StorageError
-from app.usage import record_upload
+from app.usage import refund_upload, reserve_upload, utc_today
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +66,14 @@ router = APIRouter(
 )
 
 PREVIEW_ROWS = 50
+
+# PATCH /columns is parsed before the token is verified, so its body is capped first (TD-048,
+# app/upload_limit.py). The largest valid body: MAX_COLUMN_UPDATES columns, each with at most
+# 740 characters of text (name 200, description 500, unit 40). JSON may escape a character
+# outside the BMP as a 12-byte surrogate pair, so about 9 KB per column and 0.9 MB in all;
+# tests/test_datasets_api.py checks that this body fits under the cap.
+COLUMNS_PATH = re.compile(r"/api/datasets/[^/]+/columns")
+MAX_COLUMNS_BODY = 1024 * 1024
 PREVIEW_MAX_TEXT = 1_000  # characters per preview text cell
 GUEST_MESSAGE = (
     "Guests can explore the sample dataset. Create a free account to upload, clean and enrich "
@@ -97,6 +109,17 @@ def _registered(user: AuthenticatedUser) -> None:
         raise GuestNotAllowedError(GUEST_MESSAGE)
 
 
+def _give_back_upload(database: Database, user_id: UUID, day: date, exc: Exception) -> None:
+    """Refund one upload after a failure; a failed refund is logged and the original error
+    still reaches the client."""
+    try:
+        with database.connection() as conn:
+            if not refund_upload(conn, user_id=user_id, day=day):
+                logger.warning("upload refund found nothing to give back")
+    except Exception:
+        logger.exception("could not give back an upload after %s", type(exc).__name__)
+
+
 def _read_upload(file: UploadFile, settings: Settings) -> bytes:
     limit = max(settings.max_csv_mb, settings.max_xlsx_mb) * MB
     data = file.file.read(limit + 1)
@@ -118,15 +141,39 @@ def _read_upload(file: UploadFile, settings: Settings) -> bytes:
 def upload_dataset(user: CurrentUser, request: Request, file: UploadFile) -> DatasetUploadResponse:
     _registered(user)
     settings, database, storage = _settings(request), _database(request), _storage(request)
-    with database.connection() as conn:
-        counts = record_upload(conn, user_id=user.id)  # reserved before anything is stored
-    if counts.uploads > settings.daily_uploads:
+    day = utc_today()  # a refund gives the upload back on the day it was counted
+    with database.connection() as conn:  # reserved before anything is stored
+        reserved = reserve_upload(conn, user_id=user.id, day=day, limit=settings.daily_uploads)
+    if reserved is None:  # nothing was counted, so the count never passes the limit (TD-022)
         raise DailyLimitError(
             f"You've reached today's upload limit ({settings.daily_uploads}). "
             "It resets at midnight UTC."
         )
-    prepared = prepare_upload(file.filename, _read_upload(file, settings), settings)
-    registered = store_and_register(prepared, user_id=user.id, database=database, storage=storage)
+    # TD-022: an upload is given back only when no parse ran or the service failed. A 400 the
+    # user must fix still counts (owner decision, 2026-12-05), and so does anything raised by
+    # the parse (the row-limit 413, an unexpected error): a refund there would let one user
+    # repeat full parses, which hold the one parse slot, without limit (security review M1).
+    data = _read_upload(file, settings)
+    try:
+        kind = check_upload(file.filename, data, settings)  # cheap: before any parse
+    except FileTooLargeError as exc:  # over the file-size cap
+        _give_back_upload(database, user.id, day, exc)
+        raise
+    try:
+        prepared = prepare_upload(file.filename, data, settings, kind=kind)
+    except ParseSlotBusyError as exc:  # no parse ran
+        _give_back_upload(database, user.id, day, exc)
+        raise
+    try:
+        registered = store_and_register(
+            prepared, user_id=user.id, database=database, storage=storage
+        )
+    except (ServiceUnavailableError, psycopg.Error) as exc:
+        # Storage or database (503, or 500 for a database error that is not a lost
+        # connection): store_and_register removed what it wrote, so nothing was kept. Any
+        # other error after the parse counts, like one raised by the parse (security review).
+        _give_back_upload(database, user.id, day, exc)
+        raise
     # Committed: the response is built from what was just written, never re-read, so a failing
     # database cannot turn a stored upload into an error that invites a duplicate (TD-027).
     return DatasetUploadResponse(

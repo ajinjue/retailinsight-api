@@ -15,14 +15,18 @@ import zipfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
 import app.db.pool
 import app.ingestion.pipeline as pipeline
+from app.api.datasets import MAX_COLUMNS_BODY
 from app.db.repositories import datasets as repo
+from app.db.repositories import usage as usage_repo
+from app.schemas.datasets import MAX_COLUMN_UPDATES, ColumnRole
 from app.storage import StorageClient
 from tests.conftest import FakeJwksEndpoint, TokenFactory, assert_error_shape, make_settings
 from tests.fakes import FakeDatasetDb, FakeStorage
@@ -258,6 +262,23 @@ def test_daily_upload_cap(api: Api) -> None:
     response = api.upload()
     assert_error_shape(response, 429, "daily_limit")
     assert_nothing_stored(api)
+    # TD-022: the refused upload is not counted, so /api/me never shows more than the limit.
+    assert api.db.state.usage[api.owner] == (0, 10)
+    me = api.client.get("/api/me", headers=api.auth(api.owner)).json()["usage"]
+    assert (me["uploads_used"], me["uploads_limit"]) == (10, 10)
+
+
+def test_the_last_place_of_the_day_is_taken_once(api: Api) -> None:
+    api.db.state.usage[api.owner] = (0, 9)
+    assert api.upload().status_code == 201
+    assert_error_shape(api.upload(), 429, "daily_limit")
+    assert api.db.state.usage[api.owner] == (0, 10)
+
+
+def test_a_zero_upload_limit_counts_nothing(build_api: ApiFactory) -> None:
+    api = build_api(daily_uploads=0)
+    assert_error_shape(api.upload(), 429, "daily_limit")
+    assert api.db.state.usage == {}
 
 
 def test_purged_user_gets_401(api: Api) -> None:
@@ -363,6 +384,8 @@ def test_csv_over_its_size_limit(build_api: ApiFactory) -> None:
     error = assert_error_shape(response, 413, "file_too_large")
     assert "1 MB" in error["message"]
     assert_nothing_stored(api)
+    assert api.db.state.usage[api.owner] == (0, 0)  # given back (TD-022)
+    assert api.db.refund_days == api.db.upload_days  # on the day it was counted
 
 
 def test_body_over_the_request_limit_is_refused_before_the_endpoint(build_api: ApiFactory) -> None:
@@ -403,6 +426,48 @@ def test_too_many_rows(build_api: ApiFactory) -> None:
     error = assert_error_shape(api.upload(), 413, "file_too_large")
     assert "10 rows" in error["message"]
     assert_nothing_stored(api)
+    # Found by a full parse, so it counts (security review M1): not given back.
+    assert api.db.state.usage[api.owner] == (0, 1)
+    assert api.db.refund_days == []
+
+
+def test_repeated_row_limit_refusals_reach_the_daily_cap(build_api: ApiFactory) -> None:
+    api = build_api(max_rows=10, daily_uploads=3)
+    for _ in range(3):
+        assert_error_shape(api.upload(), 413, "file_too_large")
+    assert_error_shape(api.upload(), 429, "daily_limit")
+    assert api.db.state.usage[api.owner] == (0, 3)
+
+
+def test_an_unexpected_parse_error_counts(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(*_: Any, **__: Any) -> Any:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(pipeline, "profile_table", broken)
+    assert api.upload().status_code == 500
+    assert api.db.state.usage[api.owner] == (0, 1)
+
+
+def test_a_file_the_user_must_fix_still_counts(api: Api) -> None:
+    # Owner decision (2026-12-05): a 400 counts; only size limits and failures are given back.
+    assert_error_shape(api.upload(b"a,b\n1,2\n3,4,5\n", "r.csv"), 400, "invalid_file")
+    assert api.db.state.usage[api.owner] == (0, 1)
+    assert api.db.refund_days == []
+
+
+def test_a_failed_refund_is_logged_and_the_413_still_returned(
+    build_api: ApiFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    api = build_api(max_csv_mb=1)
+    api.db.fail_with_operational_error(usage_repo._REFUND_UPLOAD_SQL)
+    big = b"a,b\n" + b"1,2\n" * 300_000
+    error = assert_error_shape(api.upload(big, "big.csv"), 413, "file_too_large")
+    assert "1 MB" in error["message"]
+    assert api.db.state.usage[api.owner] == (0, 1)
+    assert any(
+        "could not give back an upload after FileTooLargeError" in r.getMessage()
+        for r in caplog.records
+    )
 
 
 def test_too_many_columns(build_api: ApiFactory) -> None:
@@ -435,6 +500,7 @@ def test_second_concurrent_upload_gets_503_with_retry_after(
     assert error["retry_after"] == 10
     assert response.headers["Retry-After"] == "10"
     assert_nothing_stored(api)
+    assert api.db.state.usage[api.owner] == (0, 0)  # a service failure is given back
 
 
 def test_parse_slot_is_released_after_a_failed_parse(api: Api) -> None:
@@ -476,6 +542,7 @@ def test_storage_error_on_second_file_removes_the_first(api: Api) -> None:
     api.storage.fail_upload_on = 2
     assert_error_shape(api.upload(), 503, "service_unavailable")
     assert_nothing_stored(api)
+    assert api.db.state.usage[api.owner] == (0, 0)  # given back (TD-022)
     deletes = [key for method, key in api.storage.calls if method == "DELETE"]
     assert deletes == [""]  # one bulk delete call with both keys
 
@@ -491,6 +558,36 @@ def test_database_failure_at_registration_removes_files_and_rows(api: Api) -> No
     api.db.fail_with_operational_error(repo._INSERT_COLUMN_SQL)
     assert_error_shape(api.upload(), 503, "service_unavailable")
     assert_nothing_stored(api)
+    assert api.db.state.usage[api.owner] == (0, 0)  # given back (TD-022)
+
+
+def test_a_database_error_at_registration_is_given_back(api: Api) -> None:
+    api.db.fail_on[repo._INSERT_COLUMN_SQL] = lambda: psycopg.errors.DataError("bad value")
+    assert api.upload().status_code == 500
+    assert_nothing_stored(api)
+    assert api.db.state.usage[api.owner] == (0, 0)
+
+
+def test_an_unexpected_error_after_the_parse_counts(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_: Any, **__: Any) -> Any:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(pipeline, "new_dataset_columns", broken)
+    assert api.upload().status_code == 500
+    assert_nothing_stored(api)
+    assert api.db.state.usage[api.owner] == (0, 1)
+
+
+def test_a_failed_refund_after_a_storage_error_still_returns_503(
+    api: Api, caplog: pytest.LogCaptureFixture
+) -> None:
+    api.storage.fail_upload_on = 1
+    api.db.fail_with_operational_error(usage_repo._REFUND_UPLOAD_SQL)
+    assert_error_shape(api.upload(), 503, "service_unavailable")
+    assert api.db.state.usage[api.owner] == (0, 1)
+    assert any("could not give back an upload" in r.getMessage() for r in caplog.records)
 
 
 def test_failed_cleanup_is_logged_and_the_original_error_returned(
@@ -847,3 +944,65 @@ def test_upload_without_a_token_is_refused_before_the_body_is_read(api: Api) -> 
 def test_routes_require_a_token(api: Api, method: str, path: str) -> None:
     response = getattr(api.client, method)(path.format(id=uuid.uuid4()))
     assert_error_shape(response, 401, "unauthorized")
+
+
+# ----- PATCH /columns: body cap before parsing (TD-048) -----
+
+JSON_TYPE = {"Content-Type": "application/json"}
+
+
+def _columns_path() -> str:
+    return f"/api/datasets/{uuid.uuid4()}/columns"
+
+
+def test_an_oversized_columns_patch_is_413_and_one_without_a_token_401(api: Api) -> None:
+    body = b'{"columns": [{"column_name": "' + b"a" * MAX_COLUMNS_BODY + b'"}]}'
+    large = api.client.patch(
+        _columns_path(), content=body, headers={**api.auth(api.owner), **JSON_TYPE}
+    )
+    assert_error_shape(large, 413, "file_too_large")
+    anonymous = api.client.patch(_columns_path(), content=body, headers=JSON_TYPE)
+    assert_error_shape(anonymous, 401, "unauthorized")
+    slash = _columns_path() + "/"
+    trailing = api.client.patch(slash, content=body, headers={**api.auth(api.owner), **JSON_TYPE})
+    assert_error_shape(trailing, 413, "file_too_large")
+    assert_error_shape(
+        api.client.patch(slash, content=body, headers=JSON_TYPE), 401, "unauthorized"
+    )
+
+
+def test_a_chunked_columns_patch_over_the_cap_is_cut_off(api: Api) -> None:
+    def body() -> Iterator[bytes]:
+        yield b'{"columns": [{"column_name": "'
+        for _ in range(3):
+            yield b"a" * (MAX_COLUMNS_BODY // 2)  # no Content-Length
+
+    response = api.client.patch(
+        _columns_path(), content=body(), headers={**api.auth(api.owner), **JSON_TYPE}
+    )
+    assert_error_shape(response, 413, "file_too_large")
+
+
+def test_the_largest_valid_columns_patch_fits_under_the_cap(api: Api) -> None:
+    dataset_id = api.uploaded()
+    wide = "\U0001f600"  # outside the BMP: a 12-byte escape in ASCII-only JSON
+    role = max(get_args(ColumnRole), key=len)
+    columns = [
+        {
+            "column_name": f"{i:03d}" + wide * 197,
+            "confirmed_role": role,
+            "description": wide * 500,
+            "unit": wide * 40,
+        }
+        for i in range(MAX_COLUMN_UPDATES)
+    ]
+    body = json.dumps({"columns": columns}).encode()
+    assert len(body) < MAX_COLUMNS_BODY
+    response = api.client.patch(
+        f"/api/datasets/{dataset_id}/columns",
+        content=body,
+        headers={**api.auth(api.owner), **JSON_TYPE},
+    )
+    # Parsed and validated by the route: these names are not in the dataset.
+    error = assert_error_shape(response, 422, "invalid_parameters")
+    assert "column name is not in this dataset" in error["message"]

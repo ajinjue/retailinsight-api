@@ -98,6 +98,15 @@ def test_the_website_reads_the_export_row_counts(client: TestClient) -> None:
     assert "x-rows-shown" in exposed and "x-rows-total" in exposed
 
 
+def test_the_website_reads_the_export_file_name(client: TestClient) -> None:
+    response = client.get(
+        "/api/runs/00000000-0000-0000-0000-000000000000/export.csv",
+        headers={"Origin": ALLOWED_ORIGIN},
+    )  # 401 without a token; the CORS headers are on every response
+    exposed = [h.strip() for h in response.headers["access-control-expose-headers"].split(",")]
+    assert "content-disposition" in [h.lower() for h in exposed]
+
+
 @pytest.mark.parametrize("method", ["PATCH", "DELETE"])
 def test_the_website_may_rename_and_delete(client: TestClient, method: str) -> None:
     response = client.options(

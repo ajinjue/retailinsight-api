@@ -38,11 +38,12 @@ from app.db.repositories.datasets import (
     list_columns,
     update_columns,
 )
+from app.db.repositories.usage import get_usage_for_day
 from app.errors import UnauthorizedError
 from app.ingestion.csv_reader import read_csv
 from app.profiling import profile_table
 from app.schemas.datasets import ColumnUpdate, DatasetProfile
-from app.usage import record_upload
+from app.usage import refund_upload, reserve_upload, utc_today
 from tests.conftest import make_settings
 
 pytestmark = pytest.mark.db
@@ -266,7 +267,54 @@ def test_delete_is_owner_only_and_never_the_demo(conn: psycopg.Connection) -> No
 
 def test_purged_user_upload_count_is_unauthorized(conn: psycopg.Connection) -> None:
     with savepoint(conn), pytest.raises(UnauthorizedError):
-        record_upload(conn, user_id=uuid.uuid4())  # no such auth.users row
+        # no such auth.users row
+        reserve_upload(conn, user_id=uuid.uuid4(), day=utc_today(), limit=10)
+
+
+# ----- TD-022: an upload is counted only below the limit, and given back after a failure -----
+
+
+def test_reserve_upload_stops_at_the_limit(conn: psycopg.Connection) -> None:
+    user, day = new_user(conn), utc_today()
+    first = reserve_upload(conn, user_id=user, day=day, limit=2)  # inserts the day's row
+    second = reserve_upload(conn, user_id=user, day=day, limit=2)
+    assert first is not None and (first.questions, first.uploads) == (0, 1)
+    assert second is not None and second.uploads == 2
+    assert reserve_upload(conn, user_id=user, day=day, limit=2) is None
+    assert get_usage_for_day(conn, user_id=user, usage_date=day).uploads == 2
+
+
+def test_reserve_upload_on_the_first_upload_of_the_day_with_limit_1(
+    conn: psycopg.Connection,
+) -> None:
+    user, day = new_user(conn), utc_today()
+    assert reserve_upload(conn, user_id=user, day=day, limit=1) is not None
+    assert reserve_upload(conn, user_id=user, day=day, limit=1) is None
+    assert get_usage_for_day(conn, user_id=user, usage_date=day).uploads == 1
+
+
+def test_a_zero_limit_inserts_nothing(conn: psycopg.Connection) -> None:
+    user, day = new_user(conn), utc_today()
+    assert reserve_upload(conn, user_id=user, day=day, limit=0) is None
+    row = conn.execute(
+        "select count(*) from public.usage_counters where user_id = %s", (user,)
+    ).fetchone()
+    assert row == (0,)
+
+
+def test_an_upload_refund_never_goes_below_zero_and_keeps_questions(
+    conn: psycopg.Connection,
+) -> None:
+    from app.usage import record_question
+
+    user, day = new_user(conn), utc_today()
+    assert not refund_upload(conn, user_id=user, day=day)  # no row
+    record_question(conn, user_id=user, day=day)
+    assert reserve_upload(conn, user_id=user, day=day, limit=10) is not None
+    assert refund_upload(conn, user_id=user, day=day)
+    assert not refund_upload(conn, user_id=user, day=day)
+    counts = get_usage_for_day(conn, user_id=user, usage_date=day)
+    assert (counts.questions, counts.uploads) == (1, 0)
 
 
 # ----- TD-009: versions, conversations and runs -----

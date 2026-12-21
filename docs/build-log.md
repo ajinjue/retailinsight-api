@@ -2600,3 +2600,36 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
     Parquet read 102 ms.
 - Owner db run on b49aa64: 150 passed, 1 skipped (002, not on the development database), 0
   failed.
+
+## 2026-12-20 - Upload count, columns body cap and export file name (branch fix/limits-and-export-name)
+- TD-048: PATCH /api/datasets/{id}/columns is capped at 1 MiB before parsing (no token: 401
+  before the body is read). Sizing: 100 columns (MAX_COLUMN_UPDATES, now one constant in
+  app/schemas/datasets.py) of at most 740 characters of text each; a character outside the
+  BMP is a 12-byte JSON escape, so the largest valid body is about 0.9 MB. A test builds that
+  body and checks it fits and reaches the route.
+- TD-022 (owner's choice: both cases, plus service failures): an upload is reserved in one
+  statement only while today's count is below the limit, so a 429 is not counted and /api/me
+  never shows more than the limit. After the reservation the upload is given back to the
+  day it was counted only when no parse ran or the service failed: the file-size 413 (from
+  check_upload, now called by the route before prepare_upload), the parse-slot 503 (now
+  ParseSlotBusyError, caught alone), and a storage or database error in store_and_register
+  (ServiceUnavailableError, or a psycopg error that gives a 500), which already removes what
+  it wrote. This follows TD-066 for questions. A failed refund is logged and the
+  original error returned.
+  - Still counted: a 400 the user must fix (owner decision 2026-12-05), and any other
+    error after the parse began (the row-limit 413, an unexpected non-database error, also
+    in store_and_register: second review L1). Security review M1: refunding
+    those would let one user repeat full parses, which hold the single parse slot, with no
+    daily limit (TD-019, no per-user rate limit, is still open). Tested: repeated row-limit
+    refusals reach the 429.
+  - Owner decision (2026-12-20): the row-limit 413 stays counted.
+  - Review L1, accepted and recorded in TD-022: a lost commit acknowledgement becomes a 503
+    that is given back while the row may exist (the TD-021/TD-027 case).
+  - Review L2: a db-marked test races two connections for the last place.
+- CORS exposes Content-Disposition, so the website can read the CSV export's file name.
+- No migration, no API contract change (fingerprints unchanged), no paid calls.
+- Owner db run: the full suite 154 passed, 1 skipped (002), 1 failed (the race test: the
+  dev_database fixture's 0.5 s statement timeout cancelled the waiting insert while the test
+  held the first transaction for 1 s). Fixed in the test (own 10 s timeout, waits on
+  pg_stat_activity, commit and rollback outcomes); reserve_upload unchanged.
+  tests/test_db.py then passed 3 times in a row (8 passed each).
