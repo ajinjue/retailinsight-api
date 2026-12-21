@@ -17,7 +17,15 @@ from uuid import UUID
 import psycopg
 from psycopg.types.json import Jsonb
 
-from app.schemas.datasets import CONFIRM_BELOW, ColumnUpdate, DatasetColumn, DatasetProfile
+from app.profiling.roles import role_fits_type
+from app.schemas.datasets import (
+    CONFIRM_BELOW,
+    ColumnProfile,
+    ColumnRole,
+    ColumnUpdate,
+    DatasetColumn,
+    DatasetProfile,
+)
 
 _strict_dumps = partial(json.dumps, allow_nan=False, ensure_ascii=False)
 
@@ -98,6 +106,30 @@ _LOCK_OWNED_SQL = (
 _VERSION_PATHS_SQL = (
     "select original_path, parquet_path from public.dataset_versions where dataset_id = %s"
 )
+_LOCK_CURRENT_SQL = (
+    "select current_version_id from public.datasets"
+    " where id = %s and user_id = %s and not is_demo and status = 'ready' for update"
+)
+_NEXT_VERSION_NO_SQL = (
+    "select coalesce(max(version_no), 0) + 1 from public.dataset_versions where dataset_id = %s"
+)
+_INSERT_PREPARED_VERSION_SQL = (
+    "insert into public.dataset_versions"
+    " (id, dataset_id, version_no, parent_version_id, kind, original_path, parquet_path,"
+    " row_count, column_count, file_size_bytes, profile_json, prep_steps_json, status)"
+    " values (%s, %s, %s, %s, 'prepared', null, %s, %s, %s, %s, %s, %s, 'processing')"
+)
+_INSERT_PREPARED_COLUMN_SQL = (
+    "insert into public.dataset_columns"
+    " (dataset_version_id, position, column_name, source_name, inferred_type, suggested_role,"
+    " role_confidence, confirmed_role, description, unit, null_count, distinct_count,"
+    " sample_values_json)"
+    " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+)
+_SWITCH_CURRENT_SQL = (
+    "update public.datasets set current_version_id = %s, updated_at = now()"
+    " where id = %s and user_id = %s and not is_demo returning id"
+)
 _DELETE_DATASET_SQL = (
     "delete from public.datasets where id = %s and user_id = %s and not is_demo returning id"
 )
@@ -142,6 +174,26 @@ class DatasetVersionRef:
 
 class UnknownColumnError(LookupError):
     """A column update named a column the version does not have."""
+
+
+class VersionChangedError(LookupError):
+    """The dataset's current version is no longer the base the steps were run on."""
+
+
+@dataclass(frozen=True)
+class NewPreparedVersion:
+    version_id: UUID
+    base: DatasetVersionRef  # the user's own current version the steps ran on
+    parquet_path: str
+    file_size_bytes: int
+    profile: DatasetProfile
+    prep_steps: list[dict[str, Any]]  # each step with its effect counts
+
+
+@dataclass(frozen=True)
+class PreparedVersion:
+    version_no: int
+    columns: list[DatasetColumn]  # as written in the committed transaction
 
 
 def create_dataset_with_version(
@@ -342,3 +394,98 @@ def delete_dataset(
     if conn.execute(_DELETE_DATASET_SQL, (dataset_id, user_id)).fetchone() is None:
         return None  # pragma: no cover - locked above in this transaction
     return paths
+
+
+def _carried_column(
+    column: ColumnProfile, previous: DatasetColumn | None
+) -> tuple[ColumnRole | None, str | None, str | None]:
+    """Confirmed role, description and unit carried forward from the base version's column of
+    the same name; a role that no longer fits the column's type is dropped (TD-034)."""
+    if previous is None:
+        return None, None, None
+    role = previous.confirmed_role
+    if role is not None and not role_fits_type(role, column.inferred_type):
+        role = None
+    return role, previous.description, previous.unit
+
+
+def create_prepared_version(
+    conn: psycopg.Connection, *, user_id: UUID, new: NewPreparedVersion
+) -> PreparedVersion | None:
+    """Insert a prepared version after the base, carry the column memory forward and make it
+    the dataset's current version, in the caller's transaction.
+
+    Returns None when the dataset is gone or not the user's own non-demo dataset; raises
+    VersionChangedError when its current version is no longer the base. The base's columns
+    are read under the dataset lock, so a role confirmed while the steps ran is kept.
+    """
+    base = new.base
+    row = conn.execute(_LOCK_CURRENT_SQL, (base.dataset_id, user_id)).fetchone()
+    if row is None:
+        return None
+    if row[0] != base.version_id:
+        raise VersionChangedError(str(base.dataset_id))
+    previous = {c.column_name: c for c in list_columns(conn, user_id=user_id, version=base)}
+    next_row = conn.execute(_NEXT_VERSION_NO_SQL, (base.dataset_id,)).fetchone()
+    version_no = int(next_row[0]) if next_row else base.version_no + 1
+    profile = new.profile
+    conn.execute(
+        _INSERT_PREPARED_VERSION_SQL,
+        (
+            new.version_id,
+            base.dataset_id,
+            version_no,
+            base.version_id,
+            new.parquet_path,
+            profile.row_count,
+            profile.column_count,
+            new.file_size_bytes,
+            Jsonb(profile.model_dump(mode="json"), dumps=_strict_dumps),
+            Jsonb(new.prep_steps, dumps=_strict_dumps),
+        ),
+    )
+    columns: list[DatasetColumn] = []
+    rows = []
+    for c in profile.columns:
+        role, description, unit = _carried_column(c, previous.get(c.name))
+        confidence = round(c.role_confidence, 3)
+        rows.append(
+            (
+                new.version_id,
+                c.position,
+                c.name,
+                c.source_name,
+                c.inferred_type,
+                c.suggested_role,
+                c.role_confidence,
+                role,
+                description,
+                unit,
+                c.null_count,
+                c.distinct_count,
+                Jsonb(c.sample_values, dumps=_strict_dumps),
+            )
+        )
+        columns.append(
+            DatasetColumn(
+                position=c.position,
+                column_name=c.name,
+                source_name=c.source_name,
+                inferred_type=c.inferred_type,
+                suggested_role=c.suggested_role,
+                role_confidence=confidence,
+                needs_confirmation=_needs_confirmation(confidence, role),
+                confirmed_role=role,
+                description=description,
+                unit=unit,
+            )
+        )
+    with conn.cursor() as cursor:
+        cursor.executemany(_INSERT_PREPARED_COLUMN_SQL, rows)
+    conn.execute(_VERSION_READY_SQL, (new.version_id, base.dataset_id))
+    if (
+        conn.execute(_SWITCH_CURRENT_SQL, (new.version_id, base.dataset_id, user_id)).fetchone()
+        is None
+    ):
+        raise RuntimeError("dataset row missing after lock")  # pragma: no cover - locked above
+    return PreparedVersion(version_no, columns)

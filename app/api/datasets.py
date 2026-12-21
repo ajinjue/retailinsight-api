@@ -43,9 +43,11 @@ from app.errors import (
 from app.ingestion.pipeline import ParseSlotBusyError, prepare_upload, store_and_register
 from app.ingestion.validate import MB, check_upload
 from app.profiling.jsonsafe import to_json_value
+from app.profiling.roles import role_fits_type
 from app.schemas.datasets import (
     ColumnsUpdateRequest,
     ColumnsUpdateResponse,
+    DatasetColumn,
     DatasetProfile,
     DatasetUploadResponse,
     PreviewColumn,
@@ -104,12 +106,12 @@ def _storage(request: Request) -> StorageClient:
     return storage
 
 
-def _registered(user: AuthenticatedUser) -> None:
+def require_registered(user: AuthenticatedUser) -> None:
     if user.is_anonymous:
         raise GuestNotAllowedError(GUEST_MESSAGE)
 
 
-def _give_back_upload(database: Database, user_id: UUID, day: date, exc: Exception) -> None:
+def give_back_upload(database: Database, user_id: UUID, day: date, exc: Exception) -> None:
     """Refund one upload after a failure; a failed refund is logged and the original error
     still reaches the client."""
     try:
@@ -139,7 +141,7 @@ def _read_upload(file: UploadFile, settings: Settings) -> bytes:
     },
 )
 def upload_dataset(user: CurrentUser, request: Request, file: UploadFile) -> DatasetUploadResponse:
-    _registered(user)
+    require_registered(user)
     settings, database, storage = _settings(request), _database(request), _storage(request)
     day = utc_today()  # a refund gives the upload back on the day it was counted
     with database.connection() as conn:  # reserved before anything is stored
@@ -157,12 +159,12 @@ def upload_dataset(user: CurrentUser, request: Request, file: UploadFile) -> Dat
     try:
         kind = check_upload(file.filename, data, settings)  # cheap: before any parse
     except FileTooLargeError as exc:  # over the file-size cap
-        _give_back_upload(database, user.id, day, exc)
+        give_back_upload(database, user.id, day, exc)
         raise
     try:
         prepared = prepare_upload(file.filename, data, settings, kind=kind)
     except ParseSlotBusyError as exc:  # no parse ran
-        _give_back_upload(database, user.id, day, exc)
+        give_back_upload(database, user.id, day, exc)
         raise
     try:
         registered = store_and_register(
@@ -172,7 +174,7 @@ def upload_dataset(user: CurrentUser, request: Request, file: UploadFile) -> Dat
         # Storage or database (503, or 500 for a database error that is not a lost
         # connection): store_and_register removed what it wrote, so nothing was kept. Any
         # other error after the parse counts, like one raised by the parse (security review).
-        _give_back_upload(database, user.id, day, exc)
+        give_back_upload(database, user.id, day, exc)
         raise
     # Committed: the response is built from what was just written, never re-read, so a failing
     # database cannot turn a stored upload into an error that invites a duplicate (TD-027).
@@ -228,6 +230,7 @@ def preview_dataset(user: CurrentUser, request: Request, dataset_id: UUID) -> Pr
     return PreviewResponse(
         dataset_id=version.dataset_id,
         version_id=version.version_id,
+        version_no=version.version_no,
         row_count=version.row_count or 0,
         columns=[PreviewColumn(name=c.column_name, inferred_type=c.inferred_type) for c in columns],
         rows=rows,
@@ -244,26 +247,44 @@ def get_profile(user: CurrentUser, request: Request, dataset_id: UUID) -> Profil
     return ProfileResponse(
         dataset_id=version.dataset_id,
         version_id=version.version_id,
+        version_no=version.version_no,
         profile=DatasetProfile.model_validate(version.profile_json),
         columns=columns,
     )
+
+
+UNKNOWN_COLUMN_MESSAGE = "Invalid request: check columns (a column name is not in this dataset)."
+ROLE_TYPE_MESSAGE = (
+    "Invalid request: check columns (a role does not fit its column: amount, price, quantity, "
+    "cost, discount, profit and margin roles need a number column, and the date role a date "
+    "column)."
+)
+
+
+def _check_roles_fit(columns: list[DatasetColumn], body: ColumnsUpdateRequest) -> None:
+    """422 when a confirmed role does not fit its column's inferred type (TD-034); unknown
+    names are left to update_columns, which gives its own message."""
+    types = {c.column_name: c.inferred_type for c in columns}
+    for update in body.columns:
+        role, inferred = update.confirmed_role, types.get(update.column_name)
+        if role is not None and inferred is not None and not role_fits_type(role, inferred):
+            raise InvalidParametersError(ROLE_TYPE_MESSAGE)
 
 
 @router.patch("/{dataset_id}/columns", responses=_NOT_FOUND | _GUEST)
 def patch_columns(
     user: CurrentUser, request: Request, dataset_id: UUID, body: ColumnsUpdateRequest
 ) -> ColumnsUpdateResponse:
-    _registered(user)
+    require_registered(user)
     with _database(request).connection() as conn:
         version = get_owned_dataset(conn, user_id=user.id, dataset_id=dataset_id)
         if version is None:
             raise NotFoundError
+        _check_roles_fit(list_columns(conn, user_id=user.id, version=version), body)
         try:
             update_columns(conn, user_id=user.id, version=version, updates=body.columns)
         except UnknownColumnError as exc:
-            raise InvalidParametersError(
-                "Invalid request: check columns (a column name is not in this dataset)."
-            ) from exc
+            raise InvalidParametersError(UNKNOWN_COLUMN_MESSAGE) from exc
         columns = list_columns(conn, user_id=user.id, version=version)
     return ColumnsUpdateResponse(
         dataset_id=version.dataset_id, version_id=version.version_id, columns=columns
@@ -274,7 +295,7 @@ def patch_columns(
     "/{dataset_id}", status_code=status.HTTP_204_NO_CONTENT, responses=_NOT_FOUND | _GUEST
 )
 def remove_dataset(user: CurrentUser, request: Request, dataset_id: UUID) -> Response:
-    _registered(user)
+    require_registered(user)
     with _database(request).connection() as conn:
         paths = delete_dataset(conn, user_id=user.id, dataset_id=dataset_id)
         if paths is None:

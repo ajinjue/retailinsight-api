@@ -15,6 +15,7 @@ ErrorCode = Literal[
     "global_limit",
     "question_in_progress",
     "export_changed",
+    "dataset_changed",
     "llm_busy",
     "llm_unavailable",
     "service_unavailable",

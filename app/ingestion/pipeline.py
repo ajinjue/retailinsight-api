@@ -13,6 +13,8 @@ import io
 import logging
 import threading
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
@@ -46,6 +48,26 @@ _parse_slot = threading.BoundedSemaphore(1)
 class ParseSlotBusyError(ServiceUnavailableError):
     """Another upload holds the parse slot: this one was not parsed (the route gives the
     upload back, TD-022)."""
+
+
+UPLOAD_BUSY_MESSAGE = "Another upload is being processed. Please try again in a few seconds."
+
+
+@contextmanager
+def parse_slot(busy_message: str) -> Iterator[None]:
+    """Hold the process's one slot for heavy pandas work (uploads and data preparation);
+    ParseSlotBusyError (503 with Retry-After) after waiting PARSE_WAIT_S."""
+    if not _parse_slot.acquire(timeout=PARSE_WAIT_S):
+        logger.warning("waited too long for the parse slot")
+        raise ParseSlotBusyError(
+            busy_message,
+            retry_after=RETRY_AFTER_S,
+            headers={"Retry-After": str(RETRY_AFTER_S)},
+        )
+    try:
+        yield
+    finally:
+        _parse_slot.release()
 
 
 CONTENT_TYPES = {
@@ -91,19 +113,10 @@ def prepare_upload(
     convert in memory; nothing is stored."""
     if kind is None:
         kind = check_upload(filename, data, settings)
-    if not _parse_slot.acquire(timeout=PARSE_WAIT_S):
-        logger.warning("upload waited too long for the parse slot")
-        raise ParseSlotBusyError(
-            "Another upload is being processed. Please try again in a few seconds.",
-            retry_after=RETRY_AFTER_S,
-            headers={"Retry-After": str(RETRY_AFTER_S)},
-        )
-    try:
+    with parse_slot(UPLOAD_BUSY_MESSAGE):
         raw = read_xlsx(data, settings) if kind.file_type == "xlsx" else read_csv(data, settings)
         profiled = profile_table(raw)
         parquet = to_parquet(profiled)
-    finally:
-        _parse_slot.release()
     original = safe_filename(filename)
     return PreparedUpload(kind, original, dataset_name(original), data, profiled, parquet)
 

@@ -105,3 +105,20 @@ def suggest_role(
         if numeric.role != "other":
             return RoleSuggestion(numeric.role, min(numeric.confidence, 0.6))
     return _text_role(words, inferred, distinct_share)
+
+
+# Roles that need a number column, and the date role, which needs a date column; every other
+# role describes text and fits any type (TD-034).
+NUMERIC_ROLES: frozenset[ColumnRole] = frozenset(
+    {"revenue", "net_revenue", "quantity", "unit_price", "discount", "cost", "profit", "margin"}
+)
+_DATE_TYPES = frozenset({"date", "datetime"})
+
+
+def role_fits_type(role: ColumnRole, inferred: str) -> bool:
+    """Whether a column of this inferred type may hold this role."""
+    if role in NUMERIC_ROLES:
+        return inferred in _NUMERIC_TYPES
+    if role == "date":
+        return inferred in _DATE_TYPES
+    return True

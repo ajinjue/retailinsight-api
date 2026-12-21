@@ -19,6 +19,7 @@ import math
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -82,13 +83,17 @@ class TypedColumn:
     numeric_text: bool = False  # text column whose values are mostly numbers
 
 
-def _datetime_text(value: datetime) -> str:
-    if value.time() == time(0, 0) and value.tzinfo is None:
+def _has_time(value: Any) -> bool:
+    return isinstance(value, datetime) and (value.time() != time(0, 0) or value.tzinfo is not None)
+
+
+def _datetime_text(value: datetime, with_time: bool) -> str:
+    if not with_time and value.time() == time(0, 0) and value.tzinfo is None:
         return value.date().isoformat()
     return value.isoformat(sep=" ")
 
 
-def _as_text(value: Any) -> str | None:
+def _as_text(value: Any, with_time: bool = False) -> str | None:
     if value is None or isinstance(value, str):
         return value
     if isinstance(value, bool):
@@ -96,16 +101,21 @@ def _as_text(value: Any) -> str | None:
     if isinstance(value, float):
         return None if math.isnan(value) else repr(value)
     if isinstance(value, datetime):
-        return _datetime_text(value)
+        return _datetime_text(value, with_time)
     return value.isoformat() if isinstance(value, date | time) else str(value)
 
 
 def as_text(raw: pd.Series) -> pd.Series:
-    """Each cell as text, with every missing spelling as None (values are not trimmed)."""
+    """Each cell as text, with every missing spelling as None (values are not trimmed).
+
+    Datetimes are written as dates only when every datetime in the column is at midnight, so
+    a column that mixes midnight and other times reads as one datetime format (TD-030).
+    """
     if pd.api.types.infer_dtype(raw, skipna=True) in ("string", "empty"):
         text = raw.astype(object)  # CSV cells are text already
     else:
-        text = raw.map(_as_text, na_action="ignore").astype(object)
+        with_time = any(_has_time(v) for v in raw.dropna())
+        text = raw.map(partial(_as_text, with_time=with_time), na_action="ignore").astype(object)
     present = text.notna()
     is_null = ~present | text.where(present, "").str.strip().isin(NA_TOKENS)
     return text.where(~is_null, None)

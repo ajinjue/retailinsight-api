@@ -855,6 +855,55 @@ def test_patch_with_an_unknown_column_changes_nothing(api: Api) -> None:
     assert all(c["confirmed_role"] is None for c in api.db.state.columns)
 
 
+@pytest.mark.parametrize(
+    ("column", "role"),
+    [
+        ("category", "revenue"),
+        ("product_name", "quantity"),
+        ("sales_amount", "date"),
+        ("transaction_date", "margin"),
+    ],
+)
+def test_a_role_that_does_not_fit_the_column_type_is_refused(
+    api: Api, column: str, role: str
+) -> None:
+    """TD-034: number roles need a number column and the date role a date column."""
+    dataset_id = api.uploaded()
+    response = api.client.patch(
+        f"/api/datasets/{dataset_id}/columns",
+        json={
+            "columns": [
+                {"column_name": "payment_method", "confirmed_role": "attribute"},
+                {"column_name": column, "confirmed_role": role},
+            ]
+        },
+        headers=api.auth(api.owner),
+    )
+    error = assert_error_shape(response, 422, "invalid_parameters")
+    assert "need a number column" in error["message"]
+    assert all(c["confirmed_role"] is None for c in api.db.state.columns)
+
+
+@pytest.mark.parametrize(
+    ("column", "role"),
+    [
+        ("sales_amount", "revenue"),
+        ("quantity", "quantity"),
+        ("transaction_date", "date"),
+        ("transaction_date", "attribute"),
+        ("sales_amount", "identifier"),
+    ],
+)
+def test_roles_that_fit_the_column_type_are_accepted(api: Api, column: str, role: str) -> None:
+    dataset_id = api.uploaded()
+    response = api.client.patch(
+        f"/api/datasets/{dataset_id}/columns",
+        json={"columns": [{"column_name": column, "confirmed_role": role}]},
+        headers=api.auth(api.owner),
+    )
+    assert response.status_code == 200, response.text
+
+
 def test_guest_cannot_patch(api: Api) -> None:
     response = api.client.patch(
         f"/api/datasets/{uuid.uuid4()}/columns",
