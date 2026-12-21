@@ -12,10 +12,12 @@ too long for the word limits is replaced by a generic phrase, never cut, so a na
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
 from typing import Any
 
+from app.analytics.blank import readable_lower
 from app.presentation.answer import (
     CAVEAT_WORDS,
     DETAIL_WORDS,
@@ -32,6 +34,12 @@ from app.presentation.format import (
     hidden_values,
 )
 from app.presentation.sanitize import INPUT_FACTOR, sanitize_text
+from app.presentation.undated import (
+    blank_label,
+    rows_used_text,
+    undated_caveat,
+    undated_warning,
+)
 from app.schemas.analysis import PresentedResult
 
 LABEL_WORDS = 5
@@ -452,7 +460,48 @@ def _rows_used(w: _Writer) -> str:
     asked, base = w.values.get("focus.rows_used"), w.values.get("baseline.rows_used")
     if asked and base:
         return w.t("rows_used_focus", rows=asked, base=base)
-    return w.t("rows_used", rows=w.count(w.result.row_count_used))
+    rows = w.count(w.result.row_count_used)
+    undated = undated_warning(w.result.warnings)
+    if undated is not None:
+        return rows_used_text(undated, w.locale, w.count(undated.count or 0), rows)
+    return w.t("rows_used", rows=rows)
+
+
+def app_caveats(result: PresentedResult) -> list[str]:
+    """Caveats the app writes itself, first in every answer (AI or templated)."""
+    undated = undated_warning(result.warnings)
+    if undated is None:
+        return []
+    locale = result.display.locale
+    return [undated_caveat(undated, locale, format_count(undated.count, locale))]
+
+
+def with_app_caveats(answer: StructuredAnswer, result: PresentedResult) -> StructuredAnswer:
+    """The answer with the app's caveats first; an AI caveat about the same undated rows (it
+    names their count and a date) is dropped as a repeat; at most MAX_CAVEATS in all."""
+    own = app_caveats(result)
+    if not own:
+        return answer
+    undated = undated_warning(result.warnings)
+    count = format_count(undated.count, result.display.locale) if undated else ""
+    others = [c for c in answer.caveats if not _repeats_undated(c, count)]
+    return answer.model_copy(update={"caveats": [*own, *others][:MAX_CAVEATS]})
+
+
+_NO_DATE = re.compile(
+    r"(?<!\w)(?:no|without(?:\s+a)?|missing|sans|pas\s+de|aucune)\s+dates?(?!\w)|(?<!\w)undated(?!\w)",
+    re.IGNORECASE,
+)
+
+
+def _repeats_undated(caveat: str, count: str) -> bool:
+    """An AI caveat about the same rows: it names their count as a whole number and says they
+    have no date ("60 rows have no date", "60 lignes sans date")."""
+    if not count:
+        return False
+    # Not part of a longer number ("1,060", "1 060"): no digit, separator or space-digit next.
+    whole = re.search(rf"(?<![\w.,])(?<!\d\s){re.escape(count)}(?![\w.,])(?!\s\d)", caveat)
+    return whole is not None and _NO_DATE.search(caveat) is not None
 
 
 def templated_answer(result: PresentedResult) -> StructuredAnswer:
@@ -467,9 +516,10 @@ def templated_answer(result: PresentedResult) -> StructuredAnswer:
     if not _within(headline, HEADLINE_WORDS):
         headline = w.t("aggregate.headline", metric=w.t("metric"), value=DASH)
     details = [d for d in details if _within(d, DETAIL_WORDS)][:3]
-    codes = list(dict.fromkeys(warning.code for warning in result.warnings))
-    caveats = [w.t(f"warning.{code}") for code in codes][:MAX_CAVEATS]
-    caveats = [c for c in caveats if _within(c, CAVEAT_WORDS)]
+    codes = [c for c in dict.fromkeys(warning.code for warning in result.warnings)]
+    codes = [c for c in codes if c != "undated_rows"]  # the app's own caveat, first
+    caveats = [*app_caveats(result), *(w.t(f"warning.{code}") for code in codes)]
+    caveats = [c for c in caveats if _within(c, CAVEAT_WORDS)][:MAX_CAVEATS]
     return StructuredAnswer(
         headline=headline, details=details, caveats=caveats, explanation_source="template"
     )
@@ -486,6 +536,8 @@ _FALLBACK: Mapping[str, Mapping[str, str]] = {
         "outside.reason": "There is no data for {periods}. The data covers {first} to {last}.",
         "outside.and": " and ",
         "outside.alternative": "Try a period within those dates.",
+        "blank.reason": "Rows without a {column} can't be selected in a question yet.",
+        "blank.alternative": 'Ask for totals by {column}: the "{label}" row shows them.',
         "literal.ends": "Your data ends on {last}, so there is nothing for {word}. What would "
         "you like to check?",
         "literal.covers": "Your data covers {first} to {last}, so there is nothing for {word}. "
@@ -506,6 +558,9 @@ _FALLBACK: Mapping[str, Mapping[str, str]] = {
         "couvrent du {first} au {last}.",
         "outside.and": " ni pour la période ",
         "outside.alternative": "Essayez une période comprise dans ces dates.",
+        "blank.reason": "Les lignes sans {column} ne peuvent pas encore être sélectionnées "
+        "dans une question.",
+        "blank.alternative": "Demandez les totaux par {column} : la ligne « {label} » les montre.",
         "literal.ends": "Vos données s'arrêtent au {last} : il n'y a donc rien pour {word}. "
         "Que voulez-vous vérifier?",
         "literal.covers": "Vos données couvrent du {first} au {last} : il n'y a donc rien pour "
@@ -544,6 +599,18 @@ def outside_data_text(
         last=format_date(data_end, locale),
     )
     return reason, text["outside.alternative"]
+
+
+def blank_filter_text(column: str, locale: str) -> tuple[str, str]:
+    """The app's own reply to a filter on the blank group's label (TD-078): the reason and
+    the suggestion, naming the column in words and the label as the website shows it."""
+    text = _FALLBACK[_language(locale)]
+    name = readable_lower(column)
+    label = blank_label(column, locale)
+    return (
+        text["blank.reason"].format(column=name),
+        text["blank.alternative"].format(column=name, label=label),
+    )
 
 
 def literal_options(data_start: date, data_end: date) -> list[tuple[date, date]]:

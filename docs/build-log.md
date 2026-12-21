@@ -2703,3 +2703,59 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
   change and, for real, in tests/test_db_prepare.py.
 - Owner db run (2026-12-21): the full db suite 163 passed, 1 skipped (002), 0 failed, in
   12:09, including tests/test_db_prepare.py. CI green (run 50763591033).
+
+## 2026-12-21 - fix/undated-rows: rows without a date, blank group label
+- Live on demo_retail_messy v2 (owner): "What are total sales overall?" answered
+  $2,991,467.11 from 19,823 rows; the file holds $2,999,853.14 in 19,883 rows. scope()
+  resolved the full date range even with no period asked, and date_mask() never matches a row
+  without a date, so 60 rows ($8,386.03) were dropped without a word.
+- Fix (owner-approved plan, decisions 1-3 and changes 1-4):
+  - With no period (no range or preset "full"), aggregate_metric, group_by_dimension,
+    top_bottom_n, correlation_check and outlier_check by dimension use every filtered row.
+    A real period (explicit dates too), time_series_summary, compare_periods and outlier_check
+    by period leave undated rows out. Either way an undated_rows warning (count of filtered
+    rows without a date, included true/false) is added. dataset_overview, missingness_report
+    and duplicate_report already used every row.
+  - App-written texts (app/presentation/undated.py), EN/FR, singular and plural: the caveat
+    comes first in every answer (AI or template, at most 3 caveats; an AI caveat that repeats
+    the count and "date" is dropped); display.undated_note is one sentence for the panel under
+    "Rows used"; the template's "Based on..." detail names them.
+  - An AI answer that claims the whole file ("whole file", "all rows", "toutes les lignes",
+    ...) while rows were left out is rejected (failure kind whole_data; retry, then template).
+    Negated phrases ("not all rows are included", "toutes les lignes ne sont pas incluses")
+    pass; near-miss tests cover both sides.
+  - Blank group: display.blank_label "(no {column in words})" / "(non renseigné)"; data keeps
+    null keys, so the answer key does not change. The display table and the CSV show the
+    label; the website keeps the chart (build/lovable_prompt_undated.md).
+  - A filter on the label is refused by validate_filters (BlankLabelFilterError) and answered
+    by the app as "unsupported", EN/FR, no retry and never $0; POST /analyze answers 422. A real
+    value spelled like the label still filters. A real is-missing filter is TD-078 (it needs a
+    tool-schema change).
+- Answers saved before the fix keep their numbers; a capped one's export re-runs the tool,
+  finds different rows and answers 409 export_changed (tested).
+- Unchanged: eval/answer_key.json and its check, the profiling fixtures, prompt text and
+  PROMPT_VERSION (the prompt files and tool schemas do not change; ToolWarning is a result
+  model). Changed on purpose: openapi.json (warning code undated_rows and field included;
+  display.blank_label and display.undated_note).
+- Known answers on messy v2 (plain pandas from the clean and messy CSVs): total $2,999,853.14
+  from 19,883 rows with 60 undated included; Electronics $860,523.12 from 1,836 rows; no
+  category $30,706.85 from 199 rows.
+- No migration and no app/db change: no db tests needed. No paid calls.
+- /code-review (4 important, 4 nits):
+  - Fixed: per-day groups leave undated rows out (they have no day to divide by), with the
+    warning saying so. neq and not_in on the blank label run as asked (a missing value never
+    matches, so they already leave those rows out); eq, in and contains stay refused. The
+    whole-data check now looks only for phrases about the file or dataset as a whole ("whole
+    file", "entire dataset", "all rows in the file", "tout le fichier", "l'ensemble du
+    fichier", "tout le jeu de données"): "all rows" or "toutes les lignes" alone is often true
+    for a period, so it cannot be checked reliably and is no longer rejected. A rejected
+    whole-data draft's retry carries a one-sentence detail in the escaped feedback data (no
+    prompt file changes). An AI caveat is dropped as a repeat only if it names the count as a
+    whole number and says "no date" (or the French equivalent). New Hypothesis invariants: with
+    no period every row counts and the groups add up; dates covering all the data count only
+    dated rows.
+  - Kept, with reasons: with three AI caveats, the app's caveat pushes out the third (raising
+    MAX_CAVEATS changes the answer schema); the CSV port's chart rule accepts a blank x like
+    the website will after build/lovable_prompt_undated.md (the port uses chart rows only for
+    outliers, which drop blank keys, so exports do not change); no system-prompt rule for
+    undated_rows (owner: no prompt change; the app writes the caveat).

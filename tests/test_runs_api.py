@@ -24,6 +24,7 @@ from tests.test_analyze_api import TOTAL_SALES, analyze
 from tests.test_conversations_api import Qa, QaFactory, draft, routed
 from tests.test_conversations_api import build_qa as build_qa  # noqa: F401 - fixture
 from tests.test_conversations_api import qa as qa  # noqa: F401 - fixture
+from tests.test_datasets_api import CLEAN_CSV
 
 BY_STORE = {"metric": "sales_amount", "agg": "sum", "dimension": "store_location"}
 BY_PRODUCT = {"metric": "sales_amount", "agg": "sum", "dimension": "product_name"}  # > 50 rows
@@ -311,3 +312,32 @@ def test_ratings_and_exports_log_no_user_text(
     saved["result"]["display"]["table"]["rows"][0][0] = "zebra-cell-value"
     assert export(qa, run_id).status_code == 409
     assert "zebra" not in caplog.text
+
+
+def test_an_answer_saved_before_undated_rows_counted_keeps_its_numbers_and_exports_409(
+    build_qa: QaFactory,
+) -> None:
+    """fix/undated-rows: an answer saved while rows without a date were dropped keeps its saved
+    numbers; exporting its capped table re-runs the tool, which now includes those rows, so
+    the rows differ and the export is refused (409), never a different table."""
+    rows = list(csv.reader(io.StringIO(CLEAN_CSV.decode("utf-8"), newline="")))
+    for row in rows[1:31]:
+        row[1] = ""  # transaction_date
+    out = io.StringIO()
+    csv.writer(out, lineterminator="\n").writerows(rows)
+    undated = out.getvalue()
+    qa = build_qa(
+        [routed(BY_PRODUCT, "group_by_dimension"), draft("Sales are shown in the table.")]
+    )
+    qa.dataset_id = qa.api.uploaded(undated.encode())
+    response = qa.ask(qa.conversation())
+    assert response.status_code == 200, response.text
+    answer = response.json()
+    assert answer["kind"] == "answer"
+    assert answer["table_rows_total"] > 50
+    saved = _saved_answer(qa, answer["analysis_run_id"])
+    # As saved before the fix: the first product's total without its undated rows.
+    saved["result"]["display"]["table"]["rows"][0][1] = "$0.01"
+    before = [list(r) for r in saved["result"]["display"]["table"]["rows"]]
+    assert_error_shape(export(qa, answer["analysis_run_id"]), 409, "export_changed")
+    assert saved["result"]["display"]["table"]["rows"] == before  # the saved numbers stay

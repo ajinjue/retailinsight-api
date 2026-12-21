@@ -99,6 +99,11 @@ class ResultDisplay(BaseModel):
     kpi: KpiDisplay | None = None
     point_labels: list[str] = []  # one per chart point, in data row order
     date_range: str | None = None
+    # The group of rows whose grouping value is missing ("(no category)"; key null in data).
+    blank_label: str | None = None
+    # One sentence for "How this was calculated", under "Rows used", when some rows have no
+    # date: "Includes 60 rows without a date." or "60 rows without a date are left out."
+    undated_note: str | None = None
 
 
 class PresentedResult(ToolResult):

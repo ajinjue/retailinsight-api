@@ -40,6 +40,7 @@ from app.ai.deadline import Deadline
 from app.ai.grounding import Problem, check_grounding, loggable_words
 from app.ai.literal_days import Continuation, data_names, mentions
 from app.ai.verdict import verdict_problems
+from app.ai.whole_data import WHOLE_DATA, WHOLE_DATA_DETAIL, whole_data_problems
 from app.errors import LlmBusyError, LlmUnavailableError
 from app.presentation.answer import (
     HEADLINE_CHARS,
@@ -51,7 +52,7 @@ from app.presentation.answer import (
     draft_schema,
 )
 from app.presentation.sanitize import INPUT_FACTOR, sanitize_list, sanitize_text
-from app.presentation.templates import templated_answer
+from app.presentation.templates import templated_answer, with_app_caveats
 from app.schemas.analysis import PresentedResult
 
 logger = logging.getLogger(__name__)
@@ -145,6 +146,9 @@ def _content_checks(
     verdict = verdict_problems(answer, result)
     if verdict:
         return _Checked(None, "verdict", verdict)
+    whole = whole_data_problems(answer.texts(), result)
+    if whole:  # rows without a date were left out: never "the whole file"
+        return _Checked(None, WHOLE_DATA, whole)
     return _Checked(answer)
 
 
@@ -156,7 +160,9 @@ def retry_content(content: str, reason: str, problems: tuple[Problem, ...]) -> s
         item = clean(problem.text, REJECTED_CHARS)
         if item and item not in rejected:
             rejected.append(item)
-    feedback = {"reason": reason, "rejected": rejected[:REJECTED_ITEMS]}
+    feedback: dict[str, object] = {"reason": reason, "rejected": rejected[:REJECTED_ITEMS]}
+    if reason == WHOLE_DATA:
+        feedback["detail"] = WHOLE_DATA_DETAIL
     parts = (content, data_tag("rejected_draft", feedback), load_prompt(RETRY_PROMPT))
     return "\n".join(parts)
 
@@ -221,7 +227,7 @@ def explain_result(
             break
         drafts.append(CheckedDraft(checked.reason, checked.problems, text))
         if checked.answer is not None:
-            return Explanation(checked.answer, calls, failures, drafts)
+            return Explanation(with_app_caveats(checked.answer, result), calls, failures, drafts)
         failures.append(checked.reason)
         rejected_words.append(loggable_words(checked.problems))
         message = retry_content(content, checked.reason, checked.problems)

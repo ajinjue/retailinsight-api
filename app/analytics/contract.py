@@ -40,6 +40,7 @@ WarningCode = Literal[
     "too_few_values",
     "truncated",
     "missing_values",
+    "undated_rows",
 ]
 Unit = Literal["currency", "count", "ratio"]
 _CURRENCY_ROLES = frozenset({"revenue", "net_revenue", "unit_price", "discount", "cost", "profit"})
@@ -54,6 +55,9 @@ class ToolWarning(BaseModel):
     start: date | None = None
     end: date | None = None
     time_zone: str | None = None
+    # undated_rows: whether the rows without a date are in the result (no period asked) or
+    # left out (a period was asked, or the tool needs dates).
+    included: bool | None = None
 
 
 class ToolResult(BaseModel):

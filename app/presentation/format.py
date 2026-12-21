@@ -42,6 +42,7 @@ from babel import dates as babel_dates
 from babel import numbers as babel_numbers
 
 from app.analytics.contract import ToolResult, Unit
+from app.presentation.undated import blank_label, undated_note, undated_warning
 from app.schemas.analysis import (
     BusinessLocale,
     DisplayTable,
@@ -468,6 +469,41 @@ def hidden_values(tool_name: str, data: Any) -> frozenset[str]:
     return frozenset({"bounds.lower"})
 
 
+def _group_rows(data: Any) -> list[Mapping[str, Any]]:
+    rows = data.get("rows") if isinstance(data, Mapping) else None
+    return [r for r in rows if isinstance(r, Mapping)] if isinstance(rows, list) else []
+
+
+def _blank_label(result: ToolResult, locale: str) -> str | None:
+    """The blank group's label when a result grouped by a dimension has a group with no
+    value (group_by_dimension keeps it; its key is null in data)."""
+    dimension = (result.grouping or {}).get("dimension")
+    if not isinstance(dimension, str) or not dimension:
+        return None
+    rows = _group_rows(result.data)
+    if not any("key" in r and r["key"] is None for r in rows):
+        return None
+    return blank_label(dimension, locale)
+
+
+def _with_blank_label(
+    table: DisplayTable | None, data: Any, label: str | None
+) -> DisplayTable | None:
+    """The display table with the blank group's key cell showing its label, not a dash."""
+    if table is None or label is None or "key" not in table.columns:
+        return table
+    index = table.columns.index("key")
+    rows = _group_rows(data)
+    cells = [
+        [
+            label if i == index and n < len(rows) and rows[n].get("key") is None else cell
+            for i, cell in enumerate(row)
+        ]
+        for n, row in enumerate(table.rows)
+    ]
+    return DisplayTable(columns=table.columns, rows=cells)
+
+
 def present(
     result: ToolResult,
     locale: BusinessLocale,
@@ -484,14 +520,22 @@ def present(
     date_range = None
     if result.date_range is not None:
         date_range = format_period(result.date_range.start, result.date_range.end, locale)
+    label = _blank_label(result, locale)
+    undated = undated_warning(result.warnings)
     display = ResultDisplay(
         locale=locale,
         currency=currency,
         values=values,
-        table=fmt.table(result.data),
+        table=_with_blank_label(fmt.table(result.data), result.data, label),
         kpi=fmt.kpi(result, values),
         point_labels=fmt.point_labels(result),
         date_range=date_range,
+        blank_label=label,
+        undated_note=(
+            undated_note(undated, locale, format_count(undated.count, locale))
+            if undated is not None
+            else None
+        ),
     )
     chart = PresentedChartSpec(
         **result.chart_spec.model_dump(), locale=locale, currency=currency, unit=result.unit
@@ -600,7 +644,11 @@ def raw_display(result: PresentedResult) -> RawDisplay:
     fmt = _Formatter(result, result.display.locale, result.display.currency, {})
     data = result.data if isinstance(result.data, Mapping) else {}
     return RawDisplay(
-        table=fmt.table(result.data, cell=lambda key, value: _raw_leaf(fmt, key, value)),
+        table=_with_blank_label(
+            fmt.table(result.data, cell=lambda key, value: _raw_leaf(fmt, key, value)),
+            result.data,
+            result.display.blank_label,
+        ),
         point_labels=_raw_labels(fmt, result, data),
         units=_raw_units(fmt, result.display.currency, data),
     )

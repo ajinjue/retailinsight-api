@@ -28,6 +28,7 @@ from app.analytics.params import (
     PeriodOutsideDataError,
     ResolvedDateRange,
     apply_filters,
+    calendar_dates,
     date_column,
     date_mask,
     effective_role,
@@ -107,6 +108,24 @@ def in_range(frame: pd.DataFrame, resolved: ResolvedDateRange) -> Scope:
     return Scope(frame[date_mask(frame, resolved)], resolved, param_warnings(resolved.warnings))
 
 
+def asks_a_period(date_range: DateRange | None) -> bool:
+    """Whether the question names a period: any range except none or the "full" preset."""
+    return date_range is not None and date_range.preset != "full"
+
+
+def undated_rows(
+    frame: pd.DataFrame, resolved: ResolvedDateRange, *, included: bool
+) -> list[ToolWarning]:
+    """An undated_rows warning counting frame's rows without a date (none when there are
+    none). frame is the rows after the question's filters, before the date range."""
+    count = int(calendar_dates(frame[resolved.column]).isna().sum())
+    if not count:
+        return []
+    return [
+        ToolWarning(code="undated_rows", column=resolved.column, count=count, included=included)
+    ]
+
+
 def scope(
     ctx: ToolContext,
     filters: Sequence[Filter],
@@ -114,11 +133,19 @@ def scope(
     *,
     need_dates: bool = False,
 ) -> Scope:
+    """The rows a tool works on. Without a period (no range, or the "full" preset) a tool that
+    does not need dates uses every filtered row, those without a date too; otherwise rows
+    without a date are left out. Either way an undated_rows warning counts them."""
     frame = filtered(ctx, filters)
     resolved = resolve_range(ctx, date_range, required=need_dates)
     if resolved is None:
         return Scope(frame, None, [])
-    return in_range(frame, resolved)
+    if not need_dates and not asks_a_period(date_range):
+        warnings = param_warnings(resolved.warnings)
+        return Scope(frame, resolved, warnings + undated_rows(frame, resolved, included=True))
+    rows = in_range(frame, resolved)
+    rows.warnings.extend(undated_rows(frame, resolved, included=False))
+    return rows
 
 
 def metric_column(ctx: ToolContext, metric: Metric) -> DatasetColumn:

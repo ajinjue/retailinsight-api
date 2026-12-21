@@ -48,6 +48,7 @@ from app.analytics.tools._common import (
     refuse_outside,
     resolve_range,
     sort_groups,
+    undated_rows,
     values_of,
 )
 
@@ -144,6 +145,7 @@ def run(params: ComparePeriodsParams, ctx: ToolContext) -> ToolResult:
     )
     difference, pct = change(value_a, value_b, dates=dates)
     warnings = [*scope_a.warnings, *scope_b.warnings]
+    warnings.extend(undated_rows(base, range_a, included=False))  # counted once
     data: dict[str, Any] = {
         "period_a": _period(range_a, value_a, len(rows_a)),
         "period_b": _period(range_b, value_b, len(rows_b)),

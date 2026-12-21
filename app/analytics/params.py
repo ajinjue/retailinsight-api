@@ -29,6 +29,7 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
+from app.analytics.blank import blank_labels
 from app.errors import InvalidParametersError
 from app.schemas.datasets import ColumnRole, DatasetColumn
 
@@ -61,12 +62,28 @@ _TEXT = frozenset({"category", "string"})
 _ORDERED = _NUMERIC | _DATES
 _COUNTS = frozenset({"count", "count_distinct"})
 _LIST_OPS = frozenset({"in", "not_in"})
+# Ops that would select the blank group's rows; neq and not_in on its label already leave
+# those rows out (a missing value never matches), so they run as asked.
+_SELECTING_OPS = frozenset({"eq", "in", "contains"})
 _RANGE_OPS = frozenset({"gt", "gte", "lt", "lte", "between"})
 _TO_DATE = frozenset({"month_to_date", "year_to_date"})
 
 
 class ParameterError(InvalidParametersError):
     """Parameters that do not fit the dataset; the message names the column."""
+
+
+class BlankLabelFilterError(ParameterError):
+    """A text filter names the blank group's label ("(no category)", "(non renseigné)"),
+    which no row holds: rows without a value cannot be selected yet (TD-078). Callers answer
+    it themselves rather than computing over no rows (never $0 or "no rows")."""
+
+    def __init__(self, column: str) -> None:
+        self.column = column
+        super().__init__(
+            f"Invalid parameters: column {quoted(column)} has no value in the rows that a "
+            "blank label stands for, so they cannot be selected with a filter."
+        )
 
 
 class PeriodOutsideDataError(ParameterError):
@@ -372,8 +389,25 @@ def validate_filters(
             value = _coerce(item.value, column, zone, item.op)
             if item.op == "contains" and not value:
                 raise ParameterError(f"Invalid parameters: column {name} needs text to look for.")
+        if kind in _TEXT and item.op in _SELECTING_OPS:
+            _refuse_blank_label(column.column_name, value, ctx.frame)
         resolved.append(ResolvedFilter(column.column_name, item.op, kind, value))
     return resolved
+
+
+def _refuse_blank_label(name: str, value: Any, frame: pd.DataFrame) -> None:
+    """BlankLabelFilterError when a filter value is the blank group's label and no real value
+    of the column is spelled that way (case and edge spaces ignored)."""
+    labels = blank_labels(name)
+    values = value if isinstance(value, tuple) else (value,)
+    asked = {v.strip().casefold() for v in values if isinstance(v, str)} & labels
+    if not asked:
+        return
+    real = (
+        set(frame[name].dropna().astype(str).str.strip().str.casefold()) if name in frame else set()
+    )
+    if asked - real:
+        raise BlankLabelFilterError(name)
 
 
 def _comparable(series: pd.Series, kind: str, op: FilterOp) -> pd.Series:
