@@ -1036,3 +1036,26 @@ def test_exact_long_number_cell_in_xlsx_stays_text(settings: Settings) -> None:
     order_id = column(profiled.profile, "order_id")
     assert order_id.inferred_type == "string"
     assert list(profiled.frame["order_id"]) == ["9007199254740993", "9007199254740992"]
+
+
+def test_xlsx_datetimes_with_some_midnight_values_read_as_one_format() -> None:
+    """TD-030: midnight datetimes are no longer written as dates beside timed ones."""
+    from datetime import datetime
+
+    from app.profiling.types import as_text, infer_column
+
+    raw = pd.Series([datetime(2026, 1, 1), datetime(2026, 1, 1, 10, 30), None], dtype=object)
+    assert list(as_text(raw)) == ["2026-01-01 00:00:00", "2026-01-01 10:30:00", None]
+    column = infer_column("ts", raw)
+    assert column.inferred_type == "datetime"
+    assert [w.code for w in column.warnings] == []
+
+
+def test_xlsx_datetimes_all_at_midnight_stay_dates() -> None:
+    from datetime import datetime
+
+    from app.profiling.types import as_text, infer_column
+
+    raw = pd.Series([datetime(2026, 1, 1), datetime(2026, 1, 2)], dtype=object)
+    assert list(as_text(raw)) == ["2026-01-01", "2026-01-02"]
+    assert infer_column("day", raw).inferred_type == "date"
