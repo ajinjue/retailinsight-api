@@ -6,16 +6,16 @@ example the spelling variants) go in its values list, so they stay marked as dat
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+from collections import Counter
 
 import pandas as pd
 
+from app.preparation.variants import variant_groups
 from app.profiling.jsonsafe import MAX_TEXT
 from app.schemas.datasets import ColumnProfile, ColumnRole, QualityWarning
 
 HIGH_MISSING_PCT = 20.0
 MAX_VALUES = 20
-_MIN_ABBREVIATION = 3
 _SIGNED_ROLES: frozenset[ColumnRole] = frozenset(
     {"quantity", "unit_price", "revenue", "net_revenue", "cost"}
 )
@@ -73,31 +73,9 @@ def negative_values(column: ColumnProfile, values: pd.Series) -> QualityWarning 
     )
 
 
-def _key(value: str) -> str:
-    return " ".join(value.casefold().split()).replace(" and ", " & ")
-
-
-def _merge_abbreviations(groups: dict[str, list[str]]) -> None:
-    for key in [k for k in groups if k.endswith(".")]:
-        stem = key[:-1]
-        if len(stem) < _MIN_ABBREVIATION:
-            continue
-        targets = [k for k in groups if k != key and k.startswith(stem)]
-        if len(targets) == 1:
-            groups[targets[0]].extend(groups.pop(key))
-
-
 def category_variants(name: str, values: pd.Series) -> QualityWarning | None:
     counts = Counter(str(v) for v in values.dropna())
-    groups: dict[str, list[str]] = defaultdict(list)
-    for spelling in counts:
-        groups[_key(spelling)].append(spelling)
-    _merge_abbreviations(groups)
-    variants: list[str] = []
-    for spellings in groups.values():
-        if len(spellings) > 1:
-            canonical = max(spellings, key=lambda s: (counts[s], s))
-            variants.extend(s for s in spellings if s != canonical)
+    variants = [v for group in variant_groups(counts) for v in group.variants]
     if not variants:
         return None
     rows = sum(counts[v] for v in variants)
