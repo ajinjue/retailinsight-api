@@ -69,7 +69,8 @@ def group_table(params: GroupByDimensionParams, ctx: ToolContext) -> tuple[pd.Da
             f"Invalid parameters: per_day needs sum or count, not {params.metric.agg} "
             f"(column {quoted(column.column_name)})."
         )
-    rows = scope(ctx, params.filters, params.date_range)
+    # Per day divides by the days with rows: rows without a date have no day, so they stay out.
+    rows = scope(ctx, params.filters, params.date_range, need_dates=params.normalise == "per_day")
     frame = rows.frame
     keys = frame[dimension.column_name]
     table = grouped(frame, values_of(frame, column), keys, params.metric.agg)

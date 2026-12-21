@@ -2741,3 +2741,21 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
   from 19,883 rows with 60 undated included; Electronics $860,523.12 from 1,836 rows; no
   category $30,706.85 from 199 rows.
 - No migration and no app/db change: no db tests needed. No paid calls.
+- /code-review (4 important, 4 nits):
+  - Fixed: per-day groups leave undated rows out (they have no day to divide by), with the
+    warning saying so. neq and not_in on the blank label run as asked (a missing value never
+    matches, so they already leave those rows out); eq, in and contains stay refused. The
+    whole-data check now looks only for phrases about the file or dataset as a whole ("whole
+    file", "entire dataset", "all rows in the file", "tout le fichier", "l'ensemble du
+    fichier", "tout le jeu de données"): "all rows" or "toutes les lignes" alone is often true
+    for a period, so it cannot be checked reliably and is no longer rejected. A rejected
+    whole-data draft's retry carries a one-sentence detail in the escaped feedback data (no
+    prompt file changes). An AI caveat is dropped as a repeat only if it names the count as a
+    whole number and says "no date" (or the French equivalent). New Hypothesis invariants: with
+    no period every row counts and the groups add up; dates covering all the data count only
+    dated rows.
+  - Kept, with reasons: with three AI caveats, the app's caveat pushes out the third (raising
+    MAX_CAVEATS changes the answer schema); the CSV port's chart rule accepts a blank x like
+    the website will after build/lovable_prompt_undated.md (the port uses chart rows only for
+    outliers, which drop blank keys, so exports do not change); no system-prompt rule for
+    undated_rows (owner: no prompt change; the app writes the caveat).

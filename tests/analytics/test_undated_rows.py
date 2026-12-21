@@ -9,11 +9,14 @@ which lost their date and 199 their category in the messy file.
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from functools import cache
 from typing import Any
 
 import pandas as pd
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from app.analytics.contract import ToolContext, ToolResult
 from app.analytics.params import BlankLabelFilterError
@@ -22,7 +25,7 @@ from app.frames.loader import read_parquet_frame
 from app.ingestion.csv_reader import read_csv
 from app.ingestion.pipeline import to_parquet
 from app.profiling import profile_table
-from tests.analytics.helpers import ROOT, call, dataset, demo, from_csv
+from tests.analytics.helpers import ROOT, call, dataset, demo, from_csv, manual
 from tests.conftest import make_settings
 from tests.test_preparation import _clean_everything
 
@@ -184,7 +187,7 @@ def test_data_with_every_date_gets_no_warning(tool: str, arguments: dict[str, An
     "value",
     ["(no category)", "(No Category)", " (non renseigné) ", "(NON RENSEIGNÉ)"],
 )
-@pytest.mark.parametrize("op", ["eq", "neq", "contains"])
+@pytest.mark.parametrize("op", ["eq", "contains"])
 def test_a_filter_on_the_blank_label_is_refused(value: str, op: str) -> None:
     with pytest.raises(BlankLabelFilterError) as error:
         call(
@@ -215,3 +218,90 @@ def test_a_real_value_spelled_like_the_label_filters_normally() -> None:
         filters=[{"column": "category", "op": "eq", "value": "(no category)"}],
     )
     assert result.data["value"] == 5
+
+
+@pytest.mark.parametrize(
+    ("op", "value"),
+    [("neq", "(no category)"), ("not_in", ["(non renseigné)"])],
+)
+def test_excluding_the_blank_label_is_answered(op: str, value: Any) -> None:
+    """neq and not_in on the label leave out the rows without a category (a missing value never
+    matches), which is what the question asks: answered, not refused (code review)."""
+    want = expected()
+    result = call(
+        "aggregate_metric",
+        messy_v2(),
+        metric=SALES,
+        filters=[{"column": "category", "op": op, "value": value}],
+    )
+    no_category_total, no_category_rows = want["no_category"]
+    assert result.row_count_used == want["rows"] - no_category_rows
+    assert round(result.data["value"], 2) == round(want["total"] - no_category_total, 2)
+
+
+def test_per_day_groups_leave_undated_rows_out() -> None:
+    """Per day divides by days with rows; rows without a date have no day (code review)."""
+    result = call(
+        "group_by_dimension",
+        messy_v2(),
+        metric=SALES,
+        dimension="category",
+        normalise="per_day",
+    )
+    assert undated(result) == [(expected()["undated"], False)]
+    assert result.row_count_used == expected()["rows"] - expected()["undated"]
+
+
+# ----- invariants (Hypothesis) -----
+
+_rows = st.lists(
+    st.tuples(
+        st.one_of(st.none(), st.dates(min_value=date(2026, 1, 1), max_value=date(2026, 3, 31))),
+        st.one_of(st.none(), st.sampled_from(["A", "B", "C"])),
+        st.integers(min_value=0, max_value=1_000),
+    ),
+    min_size=1,
+    max_size=40,
+).filter(lambda rows: any(day is not None for day, _, _ in rows))
+
+
+def _context(rows: list[tuple[date | None, str | None, int]]) -> ToolContext:
+    frame = pd.DataFrame(
+        {
+            "day": pd.Series([r[0] for r in rows], dtype=object),
+            "store": pd.Series([r[1] for r in rows], dtype=object),
+            "sales": pd.Series([r[2] for r in rows], dtype="Int64"),
+        }
+    )
+    return manual(frame, {"day": "date", "store": "category", "sales": "integer"})
+
+
+@settings(deadline=None)
+@given(_rows)
+def test_without_a_period_every_row_counts_and_groups_add_up(rows: list[Any]) -> None:
+    ctx = _context(rows)
+    metric = {"column": "sales", "agg": "sum"}
+    total = call("aggregate_metric", ctx, metric=metric)
+    groups = call("group_by_dimension", ctx, metric=metric, dimension="store", share=False)
+    assert total.data["value"] == sum(r[2] for r in rows)
+    assert sum(g["value"] for g in groups.data["rows"]) == total.data["value"]
+    assert total.row_count_used == len(rows)
+    missing = sum(r[0] is None for r in rows)
+    assert undated(total) == ([(missing, True)] if missing else [])
+
+
+@settings(deadline=None)
+@given(_rows)
+def test_dates_covering_all_the_data_count_only_dated_rows(rows: list[Any]) -> None:
+    ctx = _context(rows)
+    days = [r[0] for r in rows if r[0] is not None]
+    result = call(
+        "aggregate_metric",
+        ctx,
+        metric={"column": "sales", "agg": "sum"},
+        date_range={"start": min(days).isoformat(), "end": max(days).isoformat()},
+    )
+    assert result.row_count_used == len(days)
+    assert result.data["value"] == sum(r[2] for r in rows if r[0] is not None)
+    missing = len(rows) - len(days)
+    assert undated(result) == ([(missing, False)] if missing else [])

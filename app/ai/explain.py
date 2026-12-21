@@ -40,7 +40,7 @@ from app.ai.deadline import Deadline
 from app.ai.grounding import Problem, check_grounding, loggable_words
 from app.ai.literal_days import Continuation, data_names, mentions
 from app.ai.verdict import verdict_problems
-from app.ai.whole_data import whole_data_problems
+from app.ai.whole_data import WHOLE_DATA, WHOLE_DATA_DETAIL, whole_data_problems
 from app.errors import LlmBusyError, LlmUnavailableError
 from app.presentation.answer import (
     HEADLINE_CHARS,
@@ -148,7 +148,7 @@ def _content_checks(
         return _Checked(None, "verdict", verdict)
     whole = whole_data_problems(answer.texts(), result)
     if whole:  # rows without a date were left out: never "the whole file"
-        return _Checked(None, "whole_data", whole)
+        return _Checked(None, WHOLE_DATA, whole)
     return _Checked(answer)
 
 
@@ -160,7 +160,9 @@ def retry_content(content: str, reason: str, problems: tuple[Problem, ...]) -> s
         item = clean(problem.text, REJECTED_CHARS)
         if item and item not in rejected:
             rejected.append(item)
-    feedback = {"reason": reason, "rejected": rejected[:REJECTED_ITEMS]}
+    feedback: dict[str, object] = {"reason": reason, "rejected": rejected[:REJECTED_ITEMS]}
+    if reason == WHOLE_DATA:
+        feedback["detail"] = WHOLE_DATA_DETAIL
     parts = (content, data_tag("rejected_draft", feedback), load_prompt(RETRY_PROMPT))
     return "\n".join(parts)
 

@@ -12,6 +12,7 @@ too long for the word limits is replaced by a generic phrase, never cut, so a na
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
 from typing import Any
@@ -487,9 +488,20 @@ def with_app_caveats(answer: StructuredAnswer, result: PresentedResult) -> Struc
     return answer.model_copy(update={"caveats": [*own, *others][:MAX_CAVEATS]})
 
 
+_NO_DATE = re.compile(
+    r"(?<!\w)(?:no|without(?:\s+a)?|missing|sans|pas\s+de|aucune)\s+dates?(?!\w)|(?<!\w)undated(?!\w)",
+    re.IGNORECASE,
+)
+
+
 def _repeats_undated(caveat: str, count: str) -> bool:
-    text = caveat.casefold()
-    return bool(count) and count.casefold() in text and "date" in text
+    """An AI caveat about the same rows: it names their count as a whole number and says they
+    have no date ("60 rows have no date", "60 lignes sans date")."""
+    if not count:
+        return False
+    # Not part of a longer number ("1,060", "1 060"): no digit, separator or space-digit next.
+    whole = re.search(rf"(?<![\w.,])(?<!\d\s){re.escape(count)}(?![\w.,])(?!\s\d)", caveat)
+    return whole is not None and _NO_DATE.search(caveat) is not None
 
 
 def templated_answer(result: PresentedResult) -> StructuredAnswer:

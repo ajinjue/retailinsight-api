@@ -180,9 +180,9 @@ def test_the_app_caveat_comes_first_and_a_repeat_is_dropped() -> None:
     "headline",
     [
         "Total sales across the whole file come to {value}.",
-        "Across all rows, sales come to {value}.",
+        "Across all rows in the file, sales come to {value}.",
         "Sur l'ensemble du fichier, les ventes atteignent {value}.",
-        "Sur toutes les lignes, les ventes atteignent {value}.",
+        "Sur toutes les lignes du fichier, les ventes atteignent {value}.",
     ],
 )
 def test_a_whole_file_claim_is_rejected_when_rows_were_left_out(headline: str) -> None:
@@ -195,6 +195,8 @@ def test_a_whole_file_claim_is_rejected_when_rows_were_left_out(headline: str) -
     assert explained.failures == ["whole_data"]
     assert explained.answer.headline == f"Sales come to {value}."
     assert explained.answer.caveats[0] == "60 rows have no date and are not included."
+    retry = api.requests[1]["messages"][0]["content"]
+    assert "must not say it covers the whole file or dataset" in retry
 
 
 @pytest.mark.parametrize(
@@ -203,9 +205,15 @@ def test_a_whole_file_claim_is_rejected_when_rows_were_left_out(headline: str) -
         "Not all rows are included.",
         "Toutes les lignes ne sont pas incluses.",
         "Pas toutes les lignes sont incluses.",
+        "Not all rows in the file are included.",
+        "Pas tout le fichier n'est inclus.",
         "Sales for the whole period rose.",
         "The full table is in the CSV.",
         "Sales across the full year rose.",
+        # True for a period: not checked (code review), so never a false rejection.
+        "Across all 1,204 transactions last month, sales rose.",
+        "Every transaction last month had a store.",
+        "Sur toutes les lignes du mois dernier, les ventes montent.",
     ],
 )
 def test_negated_or_unrelated_phrases_are_accepted(sentence: str) -> None:
@@ -216,11 +224,11 @@ def test_negated_or_unrelated_phrases_are_accepted(sentence: str) -> None:
 @pytest.mark.parametrize(
     "sentence",
     [
-        "All 19,823 rows were used.",
-        "Every row counts here.",
         "The entire dataset shows growth.",
-        "La totalité des lignes est incluse.",
-        "Chaque ligne compte.",
+        "Every row in the file counts here.",
+        "All the data in this dataset was used.",
+        "Le fichier entier est utilisé.",
+        "Tout le jeu de données est utilisé.",
     ],
 )
 def test_near_misses_of_the_negation_still_fail(sentence: str) -> None:
@@ -230,3 +238,25 @@ def test_near_misses_of_the_negation_still_fail(sentence: str) -> None:
 
 def test_whole_file_wording_is_fine_when_every_row_is_included() -> None:
     assert whole_data_problems(["Across the whole file sales rose."], presented()) == ()
+
+
+@pytest.mark.parametrize(
+    ("caveat", "dropped"),
+    [
+        ("60 rows have no date in this file.", True),
+        ("60 lignes sans date ne sont pas comptées.", True),
+        ("Only 1,600 rows have a promotion date.", False),
+        ("Prices were updated for 60 products.", False),
+        ("1 060 rows are missing a date.", False),
+    ],
+)
+def test_only_a_caveat_about_the_same_undated_rows_is_dropped(caveat: str, dropped: bool) -> None:
+    from app.presentation.answer import StructuredAnswer
+    from app.presentation.templates import with_app_caveats
+
+    answer = StructuredAnswer(
+        headline="Sales.", details=["A detail."], caveats=[caveat], explanation_source="ai"
+    )
+    caveats = with_app_caveats(answer, presented()).caveats
+    assert (caveat not in caveats) is dropped
+    assert caveats[0] == "Includes 60 rows that have no date."

@@ -62,6 +62,9 @@ _TEXT = frozenset({"category", "string"})
 _ORDERED = _NUMERIC | _DATES
 _COUNTS = frozenset({"count", "count_distinct"})
 _LIST_OPS = frozenset({"in", "not_in"})
+# Ops that would select the blank group's rows; neq and not_in on its label already leave
+# those rows out (a missing value never matches), so they run as asked.
+_SELECTING_OPS = frozenset({"eq", "in", "contains"})
 _RANGE_OPS = frozenset({"gt", "gte", "lt", "lte", "between"})
 _TO_DATE = frozenset({"month_to_date", "year_to_date"})
 
@@ -386,7 +389,7 @@ def validate_filters(
             value = _coerce(item.value, column, zone, item.op)
             if item.op == "contains" and not value:
                 raise ParameterError(f"Invalid parameters: column {name} needs text to look for.")
-        if kind in _TEXT:
+        if kind in _TEXT and item.op in _SELECTING_OPS:
             _refuse_blank_label(column.column_name, value, ctx.frame)
         resolved.append(ResolvedFilter(column.column_name, item.op, kind, value))
     return resolved
