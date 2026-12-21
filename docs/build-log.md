@@ -2701,3 +2701,5 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
 - The in-process race test of two applies was replaced: one instance now runs one request
   per user, so the race between instances is tested with the fake database's concurrent
   change and, for real, in tests/test_db_prepare.py.
+- Owner db run (2026-12-21): the full db suite 163 passed, 1 skipped (002), 0 failed, in
+  12:09, including tests/test_db_prepare.py. CI green (run 50763591033).
