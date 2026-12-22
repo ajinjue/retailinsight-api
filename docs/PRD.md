@@ -1135,6 +1135,44 @@ figure is what is really removed.
   version and counts as one upload. Steps that change nothing are refused
   (422) without creating a version or counting an upload.
 
+Enrichment: date parts and calendar features (Phase 6, owner decisions
+2026-12-22) use the same suggestions, preview and apply routes as Clean;
+the suggestions come in an "enrich" group, after every cleaning step
+(add_date_parts, then add_calendar_features; the next operations follow
+as entries of the same registry, value bands last).
+- The business country and region (free text) are matched exactly, never
+  guessed: ISO codes, Babel's English and French country names, a few
+  aliases, and the holidays package's own region codes and names. A
+  missing or unrecognised country, or an unrecognised region, blocks
+  calendar features with what to fix; a missing region means national
+  holidays only, said in the preview and in "How this was calculated".
+  Holidays are the package's "public" category.
+- Existing columns and the row count never change; rows without a date
+  get empty derived values, never False. A name the file already uses
+  is never overwritten: the new column is "<name>_from_<date column>".
+- Derived columns are stored with is_derived, their derivation (source,
+  formula, country, region, holidays version, hemisphere) and role
+  attribute. Every later version re-derives them from their derivation,
+  so Clean never leaves them stale; cleaning steps may not name them. A
+  newer holidays version is recorded and the days it changed are listed.
+  If the profile's country or region changes (compared as resolved
+  codes), new questions and /analyze refuse the holiday columns until
+  calendar features are refreshed; exports of earlier answers still work.
+- Stored values are locale-free (English names, booleans); labels are
+  Babel's or fixed tables in English and French ("Weekend"/"Weekdays",
+  "Jours fériés"/"Autres jours"), weekdays and months in calendar order
+  with a rank.
+- Weekdays, weekends and holidays are compared per day with recorded
+  sales (days with at least one row; calendar days without sales are
+  counted and said); months, quarters and seasons switch to per day when
+  a group pools several years. "Sales by month" stays a time series with
+  each year apart. The app writes the per-day sentence, the number of
+  holiday days and "a difference, not its cause" in every answer; a draft
+  check refuses causal wording and a group value without "per day".
+- Seasons are meteorological, for a reviewed list of countries with four
+  temperate seasons only. The column and cell caps of an upload apply
+  before anything is applied.
+
 ## 10.9 LLM configuration
 
 | **Setting** | **Value** |

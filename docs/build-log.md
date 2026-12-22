@@ -2836,3 +2836,57 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
   - Tests added: the zero-row drop leaves no file or version; a typed constant is never
     echoed in a 422. No db code changed, but prep_steps_json gets new shapes: the owner runs
     the db-marked suite.
+
+## 2026-12-22 - feat/enrich-calendar: add_date_parts and add_calendar_features
+
+Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
+- Same routes as Clean; suggestions in group "enrich", run after every cleaning step
+  (add_date_parts, add_calendar_features); a registry (app/preparation/enrich/registry.py)
+  holds each operation's outputs, derivation and refresh, so net sales, margin, unit price and
+  value bands (next branch, value bands last) are entries, not new plumbing.
+- Place: exact matching of the profile's country and region to holidays codes (ISO codes,
+  Babel English and French names, aliases USA/UK/Great Britain, the package's subdivision
+  codes and names); never guessed: country missing or unknown, or region unknown, blocks
+  calendar features with what to fix (English and French); no region = national holidays,
+  said in the preview and the "How this was calculated" note. "public" category only.
+- Undated rows get empty derived values (nullable booleans, None); row counts and existing
+  values never change (Hypothesis test). Name collisions: "<name>_from_<date column>", then
+  _2. Derived columns: is_derived, derivation_json, role attribute (no migration).
+- Stale columns: every later version re-derives derived columns from their derivation (Clean
+  drops and dedupes take their values with them); cleaning steps naming a derived column are
+  422. A changed country or region (resolved codes) makes holiday columns stale: new questions
+  and /analyze are refused with the app's reply; exports re-run unchecked. A refused question
+  is counted (it comes after the billed routing call; TD-066's refund covers service failures
+  only). A newer holidays package version is recorded and the changed days are listed.
+- Order and language: stored values are English text and booleans; labels from Babel and
+  fixed tables (en/fr), calendar order with a rank; per-day tables have no share column (a
+  share of averages means nothing; this also changes explicit per_day on other dimensions).
+- Per day: days with recorded sales (at least one row), not calendar days; calendar days and
+  public holidays without sales in the span are counted in an app caveat. Weekdays, weekends
+  and holidays are always per day; months, quarters and seasons switch to per day when a
+  group pools years (a season's year starts in December); year and week keep totals.
+- Holidays: app caveat "Only 12 of 548 days with sales were public holidays (Canada,
+  Ontario): few days, and the difference does not show its cause." calendar_check refuses
+  causal wording (labels masked) and a stated group value without "per day"; replay corpus 20
+  good and 16 bad English and French drafts: 0 good rejected, 16 bad caught.
+- Column caps: Enrich checks max_columns (100) and max_cells before anything runs (422 in
+  the business language, no version, no file, upload not counted); suggestions are blocked.
+  Columns PATCH (100) and step column lists (100) stay within reach (tested).
+- Known answers recomputed independently (pandas + holidays 0.109; the answer-key-verifier
+  agreed to 1e-6): clean demo Saturday $6,905.30 (78 days) ... Tuesday $4,333.60; holidays
+  $5,211.53 over 12 days, other days $5,480.06 over 536; weekend $6,525.37 (157 days),
+  weekdays $5,052.10 (391); messy v3 Saturday $6,897.71, holidays $5,202.99, other days
+  $5,464.61 (60 undated rows left out, $8,386.03); Canada Day 2025-07-01 and 2026-07-01;
+  Ontario 12 holidays, national 7.
+- Routing context (demo, every sample kept): typical 2,267 -> 3,455 characters, worst case
+  (6 full turns, long profile and question) 7,183 -> 8,371; cap 24,000. The 35 existing
+  supported and follow-up items give identical results on the enriched demo (overview adds
+  10 columns, missing cells unchanged).
+- PROMPT_VERSION v9 (routing: weekday/holiday questions per day, months as time series;
+  explanation: say per day, no cause). Tool schemas unchanged. The v8 cassettes are not
+  replayed as v9; the replay test skips until the owner's paid --record run.
+- Eval: E02 to E04 active on the enriched demo (answer keys from compute_answer_key.py), new
+  E06 and E07 (month routing, key S15); E05 waits for gross margin.
+- The public demo is enriched after the next branch (net_sales), by an owner-run script
+  (dry run first, demo-only repository function, own security review); not on this branch.
+- TD-080 to TD-084 added.
