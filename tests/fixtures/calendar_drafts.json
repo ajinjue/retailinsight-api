@@ -1,0 +1,346 @@
+{
+ "_about": "Handwritten drafts for the calendar check (app/ai/calendar_check.py), written the way the explanation model writes answers, in English and French, for the clean demo enriched with Canada, Ontario. good: the check must accept it; bad: it must reject it (reason given).",
+ "groups": [
+  {
+   "bad": [
+    {
+     "caveats": [],
+     "details": [
+      "Friday follows at $6,303.12 per day."
+     ],
+     "headline": "Saturday sells best with $6,905.30.",
+     "reason": "no per day in the headline"
+    },
+    {
+     "caveats": [],
+     "details": [
+      "Friday has $6,303.12 and Sunday $6,150.25."
+     ],
+     "headline": "Saturday sells best at $6,905.30 per day.",
+     "reason": "no per day in a detail with values"
+    },
+    {
+     "caveats": [],
+     "details": [],
+     "headline": "Weekend shopping drives Saturday to $6,905.30 per day.",
+     "reason": "causal"
+    }
+   ],
+   "good": [
+    {
+     "caveats": [],
+     "details": [
+      "Friday follows at $6,303.12 a day, then Sunday at $6,150.25 per day.",
+      "Tuesday is the slowest day at $4,333.60 per day."
+     ],
+     "headline": "Saturday sells best, at $6,905.30 per day on average."
+    },
+    {
+     "caveats": [
+      "Averages are per day with recorded sales."
+     ],
+     "details": [
+      "Weekday sales are lower, with Monday at $4,337.52 and Tuesday at $4,333.60 per day."
+     ],
+     "headline": "Saturdays bring in the most sales per day: $6,905.30."
+    },
+    {
+     "caveats": [],
+     "details": [
+      "It averages $6,905.30 in daily sales across 78 Saturdays.",
+      "Tuesday is lowest at $4,333.60 per day."
+     ],
+     "headline": "Your best day of the week is Saturday."
+    },
+    {
+     "caveats": [
+      "This shows a pattern, not what causes it."
+     ],
+     "details": [
+      "Sales per day rise from midweek to the weekend: Thursday $5,344.65, Friday $6,303.12."
+     ],
+     "headline": "Saturday leads with average daily sales of $6,905.30."
+    },
+    {
+     "caveats": [
+      "Busier Saturdays are not necessarily caused by the day itself."
+     ],
+     "details": [
+      "Mondays and Tuesdays are the weakest, near $4,330 to $4,340 per day."
+     ],
+     "headline": "Saturday is the strongest day, with $6,905.30 a day."
+    }
+   ],
+   "result": {
+    "dimension": "day_of_week",
+    "locale": "en-CA"
+   }
+  },
+  {
+   "bad": [
+    {
+     "caveats": [],
+     "details": [],
+     "headline": "Public holidays boost sales to $5,211.53 per day.",
+     "reason": "causal boost"
+    },
+    {
+     "caveats": [],
+     "details": [
+      "Holidays averaged $5,211.53 per day."
+     ],
+     "headline": "Sales per day were lower on holidays due to store closures.",
+     "reason": "causal due to"
+    },
+    {
+     "caveats": [],
+     "details": [],
+     "headline": "Holiday sales per day are lower because of fewer shoppers.",
+     "reason": "causal because of"
+    },
+    {
+     "caveats": [],
+     "details": [
+      "They averaged $5,480.06 per day."
+     ],
+     "headline": "Other days sell more per day thanks to regular traffic.",
+     "reason": "causal thanks to"
+    },
+    {
+     "caveats": [],
+     "details": [],
+     "headline": "Holidays averaged $5,211.53, below the $5,480.06 of other days.",
+     "reason": "no per day"
+    }
+   ],
+   "good": [
+    {
+     "caveats": [
+      "Only 12 days were holidays, so the comparison is limited."
+     ],
+     "details": [
+      "Holidays averaged $5,211.53 per day, against $5,480.06 on other days."
+     ],
+     "headline": "No, public holidays sold less per day than other days."
+    },
+    {
+     "caveats": [],
+     "details": [
+      "The difference is small."
+     ],
+     "headline": "Public holidays did not boost sales: $5,211.53 per day versus $5,480.06."
+    },
+    {
+     "caveats": [
+      "This does not mean holidays cause lower sales."
+     ],
+     "details": [
+      "Other days averaged $5,480.06 per day."
+     ],
+     "headline": "Holiday sales were slightly lower, at $5,211.53 a day."
+    },
+    {
+     "caveats": [
+      "With few holidays in the data, treat this as an observation, not a cause."
+     ],
+     "details": [
+      "Holidays: $5,211.53 per day. Other days: $5,480.06 per day."
+     ],
+     "headline": "Sales per day were a little lower on public holidays."
+    },
+    {
+     "caveats": [],
+     "details": [
+      "They averaged $5,211.53 per day compared with $5,480.06 on regular days."
+     ],
+     "headline": "Holidays did not lead to higher sales per day."
+    }
+   ],
+   "result": {
+    "dimension": "is_public_holiday",
+    "locale": "en-CA"
+   }
+  },
+  {
+   "good": [
+    {
+     "caveats": [
+      "Each holiday covers only one or two days."
+     ],
+     "details": [
+      "Good Friday followed at $7,060.59 per day."
+     ],
+     "headline": "Boxing Day had the highest sales per day, at $12,138.55."
+    }
+   ],
+   "result": {
+    "dimension": "holiday_name",
+    "locale": "en-CA"
+   }
+  },
+  {
+   "bad": [
+    {
+     "caveats": [],
+     "details": [],
+     "headline": "Weekends result in higher sales per day, $6,525.37.",
+     "reason": "causal result in"
+    }
+   ],
+   "good": [
+    {
+     "caveats": [],
+     "details": [
+      "Weekend days average $6,525.37 per day over 157 days."
+     ],
+     "headline": "Yes, weekends sell more per day: $6,525.37 against $5,052.10."
+    },
+    {
+     "caveats": [],
+     "details": [
+      "Weekend: $6,525.37 a day; weekdays: $5,052.10 a day."
+     ],
+     "headline": "Weekend days bring higher daily sales than weekdays."
+    }
+   ],
+   "result": {
+    "dimension": "is_weekend",
+    "locale": "en-CA"
+   }
+  },
+  {
+   "bad": [
+    {
+     "caveats": [],
+     "details": [],
+     "headline": "The impact of the holiday season lifts December to $7,649.71 per day.",
+     "reason": "causal impact"
+    }
+   ],
+   "good": [
+    {
+     "caveats": [
+      "June to November include two years of data."
+     ],
+     "details": [
+      "November follows at $5,778.37 per day.",
+      "April is the lowest at $4,817.91 per day."
+     ],
+     "headline": "December has the highest sales per day, at $7,649.71."
+    }
+   ],
+   "result": {
+    "dimension": "month",
+    "locale": "en-CA"
+   }
+  },
+  {
+   "bad": [
+    {
+     "caveats": [],
+     "details": [],
+     "headline": "Le samedi vend le plus avec 6 905,30 $.",
+     "reason": "pas de par jour"
+    },
+    {
+     "caveats": [],
+     "details": [],
+     "headline": "La fin de semaine entraîne des ventes de 6 905,30 $ par jour le samedi.",
+     "reason": "causal"
+    }
+   ],
+   "good": [
+    {
+     "caveats": [],
+     "details": [
+      "Le vendredi suit avec 6 303,12 $ par jour, puis le dimanche avec 6 150,25 $ par jour."
+     ],
+     "headline": "Le samedi est le meilleur jour, avec 6 905,30 $ par jour."
+    },
+    {
+     "caveats": [
+      "Il s'agit de moyennes par jour avec des ventes."
+     ],
+     "details": [
+      "Le mardi est le jour le plus faible, à 4 333,60 $ par jour."
+     ],
+     "headline": "Le samedi enregistre les ventes quotidiennes les plus élevées : 6 905,30 $."
+    },
+    {
+     "caveats": [
+      "Cela ne prouve pas que le jour lui-même cause la hausse."
+     ],
+     "details": [
+      "En moyenne, 6 905,30 $ par jour sur 78 samedis."
+     ],
+     "headline": "Les ventes par jour sont les plus fortes le samedi."
+    }
+   ],
+   "result": {
+    "dimension": "day_of_week",
+    "locale": "fr-CA"
+   }
+  },
+  {
+   "bad": [
+    {
+     "caveats": [],
+     "details": [],
+     "headline": "Les autres jours vendent plus par jour grâce à l'achalandage régulier.",
+     "reason": "causal grâce à"
+    },
+    {
+     "caveats": [],
+     "details": [],
+     "headline": "Les ventes par jour baissent les jours fériés à cause des fermetures.",
+     "reason": "causal à cause de"
+    },
+    {
+     "caveats": [],
+     "details": [],
+     "headline": "Les jours fériés font augmenter les ventes par jour.",
+     "reason": "causal font augmenter"
+    },
+    {
+     "caveats": [],
+     "details": [
+      "5 211,53 $ les jours fériés contre 5 480,06 $ les autres jours."
+     ],
+     "headline": "Les jours fériés vendent moins par jour.",
+     "reason": "pas de par jour dans le détail"
+    }
+   ],
+   "good": [
+    {
+     "caveats": [
+      "Seuls 12 jours étaient fériés."
+     ],
+     "details": [
+      "5 211,53 $ par jour les jours fériés, contre 5 480,06 $ par jour les autres jours."
+     ],
+     "headline": "Non, les jours fériés ont moins vendu par jour."
+    },
+    {
+     "caveats": [],
+     "details": [
+      "Moyenne de 5 211,53 $ par jour, contre 5 480,06 $ les autres jours."
+     ],
+     "headline": "Les jours fériés n'entraînent pas de hausse des ventes par jour."
+    },
+    {
+     "caveats": [
+      "Cette différence ne s'explique pas forcément par les jours fériés."
+     ],
+     "details": [
+      "Jours fériés : 5 211,53 $ par jour; autres jours : 5 480,06 $ par jour."
+     ],
+     "headline": "Les ventes quotidiennes sont un peu plus faibles les jours fériés."
+    }
+   ],
+   "result": {
+    "dimension": "is_public_holiday",
+    "locale": "fr-CA"
+   }
+  }
+ ]
+}

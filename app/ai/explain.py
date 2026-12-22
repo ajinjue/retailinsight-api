@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 
 from pydantic import ValidationError
 
+from app.ai.calendar_check import CALENDAR, CALENDAR_DETAIL, calendar_problems
 from app.ai.client import ClaudeClient, LlmUsage
 from app.ai.context import clean, data_tag, explanation_context, load_prompt
 from app.ai.deadline import Deadline
@@ -149,6 +150,9 @@ def _content_checks(
     whole = whole_data_problems(answer.texts(), result)
     if whole:  # rows without a date were left out: never "the whole file"
         return _Checked(None, WHOLE_DATA, whole)
+    calendar = calendar_problems(answer, result)
+    if calendar:  # per day by weekday or holiday: say per day, never claim a cause
+        return _Checked(None, CALENDAR, calendar)
     return _Checked(answer)
 
 
@@ -163,6 +167,8 @@ def retry_content(content: str, reason: str, problems: tuple[Problem, ...]) -> s
     feedback: dict[str, object] = {"reason": reason, "rejected": rejected[:REJECTED_ITEMS]}
     if reason == WHOLE_DATA:
         feedback["detail"] = WHOLE_DATA_DETAIL
+    if reason == CALENDAR:
+        feedback["detail"] = CALENDAR_DETAIL
     parts = (content, data_tag("rejected_draft", feedback), load_prompt(RETRY_PROMPT))
     return "\n".join(parts)
 
