@@ -248,6 +248,21 @@ def test_whole_file_wording_is_fine_when_every_row_is_included() -> None:
         ("Only 1,600 rows have a promotion date.", False),
         ("Prices were updated for 60 products.", False),
         ("1 060 rows are missing a date.", False),
+        # Live (2026-12-21): the date column's name between "no" and "date".
+        ("60 rows have no transaction date, but they are included in the total.", True),
+        ("60 rows with no transaction date were included in the totals.", True),
+        ("60 rows without a transaction_date are counted.", True),
+        ("60 rows are missing the transaction date.", True),
+        ("60 lignes sans transaction_date sont comptées.", True),
+        ("60 lignes n'ont pas de transaction date.", True),
+        ("60 lignes n'ont pas d'transaction_date.", True),
+        # Near misses: another column with the same count, a longer number, no negation.
+        ("60 rows have no category, but they are included in the total.", False),
+        ("60 rows have no ship date.", False),
+        ("60 rows with no store location were included in the totals.", False),
+        ("1,060 rows have no transaction date.", False),
+        ("60 rows have a transaction date in 2025.", False),
+        ("60 lignes sans catégorie sont comptées.", False),
     ],
 )
 def test_only_a_caveat_about_the_same_undated_rows_is_dropped(caveat: str, dropped: bool) -> None:

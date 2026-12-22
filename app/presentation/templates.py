@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
+from functools import lru_cache
 from typing import Any
 
 from app.analytics.blank import readable_lower
@@ -484,24 +485,38 @@ def with_app_caveats(answer: StructuredAnswer, result: PresentedResult) -> Struc
         return answer
     undated = undated_warning(result.warnings)
     count = format_count(undated.count, result.display.locale) if undated else ""
-    others = [c for c in answer.caveats if not _repeats_undated(c, count)]
+    column = undated.column if undated else None
+    others = [c for c in answer.caveats if not _repeats_undated(c, count, column)]
     return answer.model_copy(update={"caveats": [*own, *others][:MAX_CAVEATS]})
 
 
-_NO_DATE = re.compile(
-    r"(?<!\w)(?:no|without(?:\s+a)?|missing|sans|pas\s+de|aucune)\s+dates?(?!\w)|(?<!\w)undated(?!\w)",
-    re.IGNORECASE,
-)
+_NO_WORDS = r"(?:(?:no|without|missing|sans|pas\s+de|aucune)\s+|pas\s+d')"
+_ARTICLE = r"(?:(?:a|an|the|la|le|une|un)\s+|l')?"
 
 
-def _repeats_undated(caveat: str, count: str) -> bool:
+@lru_cache(maxsize=64)
+def _no_date(column: str | None) -> re.Pattern[str]:
+    """ "no date", or "no" followed by the date column's name: readable ("transaction date"),
+    as the explanation call sees it, or raw ("transaction_date"); English and French."""
+    names = ["dates?"]
+    if column:
+        spellings = {readable_lower(column), column.lower()}
+        names += [r"\s+".join(re.escape(w) for w in s.split()) for s in sorted(spellings) if s]
+    return re.compile(
+        rf"(?<!\w){_NO_WORDS}{_ARTICLE}(?:{'|'.join(names)})(?!\w)|(?<!\w)undated(?!\w)",
+        re.IGNORECASE,
+    )
+
+
+def _repeats_undated(caveat: str, count: str, column: str | None = None) -> bool:
     """An AI caveat about the same rows: it names their count as a whole number and says they
-    have no date ("60 rows have no date", "60 lignes sans date")."""
+    have no date ("60 rows have no date", "60 rows with no transaction date", "60 lignes sans
+    date"). A caveat about another column with the same count stays."""
     if not count:
         return False
     # Not part of a longer number ("1,060", "1 060"): no digit, separator or space-digit next.
     whole = re.search(rf"(?<![\w.,])(?<!\d\s){re.escape(count)}(?![\w.,])(?!\s\d)", caveat)
-    return whole is not None and _NO_DATE.search(caveat) is not None
+    return whole is not None and _no_date(column).search(caveat) is not None
 
 
 def templated_answer(result: PresentedResult) -> StructuredAnswer:
