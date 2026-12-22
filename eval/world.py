@@ -42,6 +42,7 @@ from app.errors import AppError
 from app.frames import FrameCache, LoadedDataset, load_dataset
 from app.ingestion.csv_reader import read_csv
 from app.ingestion.pipeline import to_parquet
+from app.presentation.derived import derivations_of
 from app.presentation.format import present
 from app.profiling import profile_table
 from app.questions.slots import SlotPool
@@ -129,7 +130,13 @@ class World:
     def present(self, result: ToolResult) -> PresentedResult:
         loaded = self.loaded()
         types = {c.column_name: c.inferred_type for c in loaded.columns}
-        return present(result, loaded.business.locale, loaded.business.currency, types)
+        return present(
+            result,
+            loaded.business.locale,
+            loaded.business.currency,
+            types,
+            derivations_of(loaded.columns),
+        )
 
     def deps(self, client: ClaudeClient) -> Deps:
         return Deps(self.settings, self.database, self.storage, self.frames, self.store, client)

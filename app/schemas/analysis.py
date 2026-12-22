@@ -104,6 +104,9 @@ class ResultDisplay(BaseModel):
     # One sentence for "How this was calculated", under "Rows used", when some rows have no
     # date: "Includes 60 rows without a date." or "60 rows without a date are left out."
     undated_note: str | None = None
+    # For "How this was calculated": one sentence per column Enrich derived that the result
+    # used ("day_of_week: the day of the week of transaction_date, Monday to Sunday.").
+    derived_notes: list[str] = []
 
 
 class PresentedResult(ToolResult):

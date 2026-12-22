@@ -1,15 +1,34 @@
-"""top_bottom_n: the best or worst N categories by a metric (missing categories excluded)."""
+"""top_bottom_n: the best or worst N categories by a metric (missing categories excluded).
+
+Ranking by a column derived from the date by Enrich (app/analytics/calendar_groups.py) leaves
+rows without a date out and ranks a sum or count per day when the groups pool years or cover
+unequal days (grouping.normalise and normalise_reason), as group_by_dimension does.
+"""
 
 from __future__ import annotations
 
 from time import perf_counter
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field
 
+from app.analytics.calendar_groups import (
+    calendar_dimension,
+    day_counts,
+    grouping_fields,
+    normalise_reason,
+    pooled,
+)
 from app.analytics.charts import choose_chart
 from app.analytics.contract import ToolContext, ToolResult
-from app.analytics.params import DateRange, Filters, Metric, StrictParams
+from app.analytics.params import (
+    DateRange,
+    Filters,
+    Metric,
+    StrictParams,
+    calendar_dates,
+    date_column,
+)
 from app.analytics.tools._common import (
     Outcome,
     build_result,
@@ -24,6 +43,7 @@ from app.analytics.tools._common import (
 )
 
 NAME = "top_bottom_n"
+ADDITIVE = frozenset({"sum", "count"})
 DESCRIPTION = (
     "Rank the values of a category column (dimension) by a metric and return the top or bottom "
     "n (1 to 50). Ties are ordered by the category name."
@@ -43,19 +63,41 @@ def run(params: TopBottomNParams, ctx: ToolContext) -> ToolResult:
     started = perf_counter()
     column = metric_column(ctx, params.metric)
     dimension = dimension_column(ctx, params.dimension)
-    rows = scope(ctx, params.filters, params.date_range)
+    calendar = calendar_dimension(dimension)
+    rows = scope(ctx, params.filters, params.date_range, need_dates=calendar is not None)
     frame = rows.frame
-    table = grouped(
-        frame, values_of(frame, column), frame[dimension.column_name], params.metric.agg
-    )
+    keys = frame[dimension.column_name]
+    table = grouped(frame, values_of(frame, column), keys, params.metric.agg)
+    grouping: dict[str, Any] = {
+        "dimension": params.dimension,
+        "n": params.n,
+        "direction": params.direction,
+    }
+    reason = None
+    if calendar is not None and params.metric.agg in ADDITIVE:
+        reason = normalise_reason(calendar, frame, keys)
+    if reason is not None and not table.empty:
+        days_column = date_column(ctx.data).column_name
+        days = calendar_dates(frame[days_column]).groupby(keys, dropna=False, sort=False).nunique()
+        table["days"] = days.to_numpy()
+        table["value"] = table["value"].astype(float) / table["days"].where(table["days"] > 0)
+        grouping |= {"normalise": "per_day", "normalise_reason": reason}
+        if reason == "pooled_years" and calendar is not None:
+            grouping |= pooled(calendar, frame, keys)
+    if calendar is not None:
+        grouping |= grouping_fields(calendar, frame)
+    behind: dict[str, Any] = {}
+    if reason is not None and calendar is not None:
+        counts = day_counts(calendar, frame, keys)
+        behind = {"calendar_days": counts} if counts else {}
     table = table[table["key"].notna() & table["value"].notna()]
     ranked = sort_groups(table, descending=params.direction == "top").head(params.n)
     ranked.insert(0, "rank", range(1, len(ranked) + 1))
     out = Outcome(
-        data={"rows": records(ranked), "groups": len(table)},
+        data={"rows": records(ranked), "groups": len(table), **behind},
         rows_used=len(frame),
         chart=choose_chart("categories", categories=len(ranked), x="key", y="value"),
-        grouping={"dimension": params.dimension, "n": params.n, "direction": params.direction},
+        grouping=grouping,
         date_range=rows.date_range,
         **metric_fields(params, column),
         warnings=rows.warnings,

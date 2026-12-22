@@ -24,9 +24,11 @@ from app.presentation.answer import (
     DETAIL_WORDS,
     HEADLINE_WORDS,
     MAX_CAVEATS,
+    MAX_DETAILS,
     StructuredAnswer,
     count_words,
 )
+from app.presentation.calendar_notes import calendar_caveats, per_day_detail
 from app.presentation.format import (
     DASH,
     format_count,
@@ -65,8 +67,12 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "empty": "No rows matched the filters and period, so there is nothing to show.",
         "aggregate.headline": "{metric}: {value}.",
         "group.headline": "{metric} by {dimension}: {key} comes first with {value}.",
+        "group.headline.per_day": "{metric} per day by {dimension}: {key} comes first with "
+        "{value} a day.",
         "group.detail": "{groups} groups compared.",
         "top.headline": "{metric} by {dimension}: {key} ranks first with {value}.",
+        "top.headline.per_day": "{metric} per day by {dimension}: {key} ranks first with "
+        "{value} a day.",
         "top.detail": "{shown} of {groups} groups shown.",
         "series.headline": "{metric} by {grain}: average {mean}, from {min} to {max}.",
         "series.detail": "Highest in the period starting {max_period}; lowest in the period "
@@ -114,9 +120,13 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "units.quarter": "quarters",
         "missing.headline": "{columns} columns have missing values.",
         "missing.detail": "{rows} rows checked.",
+        "missing.derived": "{n} columns added by Enrich are left out: they are empty by "
+        "design on rows without a date or on days without a holiday.",
         "duplicate.headline": "{duplicates} duplicate rows ({percent}).",
         "duplicate.detail": "{rows} rows checked.",
         "overview.headline": "The dataset has {rows} rows and {columns} columns.",
+        "overview.headline.derived": "The dataset has {rows} rows and {columns} columns "
+        "({derived} of them added by Enrich).",
         "overview.detail": "{missing} missing cells and {duplicates} duplicate rows.",
         "overview.dates": "Dates from {start} to {end}.",
         "grain.day": "day",
@@ -152,8 +162,12 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "empty": "Aucune ligne ne correspond aux filtres et à la période.",
         "aggregate.headline": "{metric} : {value}.",
         "group.headline": "{metric} par {dimension} : {key} arrive en tête avec {value}.",
+        "group.headline.per_day": "{metric} par jour, par {dimension} : {key} arrive en tête "
+        "avec {value} par jour.",
         "group.detail": "{groups} groupes comparés.",
         "top.headline": "{metric} par {dimension} : {key} est premier avec {value}.",
+        "top.headline.per_day": "{metric} par jour, par {dimension} : {key} est premier avec "
+        "{value} par jour.",
         "top.detail": "{shown} groupes affichés sur {groups}.",
         "series.headline": "{metric} par {grain} : moyenne {mean}, de {min} à {max}.",
         "series.detail": "Le plus haut dans la période commençant le {max_period}; le plus bas "
@@ -204,9 +218,13 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "units.quarter": "trimestres",
         "missing.headline": "{columns} colonnes ont des valeurs manquantes.",
         "missing.detail": "{rows} lignes vérifiées.",
+        "missing.derived": "{n} colonnes ajoutées par Enrichir sont exclues : elles sont vides "
+        "par conception sur les lignes sans date ou les jours sans jour férié.",
         "duplicate.headline": "{duplicates} lignes en double ({percent}).",
         "duplicate.detail": "{rows} lignes vérifiées.",
         "overview.headline": "Le jeu de données compte {rows} lignes et {columns} colonnes.",
+        "overview.headline.derived": "Le jeu de données compte {rows} lignes et {columns} "
+        "colonnes (dont {derived} ajoutées par Enrichir).",
         "overview.detail": "{missing} cellules vides et {duplicates} lignes en double.",
         "overview.dates": "Dates du {start} au {end}.",
         "grain.day": "jour",
@@ -264,10 +282,16 @@ class _Writer:
         return format_count(value, self.locale)
 
     def first_row(self, column: str) -> str | None:
+        """The column's cell in the first-ranked row: the row ranked 1 when the table has a
+        rank (groups in calendar order), else the first row."""
         table = self.result.display.table
         if table is None or not table.rows or column not in table.columns:
             return None
-        return table.rows[0][table.columns.index(column)]
+        row = table.rows[0]
+        if "rank" in table.columns:
+            at = table.columns.index("rank")
+            row = next((r for r in table.rows if r[at] == "1"), row)
+        return row[table.columns.index(column)]
 
     def rows_shown(self) -> int:
         table = self.result.display.table
@@ -282,7 +306,12 @@ def _grouped(w: _Writer, kind: str) -> tuple[str, list[str]]:
     key = w.label(w.first_row("key"), "group")
     value = w.first_row("value") or DASH
     dimension = w.label(w.grouping.get("dimension"), "column")
-    headline = w.t(f"{kind}.headline", metric=w.metric(), dimension=dimension, key=key, value=value)
+    name = (
+        f"{kind}.headline.per_day"
+        if w.grouping.get("normalise") == "per_day"
+        else f"{kind}.headline"
+    )
+    headline = w.t(name, metric=w.metric(), dimension=dimension, key=key, value=value)
     if kind == "top":
         detail = w.t("top.detail", shown=w.count(w.rows_shown()), groups=w.v("groups"))
     else:
@@ -415,7 +444,10 @@ def _flagged_cells(w: _Writer, flagged: list[Mapping[str, Any]]) -> list[tuple[s
 
 def _missing(w: _Writer) -> tuple[str, list[str]]:
     headline = w.t("missing.headline", columns=w.v("columns_with_missing"))
-    return headline, [w.t("missing.detail", rows=w.v("rows"))]
+    details = [w.t("missing.detail", rows=w.v("rows"))]
+    if w.v("derived_left_out") != DASH:
+        details.append(w.t("missing.derived", n=w.v("derived_left_out")))
+    return headline, details
 
 
 def _duplicate(w: _Writer) -> tuple[str, list[str]]:
@@ -426,7 +458,16 @@ def _duplicate(w: _Writer) -> tuple[str, list[str]]:
 
 
 def _overview(w: _Writer) -> tuple[str, list[str]]:
-    headline = w.t("overview.headline", rows=w.v("row_count"), columns=w.v("column_count"))
+    derived = w.v("derived_column_count")
+    if derived != DASH:
+        headline = w.t(
+            "overview.headline.derived",
+            rows=w.v("row_count"),
+            columns=w.v("column_count"),
+            derived=derived,
+        )
+    else:
+        headline = w.t("overview.headline", rows=w.v("row_count"), columns=w.v("column_count"))
     details = [
         w.t("overview.detail", missing=w.v("missing_cells"), duplicates=w.v("duplicate_rows"))
     ]
@@ -469,17 +510,30 @@ def _rows_used(w: _Writer) -> str:
 
 
 def app_caveats(result: PresentedResult) -> list[str]:
-    """Caveats the app writes itself, first in every answer (AI or templated)."""
+    """Caveats the app writes itself, first in every answer (AI or templated): rows without a
+    date, then for calendar groups the holiday caveat and the days without sales."""
+    found = calendar_caveats(result)
     undated = undated_warning(result.warnings)
     if undated is None:
-        return []
+        return found
     locale = result.display.locale
-    return [undated_caveat(undated, locale, format_count(undated.count, locale))]
+    return [undated_caveat(undated, locale, format_count(undated.count, locale)), *found]
+
+
+def app_details(result: PresentedResult) -> list[str]:
+    """Details the app writes itself, first in every answer: that per-day values are averages
+    per day with recorded sales, and why."""
+    detail = per_day_detail(result)
+    return [detail] if detail else []
 
 
 def with_app_caveats(answer: StructuredAnswer, result: PresentedResult) -> StructuredAnswer:
-    """The answer with the app's caveats first; an AI caveat about the same undated rows (it
-    names their count and a date) is dropped as a repeat; at most MAX_CAVEATS in all."""
+    """The answer with the app's details and caveats first; an AI caveat about the same
+    undated rows (it names their count and a date) is dropped as a repeat; at most
+    MAX_DETAILS details and MAX_CAVEATS caveats in all."""
+    details = app_details(result)
+    if details:
+        answer = answer.model_copy(update={"details": [*details, *answer.details][:MAX_DETAILS]})
     own = app_caveats(result)
     if not own:
         return answer
@@ -528,6 +582,10 @@ def templated_answer(result: PresentedResult) -> StructuredAnswer:
     if result.date_range is not None and result.display.date_range:
         details.append(w.t("period", period=result.display.date_range))
     details.append(_rows_used(w))
+    own = app_details(result)
+    # The app's detail first; then the latest of the others, so the period and the rows used
+    # stay when the detail count would pass MAX_DETAILS.
+    details = [*own, *details[-(MAX_DETAILS - len(own)) :]] if own else details
     if not _within(headline, HEADLINE_WORDS):
         headline = w.t("aggregate.headline", metric=w.t("metric"), value=DASH)
     details = [d for d in details if _within(d, DETAIL_WORDS)][:3]

@@ -33,6 +33,7 @@ from app.db import Database
 from app.db.repositories.feedback import AnsweredRun, get_answered_run
 from app.errors import ExportChangedError, NotFoundError, ServiceUnavailableError
 from app.frames import FrameCache, load_version
+from app.presentation.derived import derivations_of
 from app.presentation.format import present
 from app.presentation.table_export import HeadedTable, shown_table, to_csv, uses_display_table
 from app.questions.slots import SlotPool
@@ -170,4 +171,10 @@ def _present_again(
     except ParameterError as exc:  # the data no longer allows these parameters
         raise ExportChangedError from exc
     types = {c.column_name: c.inferred_type for c in loaded.columns}
-    return present(result, saved.display.locale, saved.display.currency, types)
+    return present(
+        result,
+        saved.display.locale,
+        saved.display.currency,
+        types,
+        derivations_of(loaded.columns),
+    )
