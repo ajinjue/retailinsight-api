@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unicodedata
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -141,6 +141,10 @@ class DatasetColumn(BaseModel):
     confirmed_role: ColumnRole | None
     description: str | None
     unit: str | None
+    # Added by an enrichment step: its formula and inputs (operation, output, source, formula,
+    # and for calendar features the country, region, holidays version and hemisphere).
+    is_derived: bool = False
+    derivation: dict[str, Any] | None = None
 
 
 class DatasetUploadResponse(BaseModel):

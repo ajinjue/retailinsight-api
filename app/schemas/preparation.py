@@ -1,8 +1,10 @@
-"""Requests and responses of the data-preparation routes (PRD 10.8, 11.6): cleaning steps.
+"""Requests and responses of the data-preparation routes (PRD 10.8, 11.6): cleaning and
+enrichment steps.
 
 A step names its operation; the API runs the steps of one request in a fixed order
 (merge_category_variants, trim_and_normalise_text, convert_to_numeric, parse_dates,
-remove_exact_duplicates, fill_missing, drop_rows_with_missing) whatever order they are sent in.
+remove_exact_duplicates, fill_missing, drop_rows_with_missing, then the enrichment steps
+add_date_parts and add_calendar_features) whatever order they are sent in.
 """
 
 from __future__ import annotations
@@ -150,6 +152,23 @@ class ParseDates(BaseModel):
     order: DateOrder | None = None
 
 
+class AddDateParts(BaseModel):
+    """Add year, quarter, month, week (ISO), day_of_week and is_weekend, read from the
+    dataset's date column (column). Rows without a date get empty values."""
+
+    operation: Literal["add_date_parts"]
+    column: ColumnName
+
+
+class AddCalendarFeatures(BaseModel):
+    """Add is_public_holiday, holiday_name, is_holiday_week and (for countries with temperate
+    seasons) season, read from the dataset's date column (column), for the country and region
+    of the business profile. Rows without a date get empty values."""
+
+    operation: Literal["add_calendar_features"]
+    column: ColumnName
+
+
 PrepStep = Annotated[
     MergeCategoryVariants
     | TrimAndNormaliseText
@@ -157,9 +176,13 @@ PrepStep = Annotated[
     | RemoveExactDuplicates
     | FillMissing
     | DropRowsWithMissing
-    | ParseDates,
+    | ParseDates
+    | AddDateParts
+    | AddCalendarFeatures,
     Field(discriminator="operation"),
 ]
+EnrichStep = AddDateParts | AddCalendarFeatures
+ENRICH_OPERATIONS = frozenset({"add_date_parts", "add_calendar_features"})
 Operation = Literal[
     "merge_category_variants",
     "trim_and_normalise_text",
@@ -168,6 +191,8 @@ Operation = Literal[
     "fill_missing",
     "drop_rows_with_missing",
     "parse_dates",
+    "add_date_parts",
+    "add_calendar_features",
 ]
 _PER_COLUMN = (MergeCategoryVariants, FillMissing, ParseDates)
 
@@ -252,11 +277,85 @@ class DateCounts(BaseModel):
     failed_month_first: int = 0
 
 
+BlockedReason = Literal[
+    "no_date_column",
+    "no_dated_rows",
+    "country_missing",
+    "country_unknown",
+    "region_unknown",
+    "too_many_columns",
+    "too_many_cells",
+]
+
+
+class Blocked(BaseModel):
+    """Why an enrichment step cannot be applied yet, and what the user must fix (in the
+    business locale's language). Sending the step anyway is refused with the same message."""
+
+    reason: BlockedReason
+    message: str
+
+
+class AddedColumn(BaseModel):
+    """A column an enrichment step adds (or refreshes)."""
+
+    name: str  # as stored
+    output: str  # the operation's name for it ("month"); name differs when a file column had it
+    renamed: bool = False  # a column of the file already uses output: never overwritten
+    replaces: bool = False  # refreshes the step's own earlier column of that name
+    role: str
+    formula: str  # how it is computed, in English (also stored in derivation_json)
+
+
+class HolidayDay(BaseModel):
+    date: str  # ISO
+    name: str  # as stored (English)
+    date_display: str | None = None  # formatted for the business locale
+    name_display: str | None = None  # in the business locale's language when the package has it
+
+
+class HolidayChange(BaseModel):
+    """A day flagged differently after re-deriving with another holidays package version."""
+
+    date: str
+    change: Literal["added", "removed", "renamed"]
+    name: str | None = None  # the new name (the old one when removed)
+
+
+class CalendarCounts(BaseModel):
+    """add_calendar_features: the place and holidays used, read from the business profile."""
+
+    country: str  # ISO alpha-2 code
+    region: str | None = None  # the holidays package's subdivision code; null: national only
+    country_name: str
+    region_name: str | None = None
+    national_only: bool = False
+    season_added: bool = False
+    holidays_version: str
+    holidays: list[HolidayDay] = Field(default_factory=list)  # in the data's dates, at most 60
+    holiday_count: int = 0  # all of them, even beyond the 60 listed
+    notes: list[str] = Field(default_factory=list)  # in the business locale's language
+
+
+class DerivedRefresh(BaseModel):
+    """Derived columns re-computed after the other steps (so they never go stale), and those
+    removed because their date column is gone or no longer holds dates."""
+
+    columns: list[str] = Field(default_factory=list)
+    rows_changed: int = 0
+    removed: list[str] = Field(default_factory=list)
+    holidays_version: str | None = None  # set when the package version changed
+    holiday_changes: list[HolidayChange] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)  # in the business locale's language
+
+
 class SuggestedStep(BaseModel):
     """A step the data suggests, ready to send back in PrepareRequest.steps."""
 
     step: PrepStep
+    group: Literal["clean", "enrich"] = "clean"  # the Clean or the Enrich tab
     selected: bool  # ticked by default
+    blocked: Blocked | None = None  # enrich only: cannot be applied until this is fixed
     rows: int  # rows the step would change or remove on its own
     failed_values: int = 0  # values that would become empty (convert_to_numeric, parse_dates)
     other_currency: int = 0  # of those, values in another currency
@@ -265,6 +364,8 @@ class SuggestedStep(BaseModel):
     fill_options: list[FillOption] = Field(default_factory=list)  # fill_missing alternatives
     drop: DropCounts | None = None  # drop_rows_with_missing
     dates: DateCounts | None = None  # parse_dates
+    added_columns: list[AddedColumn] = Field(default_factory=list)  # enrichment steps
+    calendar: CalendarCounts | None = None  # add_calendar_features
 
 
 class SuggestionsResponse(BaseModel):
@@ -293,6 +394,8 @@ class StepEffect(BaseModel):
     examples: list[ExampleRow] = Field(default_factory=list)  # at most 5, failures first
     fill: FillCounts | None = None  # fill_missing
     drop: DropCounts | None = None  # drop_rows_with_missing
+    added_columns: list[AddedColumn] = Field(default_factory=list)  # enrichment steps
+    calendar: CalendarCounts | None = None  # add_calendar_features
 
 
 class TypeChange(BaseModel):
@@ -313,6 +416,7 @@ class PreparePreviewResponse(BaseModel):
     warnings_before: int
     warnings_after: int
     warnings: list[QualityWarning]  # of the result
+    derived: DerivedRefresh | None = None  # earlier derived columns re-computed or removed
 
 
 class PrepareApplyResponse(BaseModel):
@@ -323,3 +427,4 @@ class PrepareApplyResponse(BaseModel):
     steps: list[StepEffect]  # without examples
     profile: DatasetProfile
     columns: list[DatasetColumn]
+    derived: DerivedRefresh | None = None

@@ -1,4 +1,6 @@
-"""Data preparation routes (PRD 10.8, 11.6, FR-12): suggest, preview and apply cleaning steps.
+"""Data preparation routes (PRD 10.8, 11.6, FR-12): suggest, preview and apply cleaning and
+enrichment steps (Enrich reads the business country and region, resolved offline to holidays
+codes; the profile's text itself is never echoed).
 
 Owner-only: guests get 403 on every route (previews included), and a demo dataset or another
 user's dataset answers 404, like a missing one. Cleaning is rule-based: no Claude call and no
@@ -24,6 +26,7 @@ import threading
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import date
 from typing import Any
 from uuid import UUID
@@ -57,12 +60,14 @@ from app.ingestion.pipeline import (
     to_parquet,
 )
 from app.preparation.display import Displays
+from app.preparation.enrich.place import resolve
+from app.preparation.enrich.registry import EnrichSettings
 from app.preparation.numbers import currency_rule
 from app.preparation.runner import (
-    changes_nothing,
+    Prepared,
     ordered_steps,
+    prepare,
     profile_result,
-    run_steps,
     suggest_steps,
     type_changes,
     validate_steps,
@@ -157,15 +162,28 @@ def _base_profile(loaded: LoadedDataset) -> DatasetProfile:
     return DatasetProfile.model_validate(loaded.version.profile_json)
 
 
+def _enrich_settings(request: Request, loaded: LoadedDataset) -> EnrichSettings:
+    business = loaded.business
+    settings = _settings(request)
+    return EnrichSettings(
+        resolution=resolve(business.country, business.region),
+        locale=business.locale,
+        max_columns=settings.max_columns,
+        max_cells=settings.max_cells,
+    )
+
+
 def _checked(
     request: Request, user: AuthenticatedUser, dataset_id: UUID, body: PrepareRequest
 ) -> LoadedDataset:
-    """The user's own current version, if it is the request's base and the steps fit it."""
+    """The user's own current version, if it is the request's base and the steps fit it
+    (enrichment steps: the date column, the business place and the column caps, so nothing
+    fails halfway)."""
     require_registered(user)
     loaded = _load(request, user, dataset_id)
     if loaded.version.version_id != body.base_version_id:
         raise DatasetChangedError
-    validate_steps(body.steps, loaded.columns, loaded.frame)
+    validate_steps(body.steps, loaded.columns, loaded.frame, _enrich_settings(request, loaded))
     return loaded
 
 
@@ -173,26 +191,33 @@ def _displays(loaded: LoadedDataset) -> Displays:
     return Displays(loaded.columns, loaded.business.locale, loaded.business.currency)
 
 
-def _run(loaded: LoadedDataset, body: PrepareRequest) -> tuple[ProfiledTable, list[StepEffect]]:
+def _prepared(request: Request, loaded: LoadedDataset, body: PrepareRequest) -> Prepared:
     rule = currency_rule(loaded.business.currency, loaded.business.locale)
+    return prepare(
+        loaded.frame, body.steps, rule, loaded.columns, _enrich_settings(request, loaded)
+    )
+
+
+def _run(
+    request: Request, loaded: LoadedDataset, body: PrepareRequest
+) -> tuple[ProfiledTable, Prepared]:
     with parse_slot(BUSY_MESSAGE):
-        cleaned, effects = run_steps(loaded.frame, body.steps, rule, loaded.columns)
-        profiled = profile_result(cleaned, _base_profile(loaded))
-    return profiled, effects
+        prepared = _prepared(request, loaded, body)
+        profiled = profile_result(prepared.frame, _base_profile(loaded), prepared.derived_types())
+    return profiled, prepared
 
 
 def _run_to_parquet(
-    loaded: LoadedDataset, body: PrepareRequest
-) -> tuple[ProfiledTable, list[StepEffect], bytes]:
+    request: Request, loaded: LoadedDataset, body: PrepareRequest
+) -> tuple[ProfiledTable, Prepared, bytes]:
     """As _run, with the Parquet conversion inside the same slot (as an upload's)."""
-    rule = currency_rule(loaded.business.currency, loaded.business.locale)
     with parse_slot(BUSY_MESSAGE):
-        cleaned, effects = run_steps(loaded.frame, body.steps, rule, loaded.columns)
-        if changes_nothing(effects):
+        prepared = _prepared(request, loaded, body)
+        if prepared.changes_nothing():
             raise InvalidParametersError(NOTHING_TO_CHANGE)
-        profiled = profile_result(cleaned, _base_profile(loaded))
+        profiled = profile_result(prepared.frame, _base_profile(loaded), prepared.derived_types())
         parquet = to_parquet(profiled)
-    return profiled, effects, parquet
+    return profiled, prepared, parquet
 
 
 @contextmanager
@@ -223,7 +248,13 @@ def get_suggestions(user: CurrentUser, request: Request, dataset_id: UUID) -> Su
         loaded = _load(request, user, dataset_id)
         rule = currency_rule(loaded.business.currency, loaded.business.locale)
         with parse_slot(BUSY_MESSAGE):
-            steps = suggest_steps(loaded.frame, _base_profile(loaded), loaded.columns, rule)
+            steps = suggest_steps(
+                loaded.frame,
+                _base_profile(loaded),
+                loaded.columns,
+                rule,
+                _enrich_settings(request, loaded),
+            )
     return SuggestionsResponse(
         dataset_id=loaded.version.dataset_id,
         version_id=loaded.version.version_id,
@@ -239,7 +270,8 @@ def preview_steps(
     require_registered(user)
     with _one_per_user(user.id):
         loaded = _checked(request, user, dataset_id, body)
-        profiled, effects = _run(loaded, body)
+        profiled, prepared = _run(request, loaded, body)
+    effects = prepared.effects
     base = _base_profile(loaded)
     after = profiled.profile
     return PreparePreviewResponse(
@@ -254,6 +286,7 @@ def preview_steps(
         warnings_before=len(base.warnings),
         warnings_after=len(after.warnings),
         warnings=after.warnings,
+        derived=prepared.refreshed,
     )
 
 
@@ -300,6 +333,7 @@ def _prep_steps(body: PrepareRequest, effects: list[StepEffect]) -> list[dict[st
                     "example_columns": True,
                     "fill": {"fill_value", "fill_display"},
                     "drop": {"sales_removed_display", "sales_share_display"},
+                    "calendar": {"holidays", "notes"},
                 },
             ),
         }
@@ -307,13 +341,19 @@ def _prep_steps(body: PrepareRequest, effects: list[StepEffect]) -> list[dict[st
     ]
 
 
+@dataclass(frozen=True)
+class _Output:
+    """What an apply stores: the profiled frame, its Parquet file, the steps with their counts
+    and every derived column's derivation."""
+
+    profiled: ProfiledTable
+    parquet: bytes
+    prep_steps: list[dict[str, Any]]
+    derived: dict[str, dict[str, Any]]
+
+
 def _store(
-    request: Request,
-    user: AuthenticatedUser,
-    loaded: LoadedDataset,
-    profiled: ProfiledTable,
-    prep_steps: list[dict[str, Any]],
-    parquet: bytes,
+    request: Request, user: AuthenticatedUser, loaded: LoadedDataset, out: _Output
 ) -> tuple[UUID, PreparedVersion]:
     """Store the file, then the version in one transaction. The file is removed again when the
     transaction failed before its commit; when the commit itself failed, the version may exist
@@ -324,13 +364,14 @@ def _store(
         version_id=version_id,
         base=loaded.version,
         parquet_path=key,
-        file_size_bytes=len(parquet),
-        profile=profiled.profile,
-        prep_steps=prep_steps,
+        file_size_bytes=len(out.parquet),
+        profile=out.profiled.profile,
+        prep_steps=out.prep_steps,
+        derived=out.derived,
     )
     committing = False
     try:
-        _storage(request).upload(key, parquet, PARQUET_CONTENT_TYPE)  # a timeout may still land
+        _storage(request).upload(key, out.parquet, PARQUET_CONTENT_TYPE)  # a timeout may still land
         with _database(request).connection() as conn:
             created = create_prepared_version(conn, user_id=user.id, new=new)
             committing = True  # leaving the block commits
@@ -361,9 +402,10 @@ def apply_steps(
         day = utc_today()
         _reserve(database, settings, user.id, day)
         try:
-            profiled, effects, parquet = _run_to_parquet(loaded, body)
-            steps = _prep_steps(body, effects)
-            version_id, created = _store(request, user, loaded, profiled, steps, parquet)
+            profiled, prepared, parquet = _run_to_parquet(request, loaded, body)
+            effects = prepared.effects
+            out = _Output(profiled, parquet, _prep_steps(body, effects), prepared.derivations)
+            version_id, created = _store(request, user, loaded, out)
         except _MaybeSavedError:
             raise  # the version exists or may exist: the upload stays counted
         except Exception as exc:  # no version was created
@@ -382,4 +424,5 @@ def apply_steps(
         ],
         profile=profiled.profile,
         columns=created.columns,
+        derived=prepared.refreshed,
     )

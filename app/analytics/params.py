@@ -19,8 +19,8 @@ from __future__ import annotations
 
 import math
 import unicodedata
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -196,15 +196,44 @@ class ResolvedDateRange(_Strict):
 
 
 @dataclass(frozen=True)
+class StaleColumn:
+    """A calendar column built for another place than the business profile's current one
+    (resolved codes: country, region; now None when the profile's country is missing or not
+    recognised)."""
+
+    column: str
+    built_for: tuple[str, str | None]
+    now: tuple[str, str | None] | None
+
+
+class StaleColumnError(ParameterError):
+    """A new question uses a stale calendar column: no number is computed, the app answers
+    itself (app/presentation/templates.stale_text) and the user refreshes it in Enrich. Only
+    the question flow sets DatasetContext.stale; re-running a saved answer (an export) on its
+    own version never raises it."""
+
+    def __init__(self, stale: StaleColumn) -> None:
+        self.stale = stale
+        super().__init__(
+            f"Invalid parameters: column {quoted(stale.column)} was built for another business "
+            "country or region; refresh calendar features in Enrich."
+        )
+
+
+@dataclass(frozen=True)
 class DatasetContext:
-    """What validation needs: the version's columns (with roles) and its typed DataFrame."""
+    """What validation needs: the version's columns (with roles) and its typed DataFrame.
+    stale: calendar columns a new question may not use (set by the question flow only)."""
 
     columns: Sequence[DatasetColumn]
     frame: pd.DataFrame
+    stale: Mapping[str, StaleColumn] = field(default_factory=dict)
 
     def column(self, name: str) -> DatasetColumn:
         for column in self.columns:
             if column.column_name == name and name in self.frame.columns:
+                if name in self.stale:
+                    raise StaleColumnError(self.stale[name])
                 return column
         raise ParameterError(f"Invalid parameters: column {quoted(name)} is not in this dataset.")
 

@@ -10,13 +10,20 @@ Steps run in a fixed order whatever order they were sent in:
    different rows look identical;
 4. dropping rows with missing values comes last, so it removes only rows still empty after the
    fills, and the sales it removes are measured on what would really be removed.
-The result is typed and profiled again by app/profiling, exactly like an upload.
+5. enrichment steps (add_date_parts, then add_calendar_features) come after every cleaning
+   step, so derived values are read from the cleaned dates; earlier derived columns are then
+   re-derived from their stored derivation (app/preparation/enrich/registry.py), so a Clean
+   never leaves them stale. Cleaning steps may not name a derived column.
+The result is typed and profiled again by app/profiling, exactly like an upload (derived
+columns keep their fixed types and get no quality warnings).
 """
 
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
 
 import pandas as pd
 
@@ -26,18 +33,24 @@ from app.ingestion.table import RawTable, SourceInfo
 from app.preparation import missing
 from app.preparation import steps as ops
 from app.preparation import suggest_missing as more
+from app.preparation.enrich import registry as enrich
+from app.preparation.enrich.texts import text
 from app.preparation.numbers import CurrencyRule, Outcome, convert_value
 from app.preparation.variants import VariantGroup, variant_groups
 from app.profiling import ProfiledTable, profile_table
 from app.profiling.types import PARTIAL_SHARE
 from app.schemas.datasets import DatasetColumn, DatasetProfile, plain_text
 from app.schemas.preparation import (
+    ENRICH_OPERATIONS,
     MAX_FROM_VALUE,
     MAX_MERGES,
     MAX_NAME,
     MAX_STEPS,
+    AddCalendarFeatures,
+    AddDateParts,
     CategoryMerge,
     ConvertToNumeric,
+    DerivedRefresh,
     DropRowsWithMissing,
     FillMissing,
     MergeCategoryVariants,
@@ -67,7 +80,10 @@ ORDER = {
     "remove_exact_duplicates": 4,
     "fill_missing": 5,
     "drop_rows_with_missing": 6,
+    "add_date_parts": 7,
+    "add_calendar_features": 8,
 }
+BOOLEAN_OUTPUTS = frozenset({"is_weekend", "is_public_holiday", "is_holiday_week"})
 DATE_TYPES = frozenset({"date", "datetime"})
 SALES_ROLES = ("revenue", "net_revenue")
 
@@ -79,7 +95,7 @@ def _invalid(detail: str) -> InvalidParametersError:
 def _step_columns(step: PrepStep) -> list[str]:
     if isinstance(step, FillMissing):
         return [step.column] + ([step.key_column] if step.key_column else [])
-    if isinstance(step, MergeCategoryVariants | ParseDates):
+    if isinstance(step, MergeCategoryVariants | ParseDates | AddDateParts | AddCalendarFeatures):
         return [step.column]
     return step.columns or []
 
@@ -127,33 +143,93 @@ def _check_fill(step: FillMissing, types: dict[str, str], roles: dict[str, str |
         raise _invalid("the constant does not fit the column")
 
 
+def _check_enrich(
+    steps: Sequence[PrepStep],
+    columns: list[DatasetColumn],
+    frame: pd.DataFrame,
+    settings: enrich.EnrichSettings | None,
+) -> None:
+    """Enrichment steps: the date column, the business place and the column caps, checked
+    before anything runs (so a preparation never fails halfway)."""
+    chosen = [s for s in steps if isinstance(s, AddDateParts | AddCalendarFeatures)]
+    if not chosen:
+        return
+    if settings is None:  # pragma: no cover - the routes always pass the settings
+        raise _invalid("enrichment needs the business settings")
+    dated = _parsed_columns(steps, columns)
+    for step in chosen:
+        problem = enrich.step_problem(step, dated, frame, settings)
+        if problem is not None:
+            raise enrich.EnrichRefusedError(problem)
+    added = enrich.new_column_count(chosen, columns, settings)
+    problem = enrich.size_problem(len(frame), len(frame.columns) + added, settings)
+    if problem is not None:
+        raise enrich.EnrichRefusedError(problem)
+
+
+def _parsed_columns(
+    steps: Sequence[PrepStep], columns: Sequence[DatasetColumn]
+) -> list[DatasetColumn]:
+    """The columns as the enrichment steps of a request see them: a column parse_dates reads
+    in the same request is a date column."""
+    parsed = {s.column for s in steps if isinstance(s, ParseDates)}
+    return [
+        c.model_copy(update={"inferred_type": "date"}) if c.column_name in parsed else c
+        for c in columns
+    ]
+
+
+def _check_clean(
+    step: PrepStep,
+    types: dict[str, str],
+    roles: dict[str, str | None],
+    after: dict[str, str],
+    frame: pd.DataFrame,
+) -> None:
+    names = _step_columns(step)
+    if isinstance(step, RemoveExactDuplicates | DropRowsWithMissing):
+        return
+    if isinstance(step, FillMissing):
+        _check_fill(step, after, roles)
+        return
+    if any(types[name] not in TEXT_TYPES for name in names):
+        raise _invalid(f"{step.operation} works on text columns only")
+    if isinstance(step, ParseDates):
+        missing.date_order(frame[step.column], step.order)  # 422 when it must be chosen
+    if isinstance(step, MergeCategoryVariants):
+        present = set(frame[step.column].dropna())
+        if any(m.from_value not in present for m in step.mapping):
+            raise _invalid("a merged spelling is not in the column")
+
+
 def validate_steps(
-    steps: list[PrepStep], columns: list[DatasetColumn], frame: pd.DataFrame
+    steps: list[PrepStep],
+    columns: list[DatasetColumn],
+    frame: pd.DataFrame,
+    settings: enrich.EnrichSettings | None = None,
 ) -> None:
     """422 for a step that names an unknown column, a column of the wrong type, a merged
-    spelling the column does not hold, an invented fill of a date or an identifier, or dates
-    whose day/month order the values do not prove and the user did not choose. Messages never
-    repeat data values."""
+    spelling the column does not hold, an invented fill of a date or an identifier, dates
+    whose day/month order the values do not prove and the user did not choose, a cleaning step
+    on a derived column, or an enrichment step that cannot run (no date column, the business
+    country missing or not recognised, more columns or cells than an upload may have).
+    Messages never repeat data values."""
     types = {c.column_name: c.inferred_type for c in columns}
     roles = {c.column_name: role_of(c) for c in columns}
+    derived = enrich.derived_names(columns)
+    locale = settings.locale if settings is not None else "en-CA"
     after = step_types(steps, columns)
     for step in steps:
         names = _step_columns(step)
         if any(name not in types or name not in frame.columns for name in names):
             raise _invalid("a column name is not in this dataset")
-        if isinstance(step, RemoveExactDuplicates | DropRowsWithMissing):
+        if step.operation in ENRICH_OPERATIONS:
             continue
-        if isinstance(step, FillMissing):
-            _check_fill(step, after, roles)
-            continue
-        if any(types[name] not in TEXT_TYPES for name in names):
-            raise _invalid(f"{step.operation} works on text columns only")
-        if isinstance(step, ParseDates):
-            missing.date_order(frame[step.column], step.order)  # 422 when it must be chosen
-        if isinstance(step, MergeCategoryVariants):
-            present = set(frame[step.column].dropna())
-            if any(m.from_value not in present for m in step.mapping):
-                raise _invalid("a merged spelling is not in the column")
+        if set(names) & derived:
+            named = ", ".join(n for n in names if n in derived)
+            raise InvalidParametersError(text("derived_step", locale, columns=named))
+        _check_clean(step, types, roles, after, frame)
+    _check_enrich(steps, columns, frame, settings)
 
 
 def ordered_steps(steps: list[PrepStep]) -> list[PrepStep]:
@@ -161,37 +237,121 @@ def ordered_steps(steps: list[PrepStep]) -> list[PrepStep]:
     return sorted(steps, key=lambda s: ORDER[s.operation])
 
 
+@dataclass
+class Prepared:
+    """A request's result: the frame, one effect per step, the derivation of every derived
+    column of the frame and what re-deriving the earlier ones did."""
+
+    frame: pd.DataFrame
+    effects: list[StepEffect]
+    derivations: dict[str, dict[str, Any]]
+    refreshed: DerivedRefresh | None = None
+    before: Mapping[str, Any] | None = None  # the earlier derivations, by column name
+
+    def derived_types(self) -> dict[str, str]:
+        return {
+            name: "boolean" if d.get("output") in BOOLEAN_OUTPUTS else "category"
+            for name, d in self.derivations.items()
+        }
+
+    def changes_nothing(self) -> bool:
+        """No row changed or removed, no column added or removed, and every derivation as
+        it was (a newer holidays version is a change worth a version)."""
+        if not changes_nothing(self.effects):
+            return False
+        if any(a for e in self.effects for a in e.added_columns if not a.replaces):
+            return False
+        refreshed = self.refreshed
+        if refreshed is not None and (refreshed.removed or refreshed.rows_changed):
+            return False
+        return dict(self.before or {}) == self.derivations
+
+
 def run_steps(
     frame: pd.DataFrame,
     steps: list[PrepStep],
     rule: CurrencyRule,
     columns: Sequence[DatasetColumn] = (),
+    settings: enrich.EnrichSettings | None = None,
 ) -> tuple[pd.DataFrame, list[StepEffect]]:
     """The cleaned frame (index kept from the input, 0-based rows) and one effect per step.
     columns gives the fills their column types and the drop its sales column."""
+    prepared = prepare(frame, steps, rule, columns, settings, refresh=False)
+    return prepared.frame, prepared.effects
+
+
+def prepare(
+    frame: pd.DataFrame,
+    steps: list[PrepStep],
+    rule: CurrencyRule,
+    columns: Sequence[DatasetColumn] = (),
+    settings: enrich.EnrichSettings | None = None,
+    *,
+    refresh: bool = True,
+) -> Prepared:
+    """run_steps, then (refresh) the earlier derived columns re-derived from their stored
+    derivation, with every derived column's derivation for the new version."""
     result = frame
     effects: list[StepEffect] = []
     types = step_types(steps, columns)
+    dated = _parsed_columns(steps, columns)
+    derivations: dict[str, dict[str, Any]] = {}
     for step in ordered_steps(steps):
-        if isinstance(step, MergeCategoryVariants):
-            result, effect = ops.merge_category_variants(result, step)
-        elif isinstance(step, TrimAndNormaliseText):
-            result, effect = ops.trim_and_normalise_text(result, step)
-        elif isinstance(step, ConvertToNumeric):
-            result, effect = ops.convert_to_numeric(result, step, rule)
-        elif isinstance(step, ParseDates):
-            result, effect = missing.parse_dates(result, step)
-        elif isinstance(step, FillMissing):
-            kind = types.get(step.column) or _frame_type(result[step.column])
-            result, effect = missing.fill_missing(result, step, kind)
-        elif isinstance(step, DropRowsWithMissing):
-            result, effect = missing.drop_rows_with_missing(result, step, sales_column(columns))
-            if result.empty:
-                raise _invalid("dropping these rows would leave no rows")
-        else:
-            result, effect = ops.remove_exact_duplicates(result, step)
+        if isinstance(step, AddDateParts | AddCalendarFeatures):
+            assert settings is not None  # noqa: S101 - validate_steps refuses it without
+            run = enrich.run_step(result, step, dated, settings)
+            result, effect = run.frame, run.effect
+            derivations.update(run.derivations)
+            effects.append(effect)
+            continue
+        result, effect = _clean_step(result, step, rule, types, columns)
         effects.append(effect)
-    return result, effects
+    before = {c.column_name: c.derivation for c in columns if enrich.is_derived(c)}
+    if not refresh:
+        return Prepared(result, effects, derivations, None, before)
+    locale = settings.locale if settings is not None else "en-CA"
+    refreshed = enrich.refresh(result, columns, frozenset(derivations), locale)
+    replaced_by_steps = {a.name for e in effects for a in e.added_columns}
+    kept = {
+        name: d
+        for name, d in {**before, **refreshed.derivations}.items()
+        if name in refreshed.frame.columns and name not in replaced_by_steps and d is not None
+    }
+    return Prepared(
+        refreshed.frame,
+        effects,
+        {**kept, **derivations},
+        refreshed.report,
+        before,
+    )
+
+
+def _clean_step(
+    frame: pd.DataFrame,
+    step: PrepStep,
+    rule: CurrencyRule,
+    types: dict[str, str],
+    columns: Sequence[DatasetColumn],
+) -> tuple[pd.DataFrame, StepEffect]:
+    if isinstance(step, MergeCategoryVariants):
+        result, effect = ops.merge_category_variants(frame, step)
+    elif isinstance(step, TrimAndNormaliseText):
+        result, effect = ops.trim_and_normalise_text(frame, step)
+    elif isinstance(step, ConvertToNumeric):
+        result, effect = ops.convert_to_numeric(frame, step, rule)
+    elif isinstance(step, ParseDates):
+        result, effect = missing.parse_dates(frame, step)
+    elif isinstance(step, FillMissing):
+        kind = types.get(step.column) or _frame_type(frame[step.column])
+        result, effect = missing.fill_missing(frame, step, kind)
+    elif isinstance(step, DropRowsWithMissing):
+        result, effect = missing.drop_rows_with_missing(frame, step, sales_column(columns))
+        if result.empty:
+            raise _invalid("dropping these rows would leave no rows")
+    else:
+        assert isinstance(step, RemoveExactDuplicates)  # noqa: S101 - the last cleaning step
+        result, effect = ops.remove_exact_duplicates(frame, step)
+    return result, effect
 
 
 def _frame_type(values: pd.Series) -> str:
@@ -206,19 +366,26 @@ def changes_nothing(effects: Sequence[StepEffect]) -> bool:
     return all(e.rows_changed == 0 and e.rows_removed == 0 for e in effects)
 
 
-def profile_result(frame: pd.DataFrame, base: DatasetProfile) -> ProfiledTable:
-    """Type and profile a cleaned frame as the profiler does an upload; headers and source
-    details stay those of the base version."""
+def profile_result(
+    frame: pd.DataFrame, base: DatasetProfile, derived: Mapping[str, str] | None = None
+) -> ProfiledTable:
+    """Type and profile a prepared frame as the profiler does an upload; headers and source
+    details stay those of the base version. Columns of the base that are gone (derived columns
+    whose date column went away) are left out; added columns (derived: name -> fixed type)
+    follow, in the frame's order, with their own name as source name."""
     renamed_names = {w.column for w in base.warnings if w.code == "renamed_columns"}
-    names = [c.name for c in base.columns]
+    kept = [c for c in base.columns if c.name in frame.columns]
+    known = {c.name for c in kept}
+    added = [n for n in frame.columns if n not in known]
+    names = [c.name for c in kept] + added
     column_names = ColumnNames(
         names=names,
-        source_names=[c.source_name for c in base.columns],
+        source_names=[c.source_name for c in kept] + added,
         renamed=[i for i, name in enumerate(names) if name in renamed_names],
     )
     source = SourceInfo(base.source.file_type, base.source.encoding, base.source.delimiter)
     raw = frame[names].reset_index(drop=True)
-    return profile_table(RawTable(raw, column_names, source))
+    return profile_table(RawTable(raw, column_names, source), derived)
 
 
 def type_changes(before: DatasetProfile, after: DatasetProfile) -> list[TypeChange]:
@@ -367,6 +534,22 @@ def _duplicate_suggestions(
 
 
 def suggest_steps(
+    frame: pd.DataFrame,
+    profile: DatasetProfile,
+    columns: list[DatasetColumn],
+    rule: CurrencyRule,
+    settings: enrich.EnrichSettings | None = None,
+) -> list[SuggestedStep]:
+    """The cleaning steps (derived columns are left out: they are changed by Enrich only)
+    then, with settings, the enrichment steps (group "enrich")."""
+    clean = [c for c in columns if not enrich.is_derived(c)]
+    found = _clean_suggestions(frame, profile, clean, rule)
+    if settings is not None and columns:
+        found += enrich.suggestions(frame, columns, settings)
+    return found
+
+
+def _clean_suggestions(
     frame: pd.DataFrame,
     profile: DatasetProfile,
     columns: list[DatasetColumn],

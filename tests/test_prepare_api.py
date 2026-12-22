@@ -69,10 +69,13 @@ def current(api: Api, dataset_id: uuid.UUID) -> dict[str, Any]:
     return version
 
 
-def suggestions(api: Api, dataset_id: uuid.UUID) -> dict[str, Any]:
+def suggestions(api: Api, dataset_id: uuid.UUID, group: str | None = "clean") -> dict[str, Any]:
+    """The suggestions of one tab (Clean by default; None: both, as the route sends them)."""
     response = api.client.get(url(dataset_id, "suggestions"), headers=api.auth(api.owner))
     assert response.status_code == 200, response.text
     body: dict[str, Any] = strict_json(response.text)
+    if group is not None:
+        body["steps"] = [s for s in body["steps"] if s["group"] == group]
     return body
 
 
@@ -102,6 +105,9 @@ def snapshot(api: Api) -> tuple[Any, ...]:
 
 def test_suggestions_list_each_merge_and_the_steps_in_run_order(api: Api) -> None:
     dataset_id = api.uploaded(SMALL)
+    groups = [s["group"] for s in suggestions(api, dataset_id, None)["steps"]]
+    # The Enrich tab's steps follow the cleaning ones (tests/test_enrich_api.py).
+    assert groups == ["clean"] * 4 + ["enrich"] * 2
     body = suggestions(api, dataset_id)
     assert body["version_no"] == 1
     operations = [s["step"]["operation"] for s in body["steps"]]

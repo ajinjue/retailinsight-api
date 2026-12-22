@@ -125,8 +125,8 @@ class DbState:
     columns: list[dict[str, Any]] = field(default_factory=list)
     profiles: dict[uuid.UUID, uuid.UUID] = field(default_factory=dict)  # user id -> profile id
     usage: dict[uuid.UUID, tuple[int, int]] = field(default_factory=dict)
-    # user id -> (timezone, locale, currency) of their business profile
-    business: dict[uuid.UUID, tuple[str, str, str]] = field(default_factory=dict)
+    # user id -> (timezone, locale, currency[, country, region]) of their business profile
+    business: dict[uuid.UUID, tuple[Any, ...]] = field(default_factory=dict)
     runs: list[dict[str, Any]] = field(default_factory=list)
     conversations: dict[uuid.UUID, dict[str, Any]] = field(default_factory=dict)
     messages: list[dict[str, Any]] = field(default_factory=list)
@@ -412,6 +412,8 @@ class FakeDatasetConnection:
                     c["confirmed_role"],
                     c["description"],
                     c["unit"],
+                    c.get("is_derived", False),
+                    c.get("derivation_json"),
                 )
                 for c in rows
             ]
@@ -512,10 +514,14 @@ class FakeDatasetConnection:
             "null_count",
             "distinct_count",
             "sample_values_json",
+            "is_derived",
+            "derivation_json",
         )
         row = dict(zip(keys, p, strict=True))
         assert row["dataset_version_id"] in self.state.versions
         row["sample_values_json"] = _json(row["sample_values_json"])
+        if row["derivation_json"] is not None:
+            row["derivation_json"] = _json(row["derivation_json"])
         self.state.columns.append(row)
         return _Result()
 
@@ -533,7 +539,7 @@ class FakeDatasetConnection:
         if d is None or not (d["user_id"] == uid or d["is_demo"]):
             return _Result()
         row = self.state.business.get(d["user_id"])
-        return _Result([row] if row else [])
+        return _Result([(*row, None, None)[:5]] if row else [])
 
     def insert_run(self, *p: Any) -> _Result:
         conv, uid, tool, params, result, chart, status, tool_ms = p[:8]
