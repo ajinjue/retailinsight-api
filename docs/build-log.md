@@ -2759,3 +2759,80 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
     the website will after build/lovable_prompt_undated.md (the port uses chart rows only for
     outliers, which drop blank keys, so exports do not change); no system-prompt rule for
     undated_rows (owner: no prompt change; the app writes the caveat).
+
+## 2026-12-22 - feat/prepare-missing-and-dates: fill, drop and dates; the repeated undated caveat
+- Live (owner, after #48): the undated caveat appeared twice. The repeat check missed the AI's
+  "60 rows have no transaction date, but they are included in the total." and "60 rows with no
+  transaction date were included in the totals.". It now accepts the date column's readable
+  and raw name (and "a/an/the/la/le/l'") between no/without/missing/sans/pas de/aucune and the
+  name; a caveat about another column with the same count, a longer number or no negation
+  stays (near-miss tests).
+- Plan approved with owner changes (2026-12-21): the upload's guessed slash order is reported;
+  lookup only from real evidence; constants cleaned and capped; a drop leaving no rows is
+  refused and measured after the fills; version N to N+1.
+- Decisions:
+  1. Fixed order: merges, trim, convert, parse_dates, duplicates, fill_missing,
+     drop_rows_with_missing. Measured reason: on the raw messy upload 75 of 120 products have
+     several category spellings, so a lookup before the merges fills nothing for them.
+  2. Lookup: text/category columns only (422 for date, identifier, numeric). Key columns:
+     identifier or product role that repeat. A key is used only when >= 2 rows with a value
+     agree; several values, a single row ("not enough evidence") and no key/value are counted
+     separately and left empty. Suggested and ticked only when no key disagrees; the key that
+     fills most wins; lookup rows come first among fills. Lookups that fill nothing are not
+     offered; others with disagreeing keys appear as options with their counts.
+  3. median (whole-number columns rounded half to even), mode (tie: first in sort order), zero
+     and constant are offered unticked with the invented count and the value (format.py).
+     Never on a date or identifier column (422). A constant is cleaned with plain_text
+     (control and format characters removed, trimmed), at most 200 characters, 422 if blank;
+     raw input at most 400. Numbers for number columns. Fills see a column converted or
+     parsed earlier in the same request as numbers or dates.
+  4. drop_rows_with_missing: suggested unticked for the date column; rows removed, sales
+     removed (revenue role, else net_revenue) as amount and share of total, measured after
+     the fills of the same request; 422 when no row would be left.
+  5. parse_dates: text columns the profiler flagged (unparseable_dates). Order proven by the
+     values (a part above 12) is detected and ticked; unproven or both orders seen: order
+     null, unticked, up to 5 readings both ways and the empty count for each order; 422
+     without a choice. Unparseable values become empty and count in failed_values (same tick).
+  6. Profiler: when no value proves the slash order the upload still reads it as before and
+     adds ambiguous_date_order (warning severity, column, count, order used). Demo profiles
+     unchanged. Re-reading the original file with the chosen order is TD-079 (before the
+     public launch).
+  7. Apply of steps that change nothing: 422 "These steps change nothing in this version, so
+     no new version was made.", no version, upload given back.
+  8. MAX_STEPS 20 -> 40 (merges keep 17); request body cap 2 MB -> 3 MB (largest valid body
+     about 2.2 MB, tested).
+- Known answers (plain pandas from the clean demo CSV, never the app): messy v2 + suggested
+  lookups fills 199 categories and 99 product names from product_id, 0 left empty; category
+  totals and each transaction's category and product_name equal the clean demo. The same
+  from v1 in one request (steps sent in either order). Drop of the 60 undated rows on v2:
+  $8,386.03 of $2,999,853.14. Each product sold once: nothing suggested, a hand-chosen lookup
+  fills nothing (10 "no value").
+- No migration (prep_steps_json is jsonb, nothing reads it back), no prompt change, no paid
+  calls. openapi.json changed; build/types.ts and build/lovable_prompt_prepare_missing.md for
+  Lovable.
+- /code-review (3 important, 4 nits):
+  - Fixed: dates whose day and month are equal (01/01/2026) stopped parsing (the new evidence
+    counted them as neither proven nor ambiguous); they parse again at upload and in
+    parse_dates, with no choice asked. A zero, median or mode fill on a column converted in
+    the same request wrote floats into text numbers and turned an integer column decimal; the
+    fill now works out the type the profiler will give and writes text ("0", median rounded
+    for whole numbers). The date-suggestion budget dropped dates that fit; dates now keep all
+    room but the two duplicate steps and the drop (tested with 10 and 45 date columns). A mode
+    tie between numbers goes to the smaller number (9 before 10). The merge budget is derived
+    from MAX_STEPS. Only exact d/m/yyyy values count as order evidence: "03/04/2026 10:00"
+    fits no accepted format either way, so it is counted as empty and asks for no choice.
+  - Kept: the ambiguous_date_order message writes its count with an f-string, like every
+    other profiler warning message (the count is also in the count field); moving profiler
+    messages to format.py would be its own change.
+- security-reviewer (0 high, 1 medium, 2 low; 264 security tests passed, db tests skipped):
+  - M1 fixed: lookups in suggestions are tried from at most 3 key columns (confirmed roles
+    first, product before identifier), each key's repeat check done once, so a call does at
+    most 3 lookups per text column (tested).
+  - L2 fixed: prep_steps_json no longer stores a fill's value or display strings (the step
+    keeps a typed constant); tested.
+  - L1 kept: an apply that changes nothing reserves the upload and gives it back in the same
+    request (the preview runs the same steps for free; running them twice to check first
+    would double the work). If the give-back itself fails, the upload stays counted (logged).
+  - Tests added: the zero-row drop leaves no file or version; a typed constant is never
+    echoed in a 422. No db code changed, but prep_steps_json gets new shapes: the owner runs
+    the db-marked suite.

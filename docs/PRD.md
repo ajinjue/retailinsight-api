@@ -1049,7 +1049,7 @@ values (JSON rejects them): they become null and display as a dash.
 |----|----|
 | remove_exact_duplicates | Drop rows identical across all (or selected) columns. |
 | drop_rows_with_missing | Drop rows where selected columns are empty. |
-| fill_missing | Fill a column with a constant, zero, median (numeric) or mode (categorical). |
+| fill_missing | Fill a text column from another column (lookup: a key whose rows agree), or fill a column with a constant, zero, median (numeric) or mode. |
 | trim_and_normalise_text | Trim spaces and normalise case in a text column. |
 | merge_category_variants | Apply a user-confirmed mapping (for example "Elec." → "Electronics"). |
 | parse_dates | Convert a column to dates with an explicit or detected format; unparseable values become empty and are counted. |
@@ -1090,9 +1090,50 @@ value empty and is counted separately; accounting negatives "(12.00)"
 become -12.00. Values that become empty are counted per step, and the
 user confirms them before applying. Removing duplicates by selected
 columns (a repeated transaction id) is offered, unticked, only when ids
-still repeat after exact copies are removed. fill_missing,
-drop_rows_with_missing and parse_dates follow before the enrichment step.
+still repeat after exact copies are removed.
 The applied steps and their counts are stored in prep_steps_json.
+
+Missing values and dates (Phase 6, owner decisions 2026-12-21) use the
+same suggestions, preview and apply routes. The full fixed order is:
+merges, trimming, number conversion, date parsing, duplicate removal,
+fill_missing, drop_rows_with_missing. The format steps come first so the
+same thing is written the same way; duplicates are removed next (so
+"2026-03-04" and "Mar 04, 2026" are caught, and nothing is filled or
+counted twice); fills follow (a lookup sees one spelling per key, and an
+invented value never makes two different rows identical); the drop is
+last, so it removes only rows still empty after the fills and its sales
+figure is what is really removed.
+- fill_missing adds a lookup method: copy a text column's value from rows
+  with the same key (product_id → category, product_id → product_name).
+  A key is used only when at least two rows with a value agree on one
+  value; cells whose key has several values, a single row (not enough
+  evidence) or none stay empty and are counted. Lookup is refused for
+  date, identifier and numeric columns. It is suggested (and ticked) only
+  when no key disagrees after the earlier steps; otherwise it can still be
+  chosen by hand, with the counts shown. On the messy demo's version 2 it
+  fills all 199 blank categories and 99 product names, and the category
+  totals then equal the clean demo.
+- median, mode, zero and constant fills are offered unticked and the
+  preview counts the values they invent. A date or an identifier is never
+  filled with an invented value (422). A constant is cleaned like other
+  user text, trimmed, at most 200 characters, refused when blank; the CSV
+  export's formula protection applies to it as to any value.
+- drop_rows_with_missing is offered unticked for rows without a date; the
+  preview gives the rows removed and the main sales metric removed (the
+  revenue column; amount and share of the total), measured after the
+  fills of the same request. A drop that would leave no rows is refused.
+- parse_dates reads a text column with the accepted formats. A d/m order
+  that no value proves (03/04/2026) is shown with both readings and must
+  be chosen by the user, never guessed; values that cannot be read become
+  empty, are counted and need the same confirmation as other values that
+  become empty. A column the upload already read as dates with a guessed
+  order gets an ambiguous_date_order quality warning; re-reading it is
+  TD-079.
+- Running Clean on a version that is already cleaned works on the current
+  version: steps already applied are not suggested again, and applying
+  creates version N+1 with version N as parent, keeps every earlier
+  version and counts as one upload. Steps that change nothing are refused
+  (422) without creating a version or counting an upload.
 
 ## 10.9 LLM configuration
 
