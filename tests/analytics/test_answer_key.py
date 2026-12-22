@@ -13,7 +13,8 @@ import pytest
 
 from eval.items import QUESTIONS, parse
 from eval.scoring import EXTRACTORS
-from tests.analytics.helpers import ROOT, call, demo
+from tests.analytics.helpers import ROOT, call, dataset, demo
+from tests.enrich_helpers import demo_enriched
 
 KEY = json.loads((ROOT / "eval" / "answer_key.json").read_text(encoding="utf-8"))
 ITEMS = KEY["items"]
@@ -31,7 +32,10 @@ def approx(value: Any) -> Any:
 
 
 def test_the_key_covers_30_questions_and_every_tool() -> None:
-    assert len(ITEMS) == 30
+    supported = [item for item in ITEMS if "dataset" not in item]
+    assert len(supported) == 30
+    assert [item["id"] for item in ITEMS if "dataset" in item] == ["E02", "E03", "E04"]
+    assert {item["dataset"] for item in ITEMS if "dataset" in item} == {"demo_enriched"}
     assert KEY["anchor_date"] == "2026-11-30"
     tools = {item["tool"] for item in ITEMS}
     assert len(tools) == 10
@@ -43,7 +47,12 @@ def test_the_key_covers_30_questions_and_every_tool() -> None:
 
 @pytest.mark.parametrize("item", ITEMS, ids=[item["id"] for item in ITEMS])
 def test_tool_result_matches_the_answer_key(item: dict[str, Any]) -> None:
-    result = call(item["tool"], demo(), **item["params"])
+    if item.get("dataset") == "demo_enriched":
+        enriched = demo_enriched()
+        ctx = dataset(enriched.frame, enriched.columns)
+    else:
+        ctx = demo()
+    result = call(item["tool"], ctx, **item["params"])
     expected = item["expected"]
     assert EXTRACTORS[item["tool"]](result, expected) == approx(expected), item["question"]
 
@@ -52,7 +61,8 @@ def test_questions_file_matches_the_answer_key() -> None:
     questions = {q["id"]: q for q in parse(QUESTIONS.read_text(encoding="utf-8"))}
     for item in ITEMS:
         question = questions[item["id"]]
-        assert question["category"] == "supported"
+        assert question["category"] == ("enrichment" if "dataset" in item else "supported")
+        assert question.get("dataset", "demo") == item.get("dataset", "demo")
         assert question["expected_tool"] == item["tool"]
         assert question["expected_params"] == item["params"]
         assert question["question"] == item["question"]

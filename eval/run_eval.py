@@ -168,7 +168,7 @@ ClientFor = Callable[[Item, World], ClaudeClient]
 
 @dataclass
 class Worlds:
-    """The three worlds, built on first use (profiling the demo takes seconds)."""
+    """The worlds (demo, enriched demo, injection; per locale), built on first use."""
 
     settings: Any
     built: dict[tuple[str, str], World] = field(default_factory=dict)
@@ -188,6 +188,7 @@ class Worlds:
                 self.settings,
                 locale=item.locale,
                 profile=profile,
+                enriched=item.dataset == "demo_enriched",
             )
         return self.built[key]
 

@@ -1692,6 +1692,178 @@
       "question": "Are there repeated product and date combinations?",
       "status": "ok",
       "tool": "duplicate_report"
+    },
+    {
+      "dataset": "demo_enriched",
+      "expected": {
+        "rows": [
+          {
+            "days": 536,
+            "key": false,
+            "rows": 19491,
+            "value": 5480.064888
+          },
+          {
+            "days": 12,
+            "key": true,
+            "rows": 392,
+            "value": 5211.53
+          }
+        ]
+      },
+      "id": "E02",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "full"
+          },
+          "start": "2025-06-01"
+        },
+        "filters": [],
+        "grouping": "is_public_holiday"
+      },
+      "params": {
+        "dimension": "is_public_holiday",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "normalise": "per_day"
+      },
+      "question": "Do public holidays boost sales?",
+      "status": "ok",
+      "tool": "group_by_dimension"
+    },
+    {
+      "dataset": "demo_enriched",
+      "expected": {
+        "rows": [
+          {
+            "days": 79,
+            "key": "Monday",
+            "rank": 6,
+            "rows": 2184,
+            "value": 4337.518481
+          },
+          {
+            "days": 78,
+            "key": "Tuesday",
+            "rank": 7,
+            "rows": 2340,
+            "value": 4333.603205
+          },
+          {
+            "days": 78,
+            "key": "Wednesday",
+            "rank": 5,
+            "rows": 2506,
+            "value": 4950.757051
+          },
+          {
+            "days": 78,
+            "key": "Thursday",
+            "rank": 4,
+            "rows": 2715,
+            "value": 5344.649744
+          },
+          {
+            "days": 78,
+            "key": "Friday",
+            "rank": 2,
+            "rows": 3341,
+            "value": 6303.117949
+          },
+          {
+            "days": 78,
+            "key": "Saturday",
+            "rank": 1,
+            "rows": 3699,
+            "value": 6905.300897
+          },
+          {
+            "days": 79,
+            "key": "Sunday",
+            "rank": 3,
+            "rows": 3098,
+            "value": 6150.249747
+          }
+        ]
+      },
+      "id": "E03",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "full"
+          },
+          "start": "2025-06-01"
+        },
+        "filters": [],
+        "grouping": "day_of_week"
+      },
+      "params": {
+        "dimension": "day_of_week",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "normalise": "per_day"
+      },
+      "question": "Which day of the week sells best?",
+      "status": "ok",
+      "tool": "group_by_dimension"
+    },
+    {
+      "dataset": "demo_enriched",
+      "expected": {
+        "rows": [
+          {
+            "days": 157,
+            "key": true,
+            "rows": 6797,
+            "value": 6525.370701
+          },
+          {
+            "days": 391,
+            "key": false,
+            "rows": 13086,
+            "value": 5052.097033
+          }
+        ]
+      },
+      "id": "E04",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "full"
+          },
+          "start": "2025-06-01"
+        },
+        "filters": [],
+        "grouping": "is_weekend"
+      },
+      "params": {
+        "dimension": "is_weekend",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "normalise": "per_day"
+      },
+      "question": "Do weekends sell more per day than weekdays?",
+      "status": "ok",
+      "tool": "group_by_dimension"
     }
   ]
 }

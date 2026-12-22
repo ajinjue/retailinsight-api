@@ -3,6 +3,9 @@
 This script is the ground truth the analytical tools are tested against, so it must never import
 anything from app/. It re-implements the PRD 10.2-10.5 semantics with plain pandas and NumPy.
 
+The enrichment items (E02 to E04) run on the demo enriched as Enrich makes it for Canada,
+Ontario: the derived columns are computed here with plain pandas and the holidays package.
+
 Usage:
     uv run python scripts/compute_answer_key.py           # write eval/answer_key.json
     uv run python scripts/compute_answer_key.py --check   # exit 1 if the committed key differs
@@ -19,6 +22,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+import holidays
 import numpy as np
 import pandas as pd
 
@@ -266,6 +270,31 @@ QUESTIONS: list[tuple[str, str, str, Json]] = [
     ),
 ]
 
+# The enrichment questions, on the demo enriched for Canada, Ontario (owner decisions
+# 2026-12-22): weekdays, weekends and holidays are compared per day with recorded sales.
+ENRICHED_DATASET = "demo_enriched"
+ENRICHED_QUESTIONS: list[tuple[str, str, str, Json]] = [
+    (
+        "E02",
+        "Do public holidays boost sales?",
+        "group_by_dimension",
+        {"metric": SALES_SUM, "dimension": "is_public_holiday", "normalise": "per_day"},
+    ),
+    (
+        "E03",
+        "Which day of the week sells best?",
+        "group_by_dimension",
+        {"metric": SALES_SUM, "dimension": "day_of_week", "normalise": "per_day"},
+    ),
+    (
+        "E04",
+        "Do weekends sell more per day than weekdays?",
+        "group_by_dimension",
+        {"metric": SALES_SUM, "dimension": "is_weekend", "normalise": "per_day"},
+    ),
+]
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
 
 # --------------------------------------------------------------------------------------------
 # Loading and date ranges
@@ -275,6 +304,20 @@ def load_frame() -> pd.DataFrame:
         df = pd.read_csv(handle, dtype={c: str for c in TEXT_COLUMNS})
     df[DATE_COLUMN] = pd.to_datetime(df[DATE_COLUMN], format="%Y-%m-%d")
     return df
+
+
+def enriched_frame(df: pd.DataFrame) -> pd.DataFrame:
+    """The derived columns the enrichment items group by, for Canada, Ontario (public
+    holidays of the holidays package)."""
+    days = df[DATE_COLUMN].dt.normalize()
+    ontario = holidays.country_holidays(
+        "CA", subdiv="ON", years=sorted(days.dt.year.unique()), categories=("public",)
+    )
+    return df.assign(
+        day_of_week=days.dt.day_name(),
+        is_weekend=days.dt.day_of_week >= 5,
+        is_public_holiday=days.dt.date.map(lambda d: d in ontario),
+    )
 
 
 def _quarter_start(day: pd.Timestamp) -> pd.Timestamp:
@@ -399,13 +442,14 @@ def group_values(frame: pd.DataFrame, metric: Json, dimension: str) -> list[Json
     rows = []
     for key, group in frame.groupby(dimension, sort=True):
         value = aggregate(group[metric["column"]], metric["agg"])
-        rows.append({"key": str(key), "value": value, "rows": len(group), "_frame": group})
+        label = bool(key) if isinstance(key, bool | np.bool_) else str(key)
+        rows.append({"key": label, "value": value, "rows": len(group), "_frame": group})
     return rows
 
 
 def sort_rows(rows: list[Json], descending: bool) -> list[Json]:
     """Sort by value (desc or asc), ties by key text ascending; null values last."""
-    by_key = sorted(rows, key=lambda r: r["key"])
+    by_key = sorted(rows, key=lambda r: str(r["key"]))
     present = [r for r in by_key if r["value"] is not None]
     missing = [r for r in by_key if r["value"] is None]
     return sorted(present, key=lambda r: r["value"], reverse=descending) + missing
@@ -430,7 +474,12 @@ def tool_group_by_dimension(df: pd.DataFrame, params: Json) -> Json:
         for row in rows:
             row["days"] = int(row["_frame"][DATE_COLUMN].nunique())
             row["value"] = row["value"] / row["days"]
-    ordered = sort_rows(rows, descending=params.get("sort", "desc") == "desc")
+    descending = params.get("sort", "desc") == "desc"
+    ordered = sort_rows(rows, descending=descending)
+    if params["dimension"] == "day_of_week":  # calendar order, ranked by value
+        for rank, row in enumerate(ordered, start=1):
+            row["rank"] = rank
+        ordered = sorted(ordered, key=lambda r: WEEKDAYS.index(r["key"]))
     return {"rows": [{k: v for k, v in r.items() if k != "_frame"} for r in ordered]}
 
 
@@ -657,6 +706,20 @@ def build_key() -> Json:
                 "status": "ok",
             }
         )
+    enriched = enriched_frame(df)
+    for item_id, question, tool, params in ENRICHED_QUESTIONS:
+        items.append(
+            {
+                "id": item_id,
+                "question": question,
+                "tool": tool,
+                "params": params,
+                "dataset": ENRICHED_DATASET,
+                "expected": TOOLS[tool](enriched, params),
+                "interpretation": interpretation(enriched, tool, params),
+                "status": "ok",
+            }
+        )
     return clean({"dataset": DATASET, "anchor_date": iso(df[DATE_COLUMN].max()), "items": items})
 
 
@@ -681,7 +744,7 @@ def main() -> int:
         return 0
     with KEY_PATH.open("w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
-    print(f"wrote {KEY_PATH.relative_to(ROOT)} ({len(QUESTIONS)} items)")
+    print(f"wrote {KEY_PATH.relative_to(ROOT)} ({len(QUESTIONS) + len(ENRICHED_QUESTIONS)} items)")
     return 0
 
 

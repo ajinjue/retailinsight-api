@@ -25,10 +25,10 @@ EXPECTED_COUNTS = {
     "unsupported": 8,
     "injection": 5,
     "follow_up": 5,
-    "enrichment": 5,
+    "enrichment": 7,
 }
 CONTROL_TOOLS = ("ask_clarification", "report_unsupported")
-DATASETS = ("demo", "injection")
+DATASETS = ("demo", "demo_enriched", "injection")
 LOCALES = ("en-CA", "fr-CA")
 SKIP_PHASE = "phase 6"
 SMOKE = "smoke"
