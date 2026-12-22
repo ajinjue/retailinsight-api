@@ -873,7 +873,9 @@ def test_a_cleaned_version_2_gets_a_version_3_and_keeps_both(api: Api) -> None:
     assert api.db.state.versions[v1["id"]] == v1
     assert api.db.state.versions[v2["id"]] == v2
     v3 = current(api, dataset_id)
-    assert v3["prep_steps_json"][0]["effect"]["fill"]["filled_values"] == 2
+    stored = v3["prep_steps_json"][0]["effect"]["fill"]
+    assert stored["filled_values"] == 2
+    assert "fill_value" not in stored and "fill_display" not in stored  # no data values
     frame = read_parquet_frame(api.storage.objects[v3["parquet_path"]])
     assert frame["category"].tolist() == ["TOYS"] * 3 + ["FOOD"] * 3 + ["TOYS"] * 2
     roles = {
@@ -907,6 +909,7 @@ def test_a_drop_that_leaves_no_rows_is_422_and_counts_nothing(api: Api) -> None:
     dataset_id = api.uploaded(b"a,b\n1,\n2,\n3,\n")
     version = str(current(api, dataset_id)["id"])
     uploads = api.db.state.usage[api.owner][1]
+    before = snapshot(api)
     body = {
         "base_version_id": version,
         "steps": [{"operation": "drop_rows_with_missing", "columns": ["b"]}],
@@ -915,6 +918,7 @@ def test_a_drop_that_leaves_no_rows_is_422_and_counts_nothing(api: Api) -> None:
         error = assert_error_shape(post(api, dataset_id, action, body), 422, "invalid_parameters")
         assert "leave no rows" in error["message"]
     assert api.db.state.usage[api.owner][1] == uploads
+    assert snapshot(api) == before  # no file, no version
 
 
 AMBIGUOUS = b"day,amount\n03/04/2026,1\n05/06/2026,2\nsoon,3\n07/08/2026,4\n09/10/2026,5\n"
@@ -957,6 +961,12 @@ def test_ambiguous_dates_need_the_users_order(api: Api) -> None:
         {"operation": "fill_missing", "column": "amount", "method": "lookup", "key_column": "day"},
         {"operation": "fill_missing", "column": "category", "method": "median"},
         {"operation": "parse_dates", "column": "amount"},
+        {
+            "operation": "fill_missing",
+            "column": "amount",
+            "method": "constant",
+            "value": "=cmd|secret",
+        },
     ],
 )
 def test_fills_and_parses_that_do_not_fit_are_422(api: Api, step: dict[str, Any]) -> None:
@@ -966,3 +976,4 @@ def test_fills_and_parses_that_do_not_fit_are_422(api: Api, step: dict[str, Any]
         body = {"base_version_id": version, "steps": [step]}
         error = assert_error_shape(post(api, dataset_id, action, body), 422, "invalid_parameters")
         assert "Toys" not in error["message"]
+        assert "secret" not in error["message"]  # a typed constant is never echoed

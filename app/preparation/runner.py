@@ -54,8 +54,10 @@ from app.schemas.preparation import (
 TEXT_TYPES = frozenset({"string", "category"})
 ID_REPEAT_SHARE = 0.01
 _SAMPLE = 200
-# Merge steps leave room for the other steps within one request's MAX_STEPS.
-MAX_MERGE_STEPS = 17
+# Suggestions never exceed MAX_STEPS: merges take at most MAX_MERGE_STEPS, trim and convert
+# one each, the dates what is left before two duplicate steps and the drop, the fills the rest.
+RESERVED_AFTER_DATES = 3
+MAX_MERGE_STEPS = MAX_STEPS // 2 - 3
 _FORMATTED = r"[^0-9.+\-]"  # anything beyond a plain signed number
 ORDER = {
     "merge_category_variants": 0,
@@ -382,15 +384,13 @@ def suggest_steps(
     convert = _convert_suggestion(frame, text_columns, profile, columns, rule)
     suggested += [s for s in (trim, convert) if s is not None]
     cleaned, _ = run_steps(frame, [s.step for s in suggested], rule)
-    dates = more.parse_suggestions(cleaned, profile, columns)
-    suggested += dates
+    # Room for the dates: two duplicate steps and the drop come after them.
+    dates_room = MAX_STEPS - len(suggested) - RESERVED_AFTER_DATES
+    suggested += more.parse_suggestions(cleaned, profile, columns)[: max(dates_room, 0)]
     parsed, _ = run_steps(frame, _ticked(suggested), rule, columns)
     suggested += _duplicate_suggestions(parsed, columns)
     deduplicated, _ = run_steps(frame, _ticked(suggested), rule, columns)
     room = MAX_STEPS - len(suggested) - 1  # one left for the drop
-    if room < len(dates):  # pragma: no cover - needs more than 20 date columns
-        suggested = [s for s in suggested if s not in dates[room:]]
-        room = 0
     types = step_types(_ticked(suggested), columns)
     fills = more.fill_suggestions(deduplicated, columns, types)[: max(room, 0)]
     suggested += fills

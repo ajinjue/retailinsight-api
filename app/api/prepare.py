@@ -291,7 +291,17 @@ def _prep_steps(body: PrepareRequest, effects: list[StepEffect]) -> list[dict[st
     return [
         {
             "step": step.model_dump(mode="json"),
-            "effect": effect.model_dump(mode="json", exclude={"examples", "example_columns"}),
+            # No data values: examples, a fill's value (the step keeps a typed constant) and
+            # display strings stay out (security review L2).
+            "effect": effect.model_dump(
+                mode="json",
+                exclude={
+                    "examples": True,
+                    "example_columns": True,
+                    "fill": {"fill_value", "fill_display"},
+                    "drop": {"sales_removed_display", "sales_share_display"},
+                },
+            ),
         }
         for step, effect in zip(ordered_steps(body.steps), effects, strict=True)
     ]

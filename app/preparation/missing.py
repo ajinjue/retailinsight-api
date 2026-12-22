@@ -10,6 +10,7 @@ order the user chose or the values prove.
 from __future__ import annotations
 
 import math
+import numbers
 import re
 from dataclasses import dataclass
 from datetime import datetime, time
@@ -91,6 +92,8 @@ def constant_value(value: str | None, inferred_type: str) -> Any:
 def invented_value(values: pd.Series, method: str, inferred_type: str, constant: Any) -> Any:
     """The value a median, mode, zero or constant fill writes (None: nothing to fill with)."""
     present = values.dropna()
+    if inferred_type in NUMBER_TYPES:
+        present = pd.to_numeric(present)  # text numbers of a column converted just before
     if method == "constant":
         return constant
     if method == "zero":
@@ -102,7 +105,28 @@ def invented_value(values: pd.Series, method: str, inferred_type: str, constant:
         return _whole(median) if inferred_type == "integer" else median
     counts = present.value_counts()
     tied = counts[counts == counts.max()].index
-    return sorted(tied, key=str)[0]  # mode: a tie goes to the first in sort order
+    return sorted(tied, key=_order)[0]  # mode: a tie goes to the first in sort order
+
+
+def _order(value: Any) -> tuple[int, float, str]:
+    """Numbers by value (9 before 10), then text by its spelling."""
+    if isinstance(value, numbers.Real):  # booleans too: False before True
+        return (0, float(value), "")
+    return (1, 0.0, str(value))
+
+
+def _text_number_kind(values: pd.Series) -> str:
+    """A text column of numbers (just converted in the same request): integer when every
+    present value is a whole number, as the profiler will type it."""
+    present = values.dropna().astype(str)
+    return "integer" if bool(present.str.fullmatch(_INTEGER.pattern).all()) else "decimal"
+
+
+def _as_number_text(value: Any, step: FillMissing) -> Any:
+    """The fill value as a converted column holds numbers: plain text ("0", "1.5")."""
+    if step.method == "constant" or isinstance(value, str):
+        return step.value if step.method == "constant" else value
+    return str(int(value)) if isinstance(value, numbers.Integral) else repr(float(value))
 
 
 def fill_missing(
@@ -120,10 +144,14 @@ def fill_missing(
             no_value=found.no_value,
         )
     else:
-        value = invented_value(
-            before, step.method, inferred_type, constant_value(step.value, inferred_type)
-        )
-        fill = pd.Series(value, index=before.index[empty], dtype=object)
+        # A column converted earlier in the same request still holds text numbers: its fill is
+        # worked out as the profiler will type it and written as text too.
+        number_text = before.dtype == object and inferred_type in NUMBER_TYPES
+        kind = _text_number_kind(before) if number_text else inferred_type
+        constant = constant_value(step.value, inferred_type)
+        value = invented_value(before, step.method, kind, constant)
+        written = _as_number_text(value, step) if number_text and value is not None else value
+        fill = pd.Series(written, index=before.index[empty], dtype=object)
         if value is None:
             fill = fill.iloc[:0]
         counts = counts.model_copy(
@@ -201,7 +229,9 @@ def date_order(values: pd.Series, chosen: str | None) -> str | None:
     evidence = slash_evidence(values.dropna().astype(str).str.strip())
     if evidence.proven:
         return evidence.proven
-    if evidence.any:
+    if evidence.either_order:
+        return DAY_FIRST  # 01/01/2026: both orders read the same
+    if evidence.needs_choice:
         raise InvalidParametersError(
             "Invalid request: check steps (choose the day/month order for parse_dates)."
         )

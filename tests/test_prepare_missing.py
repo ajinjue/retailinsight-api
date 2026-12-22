@@ -26,6 +26,7 @@ from app.presentation.table_export import shown_table, to_csv
 from app.profiling import ProfiledTable, profile_table
 from app.schemas.datasets import ColumnRole, DatasetProfile
 from app.schemas.preparation import (
+    MAX_STEPS,
     DropRowsWithMissing,
     FillMissing,
     MergeCategoryVariants,
@@ -500,3 +501,80 @@ def test_a_drop_keeps_and_removes_every_row_once(frame: pd.DataFrame) -> None:
     kept = int(result["amount"].sum())
     assert counts.sales_removed is not None and counts.sales_total is not None
     assert kept + counts.sales_removed == counts.sales_total
+
+
+# ----- code review (2026-12-22) -----
+
+
+def test_dates_with_equal_day_and_month_still_parse() -> None:
+    data = Loaded("d,n\n01/01/2026,1\n02/02/2026,2\n2026-03-05,3\n")
+    assert data.profile.columns[0].inferred_type == "date"
+    assert all(w.code != "ambiguous_date_order" for w in data.profile.warnings)
+    text = Loaded("d,n\n01/01/2026,1\n02/02/2026,2\nlater,3\n" + "2026-03-05,4\n" * 12)
+    result, effects = text.run(parse("d"))  # no order needed: both read the same
+    assert listed(result["d"])[:3] == ["2026-01-01", "2026-02-02", None]
+    assert effects[0].failed_values == 1
+
+
+def test_a_zero_or_median_fill_after_a_conversion_keeps_whole_numbers() -> None:
+    data = Loaded("units,n\n$1,1\n$2,2\n,3\n$4,4\n", {"units": "quantity"})
+    convert = {"operation": "convert_to_numeric", "columns": ["units"]}
+    for method, value in (("zero", 0), ("median", 2), ("mode", 1)):
+        steps = [
+            PrepareRequest.model_validate(
+                {"base_version_id": "00000000-0000-0000-0000-000000000001", "steps": [convert]}
+            ).steps[0],
+            fill("units", method),
+        ]
+        result, _ = data.run(*steps)
+        profiled = profile_result(result, data.profile)
+        column = next(c for c in profiled.profile.columns if c.name == "units")
+        assert column.inferred_type == "integer", method
+        assert profiled.frame["units"].tolist()[2] == value, method
+
+
+def test_a_mode_tie_goes_to_the_smaller_number() -> None:
+    values = pd.Series([10, 9, 10, 9, None], dtype="Int64")
+    assert missing.invented_value(values, "mode", "integer", None) == 9
+    text = pd.Series(["10", "9", "10", "9", None], dtype=object)
+    assert missing.invented_value(text, "mode", "integer", None) == 9
+
+
+def test_a_slash_date_with_a_time_asks_for_no_order() -> None:
+    """No accepted format reads "03/04/2026 10:00", so it fails either way: it is counted as
+    a value that becomes empty, and no order is asked for."""
+    rows = "".join(f"0{m}/0{m + 1}/2026 10:00,{m}\n" for m in range(1, 3))
+    data = Loaded("d,n\n" + rows + "2026-01-01 09:00,1\n" * 30)
+    suggested = of(data.suggestions(), "parse_dates", "d")
+    assert suggested is not None and suggested.dates is not None
+    assert suggested.selected is True
+    assert suggested.dates.ambiguous_values == 0
+    assert suggested.failed_values == 2
+
+
+def test_lookups_are_tried_from_at_most_three_key_columns() -> None:
+    keys = [f"k{i}" for i in range(8)]
+    header = ",".join([*keys, "category", "n"])
+    rows = [",".join([f"K{j % 4}"] * 8 + ["Toys" if j % 5 else "", str(j)]) for j in range(40)]
+    data = Loaded(header + "\n" + "\n".join(rows) + "\n", dict.fromkeys(keys, "identifier"))
+    suggested = of(data.suggestions(), "fill_missing", "category")
+    assert suggested is not None
+    tried = [
+        s.step.key_column
+        for s in [suggested, *suggested.fill_options]
+        if isinstance(s.step, FillMissing) and s.step.method == "lookup"
+    ]
+    assert tried == ["k0", "k1", "k2"]
+
+
+@pytest.mark.parametrize("date_columns", [10, 45])
+def test_date_suggestions_are_kept_while_they_fit(date_columns: int) -> None:
+    names = [f"d{i}" for i in range(date_columns)]
+    rows = [",".join(names)]
+    rows += [",".join(["2026-01-02"] * date_columns)] * 12
+    rows += [",".join(["soon"] * date_columns)]
+    data = Loaded("\n".join(rows) + "\n")
+    suggested = data.suggestions()
+    parses = [s for s in suggested if s.step.operation == "parse_dates"]
+    assert len(suggested) <= MAX_STEPS
+    assert len(parses) == min(date_columns, MAX_STEPS - 3)

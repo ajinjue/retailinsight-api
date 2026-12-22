@@ -64,6 +64,7 @@ _DECIMAL_COMMA = r"[+-]?(?:[0-9]{1,3}(?:[. \u00a0\u202f][0-9]{3})+|[0-9]+),[0-9]
 _THOUSANDS = r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?"
 _LEADING_ZERO = r"[+-]?0[0-9]+"
 DAY_MONTH = re.compile(r"\s*(\d{1,2})/(\d{1,2})/\d{4}")
+EXACT_DAY_MONTH = re.compile(r"^\s*(\d{1,2})/(\d{1,2})/\d{4}\s*$")
 _DATE_SAMPLE = 200
 
 _DATE_FORMATS = ("%Y-%m-%d", "%Y/%m/%d", "%b %d, %Y", "%d-%b-%Y", "%d %b %Y", "%B %d, %Y")
@@ -231,15 +232,16 @@ MONTH_FIRST = "%m/%d/%Y"
 class SlashEvidence:
     """What the d/m/yyyy-shaped values say about their order: a first number above 12 proves
     day first, a second above 12 proves month first; values with both at most 12 and
-    different (03/04/2026) fit either."""
+    different (03/04/2026) fit either; equal ones (01/01/2026) read the same both ways."""
 
+    shaped: int  # d/m/yyyy-shaped values
     day_first: bool
     month_first: bool
     ambiguous: int
 
     @property
     def any(self) -> bool:
-        return self.day_first or self.month_first or self.ambiguous > 0
+        return self.shaped > 0
 
     @property
     def proven(self) -> str | None:
@@ -248,14 +250,29 @@ class SlashEvidence:
             return DAY_FIRST if self.day_first else MONTH_FIRST
         return None
 
+    @property
+    def needs_choice(self) -> bool:
+        """No single order is proven and some value reads differently each way (or both
+        orders are proven)."""
+        return self.proven is None and (self.ambiguous > 0 or self.day_first)
+
+    @property
+    def either_order(self) -> bool:
+        """Every d/m value reads the same both ways (01/01/2026), so any order is exact."""
+        return self.any and self.proven is None and not self.needs_choice
+
 
 def slash_evidence(values: pd.Series) -> SlashEvidence:
-    parts = values.astype(str).str.extract(DAY_MONTH).dropna()
+    """Only values that are exactly d/m/yyyy count: no accepted format reads one with a time
+    ("03/04/2026 10:00"), so such a value fails either way and asks for no choice."""
+    parts = values.astype(str).str.extract(EXACT_DAY_MONTH).dropna()
     if parts.empty:
-        return SlashEvidence(False, False, 0)
+        return SlashEvidence(0, False, False, 0)
     first, second = parts[0].astype(int), parts[1].astype(int)
     either = (first <= 12) & (second <= 12) & (first != second)
-    return SlashEvidence(bool((first > 12).any()), bool((second > 12).any()), int(either.sum()))
+    return SlashEvidence(
+        len(parts), bool((first > 12).any()), bool((second > 12).any()), int(either.sum())
+    )
 
 
 def _slash_format(values: pd.Series, delimiter: str | None) -> str | None:
