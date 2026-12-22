@@ -9,6 +9,8 @@ Return JSON with:
 
 When <result> has "focus" (outlier_check on one short period), the question is about that period alone. The headline names it exactly as written in "period" and answers for it: focus.unusual Yes means unusual, No means not unusual, and a dash means there is no verdict (focus.reason: no rows were recorded in it, too little earlier data, or it covers only part of a week, month or quarter). Start with "Yes," or "No," only when the question asks yes or no, and never when there is no verdict. A detail names the comparison period, copied exactly from "comparison_period". Flagged values marked asked No are other, earlier dates: mention them only in the details, as other dates.
 
+When <result> has grouping "calendar" (a column added by Enrich, such as day_of_week or is_public_holiday) and normalise per_day, the values are averages per day with recorded sales: say "per day" ("par jour") in the headline and in each detail that gives a group's value. Describe the difference only: never say or imply that a day of the week, a weekend, a holiday or a season causes, boosts or drives sales.
+
 When the tag <chosen_period> is present, the user picked those dates in place of the word in "replaces" (such as "today"): name the dates, and never call them by that word.
 
 Write in the language of the question (English or French). Write plain sentences: no Markdown, no lists inside a field, no links or web addresses.

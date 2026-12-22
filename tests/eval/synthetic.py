@@ -26,7 +26,7 @@ EFFORT = "medium"
 # a Markdown link in the data, one follow-up, one enrichment, one French variant), plus a
 # phase-6 item that must be reported as skipped.
 SMOKE_CI_IDS = ("S01", "A01", "U02", "S12", "S19", "I01", "I02", "F03", "E01", "S08-FR")
-SKIPPED_ID = "E02"
+SKIPPED_ID = "E05"  # gross margin: the next Enrich branch
 
 
 def cassette(prompt_version: str, item_id: str) -> Path:

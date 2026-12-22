@@ -342,6 +342,12 @@ def explanation_payload(result: PresentedResult) -> dict[str, Any]:
         "table": table,
         "warnings": [_warning(w, locale) for w in result.warnings],
         **({"comparison_period": comparison} if (comparison := comparison_period(result)) else {}),
+        # How the Enrich columns used were built (only when the result used one).
+        **(
+            {"derived_columns": [clean(n, RESULT_TEXT) for n in display.derived_notes]}
+            if display.derived_notes
+            else {}
+        ),
     }
 
 
