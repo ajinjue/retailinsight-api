@@ -157,12 +157,8 @@ def test_closed_days_and_holidays_without_sales_are_counted() -> None:
     types = {c.column_name: c.inferred_type for c in version.columns}
     answer = templated_answer(present(result, "en-CA", "CAD", types))
     assert (
-        "1 day in this period has no sales recorded and is not counted in the averages."
-        in answer.caveats
-    )
-    assert (
-        "1 public holiday in this period has no sales recorded (for example a closed day) and is "
-        "not counted."
+        "1 day in this period has no sales recorded (a public holiday, for example a closed day) "
+        "and is not counted in the averages."
     ) in answer.caveats
 
 
@@ -298,6 +294,8 @@ def test_every_app_sentence_fits_the_answer_limits() -> None:
         "total": "12,345",
         "place": "Canada, Newfoundland and Labrador",
         "n": "1,234",
+        "m": "123",
+        "country": "Canada",
         "first": "x",
         "last": "y",
         "built": "Canada, Newfoundland and Labrador",
@@ -313,3 +311,42 @@ def test_every_app_sentence_fits_the_answer_limits() -> None:
                 continue
             limit = DETAIL_WORDS if key in ("per_day", "pooled") else CAVEAT_WORDS
             assert count_words(text) <= limit, (language, key)
+
+
+def test_pooled_months_across_new_year_are_named_as_runs() -> None:
+    from app.presentation.calendar_notes import _keys
+
+    keys = ["January", "February", "March", "October", "November", "December"]
+    assert _keys("month", keys, "en-CA") == "October to March"
+    assert _keys("month", ["June", "July", "August", "October"], "en-CA") == (
+        "June to August and October"
+    )
+    assert _keys("month", ["June", "August"], "fr-CA") == "juin et août"
+
+
+def test_a_share_question_keeps_totals_and_shares() -> None:
+    result = by("is_weekend", share=True)
+    assert result.grouping["normalise"] == "none"
+    assert {r["key"] for r in result.data["rows"]} == {True, False}
+    assert round(sum(r["share_pct"] for r in result.data["rows"]), 6) == 100
+    assert result.chart_spec.type == "donut"
+    per_day = by("store_location", normalise="per_day", share=True)
+    assert per_day.chart_spec.type != "donut" and "share_pct" not in per_day.data["rows"][0]
+
+
+def test_days_and_holidays_without_sales_make_one_caveat() -> None:
+    days = ["2025-06-28", "2025-06-29", "2025-06-30", "2025-07-03", "2025-07-04"]
+    text = "transaction_date,sales_amount\n" + "\n".join(f"{d},10" for d in days)
+    version = applied(uploaded(text.encode()), both_steps())
+    result = call(
+        "group_by_dimension",
+        dataset(version.frame, version.columns),
+        metric=SALES,
+        dimension="is_public_holiday",
+    )
+    types = {c.column_name: c.inferred_type for c in version.columns}
+    caveats = templated_answer(present(result, "en-CA", "CAD", types)).caveats
+    assert caveats[-1] == (
+        "2 days in this period have no sales recorded (1 of them public holidays, for example "
+        "closed days) and are not counted in the averages."
+    )

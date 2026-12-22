@@ -204,6 +204,9 @@ class StaleColumn:
     column: str
     built_for: tuple[str, str | None]
     now: tuple[str, str | None] | None
+    # now None because the profile's region is not recognised for this country (the country
+    # itself is fine): the reply asks to fix the province or state, not the country.
+    region_unknown_in: str | None = None
 
 
 class StaleColumnError(ParameterError):

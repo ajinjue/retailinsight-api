@@ -250,7 +250,7 @@ def _language(locale: str) -> str:
     return "fr" if locale.startswith("fr") else "en"
 
 
-@functools.cache
+@functools.lru_cache(maxsize=64)
 def _french_holiday_names(
     country: str, region: str | None, years: tuple[int, ...]
 ) -> dict[str, str]:
@@ -269,7 +269,9 @@ def _holiday_label(text: str, locale: str, place: Mapping[str, Any] | None) -> s
     if _language(locale) != "fr" or not place:
         return text
     country, region = place.get("country"), place.get("region")
-    years = tuple(y for y in place.get("years") or () if isinstance(y, int))
+    years = tuple(y for y in place.get("years") or () if isinstance(y, int) and 1901 <= y <= 2099)[
+        :30
+    ]
     if not isinstance(country, str) or not years:
         return text
     names = _french_holiday_names(country, region if isinstance(region, str) else None, years)
@@ -304,6 +306,11 @@ def calendar_label(
     if output == "holiday_name":
         return _holiday_label(text, locale, place)
     return _named(output, text, locale) or text
+
+
+def format_year(value: int) -> str:
+    """A calendar year, as every locale writes it: 2026 (never grouped as 2,026)."""
+    return str(int(value))
 
 
 def format_bool(value: bool | None, locale: str) -> str:

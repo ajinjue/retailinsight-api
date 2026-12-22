@@ -2890,3 +2890,27 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
 - The public demo is enriched after the next branch (net_sales), by an owner-run script
   (dry run first, demo-only repository function, own security review); not on this branch.
 - TD-080 to TD-084 added.
+- /code-review (8 important, 2 nits), all fixed except one nit (TD-085):
+  - a newer holidays version no longer reports closed holidays (days without rows) as added;
+  - parse_dates and an enrichment step in one request work (the parsed column the step names
+    counts as the date column; it could not be confirmed as a date while text);
+  - the pooled-years sentence names runs ("October to March", "June to August and October"),
+    years formatted by format.py (format_year);
+  - a share question keeps totals and shares (no switch to per day); per day never draws a
+    donut;
+  - an unrecognised region in the profile asks to fix the region, not the country;
+  - Enrich suggestions add up the ticked steps against the column cap;
+  - the negation rule of calendar_check only accepts a negated verb (no punctuation between)
+    or a negated claim ("does not mean that", "ne prouve pas que"); "Weekends, not weekdays,
+    drive sales" is refused; corpus still 0 good rejected;
+  - days and holidays without sales are one caveat, so the app writes at most three;
+  - nit kept: outlier_check and compare_periods by a calendar dimension compare totals (TD-085).
+- security-reviewer (0 high, 0 medium, 3 low; 264 security tests passed, 100 db skipped), all
+  fixed with tests: holidays only for dates from 1901 to 2099 spanning at most 30 years
+  (calendar features refused otherwise, new blocked reason dates_out_of_range), the refresh
+  note names at most 10 changed holidays and the list at most 60; the French holiday-name cache
+  is an LRU of 64; the role of a derived column cannot be changed through the columns route
+  (422; its description and unit can). Tests added: hostile profile text never echoed, hostile
+  date column name stays inside the escaped result, guests and the demo on suggestions and
+  apply, the cell cap. db-marked tests added (owner runs them): derived columns round-trip
+  with demo and stranger reads; business settings carry country and region.

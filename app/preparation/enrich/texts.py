@@ -13,6 +13,10 @@ _TEXT: dict[str, dict[str, str]] = {
             "Confirm one date column in Columns first: date parts and holidays are read from it."
         ),
         "no_dated_rows": "No row has a date, so there is nothing to add.",
+        "dates_out_of_range": (
+            "Holidays can be added for dates from 1901 to 2099 spanning at most 30 years; "
+            "your dates run from {first} to {last}."
+        ),
         "country_missing": (
             "Add your business country in Business profile (for example Canada) to add "
             "holiday features."
@@ -62,6 +66,10 @@ _TEXT: dict[str, dict[str, str]] = {
             "les jours fériés en sont tirés."
         ),
         "no_dated_rows": "Aucune ligne n'a de date : il n'y a rien à ajouter.",
+        "dates_out_of_range": (
+            "Les jours fériés peuvent être ajoutés pour des dates de 1901 à 2099 sur au plus "
+            "30 ans; vos dates vont de {first} à {last}."
+        ),
         "country_missing": (
             "Ajoutez le pays de votre entreprise dans le profil d'entreprise (par exemple "
             "Canada) pour ajouter les jours fériés."

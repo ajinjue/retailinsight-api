@@ -152,8 +152,8 @@ def calendar_order(
 def _holiday_dates(dimension: CalendarDimension, first: Any, last: Any) -> set[Any]:
     import holidays  # offline package; only for counting holidays without sales
 
-    if dimension.country is None:
-        return set()
+    if dimension.country is None or not (first.year >= 1901 and last.year <= 2099):
+        return set()  # Enrich refuses holidays outside these years (calendar.years_supported)
     entity = holidays.country_holidays(
         dimension.country,
         subdiv=dimension.region,

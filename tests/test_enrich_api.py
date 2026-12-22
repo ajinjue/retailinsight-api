@@ -311,3 +311,87 @@ def test_a_stale_holiday_column_is_refused_for_new_questions_and_exports_still_w
     response = export(qa, answer["analysis_run_id"])
     assert response.status_code == 200, response.text
     assert "Public holidays" in response.content.decode("utf-8-sig")
+
+
+def test_a_region_that_is_not_recognised_asks_to_fix_the_region(api: Api) -> None:
+    dataset_id = _enriched(api)
+    _profile(api, "Canada", "Ontaria")
+    response = analyze(
+        api,
+        dataset_id,
+        {
+            "tool": "group_by_dimension",
+            "params": {
+                "metric": {"agg": "sum", "column": "sales_amount"},
+                "dimension": "is_public_holiday",
+            },
+        },
+    )
+    assert_error_shape(response, 422, "invalid_parameters")
+    assert response.json()["error"]["message"] == (
+        "The holiday columns were built for Canada, Ontario, but the province or state in your "
+        "business profile is not recognised for Canada. Fix the province or state in Business "
+        "profile (or leave it empty for national holidays), then refresh calendar features in "
+        "Prepare data, then Enrich."
+    )
+
+
+def test_a_derived_column_keeps_its_role_but_takes_a_description(api: Api) -> None:
+    dataset_id = _enriched(api)
+    url = f"/api/datasets/{dataset_id}/columns"
+    response = api.client.patch(
+        url,
+        json={"columns": [{"column_name": "day_of_week", "confirmed_role": "location"}]},
+        headers=api.auth(api.owner),
+    )
+    assert_error_shape(response, 422, "invalid_parameters")
+    assert "keeps the role Enrich gave it" in response.json()["error"]["message"]
+    response = api.client.patch(
+        url,
+        json={"columns": [{"column_name": "day_of_week", "description": "Weekday of the sale"}]},
+        headers=api.auth(api.owner),
+    )
+    assert response.status_code == 200, response.text
+
+
+def test_guests_and_the_demo_get_no_enrich_suggestions_or_apply(api: Api) -> None:
+    dataset_id = _enriched(api)
+    body = {
+        "base_version_id": str(current(api, dataset_id)["id"]),
+        "steps": [{"operation": "add_date_parts", "column": "transaction_date"}],
+    }
+    guest = api.auth(guest=True)
+    assert_error_shape(
+        api.client.get(f"/api/datasets/{dataset_id}/prepare/suggestions", headers=guest),
+        403,
+        "guest_not_allowed",
+    )
+    assert_error_shape(
+        api.client.post(f"/api/datasets/{dataset_id}/prepare/apply", json=body, headers=guest),
+        403,
+        "guest_not_allowed",
+    )
+    api.db.mark_demo(dataset_id)
+    assert_error_shape(post(api, dataset_id, "apply", body), 404, "not_found")
+    response = api.client.get(
+        f"/api/datasets/{dataset_id}/prepare/suggestions", headers=api.auth(api.owner)
+    )
+    assert_error_shape(response, 404, "not_found")
+
+
+def test_too_many_cells_are_refused_before_anything_is_stored(build_api: Any) -> None:
+    api = build_api(max_cells=300)
+    _profile(api, "Canada", "Ontario")
+    dataset_id = api.uploaded(_sales())  # 43 rows x 4 columns
+    body = {
+        "base_version_id": str(current(api, dataset_id)["id"]),
+        "steps": [{"operation": "add_date_parts", "column": "transaction_date"}],
+    }
+    before, used = snapshot(api), api.db.state.usage[api.owner][1]
+    response = post(api, dataset_id, "apply", body)
+    assert_error_shape(response, 422, "invalid_parameters")
+    assert response.json()["error"]["message"] == (
+        "Adding these columns would give 430 cells (rows × columns); the limit is 300. "
+        "Nothing was changed."
+    )
+    assert snapshot(api) == before and api.db.state.usage[api.owner][1] == used

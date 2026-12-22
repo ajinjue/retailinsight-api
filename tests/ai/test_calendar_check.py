@@ -84,6 +84,8 @@ def test_every_problem_is_a_calendar_problem() -> None:
         "Holidays are not what drives sales per day.",
         "Sales per day are not boosted on holidays.",
         "Les jours fériés ne provoquent pas de hausse des ventes par jour.",
+        "This does not mean that holidays cause lower sales per day.",
+        "Cela ne prouve pas que le jour lui-même cause la hausse par jour.",
     ],
 )
 def test_a_negated_cause_is_accepted(headline: str) -> None:
@@ -97,6 +99,7 @@ def test_a_negated_cause_is_accepted(headline: str) -> None:
         "No, holidays caused lower sales per day.",  # "No," answers the question: no negation
         "Holidays were the cause of lower sales per day.",
         "Les jours fériés stimulent les ventes par jour.",
+        "Weekends, not weekdays, drive the most sales per day.",  # "not" negates weekdays
     ],
 )
 def test_a_cause_after_a_leading_no_is_still_a_claim(headline: str) -> None:

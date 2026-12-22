@@ -61,6 +61,7 @@ from app.schemas.preparation import (
 DERIVED_ROLE = "attribute"
 DATE_TYPES = frozenset({"date", "datetime"})
 MAX_HOLIDAYS_LISTED = 60
+MAX_NOTE_CHANGES = 10  # changed holidays named in the note (the count gives them all)
 MAX_EXAMPLES = 5
 PLACE_OPERATIONS = frozenset({"add_calendar_features"})  # their columns depend on the place
 
@@ -241,9 +242,18 @@ def step_problem(
     source = source_date_column(columns, frame)
     if source is None or step.column != source:
         return _blocked("no_date_column", settings.locale)
-    if not bool(calendar_dates(frame[source]).notna().any()):
+    days = calendar_dates(frame[source]).dropna()
+    if days.empty:
         return _blocked("no_dated_rows", settings.locale)
     if isinstance(step, AddCalendarFeatures):
+        first, last = days.min().date(), days.max().date()
+        if not calendar.years_supported(first, last):
+            return _blocked(
+                "dates_out_of_range",
+                settings.locale,
+                first=format_date(first, settings.locale),
+                last=format_date(last, settings.locale),
+            )
         return place_problem(settings)
     return None
 
@@ -524,7 +534,11 @@ def _refresh_group(
         before = _flagged(
             frame, by_output.get("is_public_holiday"), by_output.get("holiday_name"), source
         )
-        out.holiday_changes += _holiday_changes(before, derived.holidays)
+        # Only days with rows can be flagged: a holiday on a day without sales (closed) is not
+        # a change, whatever the package says.
+        with_rows = set(calendar_dates(frame[source]).dropna().dt.date)
+        after = {d: n for d, n in derived.holidays.items() if d in with_rows}
+        out.holiday_changes += _holiday_changes(before, after)
 
 
 def _notes(out: _Refresh, locale: str) -> list[str]:
@@ -532,10 +546,11 @@ def _notes(out: _Refresh, locale: str) -> list[str]:
     if out.removed:
         notes.append(text("removed", locale, columns=", ".join(out.removed)))
     if out.holiday_changes:
+        listed = out.holiday_changes[:MAX_NOTE_CHANGES]
         changes = "; ".join(
             text(f"change.{c.change}", locale, date=format_date(c.date, locale), name=c.name or "")
-            for c in out.holiday_changes
-        )
+            for c in listed
+        ) + ("; …" if len(out.holiday_changes) > len(listed) else "")
         notes.append(
             text(
                 "holiday_changes",
@@ -574,7 +589,7 @@ def refresh(
         rows_changed=int(out.rows_changed.sum()) if out.rows_changed is not None else 0,
         removed=out.removed,
         holidays_version=out.version,
-        holiday_changes=out.holiday_changes,
+        holiday_changes=out.holiday_changes[:MAX_HOLIDAYS_LISTED],
         notes=_notes(out, locale),
     )
     return Refreshed(result, out.derivations, report)
@@ -597,7 +612,12 @@ def stale_columns(
         if place is None:
             continue
         if now != place.codes():
-            found[c.column_name] = StaleColumn(c.column_name, place.codes(), now)
+            found[c.column_name] = StaleColumn(
+                c.column_name,
+                place.codes(),
+                now,
+                resolution.country if resolution.problem == "region_unknown" else None,
+            )
     return found
 
 
@@ -636,6 +656,7 @@ def suggestions(
         (c.column_name for c in columns if c.inferred_type in DATE_TYPES), columns[0].column_name
     )
     found: list[SuggestedStep] = []
+    ticked: list[EnrichStep] = []  # the suggestions ticked so far: applied together
     steps: list[EnrichStep] = [
         AddDateParts(operation="add_date_parts", column=column),
         AddCalendarFeatures(operation="add_calendar_features", column=column),
@@ -645,14 +666,15 @@ def suggestions(
             continue
         blocked = step_problem(step, columns, frame, settings)
         if blocked is None:
-            total = len(frame.columns) + new_column_count([step], columns, settings)
-            blocked = size_problem(len(frame), total, settings)
+            added = new_column_count([*ticked, step], columns, settings)
+            blocked = size_problem(len(frame), len(frame.columns) + added, settings)
         if blocked is not None:
             found.append(
                 SuggestedStep(step=step, group="enrich", selected=False, rows=0, blocked=blocked)
             )
             continue
         run = run_step(frame, step, columns, settings)
+        ticked.append(step)
         found.append(
             SuggestedStep(
                 step=step,

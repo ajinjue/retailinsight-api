@@ -48,11 +48,20 @@ _CAUSAL = re.compile(
     r")(?!\w)",
     re.IGNORECASE,
 )
-# A negation up to four words before the causal word ("does not cause", "isn't driven",
-# "ne provoque", "n'entraîne", "sans que les fêtes causent").
+# A negation of the verb: right before the causal word or at most two words before it, with
+# no punctuation in between ("does not cause", "isn't really driven", "ne provoque",
+# "n'entraîne"). "Weekends, not weekdays, drive sales" negates "weekdays", not the verb.
 _NEGATED = re.compile(
     r"(?:(?<!\w)(?:not|never|no|nor|without|ne|n['’]|sans|pas|aucun(?:e)?|ni)|n['’]t)"
-    rf"(?:{_S}[^\s]+){{0,4}}?(?:{_S})?$",
+    rf"(?:{_S}[^\s,.;:!?]+){{0,2}}?(?:{_S})?$",
+    re.IGNORECASE,
+)
+# A negated claim about a clause: "does not mean that ...", "doesn't show that ...", "ne prouve
+# pas que ...", "n'implique pas que ..." with no punctuation up to the causal word.
+_NOT_CLAIMED = re.compile(
+    r"(?:(?<!\w)(?:not|never)|n['’]t|(?<!\w)pas)"
+    rf"(?:{_S}(?:mean|show|prove|imply|suggest|necessarily|that|que|qu['’]|whether|si))+"
+    r"(?:[^,.;:!?]*)$",
     re.IGNORECASE,
 )
 _PER_DAY = re.compile(
@@ -123,7 +132,8 @@ def calendar_problems(answer: StructuredAnswer, result: PresentedResult) -> tupl
     for text in texts:
         masked = _masked(text, labels)
         for found in _CAUSAL.finditer(masked):
-            if _NEGATED.search(masked[: found.start()]):
+            before = masked[: found.start()]
+            if _NEGATED.search(before) or _NOT_CLAIMED.search(before):
                 continue
             problems.append(Problem(CALENDAR, found.group(0)))
     states = [answer.headline, *answer.details]

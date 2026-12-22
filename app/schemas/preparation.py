@@ -285,6 +285,7 @@ BlockedReason = Literal[
     "region_unknown",
     "too_many_columns",
     "too_many_cells",
+    "dates_out_of_range",
 ]
 
 

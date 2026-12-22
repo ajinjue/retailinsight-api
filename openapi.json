@@ -302,7 +302,8 @@
               "country_unknown",
               "region_unknown",
               "too_many_columns",
-              "too_many_cells"
+              "too_many_cells",
+              "dates_out_of_range"
             ],
             "title": "Reason",
             "type": "string"

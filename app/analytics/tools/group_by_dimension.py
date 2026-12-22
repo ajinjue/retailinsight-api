@@ -109,7 +109,13 @@ def grouped_by(
     frame = rows.frame
     keys = frame[dimension.column_name]
     grouping = Grouping(per_day=params.normalise == "per_day", calendar=calendar)
-    if calendar is not None and not grouping.per_day and params.metric.agg in ADDITIVE:
+    # A share question keeps totals: a share of per-day averages means nothing.
+    if (
+        calendar is not None
+        and not grouping.per_day
+        and not params.share
+        and params.metric.agg in ADDITIVE
+    ):
         reason = normalise_reason(calendar, frame, keys)
         if reason is not None:
             extra = pooled(calendar, frame, keys) if reason == "pooled_years" else {}
@@ -146,7 +152,11 @@ def run(params: GroupByDimensionParams, ctx: ToolContext) -> ToolResult:
     groups = len(table)
     table = capped(table, warnings)
     chart = choose_chart(
-        "categories", categories=groups, share_requested=params.share, x="key", y="value"
+        "categories",
+        categories=groups,
+        share_requested=params.share and not how.per_day,
+        x="key",
+        y="value",
     )
     out = Outcome(
         data={"rows": records(table), "groups": groups, **_days(params, rows, how)},

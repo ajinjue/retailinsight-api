@@ -171,10 +171,18 @@ def _parsed_columns(
     steps: Sequence[PrepStep], columns: Sequence[DatasetColumn]
 ) -> list[DatasetColumn]:
     """The columns as the enrichment steps of a request see them: a column parse_dates reads
-    in the same request is a date column."""
+    in the same request is a date column, and the date column when an enrichment step of the
+    same request names it (the user chose it twice; its text role could not be confirmed as
+    a date before)."""
     parsed = {s.column for s in steps if isinstance(s, ParseDates)}
+    named = {s.column for s in steps if isinstance(s, AddDateParts | AddCalendarFeatures)}
     return [
-        c.model_copy(update={"inferred_type": "date"}) if c.column_name in parsed else c
+        c.model_copy(
+            update={"inferred_type": "date"}
+            | ({"confirmed_role": "date"} if c.column_name in named else {})
+        )
+        if c.column_name in parsed
+        else c
         for c in columns
     ]
 

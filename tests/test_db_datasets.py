@@ -435,6 +435,17 @@ def test_business_settings_come_from_the_dataset_owners_profile(conn: psycopg.Co
     # A demo dataset uses its owner's profile for every visitor.
     make_demo(conn, own)
     assert get_business_settings(conn, user_id=visitor, dataset_id=own.dataset_id) == expected
+    # Country and region come with them (feat/enrich-calendar), from the owner's profile only.
+    conn.execute(
+        "update public.business_profiles set country = 'Canada', region = 'Ontario'"
+        " where user_id = %s",
+        (owner,),
+    )
+    placed = BusinessSettings(
+        time_zone="Europe/Paris", locale="fr-CA", currency="EUR", country="Canada", region="Ontario"
+    )
+    assert get_business_settings(conn, user_id=owner, dataset_id=own.dataset_id) == placed
+    assert get_business_settings(conn, user_id=visitor, dataset_id=own.dataset_id) == placed
 
 
 # ----- migration 007 (TD-047): what a dataset, demo version or user delete leaves behind -----

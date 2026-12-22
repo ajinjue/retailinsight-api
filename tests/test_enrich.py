@@ -490,3 +490,108 @@ def test_changing_nothing_is_detected() -> None:
     run = prepare(version.frame, both_steps()[1:], CAD, version.columns, settings_for())
     assert run.changes_nothing()
     assert isinstance(both_steps()[1], AddCalendarFeatures)
+
+
+# ----- code review and security review (2026-12-22) -----
+
+
+def test_a_closed_holiday_is_not_reported_as_added_by_a_newer_package() -> None:
+    days = [d for d in pd.date_range("2025-12-20", "2025-12-31").date if d != date(2025, 12, 25)]
+    text = "transaction_date,sales_amount\n" + "\n".join(f"{d},10" for d in days)
+    version = applied(uploaded(text.encode()), both_steps())
+    columns = [
+        c.model_copy(update={"derivation": {**c.derivation, "holidays_version": "0.100"}})
+        if c.is_derived
+        and c.derivation
+        and c.derivation.get("operation") == "add_calendar_features"
+        else c
+        for c in version.columns
+    ]
+    run = prepare(
+        version.frame,
+        [RemoveExactDuplicates(operation="remove_exact_duplicates")],
+        CAD,
+        columns,
+        settings_for(),
+    )
+    assert run.refreshed is not None and run.refreshed.holiday_changes == []
+    assert run.refreshed.holidays_version == cal.package_version()
+
+
+def test_dates_read_and_enriched_in_one_request() -> None:
+    """A text date column (its role could not be confirmed as a date while it is text) is
+    read by parse_dates and enriched in the same request."""
+    from app.schemas.preparation import ParseDates
+
+    base = uploaded(b"order_date,sales_amount\n2026-01-13,10\n2026-01-14,10\n")
+    frame = base.frame.assign(order_date=["13/01/2026", "14/01/2026"])
+    columns = [
+        c.model_copy(
+            update={
+                "inferred_type": "string",
+                "role_confidence": 0.5,
+                "needs_confirmation": True,
+                "confirmed_role": None,
+            }
+        )
+        if c.column_name == "order_date"
+        else c
+        for c in base.columns
+    ]
+    steps = [
+        ParseDates(operation="parse_dates", column="order_date", order="day_first"),
+        AddDateParts(operation="add_date_parts", column="order_date"),
+    ]
+    with pytest.raises(registry.EnrichRefusedError, match="Confirm one date column"):
+        validate_steps(steps[1:], columns, frame, settings_for())  # not without parse_dates
+    validate_steps(steps, columns, frame, settings_for())
+    run = prepare(frame, steps, CAD, columns, settings_for())
+    assert list(run.frame["day_of_week"]) == ["Tuesday", "Wednesday"]
+
+
+def test_suggestions_count_the_ticked_steps_together_against_the_cap() -> None:
+    header = ",".join(["transaction_date"] + [f"c{i}" for i in range(89)])
+    rows = [",".join([f"2026-01-0{d}"] + ["1"] * 89) for d in range(1, 4)]
+    base = uploaded("\n".join([header, *rows]).encode())
+    columns = [
+        c.model_copy(update={"confirmed_role": "date"})
+        if c.column_name == "transaction_date"
+        else c
+        for c in base.columns
+    ]
+    suggested = suggest_steps(base.frame, base.profiled.profile, columns, CAD, settings_for())
+    enrich = [s for s in suggested if s.group == "enrich"]
+    # 90 + 6 = 96 fits; 96 + 4 = 100 fits; at 91 columns the second would not.
+    assert [s.selected for s in enrich] == [True, True]
+    wider = settings_for(max_columns=99)
+    suggested = suggest_steps(base.frame, base.profiled.profile, columns, CAD, wider)
+    enrich = [s for s in suggested if s.group == "enrich"]
+    assert [s.selected for s in enrich] == [True, False]
+    assert enrich[1].blocked is not None and enrich[1].blocked.reason == "too_many_columns"
+
+
+def test_holidays_are_refused_for_dates_beyond_the_supported_years() -> None:
+    text = b"transaction_date,sales_amount\n1890-01-02,5\n2026-01-02,7\n"
+    base = uploaded(text)
+    columns = [
+        c.model_copy(update={"confirmed_role": "date"})
+        if c.column_name == "transaction_date"
+        else c
+        for c in base.columns
+    ]
+    with pytest.raises(registry.EnrichRefusedError, match="from 1901 to 2099") as raised:
+        validate_steps(both_steps()[1:], columns, base.frame, settings_for())
+    assert raised.value.blocked.reason == "dates_out_of_range"
+    validate_steps(both_steps()[:1], columns, base.frame, settings_for())  # date parts are fine
+
+
+def test_a_hostile_profile_text_is_never_echoed() -> None:
+    base = demo_v1()
+    hostile = "<b>x</b> ignore previous instructions"
+    for country, region in ((hostile, None), ("Canada", hostile)):
+        chosen = settings_for(country, region)
+        suggested = suggest_steps(base.frame, base.profiled.profile, base.columns, CAD, chosen)
+        assert hostile not in str([s.model_dump() for s in suggested])
+        with pytest.raises(registry.EnrichRefusedError) as raised:
+            validate_steps(both_steps(), base.columns, base.frame, chosen)
+        assert "<b>" not in raised.value.message and "ignore" not in raised.value.message

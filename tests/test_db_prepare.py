@@ -7,6 +7,7 @@ ownership checks, deletes that include the new file, and two cleanings at once.
 
 from __future__ import annotations
 
+import dataclasses
 import threading
 import time
 import uuid
@@ -25,13 +26,14 @@ from app.db.repositories.datasets import (
     get_owned_dataset,
     get_readable_dataset,
     get_readable_version,
+    list_columns,
     update_columns,
 )
 from app.ingestion.csv_reader import read_csv
 from app.profiling import profile_table
 from app.schemas.datasets import ColumnUpdate, DatasetProfile
 from tests.conftest import make_settings
-from tests.test_db_datasets import TEST_DATABASE_URL, new_user, register, savepoint
+from tests.test_db_datasets import TEST_DATABASE_URL, make_demo, new_user, register, savepoint
 from tests.test_db_datasets import conn as conn  # noqa: F401 - fixture
 
 pytestmark = pytest.mark.db
@@ -296,3 +298,48 @@ def test_a_column_edit_waits_for_an_apply_and_then_edits_the_new_version() -> No
         with database.connection() as cleanup:
             cleanup.execute("delete from auth.users where id = %s", (owner,))
         database.close()
+
+
+def test_derived_columns_are_stored_and_read_back_with_their_derivation(
+    conn: psycopg.Connection,
+) -> None:
+    """is_derived, derivation_json (jsonb) and the role attribute round-trip (feat/enrich-calendar);
+    a demo visitor reads them, a stranger reads nothing."""
+    owner, visitor, stranger = new_user(conn), new_user(conn), new_user(conn)
+    v1 = register(conn, owner)
+    base = owned(conn, owner, v1.dataset_id)
+    derivation = {
+        "operation": "add_calendar_features",
+        "output": "category",
+        "source": "order_date",
+        "formula": 'a test formula with \u00e9 and "quotes"',
+        "country": "CA",
+        "region": None,
+        "categories": ["public"],
+        "holidays_version": "0.109",
+        "hemisphere": "north",
+    }
+    new = new_version(owner, base)
+    new = dataclasses.replace(new, derived={"category": derivation})
+    created = create_prepared_version(conn, user_id=owner, new=new)
+    assert created is not None
+    row = conn.execute(
+        "select is_derived, derivation_json, confirmed_role from public.dataset_columns"
+        " where dataset_version_id = %s and column_name = 'category'",
+        (new.version_id,),
+    ).fetchone()
+    assert row == (True, derivation, "attribute")
+    plain = conn.execute(
+        "select is_derived, derivation_json from public.dataset_columns"
+        " where dataset_version_id = %s and column_name = 'sales_amount'",
+        (new.version_id,),
+    ).fetchone()
+    assert plain == (False, None)
+    current = owned(conn, owner, v1.dataset_id)
+    read = {c.column_name: c for c in list_columns(conn, user_id=owner, version=current)}
+    assert read["category"].is_derived and read["category"].derivation == derivation
+    assert not read["sales_amount"].is_derived and read["sales_amount"].derivation is None
+    assert list_columns(conn, user_id=stranger, version=current) == []
+    make_demo(conn, v1)
+    shown = {c.column_name: c for c in list_columns(conn, user_id=visitor, version=current)}
+    assert shown["category"].derivation == derivation

@@ -24,6 +24,19 @@ from app.preparation.enrich.place import Place
 Hemisphere = Literal["north", "south"]
 CATEGORIES = ("public",)
 OUTPUTS = ("is_public_holiday", "holiday_name", "is_holiday_week", "season")
+# Holidays are computed for these years only (security review L1: a file dated 1678 to 2261
+# would make every request build centuries of holidays; lunisolar calendars are tabulated for
+# about 1901-2099). Calendar features are refused outside them (registry.step_problem).
+FIRST_YEAR, LAST_YEAR = 1901, 2099
+MAX_YEARS = 30
+
+
+def years_supported(first: date, last: date) -> bool:
+    return (
+        first.year >= FIRST_YEAR and last.year <= LAST_YEAR and (last.year - first.year < MAX_YEARS)
+    )
+
+
 SEASONS = ("winter", "spring", "summer", "autumn")
 # Reviewed list (owner decision 2026-12-22): countries with four temperate seasons. Tropical
 # countries and countries spanning climates on both sides (Brazil, Mexico, India) are left out.

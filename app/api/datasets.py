@@ -261,11 +261,21 @@ ROLE_TYPE_MESSAGE = (
 )
 
 
+DERIVED_ROLE_MESSAGE = (
+    "Invalid request: check columns (a column added by Enrich keeps the role Enrich gave it; "
+    "its description and unit can be changed)."
+)
+
+
 def _check_roles_fit(columns: list[DatasetColumn], body: ColumnsUpdateRequest) -> None:
-    """422 when a confirmed role does not fit its column's inferred type (TD-034); unknown
-    names are left to update_columns, which gives its own message."""
+    """422 when a confirmed role does not fit its column's inferred type (TD-034) or is set on
+    a column Enrich derived (its role is set by its step, PRD 10.8); unknown names are left to
+    update_columns, which gives its own message."""
     types = {c.column_name: c.inferred_type for c in columns}
+    derived = {c.column_name for c in columns if c.is_derived}
     for update in body.columns:
+        if "confirmed_role" in update.model_fields_set and update.column_name in derived:
+            raise InvalidParametersError(DERIVED_ROLE_MESSAGE)
         role, inferred = update.confirmed_role, types.get(update.column_name)
         if role is not None and inferred is not None and not role_fits_type(role, inferred):
             raise InvalidParametersError(ROLE_TYPE_MESSAGE)

@@ -19,9 +19,10 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from app.analytics.calendar_groups import ORDER
 from app.analytics.params import StaleColumn
 from app.preparation.enrich.place import place_label
-from app.presentation.format import calendar_label, format_count
+from app.presentation.format import calendar_label, format_count, format_year
 from app.schemas.analysis import PresentedResult
 
 HOLIDAY_OUTPUTS = frozenset({"is_public_holiday", "holiday_name", "is_holiday_week"})
@@ -40,10 +41,10 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "in the averages.",
         "no_sales_day": "{n} day in this period has no sales recorded and is not counted in "
         "the averages.",
-        "no_sales_holidays": "{n} public holidays in this period have no sales recorded (for "
-        "example closed days) and are not counted.",
-        "no_sales_holiday": "{n} public holiday in this period has no sales recorded (for "
-        "example a closed day) and is not counted.",
+        "no_sales_with_holidays": "{n} days in this period have no sales recorded ({m} of them "
+        "public holidays, for example closed days) and are not counted in the averages.",
+        "no_sales_day_holiday": "{n} day in this period has no sales recorded (a public "
+        "holiday, for example a closed day) and is not counted in the averages.",
         "range": "{first} to {last}",
         "and": " and ",
         "stale.reason": "The holiday columns were built for {built}; your business profile now "
@@ -52,6 +53,11 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "in your business profile is now missing or not recognised.",
         "stale.alternative": "Refresh calendar features in Prepare data, then Enrich, and ask "
         "again.",
+        "stale.reason_region": "The holiday columns were built for {built}, but the province or "
+        "state in your business profile is not recognised for {country}.",
+        "stale.alternative_region": "Fix the province or state in Business profile (or leave it "
+        "empty for national holidays), then refresh calendar features in Prepare data, then "
+        "Enrich.",
         "stale.alternative_missing": "Fix the country in Business profile, then refresh "
         "calendar features in Prepare data, then Enrich.",
     },
@@ -68,10 +74,10 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "pas comptés dans les moyennes.",
         "no_sales_day": "{n} jour de cette période n'a aucune vente enregistrée et n'est pas "
         "compté dans les moyennes.",
-        "no_sales_holidays": "{n} jours fériés de cette période n'ont aucune vente enregistrée "
-        "(par exemple des jours de fermeture) et ne sont pas comptés.",
-        "no_sales_holiday": "{n} jour férié de cette période n'a aucune vente enregistrée (par "
-        "exemple un jour de fermeture) et n'est pas compté.",
+        "no_sales_with_holidays": "{n} jours de cette période n'ont aucune vente (dont {m} "
+        "jours fériés, peut-être fermés) et ne sont pas comptés dans les moyennes.",
+        "no_sales_day_holiday": "{n} jour de cette période n'a aucune vente enregistrée (un "
+        "jour férié, par exemple un jour de fermeture) et n'est pas compté dans les moyennes.",
         "range": "{first} à {last}",
         "and": " et ",
         "stale.reason": "Les colonnes de jours fériés ont été créées pour {built}; votre profil "
@@ -80,6 +86,11 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "le pays de votre profil d'entreprise est maintenant absent ou non reconnu.",
         "stale.alternative": "Actualisez les jours fériés dans Préparer les données, puis "
         "Enrichir, et posez la question de nouveau.",
+        "stale.reason_region": "Les colonnes de jours fériés ont été créées pour {built}, mais la "
+        "province ou l'État de votre profil d'entreprise n'est pas reconnu pour {country}.",
+        "stale.alternative_region": "Corrigez la province ou l'État dans le profil d'entreprise "
+        "(ou laissez-le vide pour les jours fériés nationaux), puis actualisez les jours fériés "
+        "dans Préparer les données, puis Enrichir.",
         "stale.alternative_missing": "Corrigez le pays dans le profil d'entreprise, puis "
         "actualisez les jours fériés dans Préparer les données, puis Enrichir.",
     },
@@ -112,12 +123,37 @@ def _place(grouping: Mapping[str, Any], locale: str) -> str | None:
     return place_label(place["country"], region if isinstance(region, str) else None, locale)
 
 
+def _runs(output: str, keys: Sequence[str]) -> list[list[str]]:
+    """The keys as runs of consecutive values in their cyclic calendar order (November,
+    December, January is one run)."""
+    order = list(ORDER.get(output, ()))
+    chosen = [k for k in order if k in keys]
+    if not chosen:
+        return [list(keys)]
+    runs: list[list[str]] = []
+    for key in chosen:
+        if runs and order.index(key) == order.index(runs[-1][-1]) + 1:
+            runs[-1].append(key)
+        else:
+            runs.append([key])
+    if len(runs) > 1 and runs[0][0] == order[0] and runs[-1][-1] == order[-1]:
+        runs[0] = runs.pop() + runs[0]  # the run wraps around the end of the year
+    return runs
+
+
 def _keys(output: str, keys: Sequence[str], locale: str) -> str:
-    """ "June to November" for a run of consecutive months, else "June and August"."""
-    labels = [calendar_label(output, k, locale) for k in keys]
-    if len(labels) > 2:
-        return _t("range", locale, first=labels[0], last=labels[-1])
-    return _t("and", locale).join(labels)
+    """ "June to November" for a run of three or more consecutive values, the values themselves
+    otherwise; runs joined by commas and "and"."""
+    parts = []
+    for run in _runs(output, keys):
+        labels = [calendar_label(output, k, locale) for k in run]
+        if len(labels) > 2:
+            parts.append(_t("range", locale, first=labels[0], last=labels[-1]))
+        else:
+            parts.extend(labels)
+    if len(parts) == 1:
+        return parts[0]
+    return ", ".join(parts[:-1]) + _t("and", locale) + parts[-1]
 
 
 def _sentence(text: str) -> str:
@@ -135,7 +171,7 @@ def per_day_detail(result: PresentedResult) -> str | None:
     locale = result.display.locale
     if grouping.get("normalise_reason") == "pooled_years":
         keys = [k for k in grouping.get("pooled_keys") or () if isinstance(k, str)]
-        years = [str(y) for y in grouping.get("pooled_years") or ()]
+        years = [format_year(y) for y in grouping.get("pooled_years") or () if isinstance(y, int)]
         if keys and years:
             return _sentence(
                 _t(
@@ -186,19 +222,29 @@ def calendar_caveats(result: PresentedResult) -> list[str]:
             )
         )
     without = days.get("without_sales")
-    if isinstance(without, int) and without > 0:
-        key = "no_sales_day" if without == 1 else "no_sales_days"
-        found.append(_t(key, locale, n=format_count(without, locale)))
     closed = days.get("holidays_without_sales")
-    if isinstance(closed, int) and closed > 0:
-        key = "no_sales_holiday" if closed == 1 else "no_sales_holidays"
-        found.append(_t(key, locale, n=format_count(closed, locale)))
+    if isinstance(without, int) and without > 0:
+        # One sentence: the holidays without sales are among the days without sales.
+        closed = closed if isinstance(closed, int) else 0
+        if without == 1:
+            key = "no_sales_day_holiday" if closed else "no_sales_day"
+        else:
+            key = "no_sales_with_holidays" if closed else "no_sales_days"
+        found.append(
+            _t(key, locale, n=format_count(without, locale), m=format_count(closed, locale))
+        )
     return found
 
 
 def stale_text(stale: StaleColumn, locale: str) -> tuple[str, str]:
     """The refusal (reason, suggested alternative) for a stale holiday column."""
     built = place_label(*stale.built_for, locale)
+    if stale.region_unknown_in is not None:
+        country = place_label(stale.region_unknown_in, None, locale)
+        return (
+            _t("stale.reason_region", locale, built=built, country=country),
+            _t("stale.alternative_region", locale),
+        )
     if stale.now is None:
         return (
             _t("stale.reason_missing", locale, built=built),
