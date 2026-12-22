@@ -1,21 +1,31 @@
 """Validate, suggest and run cleaning steps on a version's frame, and profile the result.
 
-Steps run in a fixed order whatever order they were sent in: merges first (they name the
-stored spellings), then trimming, number conversion, and duplicate removal last (so it also
-catches rows that the earlier steps made identical). The result is typed and profiled again by
-app/profiling, exactly like an upload.
+Steps run in a fixed order whatever order they were sent in:
+1. merges (they name the stored spellings), trimming, number conversion and date parsing make
+   the values consistent, so the same thing is written the same way;
+2. duplicate removal then also catches rows those steps made identical ("2026-03-04" and
+   "Mar 04, 2026"), before anything is filled or counted twice;
+3. fills come after it, so a lookup sees one spelling per key (before the merges, 75 of the 120
+   demo products have several category spellings) and an invented value never makes two
+   different rows look identical;
+4. dropping rows with missing values comes last, so it removes only rows still empty after the
+   fills, and the sales it removes are measured on what would really be removed.
+The result is typed and profiled again by app/profiling, exactly like an upload.
 """
 
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Sequence
 
 import pandas as pd
 
 from app.errors import InvalidParametersError
 from app.ingestion.headers import ColumnNames
 from app.ingestion.table import RawTable, SourceInfo
+from app.preparation import missing
 from app.preparation import steps as ops
+from app.preparation import suggest_missing as more
 from app.preparation.numbers import CurrencyRule, Outcome, convert_value
 from app.preparation.variants import VariantGroup, variant_groups
 from app.profiling import ProfiledTable, profile_table
@@ -28,8 +38,11 @@ from app.schemas.preparation import (
     MAX_STEPS,
     CategoryMerge,
     ConvertToNumeric,
+    DropRowsWithMissing,
+    FillMissing,
     MergeCategoryVariants,
     MergeSuggestion,
+    ParseDates,
     PrepStep,
     RemoveExactDuplicates,
     StepEffect,
@@ -41,15 +54,20 @@ from app.schemas.preparation import (
 TEXT_TYPES = frozenset({"string", "category"})
 ID_REPEAT_SHARE = 0.01
 _SAMPLE = 200
-# Merge steps leave room for trim, convert and duplicates within one request's MAX_STEPS.
-MAX_MERGE_STEPS = MAX_STEPS - 3
+# Merge steps leave room for the other steps within one request's MAX_STEPS.
+MAX_MERGE_STEPS = 17
 _FORMATTED = r"[^0-9.+\-]"  # anything beyond a plain signed number
 ORDER = {
     "merge_category_variants": 0,
     "trim_and_normalise_text": 1,
     "convert_to_numeric": 2,
-    "remove_exact_duplicates": 3,
+    "parse_dates": 3,
+    "remove_exact_duplicates": 4,
+    "fill_missing": 5,
+    "drop_rows_with_missing": 6,
 }
+DATE_TYPES = frozenset({"date", "datetime"})
+SALES_ROLES = ("revenue", "net_revenue")
 
 
 def _invalid(detail: str) -> InvalidParametersError:
@@ -57,25 +75,79 @@ def _invalid(detail: str) -> InvalidParametersError:
 
 
 def _step_columns(step: PrepStep) -> list[str]:
-    if isinstance(step, MergeCategoryVariants):
+    if isinstance(step, FillMissing):
+        return [step.column] + ([step.key_column] if step.key_column else [])
+    if isinstance(step, MergeCategoryVariants | ParseDates):
         return [step.column]
     return step.columns or []
+
+
+def role_of(column: DatasetColumn) -> str | None:
+    return column.confirmed_role or column.suggested_role
+
+
+def sales_column(columns: Sequence[DatasetColumn]) -> str | None:
+    """The main sales metric: the revenue column (confirmed, else suggested), else net revenue."""
+    for role in SALES_ROLES:
+        for confirmed in (True, False):
+            for c in columns:
+                if (c.confirmed_role if confirmed else c.suggested_role) == role:
+                    return c.column_name
+    return None
+
+
+def step_types(steps: Sequence[PrepStep], columns: Sequence[DatasetColumn]) -> dict[str, str]:
+    """Column types as the fills of a request see them: converted columns hold numbers and
+    parsed columns dates (the earlier steps of the same request run first)."""
+    types = {c.column_name: c.inferred_type for c in columns}
+    for step in steps:
+        if isinstance(step, ConvertToNumeric):
+            types.update(dict.fromkeys(step.columns, "decimal"))
+        elif isinstance(step, ParseDates):
+            types[step.column] = "date"
+    return types
+
+
+def _check_fill(step: FillMissing, types: dict[str, str], roles: dict[str, str | None]) -> None:
+    kind, role = types[step.column], roles[step.column]
+    if step.method == "lookup":
+        if kind not in TEXT_TYPES or role in ("identifier", "date"):
+            raise _invalid("lookup fills text columns only, never a date or an identifier")
+        return
+    if kind in DATE_TYPES or role in ("identifier", "date"):
+        raise _invalid("a date or an identifier is never filled with an invented value")
+    if step.method in ("median", "zero") and kind not in missing.NUMBER_TYPES:
+        raise _invalid("median and zero fill number columns only")
+    if step.method == "constant" and (
+        kind not in TEXT_TYPES | missing.NUMBER_TYPES
+        or missing.constant_value(step.value, kind) is None
+    ):
+        raise _invalid("the constant does not fit the column")
 
 
 def validate_steps(
     steps: list[PrepStep], columns: list[DatasetColumn], frame: pd.DataFrame
 ) -> None:
-    """422 for a step that names an unknown column, a column of the wrong type or a merged
-    spelling the column does not hold. Messages never repeat data values."""
+    """422 for a step that names an unknown column, a column of the wrong type, a merged
+    spelling the column does not hold, an invented fill of a date or an identifier, or dates
+    whose day/month order the values do not prove and the user did not choose. Messages never
+    repeat data values."""
     types = {c.column_name: c.inferred_type for c in columns}
+    roles = {c.column_name: role_of(c) for c in columns}
+    after = step_types(steps, columns)
     for step in steps:
         names = _step_columns(step)
         if any(name not in types or name not in frame.columns for name in names):
             raise _invalid("a column name is not in this dataset")
-        if isinstance(step, RemoveExactDuplicates):
+        if isinstance(step, RemoveExactDuplicates | DropRowsWithMissing):
+            continue
+        if isinstance(step, FillMissing):
+            _check_fill(step, after, roles)
             continue
         if any(types[name] not in TEXT_TYPES for name in names):
             raise _invalid(f"{step.operation} works on text columns only")
+        if isinstance(step, ParseDates):
+            missing.date_order(frame[step.column], step.order)  # 422 when it must be chosen
         if isinstance(step, MergeCategoryVariants):
             present = set(frame[step.column].dropna())
             if any(m.from_value not in present for m in step.mapping):
@@ -88,11 +160,16 @@ def ordered_steps(steps: list[PrepStep]) -> list[PrepStep]:
 
 
 def run_steps(
-    frame: pd.DataFrame, steps: list[PrepStep], rule: CurrencyRule
+    frame: pd.DataFrame,
+    steps: list[PrepStep],
+    rule: CurrencyRule,
+    columns: Sequence[DatasetColumn] = (),
 ) -> tuple[pd.DataFrame, list[StepEffect]]:
-    """The cleaned frame (index kept from the input, 0-based rows) and one effect per step."""
+    """The cleaned frame (index kept from the input, 0-based rows) and one effect per step.
+    columns gives the fills their column types and the drop its sales column."""
     result = frame
     effects: list[StepEffect] = []
+    types = step_types(steps, columns)
     for step in ordered_steps(steps):
         if isinstance(step, MergeCategoryVariants):
             result, effect = ops.merge_category_variants(result, step)
@@ -100,10 +177,31 @@ def run_steps(
             result, effect = ops.trim_and_normalise_text(result, step)
         elif isinstance(step, ConvertToNumeric):
             result, effect = ops.convert_to_numeric(result, step, rule)
+        elif isinstance(step, ParseDates):
+            result, effect = missing.parse_dates(result, step)
+        elif isinstance(step, FillMissing):
+            kind = types.get(step.column) or _frame_type(result[step.column])
+            result, effect = missing.fill_missing(result, step, kind)
+        elif isinstance(step, DropRowsWithMissing):
+            result, effect = missing.drop_rows_with_missing(result, step, sales_column(columns))
+            if result.empty:
+                raise _invalid("dropping these rows would leave no rows")
         else:
             result, effect = ops.remove_exact_duplicates(result, step)
         effects.append(effect)
     return result, effects
+
+
+def _frame_type(values: pd.Series) -> str:
+    if pd.api.types.is_integer_dtype(values):
+        return "integer"
+    if pd.api.types.is_float_dtype(values):
+        return "decimal"
+    return "string"
+
+
+def changes_nothing(effects: Sequence[StepEffect]) -> bool:
+    return all(e.rows_changed == 0 and e.rows_removed == 0 for e in effects)
 
 
 def profile_result(frame: pd.DataFrame, base: DatasetProfile) -> ProfiledTable:
@@ -272,8 +370,10 @@ def suggest_steps(
     columns: list[DatasetColumn],
     rule: CurrencyRule,
 ) -> list[SuggestedStep]:
-    """The steps the data calls for, in the order they run. Duplicate counts are taken after
-    the other suggested steps, as applying them all would find them."""
+    """The steps the data calls for, in the order they run. Each is measured on the frame the
+    earlier suggested (ticked) steps leave, as applying them all would find it: duplicates
+    after the merges, trim, conversion and dates; fills after the duplicates; the drop after
+    the fills. At most MAX_STEPS, so the list can always be sent back."""
     text_columns = [c.column_name for c in columns if c.inferred_type in TEXT_TYPES]
     categories = {c.column_name for c in columns if c.inferred_type == "category"}
     suggested = _merge_suggestions(frame, text_columns, categories)
@@ -282,4 +382,22 @@ def suggest_steps(
     convert = _convert_suggestion(frame, text_columns, profile, columns, rule)
     suggested += [s for s in (trim, convert) if s is not None]
     cleaned, _ = run_steps(frame, [s.step for s in suggested], rule)
-    return suggested + _duplicate_suggestions(cleaned, columns)
+    dates = more.parse_suggestions(cleaned, profile, columns)
+    suggested += dates
+    parsed, _ = run_steps(frame, _ticked(suggested), rule, columns)
+    suggested += _duplicate_suggestions(parsed, columns)
+    deduplicated, _ = run_steps(frame, _ticked(suggested), rule, columns)
+    room = MAX_STEPS - len(suggested) - 1  # one left for the drop
+    if room < len(dates):  # pragma: no cover - needs more than 20 date columns
+        suggested = [s for s in suggested if s not in dates[room:]]
+        room = 0
+    types = step_types(_ticked(suggested), columns)
+    fills = more.fill_suggestions(deduplicated, columns, types)[: max(room, 0)]
+    suggested += fills
+    filled, _ = run_steps(frame, _ticked(suggested), rule, columns)
+    drop = more.drop_suggestion(filled, columns, sales_column(columns))
+    return suggested + ([drop] if drop is not None else [])
+
+
+def _ticked(suggested: list[SuggestedStep]) -> list[PrepStep]:
+    return [s.step for s in suggested if s.selected]

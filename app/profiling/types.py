@@ -63,7 +63,7 @@ _PLAIN_NUMBER = r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)"
 _DECIMAL_COMMA = r"[+-]?(?:[0-9]{1,3}(?:[. \u00a0\u202f][0-9]{3})+|[0-9]+),[0-9]+"
 _THOUSANDS = r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?"
 _LEADING_ZERO = r"[+-]?0[0-9]+"
-_DAY_MONTH = re.compile(r"\s*(\d{1,2})/(\d{1,2})/\d{4}")
+DAY_MONTH = re.compile(r"\s*(\d{1,2})/(\d{1,2})/\d{4}")
 _DATE_SAMPLE = 200
 
 _DATE_FORMATS = ("%Y-%m-%d", "%Y/%m/%d", "%b %d, %Y", "%d-%b-%Y", "%d %b %Y", "%B %d, %Y")
@@ -250,7 +250,7 @@ class SlashEvidence:
 
 
 def slash_evidence(values: pd.Series) -> SlashEvidence:
-    parts = values.astype(str).str.extract(_DAY_MONTH).dropna()
+    parts = values.astype(str).str.extract(DAY_MONTH).dropna()
     if parts.empty:
         return SlashEvidence(False, False, 0)
     first, second = parts[0].astype(int), parts[1].astype(int)

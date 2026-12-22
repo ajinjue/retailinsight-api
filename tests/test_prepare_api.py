@@ -22,7 +22,14 @@ import app.ingestion.pipeline as pipeline
 from app.api.prepare import MAX_PREPARE_BODY
 from app.db.repositories import datasets as repo
 from app.frames.loader import read_parquet_frame
-from app.schemas.preparation import MAX_FROM_VALUE, MAX_MERGES, MAX_NAME, MAX_STEP_COLUMNS
+from app.schemas.preparation import (
+    MAX_CONSTANT,
+    MAX_FROM_VALUE,
+    MAX_MERGES,
+    MAX_NAME,
+    MAX_STEP_COLUMNS,
+    MAX_STEPS,
+)
 from tests.conftest import assert_error_shape
 from tests.test_datasets_api import Api, ApiFactory, strict_json
 from tests.test_datasets_api import api as api  # noqa: F401 - fixture
@@ -31,6 +38,7 @@ from tests.test_datasets_api import build_api as build_api  # noqa: F401 - fixtu
 ROOT = Path(__file__).resolve().parents[1]
 MESSY = (ROOT / "sample-data" / "demo_retail_messy.csv").read_bytes()
 JSON_TYPE = {"Content-Type": "application/json"}
+ZERO_WIDTH = "\u200b"  # removed by cleaning
 
 # A small messy file: two category variants, a trailing space, currency strings (one in
 # another currency, one accounting negative) and one exact duplicate row.
@@ -101,6 +109,7 @@ def test_suggestions_list_each_merge_and_the_steps_in_run_order(api: Api) -> Non
         "merge_category_variants",
         "convert_to_numeric",
         "remove_exact_duplicates",
+        "fill_missing",  # the euro value the conversion empties: an invented fill, unticked
     ]
     merge = body["steps"][0]
     assert {(m["from_value"], m["to_value"], m["rows"]) for m in merge["merges"]} == {
@@ -112,7 +121,17 @@ def test_suggestions_list_each_merge_and_the_steps_in_run_order(api: Api) -> Non
     assert convert["step"]["columns"] == ["amount"]
     assert (convert["failed_values"], convert["other_currency"]) == (1, 1)
     assert body["steps"][2]["rows"] == 1
-    assert all(s["selected"] for s in body["steps"])
+    assert [s["selected"] for s in body["steps"]] == [True, True, True, False]
+    fill = body["steps"][3]
+    assert fill["step"] == {
+        "operation": "fill_missing",
+        "column": "amount",
+        "method": "median",
+        "key_column": None,
+        "value": None,
+    }
+    assert fill["fill"]["invented_values"] == 1
+    assert [o["step"]["method"] for o in fill["fill_options"]] == ["zero", "mode"]
 
 
 def test_a_repeated_identifier_is_offered_unticked(api: Api) -> None:
@@ -238,7 +257,7 @@ def test_steps_that_do_not_fit_the_data_are_422(api: Api, step: dict[str, Any]) 
                 {
                     "operation": "merge_category_variants",
                     "column": "c",
-                    "mapping": [{"from_value": "a", "to_value": " ​ "}],
+                    "mapping": [{"from_value": "a", "to_value": " \u200b "}],
                 }
             ],
         },
@@ -550,7 +569,19 @@ def largest_valid_body() -> bytes:
         {"operation": "trim_and_normalise_text", "columns": names, "case": "title"},
         {"operation": "convert_to_numeric", "columns": names},
         {"operation": "remove_exact_duplicates", "columns": names},
+        {"operation": "drop_rows_with_missing", "columns": names},
     ]
+    # The other steps a request takes: constant fills, the longest fill (column and value).
+    steps += [
+        {
+            "operation": "fill_missing",
+            "column": name,
+            "method": "constant",
+            "value": wide * MAX_CONSTANT + ZERO_WIDTH * MAX_CONSTANT,  # 200 kept once cleaned
+        }
+        for name in names[: MAX_STEPS - len(steps)]
+    ]
+    assert len(steps) == MAX_STEPS
     return json.dumps({"base_version_id": str(uuid.uuid4()), "steps": steps}).encode()
 
 
@@ -739,3 +770,199 @@ def test_the_suggested_steps_can_always_be_sent_back(api: Api) -> None:
     selected = suggested_body(api, dataset_id)
     response = post(api, dataset_id, "preview", selected)
     assert response.status_code == 200, response.text
+
+
+# ----- fill_missing, drop_rows_with_missing, parse_dates -----
+
+# Products with a category on most rows; P1 and P2 each have one row without it, and one row
+# has no date.
+PRODUCTS = (
+    b"order_id,day,product_id,category,amount\n"
+    b"1,2026-01-01,P1,Toys,10.00\n"
+    b"2,2026-01-02,P1,Toys,20.00\n"
+    b"3,2026-01-03,P1,,30.00\n"
+    b"4,2026-01-04,P2,Food,40.00\n"
+    b"5,2026-01-05,P2,Food,50.00\n"
+    b"6,,P2,,60.00\n"
+    b"7,2026-01-07,P3,Toys,70.00\n"
+    b"8,2026-01-08,P3,Toys,80.00\n"
+)
+_ROLES = [
+    {"column_name": "product_id", "confirmed_role": "identifier"},
+    {"column_name": "amount", "confirmed_role": "revenue"},
+]
+
+
+def _products(api: Api) -> uuid.UUID:
+    dataset_id = api.uploaded(PRODUCTS)
+    response = api.client.patch(
+        f"/api/datasets/{dataset_id}/columns",
+        json={"columns": _ROLES},
+        headers=api.auth(api.owner),
+    )
+    assert response.status_code == 200, response.text
+    return dataset_id
+
+
+def test_fill_and_drop_are_suggested_with_counts_and_display_strings(api: Api) -> None:
+    dataset_id = _products(api)
+    steps = suggestions(api, dataset_id)["steps"]
+    assert [(s["step"]["operation"], s["selected"]) for s in steps] == [
+        ("fill_missing", True),
+        ("drop_rows_with_missing", False),
+    ]
+    fill, drop = steps
+    assert fill["step"] == {
+        "operation": "fill_missing",
+        "column": "category",
+        "method": "lookup",
+        "key_column": "product_id",
+        "value": None,
+    }
+    assert (fill["fill"]["filled_values"], fill["fill"]["invented_values"]) == (2, 0)
+    mode = next(o for o in fill["fill_options"] if o["step"]["method"] == "mode")
+    assert (mode["fill"]["invented_values"], mode["fill"]["fill_display"]) == (2, "Toys")
+    assert drop["step"] == {"operation": "drop_rows_with_missing", "columns": ["day"]}
+    assert drop["rows"] == 1
+    assert drop["drop"]["sales_removed_display"] == "$60.00"
+    assert drop["drop"]["sales_share_display"] == "16.7%"
+
+
+def test_preview_measures_the_drop_after_the_fills(api: Api) -> None:
+    dataset_id = _products(api)
+    version = str(current(api, dataset_id)["id"])
+    steps = [
+        {"operation": "drop_rows_with_missing", "columns": ["category"]},
+        {
+            "operation": "fill_missing",
+            "column": "category",
+            "method": "lookup",
+            "key_column": "product_id",
+        },
+    ]
+    response = post(api, dataset_id, "preview", {"base_version_id": version, "steps": steps})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert [s["operation"] for s in body["steps"]] == ["fill_missing", "drop_rows_with_missing"]
+    assert (body["rows_before"], body["rows_after"]) == (8, 8)  # every blank was filled
+    assert body["steps"][1]["drop"]["sales_removed_display"] == "$0.00"
+
+
+def test_a_cleaned_version_2_gets_a_version_3_and_keeps_both(api: Api) -> None:
+    dataset_id = _products(api)
+    v1 = dict(current(api, dataset_id))
+    first = post(
+        api,
+        dataset_id,
+        "apply",
+        {
+            "base_version_id": str(v1["id"]),
+            "steps": [
+                {"operation": "trim_and_normalise_text", "columns": ["category"], "case": "upper"}
+            ],
+        },
+    )
+    assert first.status_code == 201, first.text
+    v2 = dict(current(api, dataset_id))
+    uploads = api.db.state.usage[api.owner][1]
+    second = post(api, dataset_id, "apply", suggested_body(api, dataset_id))
+    assert second.status_code == 201, second.text
+    body = second.json()
+    assert (body["version_no"], body["parent_version_id"]) == (3, str(v2["id"]))
+    assert api.db.state.usage[api.owner][1] == uploads + 1  # one daily upload
+    assert api.db.state.versions[v1["id"]] == v1
+    assert api.db.state.versions[v2["id"]] == v2
+    v3 = current(api, dataset_id)
+    assert v3["prep_steps_json"][0]["effect"]["fill"]["filled_values"] == 2
+    frame = read_parquet_frame(api.storage.objects[v3["parquet_path"]])
+    assert frame["category"].tolist() == ["TOYS"] * 3 + ["FOOD"] * 3 + ["TOYS"] * 2
+    roles = {
+        c["column_name"]: c["confirmed_role"]
+        for c in api.db.state.columns
+        if c["dataset_version_id"] == v3["id"]
+    }
+    assert roles["product_id"] == "identifier"
+
+
+def test_steps_that_change_nothing_are_422_and_count_nothing(api: Api) -> None:
+    dataset_id = _products(api)
+    version = str(current(api, dataset_id)["id"])
+    uploads = api.db.state.usage[api.owner][1]
+    before = snapshot(api)
+    body = {
+        "base_version_id": version,
+        "steps": [{"operation": "trim_and_normalise_text", "columns": ["category"]}],
+    }
+    preview = post(api, dataset_id, "preview", body)
+    assert preview.status_code == 200  # the preview shows the zero counts
+    error = assert_error_shape(post(api, dataset_id, "apply", body), 422, "invalid_parameters")
+    assert error["message"] == (
+        "These steps change nothing in this version, so no new version was made."
+    )
+    assert api.db.state.usage[api.owner][1] == uploads
+    assert snapshot(api) == before
+
+
+def test_a_drop_that_leaves_no_rows_is_422_and_counts_nothing(api: Api) -> None:
+    dataset_id = api.uploaded(b"a,b\n1,\n2,\n3,\n")
+    version = str(current(api, dataset_id)["id"])
+    uploads = api.db.state.usage[api.owner][1]
+    body = {
+        "base_version_id": version,
+        "steps": [{"operation": "drop_rows_with_missing", "columns": ["b"]}],
+    }
+    for action in ("preview", "apply"):
+        error = assert_error_shape(post(api, dataset_id, action, body), 422, "invalid_parameters")
+        assert "leave no rows" in error["message"]
+    assert api.db.state.usage[api.owner][1] == uploads
+
+
+AMBIGUOUS = b"day,amount\n03/04/2026,1\n05/06/2026,2\nsoon,3\n07/08/2026,4\n09/10/2026,5\n"
+
+
+def test_ambiguous_dates_need_the_users_order(api: Api) -> None:
+    dataset_id = api.uploaded(AMBIGUOUS)
+    version = str(current(api, dataset_id)["id"])
+    parse = next(
+        s for s in suggestions(api, dataset_id)["steps"] if s["step"]["operation"] == "parse_dates"
+    )
+    assert parse["selected"] is False
+    assert parse["step"] == {"operation": "parse_dates", "column": "day", "order": None}
+    reading = parse["dates"]["readings"][0]
+    assert (reading["value"], reading["day_first_display"], reading["month_first_display"]) == (
+        "03/04/2026",
+        "Apr 3, 2026",
+        "Mar 4, 2026",
+    )
+    unchosen = {"base_version_id": version, "steps": [parse["step"]]}
+    for action in ("preview", "apply"):
+        error = assert_error_shape(
+            post(api, dataset_id, action, unchosen), 422, "invalid_parameters"
+        )
+        assert "day/month order" in error["message"]
+    chosen = {**unchosen, "steps": [{**parse["step"], "order": "day_first"}]}
+    preview = post(api, dataset_id, "preview", chosen)
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["failed_values"] == 1  # "soon" becomes empty
+    assert preview.json()["type_changes"] == [
+        {"column": "day", "before": "string", "after": "date"}
+    ]
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        {"operation": "fill_missing", "column": "day", "method": "mode"},  # a date
+        {"operation": "fill_missing", "column": "product_id", "method": "constant", "value": "P9"},
+        {"operation": "fill_missing", "column": "amount", "method": "lookup", "key_column": "day"},
+        {"operation": "fill_missing", "column": "category", "method": "median"},
+        {"operation": "parse_dates", "column": "amount"},
+    ],
+)
+def test_fills_and_parses_that_do_not_fit_are_422(api: Api, step: dict[str, Any]) -> None:
+    dataset_id = _products(api)
+    version = str(current(api, dataset_id)["id"])
+    for action in ("preview", "apply"):
+        body = {"base_version_id": version, "steps": [step]}
+        error = assert_error_shape(post(api, dataset_id, action, body), 422, "invalid_parameters")
+        assert "Toys" not in error["message"]

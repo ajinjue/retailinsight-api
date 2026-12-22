@@ -45,6 +45,7 @@ from app.db.repositories.datasets import (
 from app.errors import (
     DailyLimitError,
     DatasetChangedError,
+    InvalidParametersError,
     NotFoundError,
     ServiceUnavailableError,
 )
@@ -55,8 +56,10 @@ from app.ingestion.pipeline import (
     parse_slot,
     to_parquet,
 )
+from app.preparation.display import Displays
 from app.preparation.numbers import currency_rule
 from app.preparation.runner import (
+    changes_nothing,
     ordered_steps,
     profile_result,
     run_steps,
@@ -86,16 +89,18 @@ router = APIRouter(
 )
 
 # Preview and apply bodies are parsed before the token is verified, so they are capped first
-# (app/upload_limit.py). The largest valid body: 200 merges of two 200-character values and
-# three lists of 100 column names of 200 characters, every character a 12-byte escape: about
-# 1.7 MB; tests/test_prepare_api.py checks that it fits.
+# (app/upload_limit.py). The largest valid body: 200 merges of two 200-character values, four
+# lists of 100 column names of 200 characters and 35 constant fills (a 200-character column and
+# a 400-character value), every character a 12-byte escape: about 2.2 MB;
+# tests/test_prepare_api.py checks that it fits.
 PREPARE_PATH = re.compile(r"/api/datasets/[^/]+/prepare/(?:preview|apply)")
-MAX_PREPARE_BODY = 2 * 1024 * 1024
+MAX_PREPARE_BODY = 3 * 1024 * 1024
 BUSY_MESSAGE = "Another file is being processed. Please try again in a few seconds."
 MAYBE_SAVED_MESSAGE = (
     "The new version may have been saved, but the server could not confirm it. Reload the "
     "dataset to check before applying again."
 )
+NOTHING_TO_CHANGE = "These steps change nothing in this version, so no new version was made."
 _busy_users: set[UUID] = set()
 _busy_lock = threading.Lock()
 
@@ -164,10 +169,14 @@ def _checked(
     return loaded
 
 
+def _displays(loaded: LoadedDataset) -> Displays:
+    return Displays(loaded.columns, loaded.business.locale, loaded.business.currency)
+
+
 def _run(loaded: LoadedDataset, body: PrepareRequest) -> tuple[ProfiledTable, list[StepEffect]]:
     rule = currency_rule(loaded.business.currency, loaded.business.locale)
     with parse_slot(BUSY_MESSAGE):
-        cleaned, effects = run_steps(loaded.frame, body.steps, rule)
+        cleaned, effects = run_steps(loaded.frame, body.steps, rule, loaded.columns)
         profiled = profile_result(cleaned, _base_profile(loaded))
     return profiled, effects
 
@@ -178,7 +187,9 @@ def _run_to_parquet(
     """As _run, with the Parquet conversion inside the same slot (as an upload's)."""
     rule = currency_rule(loaded.business.currency, loaded.business.locale)
     with parse_slot(BUSY_MESSAGE):
-        cleaned, effects = run_steps(loaded.frame, body.steps, rule)
+        cleaned, effects = run_steps(loaded.frame, body.steps, rule, loaded.columns)
+        if changes_nothing(effects):
+            raise InvalidParametersError(NOTHING_TO_CHANGE)
         profiled = profile_result(cleaned, _base_profile(loaded))
         parquet = to_parquet(profiled)
     return profiled, effects, parquet
@@ -217,7 +228,7 @@ def get_suggestions(user: CurrentUser, request: Request, dataset_id: UUID) -> Su
         dataset_id=loaded.version.dataset_id,
         version_id=loaded.version.version_id,
         version_no=loaded.version.version_no,
-        steps=steps,
+        steps=[_displays(loaded).suggestion(s) for s in steps],
     )
 
 
@@ -238,7 +249,7 @@ def preview_steps(
         rows_before=base.row_count,
         rows_after=after.row_count,
         failed_values=sum(e.failed_values for e in effects),
-        steps=effects,
+        steps=[_displays(loaded).effect(e) for e in effects],
         type_changes=type_changes(base, after),
         warnings_before=len(base.warnings),
         warnings_after=len(after.warnings),
@@ -355,7 +366,10 @@ def apply_steps(
         version_id=version_id,
         version_no=created.version_no,
         parent_version_id=loaded.version.version_id,
-        steps=[e.model_copy(update={"examples": [], "example_columns": []}) for e in effects],
+        steps=[
+            _displays(loaded).effect(e).model_copy(update={"examples": [], "example_columns": []})
+            for e in effects
+        ],
         profile=profiled.profile,
         columns=created.columns,
     )
