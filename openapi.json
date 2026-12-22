@@ -890,6 +890,50 @@
         "title": "DatasetUploadResponse",
         "type": "object"
       },
+      "DateCounts": {
+        "description": "parse_dates: the order the values prove (null: the user must choose) and examples.",
+        "properties": {
+          "ambiguous_values": {
+            "default": 0,
+            "title": "Ambiguous Values",
+            "type": "integer"
+          },
+          "failed_day_first": {
+            "default": 0,
+            "title": "Failed Day First",
+            "type": "integer"
+          },
+          "failed_month_first": {
+            "default": 0,
+            "title": "Failed Month First",
+            "type": "integer"
+          },
+          "order_proven": {
+            "anyOf": [
+              {
+                "enum": [
+                  "day_first",
+                  "month_first"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Proven"
+          },
+          "readings": {
+            "items": {
+              "$ref": "#/components/schemas/DateReading"
+            },
+            "title": "Readings",
+            "type": "array"
+          }
+        },
+        "title": "DateCounts",
+        "type": "object"
+      },
       "DateRange": {
         "properties": {
           "max": {
@@ -906,6 +950,52 @@
           "max"
         ],
         "title": "DateRange",
+        "type": "object"
+      },
+      "DateReading": {
+        "description": "A d/m value read both ways, for the user to choose the order.",
+        "properties": {
+          "day_first": {
+            "title": "Day First",
+            "type": "string"
+          },
+          "day_first_display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day First Display"
+          },
+          "month_first": {
+            "title": "Month First",
+            "type": "string"
+          },
+          "month_first_display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Month First Display"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "day_first",
+          "month_first"
+        ],
+        "title": "DateReading",
         "type": "object"
       },
       "DisplayTable": {
@@ -935,6 +1025,95 @@
           "rows"
         ],
         "title": "DisplayTable",
+        "type": "object"
+      },
+      "DropCounts": {
+        "description": "What a drop_rows_with_missing step removes of the main sales metric (the revenue\ncolumn), measured after the fills of the same request; null fields when there is none or\nit is not numeric yet.",
+        "properties": {
+          "sales_column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Column"
+          },
+          "sales_removed": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Removed"
+          },
+          "sales_removed_display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Removed Display"
+          },
+          "sales_share_display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Share Display"
+          },
+          "sales_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Total"
+          }
+        },
+        "title": "DropCounts",
+        "type": "object"
+      },
+      "DropRowsWithMissing": {
+        "description": "Drop the rows where any of the selected columns is empty.",
+        "properties": {
+          "columns": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Columns",
+            "type": "array"
+          },
+          "operation": {
+            "const": "drop_rows_with_missing",
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "columns"
+        ],
+        "title": "DropRowsWithMissing",
         "type": "object"
       },
       "ErrorDetail": {
@@ -1155,6 +1334,146 @@
           "comment"
         ],
         "title": "FeedbackResponse",
+        "type": "object"
+      },
+      "FillCounts": {
+        "description": "What a fill_missing step does to its column's empty cells.",
+        "properties": {
+          "fill_display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fill Display"
+          },
+          "fill_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fill Value"
+          },
+          "filled_values": {
+            "default": 0,
+            "title": "Filled Values",
+            "type": "integer"
+          },
+          "invented_values": {
+            "default": 0,
+            "title": "Invented Values",
+            "type": "integer"
+          },
+          "no_value": {
+            "default": 0,
+            "title": "No Value",
+            "type": "integer"
+          },
+          "several_values": {
+            "default": 0,
+            "title": "Several Values",
+            "type": "integer"
+          },
+          "single_row": {
+            "default": 0,
+            "title": "Single Row",
+            "type": "integer"
+          }
+        },
+        "title": "FillCounts",
+        "type": "object"
+      },
+      "FillMissing": {
+        "description": "Fill a column's empty cells. lookup copies the value other rows with the same\nkey_column value agree on (at least two rows, one value); the other methods invent a\nvalue: median or zero (numbers), mode (the most frequent value), constant (value).",
+        "properties": {
+          "column": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "key_column": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Column"
+          },
+          "method": {
+            "enum": [
+              "lookup",
+              "median",
+              "mode",
+              "zero",
+              "constant"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "operation": {
+            "const": "fill_missing",
+            "title": "Operation",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "maxLength": 400,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "operation",
+          "column",
+          "method"
+        ],
+        "title": "FillMissing",
+        "type": "object"
+      },
+      "FillOption": {
+        "description": "Another way to fill the same column, ready to send instead of the suggested step.",
+        "properties": {
+          "fill": {
+            "$ref": "#/components/schemas/FillCounts"
+          },
+          "step": {
+            "$ref": "#/components/schemas/FillMissing"
+          }
+        },
+        "required": [
+          "step",
+          "fill"
+        ],
+        "title": "FillOption",
         "type": "object"
       },
       "Filter": {
@@ -1581,6 +1900,43 @@
         "title": "ParamWarning",
         "type": "object"
       },
+      "ParseDates": {
+        "description": "Read a text column as dates. order says how to read d/m values such as 03/04/2026; it\nis required when the values do not prove it. Values that cannot be read become empty and\nare counted.",
+        "properties": {
+          "column": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "operation": {
+            "const": "parse_dates",
+            "title": "Operation",
+            "type": "string"
+          },
+          "order": {
+            "anyOf": [
+              {
+                "enum": [
+                  "day_first",
+                  "month_first"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order"
+          }
+        },
+        "required": [
+          "operation",
+          "column"
+        ],
+        "title": "ParseDates",
+        "type": "object"
+      },
       "PrepareApplyResponse": {
         "properties": {
           "columns": {
@@ -1719,7 +2075,10 @@
               "discriminator": {
                 "mapping": {
                   "convert_to_numeric": "#/components/schemas/ConvertToNumeric",
+                  "drop_rows_with_missing": "#/components/schemas/DropRowsWithMissing",
+                  "fill_missing": "#/components/schemas/FillMissing",
                   "merge_category_variants": "#/components/schemas/MergeCategoryVariants",
+                  "parse_dates": "#/components/schemas/ParseDates",
                   "remove_exact_duplicates": "#/components/schemas/RemoveExactDuplicates",
                   "trim_and_normalise_text": "#/components/schemas/TrimAndNormaliseText"
                 },
@@ -1737,10 +2096,19 @@
                 },
                 {
                   "$ref": "#/components/schemas/RemoveExactDuplicates"
+                },
+                {
+                  "$ref": "#/components/schemas/FillMissing"
+                },
+                {
+                  "$ref": "#/components/schemas/DropRowsWithMissing"
+                },
+                {
+                  "$ref": "#/components/schemas/ParseDates"
                 }
               ]
             },
-            "maxItems": 20,
+            "maxItems": 40,
             "minItems": 1,
             "title": "Steps",
             "type": "array"
@@ -2136,7 +2504,8 @@
               "category_variants",
               "renamed_columns",
               "decimal_comma",
-              "non_finite_values"
+              "non_finite_values",
+              "ambiguous_date_order"
             ],
             "title": "Code",
             "type": "string"
@@ -2672,6 +3041,16 @@
             "title": "Columns",
             "type": "array"
           },
+          "drop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DropCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "example_columns": {
             "items": {
               "type": "string"
@@ -2691,12 +3070,25 @@
             "title": "Failed Values",
             "type": "integer"
           },
+          "fill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FillCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "operation": {
             "enum": [
               "merge_category_variants",
               "trim_and_normalise_text",
               "convert_to_numeric",
-              "remove_exact_duplicates"
+              "remove_exact_duplicates",
+              "fill_missing",
+              "drop_rows_with_missing",
+              "parse_dates"
             ],
             "title": "Operation",
             "type": "string"
@@ -2794,10 +3186,47 @@
       "SuggestedStep": {
         "description": "A step the data suggests, ready to send back in PrepareRequest.steps.",
         "properties": {
+          "dates": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "drop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DropCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "failed_values": {
             "default": 0,
             "title": "Failed Values",
             "type": "integer"
+          },
+          "fill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FillCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fill_options": {
+            "items": {
+              "$ref": "#/components/schemas/FillOption"
+            },
+            "title": "Fill Options",
+            "type": "array"
           },
           "merges": {
             "items": {
@@ -2823,7 +3252,10 @@
             "discriminator": {
               "mapping": {
                 "convert_to_numeric": "#/components/schemas/ConvertToNumeric",
+                "drop_rows_with_missing": "#/components/schemas/DropRowsWithMissing",
+                "fill_missing": "#/components/schemas/FillMissing",
                 "merge_category_variants": "#/components/schemas/MergeCategoryVariants",
+                "parse_dates": "#/components/schemas/ParseDates",
                 "remove_exact_duplicates": "#/components/schemas/RemoveExactDuplicates",
                 "trim_and_normalise_text": "#/components/schemas/TrimAndNormaliseText"
               },
@@ -2841,6 +3273,15 @@
               },
               {
                 "$ref": "#/components/schemas/RemoveExactDuplicates"
+              },
+              {
+                "$ref": "#/components/schemas/FillMissing"
+              },
+              {
+                "$ref": "#/components/schemas/DropRowsWithMissing"
+              },
+              {
+                "$ref": "#/components/schemas/ParseDates"
               }
             ],
             "title": "Step"

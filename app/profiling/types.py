@@ -63,7 +63,8 @@ _PLAIN_NUMBER = r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)"
 _DECIMAL_COMMA = r"[+-]?(?:[0-9]{1,3}(?:[. \u00a0\u202f][0-9]{3})+|[0-9]+),[0-9]+"
 _THOUSANDS = r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?"
 _LEADING_ZERO = r"[+-]?0[0-9]+"
-_DAY_MONTH = re.compile(r"\s*(\d{1,2})/(\d{1,2})/\d{4}")
+DAY_MONTH = re.compile(r"\s*(\d{1,2})/(\d{1,2})/\d{4}")
+EXACT_DAY_MONTH = re.compile(r"^\s*(\d{1,2})/(\d{1,2})/\d{4}\s*$")
 _DATE_SAMPLE = 200
 
 _DATE_FORMATS = ("%Y-%m-%d", "%Y/%m/%d", "%b %d, %Y", "%d-%b-%Y", "%d %b %Y", "%B %d, %Y")
@@ -223,24 +224,83 @@ def _comma_numbers(
     return column
 
 
-def _slash_format(values: pd.Series, delimiter: str | None) -> str | None:
-    parts = values.str.extract(_DAY_MONTH).dropna()
-    if parts.empty:
+DAY_FIRST = "%d/%m/%Y"
+MONTH_FIRST = "%m/%d/%Y"
+
+
+@dataclass(frozen=True)
+class SlashEvidence:
+    """What the d/m/yyyy-shaped values say about their order: a first number above 12 proves
+    day first, a second above 12 proves month first; values with both at most 12 and
+    different (03/04/2026) fit either; equal ones (01/01/2026) read the same both ways."""
+
+    shaped: int  # d/m/yyyy-shaped values
+    day_first: bool
+    month_first: bool
+    ambiguous: int
+
+    @property
+    def any(self) -> bool:
+        return self.shaped > 0
+
+    @property
+    def proven(self) -> str | None:
+        """The order the values prove, if exactly one is proven."""
+        if self.day_first != self.month_first:
+            return DAY_FIRST if self.day_first else MONTH_FIRST
         return None
+
+    @property
+    def needs_choice(self) -> bool:
+        """No single order is proven and some value reads differently each way (or both
+        orders are proven)."""
+        return self.proven is None and (self.ambiguous > 0 or self.day_first)
+
+    @property
+    def either_order(self) -> bool:
+        """Every d/m value reads the same both ways (01/01/2026), so any order is exact."""
+        return self.any and self.proven is None and not self.needs_choice
+
+
+def slash_evidence(values: pd.Series) -> SlashEvidence:
+    """Only values that are exactly d/m/yyyy count: no accepted format reads one with a time
+    ("03/04/2026 10:00"), so such a value fails either way and asks for no choice."""
+    parts = values.astype(str).str.extract(EXACT_DAY_MONTH).dropna()
+    if parts.empty:
+        return SlashEvidence(0, False, False, 0)
     first, second = parts[0].astype(int), parts[1].astype(int)
-    if bool((first > 12).any()):
-        return "%d/%m/%Y"
-    if bool((second > 12).any()):
-        return "%m/%d/%Y"
-    return "%d/%m/%Y" if delimiter == ";" else "%m/%d/%Y"
+    either = (first <= 12) & (second <= 12) & (first != second)
+    return SlashEvidence(
+        len(parts), bool((first > 12).any()), bool((second > 12).any()), int(either.sum())
+    )
 
 
-def parse_dates(values: pd.Series, delimiter: str | None) -> tuple[pd.Series, set[str]]:
-    """Timestamps for the values that match one of the accepted formats, and the formats used."""
+def _slash_format(values: pd.Series, delimiter: str | None) -> str | None:
+    evidence = slash_evidence(values)
+    if not evidence.any:
+        return None
+    if evidence.day_first:
+        return DAY_FIRST
+    if evidence.month_first:
+        return MONTH_FIRST
+    return guessed_slash_format(delimiter)
+
+
+def guessed_slash_format(delimiter: str | None) -> str:
+    """The upload's guess when no value proves the order: day first in a semicolon file."""
+    return DAY_FIRST if delimiter == ";" else MONTH_FIRST
+
+
+def parse_dates(
+    values: pd.Series, delimiter: str | None, slash: str | None = None
+) -> tuple[pd.Series, set[str]]:
+    """Timestamps for the values that match one of the accepted formats, and the formats used.
+    slash is the d/m order to use; without it the values' evidence decides, else the file's
+    delimiter (the upload's guess, reported by an ambiguous_date_order warning)."""
     result = pd.Series(pd.NaT, index=values.index, dtype="datetime64[us]")
     used: set[str] = set()
     formats = list(_DATE_FORMATS)
-    slash = _slash_format(values, delimiter)
+    slash = slash or _slash_format(values, delimiter)
     if slash:
         formats.append(slash)
     formats.extend(_DATETIME_FORMATS)
@@ -355,7 +415,26 @@ def _full_date_column(
     parsed, formats = parse_dates(stripped, delimiter)
     if not bool(parsed.notna().all()):
         return None
-    return _date_column(name, text, parsed, formats)
+    column = _date_column(name, text, parsed, formats)
+    evidence = slash_evidence(stripped)
+    if evidence.ambiguous and not (evidence.day_first or evidence.month_first):
+        column.warnings.append(_guessed_order_warning(name, evidence.ambiguous, delimiter))
+    return column
+
+
+def _guessed_order_warning(name: str, count: int, delimiter: str | None) -> QualityWarning:
+    """The upload read dates like 03/04/2026 in an order no value proves (TD-079)."""
+    order = "day/month" if guessed_slash_format(delimiter) == DAY_FIRST else "month/day"
+    return QualityWarning(
+        code="ambiguous_date_order",
+        severity="warning",
+        column=name,
+        count=count,
+        message=(
+            f"{count} dates like 03/04/2026 could be day/month or month/day; they were read as "
+            f"{order}, based on the file format. Check that they look right."
+        ),
+    )
 
 
 def infer_column(name: str, raw: pd.Series, delimiter: str | None = None) -> TypedColumn:

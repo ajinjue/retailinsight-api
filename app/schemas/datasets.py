@@ -52,6 +52,7 @@ WarningCode = Literal[
     "renamed_columns",
     "decimal_comma",
     "non_finite_values",
+    "ambiguous_date_order",
 ]
 # A cell value as JSON: NaN and infinite values are always null.
 CellValue = str | int | float | bool | None

@@ -284,14 +284,41 @@ def _stored(profiled: ProfiledTable) -> pd.DataFrame:
     return read_parquet_frame(to_parquet(profiled))
 
 
-def _clean_everything(profiled: ProfiledTable) -> ProfiledTable:
-    frame = _stored(profiled)
-    columns = new_dataset_columns(
+CLEAN_OPERATIONS = frozenset(
+    {
+        "merge_category_variants",
+        "trim_and_normalise_text",
+        "convert_to_numeric",
+        "remove_exact_duplicates",
+    }
+)
+
+
+def _columns(profiled: ProfiledTable) -> list[DatasetColumn]:
+    return new_dataset_columns(
         NewDataset(uuid.uuid4(), uuid.uuid4(), "n", "f", "csv", "o", "p", 1, profiled.profile)
     )
+
+
+def _apply_suggested(
+    profiled: ProfiledTable, operations: frozenset[str] | None = None
+) -> ProfiledTable:
+    """The ticked suggestions (only those of the given operations) applied, profiled again."""
+    frame = _stored(profiled)
+    columns = _columns(profiled)
     suggested = suggest_steps(frame, profiled.profile, columns, CAD)
-    cleaned, _ = run_steps(frame, [s.step for s in suggested if s.selected], CAD)
+    steps = [
+        s.step
+        for s in suggested
+        if s.selected and (operations is None or s.step.operation in operations)
+    ]
+    cleaned, _ = run_steps(frame, steps, CAD, columns)
     return profile_result(cleaned, profiled.profile)
+
+
+def _clean_everything(profiled: ProfiledTable) -> ProfiledTable:
+    """Version 2 of the messy file as the Clean step made it live: the ticked cleaning steps."""
+    return _apply_suggested(profiled, CLEAN_OPERATIONS)
 
 
 def _expected() -> tuple[int, float, dict[str, float], float]:

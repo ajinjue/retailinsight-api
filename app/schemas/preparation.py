@@ -1,8 +1,8 @@
 """Requests and responses of the data-preparation routes (PRD 10.8, 11.6): cleaning steps.
 
 A step names its operation; the API runs the steps of one request in a fixed order
-(merge_category_variants, trim_and_normalise_text, convert_to_numeric, remove_exact_duplicates)
-whatever order they are sent in.
+(merge_category_variants, trim_and_normalise_text, convert_to_numeric, parse_dates,
+remove_exact_duplicates, fill_missing, drop_rows_with_missing) whatever order they are sent in.
 """
 
 from __future__ import annotations
@@ -20,12 +20,15 @@ from app.schemas.datasets import (
     plain_text,
 )
 
-MAX_STEPS = 20
+MAX_STEPS = 40
 MAX_MERGES = 200  # in one request, over all merge steps
 MAX_STEP_COLUMNS = 100
 MAX_NAME = 200
 MAX_FROM_VALUE = 200  # an exact stored spelling (not trimmed)
+MAX_CONSTANT = 200  # a fill_missing constant, after cleaning
 
+FillMethod = Literal["lookup", "median", "mode", "zero", "constant"]
+DateOrder = Literal["day_first", "month_first"]
 ColumnName = Annotated[str, Field(min_length=1, max_length=MAX_NAME)]
 ColumnList = Annotated[list[ColumnName], Field(min_length=1, max_length=MAX_STEP_COLUMNS)]
 
@@ -99,8 +102,62 @@ class RemoveExactDuplicates(BaseModel):
     _names = field_validator("columns")(_unique)
 
 
+class FillMissing(BaseModel):
+    """Fill a column's empty cells. lookup copies the value other rows with the same
+    key_column value agree on (at least two rows, one value); the other methods invent a
+    value: median or zero (numbers), mode (the most frequent value), constant (value)."""
+
+    operation: Literal["fill_missing"]
+    column: ColumnName
+    method: FillMethod
+    key_column: ColumnName | None = None  # lookup only
+    value: Annotated[str, Field(min_length=1, max_length=2 * MAX_CONSTANT)] | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self) -> FillMissing:
+        if (self.method == "lookup") != (self.key_column is not None):
+            raise ValueError("key_column is required for lookup and only for lookup")
+        if self.key_column == self.column:
+            raise ValueError("a column cannot be looked up from itself")
+        if (self.method == "constant") != (self.value is not None):
+            raise ValueError("value is required for constant and only for constant")
+        if self.value is not None:
+            cleaned = plain_text(self.value)
+            if cleaned is None:
+                raise ValueError("the value must not be empty")
+            if len(cleaned) > MAX_CONSTANT:
+                raise ValueError(f"the value may have at most {MAX_CONSTANT} characters")
+            self.value = cleaned
+        return self
+
+
+class DropRowsWithMissing(BaseModel):
+    """Drop the rows where any of the selected columns is empty."""
+
+    operation: Literal["drop_rows_with_missing"]
+    columns: ColumnList
+
+    _names = field_validator("columns")(_unique)
+
+
+class ParseDates(BaseModel):
+    """Read a text column as dates. order says how to read d/m values such as 03/04/2026; it
+    is required when the values do not prove it. Values that cannot be read become empty and
+    are counted."""
+
+    operation: Literal["parse_dates"]
+    column: ColumnName
+    order: DateOrder | None = None
+
+
 PrepStep = Annotated[
-    MergeCategoryVariants | TrimAndNormaliseText | ConvertToNumeric | RemoveExactDuplicates,
+    MergeCategoryVariants
+    | TrimAndNormaliseText
+    | ConvertToNumeric
+    | RemoveExactDuplicates
+    | FillMissing
+    | DropRowsWithMissing
+    | ParseDates,
     Field(discriminator="operation"),
 ]
 Operation = Literal[
@@ -108,7 +165,11 @@ Operation = Literal[
     "trim_and_normalise_text",
     "convert_to_numeric",
     "remove_exact_duplicates",
+    "fill_missing",
+    "drop_rows_with_missing",
+    "parse_dates",
 ]
+_PER_COLUMN = (MergeCategoryVariants, FillMissing, ParseDates)
 
 
 class PrepareRequest(BaseModel):
@@ -119,13 +180,11 @@ class PrepareRequest(BaseModel):
 
     @model_validator(mode="after")
     def _one_step_each(self) -> PrepareRequest:
-        keys = [
-            (s.operation, s.column if isinstance(s, MergeCategoryVariants) else None)
-            for s in self.steps
-        ]
+        keys = [(s.operation, s.column if isinstance(s, _PER_COLUMN) else None) for s in self.steps]
         if len(set(keys)) != len(keys):
             raise ValueError(
-                "each operation may appear once (merge_category_variants once per column)"
+                "each operation may appear once (merge_category_variants, fill_missing and "
+                "parse_dates once per column)"
             )
         merges = sum(len(s.mapping) for s in self.steps if isinstance(s, MergeCategoryVariants))
         if merges > MAX_MERGES:
@@ -142,15 +201,70 @@ class MergeSuggestion(BaseModel):
     rows: int
 
 
+class FillCounts(BaseModel):
+    """What a fill_missing step does to its column's empty cells."""
+
+    filled_values: int = 0  # empty cells that get a value
+    invented_values: int = 0  # of those, values the data does not state (not lookup)
+    several_values: int = 0  # lookup: left empty, the key has several values
+    single_row: int = 0  # lookup: left empty, only one row with a value (not enough evidence)
+    no_value: int = 0  # lookup: left empty, no key or no row with a value for it
+    fill_value: CellValue = None  # median, mode, zero, constant: the value written
+    fill_display: str | None = None  # fill_value formatted for the business locale
+
+
+class FillOption(BaseModel):
+    """Another way to fill the same column, ready to send instead of the suggested step."""
+
+    step: FillMissing
+    fill: FillCounts
+
+
+class DropCounts(BaseModel):
+    """What a drop_rows_with_missing step removes of the main sales metric (the revenue
+    column), measured after the fills of the same request; null fields when there is none or
+    it is not numeric yet."""
+
+    sales_column: str | None = None
+    sales_removed: float | None = None
+    sales_total: float | None = None
+    sales_removed_display: str | None = None
+    sales_share_display: str | None = None  # sales_removed as a percentage of sales_total
+
+
+class DateReading(BaseModel):
+    """A d/m value read both ways, for the user to choose the order."""
+
+    value: str
+    day_first: str  # ISO date read day first
+    month_first: str  # ISO date read month first
+    day_first_display: str | None = None  # the same, formatted for the business locale
+    month_first_display: str | None = None
+
+
+class DateCounts(BaseModel):
+    """parse_dates: the order the values prove (null: the user must choose) and examples."""
+
+    order_proven: DateOrder | None = None
+    ambiguous_values: int = 0  # d/m values that read differently each way
+    readings: list[DateReading] = Field(default_factory=list)  # at most 5
+    failed_day_first: int = 0  # values that would become empty with each order
+    failed_month_first: int = 0
+
+
 class SuggestedStep(BaseModel):
     """A step the data suggests, ready to send back in PrepareRequest.steps."""
 
     step: PrepStep
     selected: bool  # ticked by default
     rows: int  # rows the step would change or remove on its own
-    failed_values: int = 0  # values that would become empty (convert_to_numeric)
+    failed_values: int = 0  # values that would become empty (convert_to_numeric, parse_dates)
     other_currency: int = 0  # of those, values in another currency
     merges: list[MergeSuggestion] = Field(default_factory=list)  # one line per merged spelling
+    fill: FillCounts | None = None  # fill_missing
+    fill_options: list[FillOption] = Field(default_factory=list)  # fill_missing alternatives
+    drop: DropCounts | None = None  # drop_rows_with_missing
+    dates: DateCounts | None = None  # parse_dates
 
 
 class SuggestionsResponse(BaseModel):
@@ -177,6 +291,8 @@ class StepEffect(BaseModel):
     other_currency: int = 0  # of those, values in another currency
     example_columns: list[str] = Field(default_factory=list)
     examples: list[ExampleRow] = Field(default_factory=list)  # at most 5, failures first
+    fill: FillCounts | None = None  # fill_missing
+    drop: DropCounts | None = None  # drop_rows_with_missing
 
 
 class TypeChange(BaseModel):
