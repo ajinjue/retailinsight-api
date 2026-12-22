@@ -251,6 +251,41 @@ def test_slash_dates_pick_day_or_month_first(
     assert column(profile, "d").date_range.min == first
 
 
+@pytest.mark.parametrize(
+    ("text", "order", "first"),
+    [
+        ("d\n03/04/2026\n05/06/2026\n07/07/2026\n", "month/day", "2026-03-04"),
+        ("d;x\n03/04/2026;1\n05/06/2026;2\n07/07/2026;3\n", "day/month", "2026-04-03"),
+    ],
+)
+def test_a_guessed_slash_order_is_reported_not_changed(
+    text: str, order: str, first: str, settings: Settings
+) -> None:
+    profile = csv_profile(text, settings)
+    assert column(profile, "d").inferred_type == "date"
+    assert column(profile, "d").date_range.min == first  # parsing is unchanged
+    warning = next(w for w in profile.warnings if w.code == "ambiguous_date_order")
+    assert (warning.column, warning.count, warning.suggestion) == ("d", 2, None)  # 07/07: both
+    assert warning.message == (
+        f"2 dates like 03/04/2026 could be day/month or month/day; they were read as {order}, "
+        "based on the file format. Check that they look right."
+    )
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        ["13/01/2025", "02/03/2025"],  # 13 proves day first
+        ["01/13/2025", "02/03/2025"],  # 13 proves month first
+        ["2025-01-02", "2025-03-04"],  # no slash dates
+        ["07/07/2025", "08/08/2025"],  # the same either way
+    ],
+)
+def test_no_order_warning_when_the_values_settle_it(values: list[str], settings: Settings) -> None:
+    profile = csv_profile("d\n" + "\n".join(values) + "\n", settings)
+    assert all(w.code != "ambiguous_date_order" for w in profile.warnings)
+
+
 def test_mostly_dates_are_flagged_not_converted(settings: Settings) -> None:
     rows = [f"2025-06-{d:02d}" for d in range(1, 10)] + ["soon"]
     profile = csv_profile("d\n" + "\n".join(rows) + "\n", settings)
