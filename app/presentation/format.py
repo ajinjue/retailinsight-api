@@ -308,6 +308,21 @@ def calendar_label(
     return _named(output, text, locale) or text
 
 
+def format_period_label(value: date | str, grain: str, locale: str) -> str | None:
+    """A whole month, quarter or year by its name, from its first day: "December 2025"
+    ("décembre 2025"), "Q4 2025" ("T4 2025"), "2025"; None for days and weeks."""
+    day = date.fromisoformat(value[:10]) if isinstance(value, str) else value
+    babel = _babel_locale(locale)
+    if grain == "month":
+        return str(babel_dates.format_date(day, "LLLL y", locale=babel))
+    if grain == "quarter":
+        quarter = (day.month - 1) // 3 + 1
+        return f"{babel.quarters['format']['abbreviated'][quarter]} {day.year}"
+    if grain == "year":
+        return format_year(day.year)
+    return None
+
+
 def format_year(value: int) -> str:
     """A calendar year, as every locale writes it: 2026 (never grouped as 2,026)."""
     return str(int(value))
