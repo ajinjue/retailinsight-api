@@ -519,6 +519,7 @@ def test_a_closed_holiday_is_not_reported_as_added_by_a_newer_package() -> None:
     assert run.refreshed.holidays_version == cal.package_version()
 
 
+@pytest.mark.filterwarnings("error::UserWarning")  # read with the chosen order, never guessed
 def test_dates_read_and_enriched_in_one_request() -> None:
     """A text date column (its role could not be confirmed as a date while it is text) is
     read by parse_dates and enriched in the same request."""

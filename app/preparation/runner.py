@@ -157,8 +157,17 @@ def _check_enrich(
     if settings is None:  # pragma: no cover - the routes always pass the settings
         raise _invalid("enrichment needs the business settings")
     dated = _parsed_columns(steps, columns)
+    # A date column parse_dates reads in the same request is checked as that step reads it
+    # (its chosen day/month order), never by pandas' own guess.
+    named = {s.column for s in chosen}
+    read = {
+        s.column: missing.read_dates(frame[s.column], s.order)
+        for s in steps
+        if isinstance(s, ParseDates) and s.column in named
+    }
+    checked = frame.assign(**read) if read else frame
     for step in chosen:
-        problem = enrich.step_problem(step, dated, frame, settings)
+        problem = enrich.step_problem(step, dated, checked, settings)
         if problem is not None:
             raise enrich.EnrichRefusedError(problem)
     added = enrich.new_column_count(chosen, columns, settings)
