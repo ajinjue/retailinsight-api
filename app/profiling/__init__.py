@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 import pandas as pd
 
 from app.ingestion.table import RawTable
 from app.profiling import warnings as checks
-from app.profiling.roles import suggest_role
+from app.profiling.roles import RoleSuggestion, suggest_role
 from app.profiling.summary import categorical_summary, date_range, numeric_summary, sample_values
-from app.profiling.types import TypedColumn, infer_column
+from app.profiling.types import TypedColumn, as_text, infer_column
 from app.schemas.datasets import ColumnProfile, DatasetProfile, QualityWarning, SourceDetails
 
 PCT_PLACES = 2
@@ -26,18 +27,39 @@ def _pct(part: int, whole: int) -> float:
     return round(100 * part / whole, PCT_PLACES) if whole else 0.0
 
 
+DERIVED_ROLE = RoleSuggestion("attribute", 1.0)
+
+
+def derived_column(raw: pd.Series, kind: str) -> TypedColumn:
+    """A column an enrichment step derived: its type is fixed by the step (a year or a week
+    stays a category, never a number to add up) and it gets no quality warnings (holiday_name
+    is empty on most days by design)."""
+    if kind == "boolean":
+        return TypedColumn("boolean", raw.astype("boolean"))
+    return TypedColumn("category", as_text(raw))
+
+
 def _column_profile(
-    position: int, name: str, source_name: str, column: TypedColumn, rows: int
+    position: int,
+    name: str,
+    source_name: str,
+    column: TypedColumn,
+    rows: int,
+    derived: bool = False,
 ) -> ColumnProfile:
     values = column.values
     nulls = int(values.isna().sum())
     present = rows - nulls
     distinct = int(values.dropna().nunique())
-    role = suggest_role(
-        name,
-        column.inferred_type,
-        distinct_share=distinct / present if present else 0.0,
-        numeric_text=column.numeric_text,
+    role = (
+        DERIVED_ROLE
+        if derived
+        else suggest_role(
+            name,
+            column.inferred_type,
+            distinct_share=distinct / present if present else 0.0,
+            numeric_text=column.numeric_text,
+        )
     )
     numeric = date = categorical = None
     if column.inferred_type in ("integer", "decimal"):
@@ -79,7 +101,9 @@ def _column_warnings(profile: ColumnProfile, column: TypedColumn) -> list[Qualit
     return found
 
 
-def profile_table(table: RawTable) -> ProfiledTable:
+def profile_table(table: RawTable, derived: Mapping[str, str] | None = None) -> ProfiledTable:
+    """derived: the columns enrichment steps added, by name, with their fixed type."""
+    fixed = derived or {}
     raw = table.frame
     rows = len(raw)
     names = table.columns
@@ -87,10 +111,17 @@ def profile_table(table: RawTable) -> ProfiledTable:
     columns: list[ColumnProfile] = []
     warnings: list[QualityWarning] = []
     for position, name in enumerate(names.names):
-        column = infer_column(name, raw[name], table.source.delimiter)
+        if name in fixed:
+            column = derived_column(raw[name], fixed[name])
+        else:
+            column = infer_column(name, raw[name], table.source.delimiter)
         typed[name] = column.values.reset_index(drop=True)
-        column_profile = _column_profile(position, name, names.source_names[position], column, rows)
+        column_profile = _column_profile(
+            position, name, names.source_names[position], column, rows, name in fixed
+        )
         columns.append(column_profile)
+        if name in fixed:
+            continue
         if position in names.renamed:
             warnings.append(checks.renamed_column(name, names.source_names[position]))
         warnings.extend(_column_warnings(column_profile, column))

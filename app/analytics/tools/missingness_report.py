@@ -1,4 +1,8 @@
-"""missingness_report: missing values per column, most missing first."""
+"""missingness_report: missing values per column, most missing first.
+
+Columns added by Enrich are left out unless listed: they are empty by design (holiday_name on
+ordinary days, every derived value on rows without a date); data.derived_left_out counts them.
+"""
 
 from __future__ import annotations
 
@@ -29,7 +33,9 @@ def run(params: MissingnessReportParams, ctx: ToolContext) -> ToolResult:
     started = perf_counter()
     frame = ctx.frame
     rows = len(frame)
-    names = params.columns or [c.column_name for c in ctx.data.columns]
+    derived = [c.column_name for c in ctx.data.columns if c.is_derived]
+    names = params.columns or [c.column_name for c in ctx.data.columns if not c.is_derived]
+    left_out = 0 if params.columns else len(derived)
     positions = {name: i for i, name in enumerate(dict.fromkeys(names))}
     counts: list[tuple[str, int]] = []
     for name in dict.fromkeys(names):  # each column once, in the given order
@@ -43,7 +49,12 @@ def run(params: MissingnessReportParams, ctx: ToolContext) -> ToolResult:
     with_missing = sum(1 for _, missing in counts if missing)
     chart = choose_chart("categories", categories=with_missing, x="column", y="missing")
     out = Outcome(
-        data={"columns": report, "rows": rows, "columns_with_missing": with_missing},
+        data={
+            "columns": report,
+            "rows": rows,
+            "columns_with_missing": with_missing,
+            **({"derived_left_out": left_out} if left_out else {}),
+        },
         rows_used=rows,
         chart=chart,
         unit="count",

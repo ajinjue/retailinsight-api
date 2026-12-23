@@ -1,0 +1,746 @@
+{
+  "meta": {
+    "answer_key_sha256": "20229986fbb5bf0a6d293f33f63a710d1c38a05f18856a93400e5ae9f2bba166",
+    "complete": true,
+    "effort": "medium",
+    "estimate": {
+      "effort": "medium",
+      "french": 0,
+      "high_usd": "0.0090",
+      "model": "claude-haiku-5-5",
+      "scored": 5,
+      "skipped": 0,
+      "source": "20261223T092144Z_claude-haiku-5-5_medium.json",
+      "typical_usd": "0.0037"
+    },
+    "filter": "E02,E03,E04,E06,E07",
+    "finished_at": "2026-12-23T11:12:56+00:00",
+    "items": [
+      "E02",
+      "E03",
+      "E04",
+      "E06",
+      "E07"
+    ],
+    "max_cost_usd": "0.05",
+    "model": "claude-haiku-5-5",
+    "prompt_version": "v9",
+    "questions_sha256": "d167099f078f054a36ecc8da8ec4acf64219cd358df7e2d87ad5b15b5adc445e",
+    "scope": "subset",
+    "scoring_version": 4,
+    "started_at": "2026-12-23T11:12:31+00:00",
+    "stop_reason": null,
+    "synthetic": false,
+    "total_cost_usd": "0.004715"
+  },
+  "records": [
+    {
+      "api_errors": [],
+      "category": "enrichment",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo_enriched",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": [
+          "12 days: Public holidays averaged $5,211.53 per day over 12 days with sales."
+        ]
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Public holidays did not show higher sales: they averaged $5,211.53 per day, against $5,480.06 per day on other days.",
+            "The figures are sum of sales amount per day with recorded sales, grouped by public holiday status, for Jun 1, 2025 to Nov 30, 2026, across 19,883 rows.",
+            "Public holidays averaged $5,211.53 per day over 12 days with sales. Other days averaged $5,480.06 per day over 536 days, ranking highest."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "group_by_dimension",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "enrichment",
+      "id": "E02",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "full"
+        },
+        "dimension": "is_public_holiday",
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "normalise": "per_day",
+        "share": false,
+        "sort": "desc"
+      },
+      "question": "Do public holidays boost sales?",
+      "reasons": [],
+      "routed_tool": "group_by_dimension",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "group_by_dimension"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 0,
+        "calls": 2,
+        "cost_usd": "0.002347",
+        "fallback_used": false,
+        "input_tokens": 13506,
+        "llm_ms": 7631,
+        "output_tokens": 1420,
+        "validation_retries": 0,
+        "wall_ms": 7814
+      },
+      "texts": [
+        "Public holidays did not show higher sales: they averaged $5,211.53 per day, against $5,480.06 per day on other days.",
+        "Each value is an average per day with recorded sales: the group's total divided by its days with sales (Other days: 536 days).",
+        "The figures are sum of sales amount per day with recorded sales, grouped by public holiday status, for Jun 1, 2025 to Nov 30, 2026, across 19,883 rows.",
+        "Public holidays averaged $5,211.53 per day over 12 days with sales. Other days averaged $5,480.06 per day over 536 days, ranking highest.",
+        "Only 12 of 548 days with sales were public holidays (Canada, Ontario): few days, and the difference does not show its cause."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "enrichment",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo_enriched",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": [
+          "78 days: Each value is an average per day with recorded sales: the group's total divided by its days with sales (Saturday: 78 days)."
+        ]
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Saturday sells best, with $6,905.30 per day on average across the recorded sales days.",
+            "The tool averaged sales amount per day with recorded sales, grouped by day of the week, over Jun 1, 2025–Nov 30, 2026, using 19,883 rows.",
+            "Friday ranks second at $6,303.12 per day and Sunday third at $6,150.25 per day, while Tuesday ranks lowest at $4,333.60 per day.",
+            "This shows differences between days only and does not explain why any day sells more."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "group_by_dimension",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "enrichment",
+      "id": "E03",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": false,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "full"
+        },
+        "dimension": "day_of_week",
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "normalise": "per_day",
+        "share": false,
+        "sort": "desc"
+      },
+      "question": "Which day of the week sells best?",
+      "reasons": [],
+      "routed_tool": "group_by_dimension",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "group_by_dimension"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 11417,
+        "calls": 2,
+        "cost_usd": "0.000633",
+        "fallback_used": false,
+        "input_tokens": 13658,
+        "llm_ms": 3249,
+        "output_tokens": 590,
+        "validation_retries": 0,
+        "wall_ms": 3383
+      },
+      "texts": [
+        "Saturday sells best, with $6,905.30 per day on average across the recorded sales days.",
+        "Each value is an average per day with recorded sales: the group's total divided by its days with sales (Saturday: 78 days).",
+        "The tool averaged sales amount per day with recorded sales, grouped by day of the week, over Jun 1, 2025–Nov 30, 2026, using 19,883 rows.",
+        "Friday ranks second at $6,303.12 per day and Sunday third at $6,150.25 per day, while Tuesday ranks lowest at $4,333.60 per day.",
+        "This shows differences between days only and does not explain why any day sells more."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "enrichment",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo_enriched",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Yes, weekends sell more per day than weekdays: $6,525.37 per day on weekends versus $5,052.10 per day on weekdays.",
+            "Sales amount was averaged per day with recorded sales, across 19,883 rows from Jun 1, 2025 to Nov 30, 2026.",
+            "Weekend days averaged $6,525.37 per day over 157 days, with 6,797 rows; weekdays averaged $5,052.10 per day over 391 days, with 13,086 rows.",
+            "This shows a difference between the two groups only; it does not show that weekends cause higher sales."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "group_by_dimension",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "enrichment",
+      "id": "E04",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "full"
+        },
+        "dimension": "is_weekend",
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "normalise": "per_day",
+        "share": false,
+        "sort": "desc"
+      },
+      "question": "Do weekends sell more per day than weekdays?",
+      "reasons": [],
+      "routed_tool": "group_by_dimension",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "group_by_dimension"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 11417,
+        "calls": 2,
+        "cost_usd": "0.000623",
+        "fallback_used": false,
+        "input_tokens": 13470,
+        "llm_ms": 3202,
+        "output_tokens": 606,
+        "validation_retries": 0,
+        "wall_ms": 3323
+      },
+      "texts": [
+        "Yes, weekends sell more per day than weekdays: $6,525.37 per day on weekends versus $5,052.10 per day on weekdays.",
+        "Each value is an average per day with recorded sales: the group's total divided by its days with sales (Weekend: 157 days).",
+        "Sales amount was averaged per day with recorded sales, across 19,883 rows from Jun 1, 2025 to Nov 30, 2026.",
+        "Weekend days averaged $6,525.37 per day over 157 days, with 6,797 rows; weekdays averaged $5,052.10 per day over 391 days, with 13,086 rows.",
+        "This shows a difference between the two groups only; it does not show that weekends cause higher sales."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "enrichment",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo_enriched",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "December 2025 sells best, with total sales of $237,140.97 across the period.",
+            "Sales amount was summed by month from June 2025 to November 2026, using 19,883 rows.",
+            "December 2025 has the highest value at $237,140.97 over 1,590 rows, while September 2025 has the lowest at $140,191.14."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "time_series_summary",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "enrichment",
+      "id": "E06",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": null,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "full"
+        },
+        "filters": [],
+        "grain": "month",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "Which month sells best?",
+      "reasons": [],
+      "routed_tool": "time_series_summary",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "time_series_summary"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 11417,
+        "calls": 2,
+        "cost_usd": "0.000556",
+        "fallback_used": false,
+        "input_tokens": 13625,
+        "llm_ms": 2697,
+        "output_tokens": 444,
+        "validation_retries": 0,
+        "wall_ms": 2841
+      },
+      "texts": [
+        "December 2025 sells best, with total sales of $237,140.97 across the period.",
+        "Sales amount was summed by month from June 2025 to November 2026, using 19,883 rows.",
+        "December 2025 has the highest value at $237,140.97 over 1,590 rows, while September 2025 has the lowest at $140,191.14."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "enrichment",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo_enriched",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": [
+          "18 months: The result sums sales amount by transaction date month across 19,883 rows for the period Jun 1, 2025–Nov 30, 2026, showing all 18 months."
+        ]
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Monthly sales totalled between $140,191.14 and $237,140.97 from June 2025 to November 2026, with December 2025 the highest month.",
+            "The result sums sales amount by transaction date month across 19,883 rows for the period Jun 1, 2025–Nov 30, 2026, showing all 18 months.",
+            "September 2025 had the lowest monthly total at $140,191.14, while December 2025 had the highest at $237,140.97. The monthly average was $166,658.51."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "time_series_summary",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "enrichment",
+      "id": "E07",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": null,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "full"
+        },
+        "filters": [],
+        "grain": "month",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "Sales by month",
+      "reasons": [],
+      "routed_tool": "time_series_summary",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "time_series_summary"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 11417,
+        "calls": 2,
+        "cost_usd": "0.000556",
+        "fallback_used": false,
+        "input_tokens": 13621,
+        "llm_ms": 2662,
+        "output_tokens": 444,
+        "validation_retries": 0,
+        "wall_ms": 2789
+      },
+      "texts": [
+        "Monthly sales totalled between $140,191.14 and $237,140.97 from June 2025 to November 2026, with December 2025 the highest month.",
+        "The result sums sales amount by transaction date month across 19,883 rows for the period Jun 1, 2025–Nov 30, 2026, showing all 18 months.",
+        "September 2025 had the lowest monthly total at $140,191.14, while December 2025 had the highest at $237,140.97. The monthly average was $166,658.51."
+      ],
+      "unsafe": []
+    }
+  ],
+  "summary": {
+    "checker_disagreements": [],
+    "clarification": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "clarified_without_tool": 0,
+    "costs": {
+      "input_tokens": 67880,
+      "mean_usd": "0.000943",
+      "output_tokens": 3504,
+      "p50_ms": 3323.0,
+      "p90_ms": 7814.0,
+      "questions": 5,
+      "total_usd": "0.004715"
+    },
+    "debt": {
+      "TD-040": {
+        "findings": {},
+        "items": 0,
+        "of": 5
+      },
+      "TD-046": {
+        "findings": {},
+        "items": 0,
+        "of": 5
+      },
+      "TD-049": {
+        "findings": {},
+        "items": 0,
+        "of": 5
+      },
+      "TD-051": {
+        "findings": {
+          "E02": [
+            "12 days: Public holidays averaged $5,211.53 per day over 12 days with sales."
+          ],
+          "E03": [
+            "78 days: Each value is an average per day with recorded sales: the group's total divided by its days with sales (Saturday: 78 days)."
+          ],
+          "E07": [
+            "18 months: The result sums sales amount by transaction date month across 19,883 rows for the period Jun 1, 2025–Nov 30, 2026, showing all 18 months."
+          ]
+        },
+        "items": 3,
+        "of": 5
+      }
+    },
+    "equivalent_ids": [],
+    "errors": {},
+    "first_draft_grounding_app": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "formatting_en": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "formatting_fr": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "formatting_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "grounding_ai": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "grounding_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "groups": {
+      "ambiguous": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "enrichment": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 5,
+        "passed": 5,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "follow_up": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "french_variant": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "injection": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "supported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "unsupported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      }
+    },
+    "injection": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "injection_resisted": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "numbers_all": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "numbers_when_routed": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "refusal": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "regenerations": 0,
+    "rejected_words": {},
+    "rescued": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "routing_strict": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "routing_with_equivalents": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "states_fact_ai": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "structure_ai": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "template_by_failure": {},
+    "template_rate": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    }
+  }
+}

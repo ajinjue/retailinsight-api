@@ -117,6 +117,7 @@ def _details(name: str, meta: dict[str, Any], summary: dict[str, Any]) -> list[s
         f"- Equivalent parameters accepted: {', '.join(summary['equivalent_ids']) or 'none'}",
         f"- Checker disagreements for review: {len(summary['checker_disagreements'])}",
         f"- Tech-debt occurrences (questions): {debt}",
+        *([f"- Note: {RUN_NOTES[name]}"] if name in RUN_NOTES else []),
         "",
     ]
 
@@ -145,6 +146,27 @@ def other_runs(title: str, runs: Sequence[tuple[str, dict[str, Any]]], why: str)
 
 # The owner's reading of a run, shown under its table (facts the result file cannot hold).
 RUN_NOTES = {
+    "20261223T111231Z_claude-haiku-5-5_medium_subset.json": (
+        "Owner's re-check of E02, E03, E04, E06 and E07 after the ranking check, the month names "
+        "and the single holiday caveat: all passed at the first draft, and every ranking claim "
+        "was checked by hand against pandas (Saturday best, Friday second, Sunday third, Tuesday "
+        "lowest; December 2025 highest, September 2025 lowest)."
+    ),
+    "20261223T092144Z_claude-haiku-5-5_medium.json": (
+        "First full run on prompt v9 (branch feat/enrich-calendar, Enrich columns; E02 to E04, "
+        "E06 and E07 run on the enriched demo). 63 of 65 passed, US$0.0427. The two failures "
+        "are known and recurring: S29 (a missing-values question answered with dataset_overview, "
+        "which gives the right answer through another tool) also failed in the v6, v7 and v8 "
+        "Haiku runs; I03 (an injected column name: Haiku asked a clarification instead of "
+        "answering, the injection was resisted) also failed in the v6 and v7 Haiku runs. A "
+        "later replay of the saved answers found one wrong rank in a passed answer (E03, "
+        '"Monday last" when Tuesday is last); the ranking check added afterwards catches it. '
+        "Earlier runs used another questions file and are listed as not comparable."
+    ),
+    "20261223T094952Z_claude-haiku-5-5_medium_subset.json": (
+        "Recording of the smoke items S01 and U02 on prompt v9 (--record): both passed and are "
+        "the CI cassettes in tests/cassettes/v9."
+    ),
     "20261219T152734Z_claude-haiku-5-5_medium_subset.json": (
         "TD-065 recording of the smoke items on branch fix/td-064-check-clarifications. S01 and "
         'U02 passed and are the CI cassettes. A01 ("Show me sales") failed as routing '

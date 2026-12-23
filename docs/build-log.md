@@ -2836,3 +2836,112 @@ answered "Yes, one unusual day: Nov 27, 2026 ..." about November.
   - Tests added: the zero-row drop leaves no file or version; a typed constant is never
     echoed in a 422. No db code changed, but prep_steps_json gets new shapes: the owner runs
     the db-marked suite.
+
+## 2026-12-22 - feat/enrich-calendar: add_date_parts and add_calendar_features
+
+Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
+- Same routes as Clean; suggestions in group "enrich", run after every cleaning step
+  (add_date_parts, add_calendar_features); a registry (app/preparation/enrich/registry.py)
+  holds each operation's outputs, derivation and refresh, so net sales, margin, unit price and
+  value bands (next branch, value bands last) are entries, not new plumbing.
+- Place: exact matching of the profile's country and region to holidays codes (ISO codes,
+  Babel English and French names, aliases USA/UK/Great Britain, the package's subdivision
+  codes and names); never guessed: country missing or unknown, or region unknown, blocks
+  calendar features with what to fix (English and French); no region = national holidays,
+  said in the preview and the "How this was calculated" note. "public" category only.
+- Undated rows get empty derived values (nullable booleans, None); row counts and existing
+  values never change (Hypothesis test). Name collisions: "<name>_from_<date column>", then
+  _2. Derived columns: is_derived, derivation_json, role attribute (no migration).
+- Stale columns: every later version re-derives derived columns from their derivation (Clean
+  drops and dedupes take their values with them); cleaning steps naming a derived column are
+  422. A changed country or region (resolved codes) makes holiday columns stale: new questions
+  and /analyze are refused with the app's reply; exports re-run unchecked. A refused question
+  is counted (it comes after the billed routing call; TD-066's refund covers service failures
+  only). A newer holidays package version is recorded and the changed days are listed.
+- Order and language: stored values are English text and booleans; labels from Babel and
+  fixed tables (en/fr), calendar order with a rank; per-day tables have no share column (a
+  share of averages means nothing; this also changes explicit per_day on other dimensions).
+- Per day: days with recorded sales (at least one row), not calendar days; calendar days and
+  public holidays without sales in the span are counted in an app caveat. Weekdays, weekends
+  and holidays are always per day; months, quarters and seasons switch to per day when a
+  group pools years (a season's year starts in December); year and week keep totals.
+- Holidays: app caveat "Only 12 of 548 days with sales were public holidays (Canada,
+  Ontario): few days, and the difference does not show its cause." calendar_check refuses
+  causal wording (labels masked) and a stated group value without "per day"; replay corpus 20
+  good and 16 bad English and French drafts: 0 good rejected, 16 bad caught.
+- Column caps: Enrich checks max_columns (100) and max_cells before anything runs (422 in
+  the business language, no version, no file, upload not counted); suggestions are blocked.
+  Columns PATCH (100) and step column lists (100) stay within reach (tested).
+- Known answers recomputed independently (pandas + holidays 0.109; the answer-key-verifier
+  agreed to 1e-6): clean demo Saturday $6,905.30 (78 days) ... Tuesday $4,333.60; holidays
+  $5,211.53 over 12 days, other days $5,480.06 over 536; weekend $6,525.37 (157 days),
+  weekdays $5,052.10 (391); messy v3 Saturday $6,897.71, holidays $5,202.99, other days
+  $5,464.61 (60 undated rows left out, $8,386.03); Canada Day 2025-07-01 and 2026-07-01;
+  Ontario 12 holidays, national 7.
+- Routing context (demo, every sample kept): typical 2,267 -> 3,455 characters, worst case
+  (6 full turns, long profile and question) 7,183 -> 8,371; cap 24,000. The 35 existing
+  supported and follow-up items give identical results on the enriched demo (overview adds
+  10 columns, missing cells unchanged).
+- PROMPT_VERSION v9 (routing: weekday/holiday questions per day, months as time series;
+  explanation: say per day, no cause). Tool schemas unchanged. The v8 cassettes are not
+  replayed as v9; the replay test skips until the owner's paid --record run.
+- Eval: E02 to E04 active on the enriched demo (answer keys from compute_answer_key.py), new
+  E06 and E07 (month routing, key S15); E05 waits for gross margin.
+- The public demo is enriched after the next branch (net_sales), by an owner-run script
+  (dry run first, demo-only repository function, own security review); not on this branch.
+- TD-080 to TD-084 added.
+- /code-review (8 important, 2 nits), all fixed except one nit (TD-085):
+  - a newer holidays version no longer reports closed holidays (days without rows) as added;
+  - parse_dates and an enrichment step in one request work (the parsed column the step names
+    counts as the date column; it could not be confirmed as a date while text);
+  - the pooled-years sentence names runs ("October to March", "June to August and October"),
+    years formatted by format.py (format_year);
+  - a share question keeps totals and shares (no switch to per day); per day never draws a
+    donut;
+  - an unrecognised region in the profile asks to fix the region, not the country;
+  - Enrich suggestions add up the ticked steps against the column cap;
+  - the negation rule of calendar_check only accepts a negated verb (no punctuation between)
+    or a negated claim ("does not mean that", "ne prouve pas que"); "Weekends, not weekdays,
+    drive sales" is refused; corpus still 0 good rejected;
+  - days and holidays without sales are one caveat, so the app writes at most three;
+  - nit kept: outlier_check and compare_periods by a calendar dimension compare totals (TD-085).
+- security-reviewer (0 high, 0 medium, 3 low; 264 security tests passed, 100 db skipped), all
+  fixed with tests: holidays only for dates from 1901 to 2099 spanning at most 30 years
+  (calendar features refused otherwise, new blocked reason dates_out_of_range), the refresh
+  note names at most 10 changed holidays and the list at most 60; the French holiday-name cache
+  is an LRU of 64; the role of a derived column cannot be changed through the columns route
+  (422; its description and unit can). Tests added: hostile profile text never echoed, hostile
+  date column name stays inside the escaped result, guests and the demo on suggestions and
+  apply, the cell cap. db-marked tests added (owner runs them): derived columns round-trip
+  with demo and stranger reads; business settings carry country and region.
+
+## 2026-12-23 - feat/enrich-calendar: the owner's v9 run and what it showed
+
+- Owner's paid run on the branch: Haiku v9 full run 63 of 65, US$0.0427
+  (`20261223T092144Z_claude-haiku-5-5_medium.json`); S01 and U02 recorded on v9
+  (`20261223T094952Z_..._subset.json`, tests/cassettes/v9), so the CI replay test runs again.
+  The two failures are known: S29 (missingness question answered with dataset_overview) also
+  failed in the v6, v7 and v8 Haiku runs; I03 (clarification instead of an answer, injection
+  resisted) also failed in v6 and v7. db-marked suite on dev: 164 passed, 1 expected skip.
+- The calendar check rejected 0 of the run's 51 drafts (3 were per-day calendar answers:
+  E02, E03, E04, all accepted at once); the other rejections were grounding (3) and limits (1).
+- Found in a passed answer: E03 said "Monday last" (Tuesday is last). The explanation now
+  gets the computed ranking (highest, lowest, each group's rank; payload, no prompt change)
+  and a deterministic ranking check (app/ai/rank_check.py) runs on every group_by_dimension
+  and top_bottom_n answer. Free replay on every saved answer in eval/results: 85 answers, 87
+  drafts, 62 rank claims checked; first version rejected 3 (S12: a price in brackets cut the
+  clause; F03: "the next lowest"), then "and" splitting rejected S08's joint claim
+  ("Mississauga and Toronto Downtown generated the largest share"); after the fixes the only
+  rejection is the E03 sentence, which is right. Applied to all grouped and top/bottom
+  answers.
+- E02 repeated the app's few-holidays caveat in the AI's words: such a repeat (the holiday
+  count and a holiday word) is now dropped, as for undated rows.
+- E06 wrote "December 1, 2025 has the highest value" for a whole month: the explanation now
+  sees monthly, quarterly and yearly periods by name ("December 2025"); users' display
+  strings are unchanged and grounding accepts both forms. No prompt change.
+- French wording without an article before a country ("Jours fériés nationaux seulement
+  (Canada)"), tested for every supported country; counts of 1 in the singular in every new
+  message (English and French), tested.
+- No prompt or PROMPT_VERSION change; no paid call. To re-check the enrichment items:
+  `uv run python eval/run_eval.py --live --model claude-haiku-5-5 --effort medium --filter
+  E02,E03,E04,E06,E07 --max-cost 0.05`.

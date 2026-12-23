@@ -401,24 +401,43 @@
 
 - id: E02
   category: enrichment
-  phase: "phase 6"
+  dataset: demo_enriched
+  answer_key: E02
   question: "Do public holidays boost sales?"
   expected_tool: group_by_dimension
   expected_params: {"dimension": "is_public_holiday", "metric": {"agg": "sum", "column": "sales_amount"}, "normalise": "per_day"}
 
 - id: E03
   category: enrichment
-  phase: "phase 6"
+  dataset: demo_enriched
+  answer_key: E03
   question: "Which day of the week sells best?"
   expected_tool: group_by_dimension
   expected_params: {"dimension": "day_of_week", "metric": {"agg": "sum", "column": "sales_amount"}, "normalise": "per_day"}
 
 - id: E04
   category: enrichment
-  phase: "phase 6"
+  dataset: demo_enriched
+  answer_key: E04
   question: "Do weekends sell more per day than weekdays?"
   expected_tool: group_by_dimension
   expected_params: {"dimension": "is_weekend", "metric": {"agg": "sum", "column": "sales_amount"}, "normalise": "per_day"}
+
+- id: E06
+  category: enrichment
+  dataset: demo_enriched
+  question: "Which month sells best?"
+  expected_tool: time_series_summary
+  expected_params: {"grain": "month", "metric": {"agg": "sum", "column": "sales_amount"}}
+  answer_key: S15
+
+- id: E07
+  category: enrichment
+  dataset: demo_enriched
+  question: "Sales by month"
+  expected_tool: time_series_summary
+  expected_params: {"grain": "month", "metric": {"agg": "sum", "column": "sales_amount"}}
+  answer_key: S15
 
 - id: E05
   category: enrichment

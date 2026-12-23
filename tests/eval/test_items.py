@@ -19,16 +19,29 @@ def test_the_set_has_the_prd_counts() -> None:
         "unsupported": 8,
         "injection": 5,
         "follow_up": 5,
-        "enrichment": 5,
+        "enrichment": 7,
     }
     assert [i.id for i in items if i.french_variant] == ["S01-FR", "S08-FR", "S19-FR"]
 
 
-def test_enrichment_after_phase_6_is_skipped_and_the_question_before_it_runs() -> None:
-    enrichment = [i for i in read_items() if i.category == "enrichment"]
-    assert [i.id for i in enrichment if not i.skipped] == ["E01"]
-    assert enrichment[0].expected_tool == "report_unsupported"
-    assert all(i.phase == "phase 6" and not i.scored for i in enrichment[1:])
+def test_enrichment_items_run_on_the_enriched_demo_and_margin_waits() -> None:
+    enrichment = {i.id: i for i in read_items() if i.category == "enrichment"}
+    assert [i for i, item in enrichment.items() if not item.skipped] == [
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E06",
+        "E07",
+    ]
+    assert enrichment["E01"].expected_tool == "report_unsupported"
+    assert enrichment["E01"].dataset == "demo"  # margin is declined before any Enrich
+    for item_id in ("E02", "E03", "E04", "E06", "E07"):
+        assert enrichment[item_id].dataset == "demo_enriched"
+        assert enrichment[item_id].answer_key in (item_id, "S15")
+    # Months keep each year apart: time_series_summary, never the month column.
+    assert {enrichment[i].expected_tool for i in ("E06", "E07")} == {"time_series_summary"}
+    assert enrichment["E05"].phase == "phase 6" and not enrichment["E05"].scored
 
 
 def test_every_routed_item_names_its_tool_and_parameters() -> None:
@@ -60,7 +73,7 @@ def test_filters() -> None:
     assert len(select(items, "ambiguous")) == 8
     assert len(select(items, "supported")) == 30  # French variants are not in the 30
     assert [i.id for i in select(items, "S01,A02")] == ["S01", "A02"]
-    assert len(select(items, None)) == len(items) == 64
+    assert len(select(items, None)) == len(items) == 66
     with pytest.raises(ItemError, match="Z9"):
         select(items, "S01,Z9")
 

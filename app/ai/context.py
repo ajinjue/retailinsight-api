@@ -31,7 +31,14 @@ from pathlib import Path
 from typing import Any, Literal
 
 from app.analytics.contract import ToolWarning
-from app.presentation.format import format_count, format_date, format_period, hidden_values
+from app.presentation.format import (
+    format_count,
+    format_date,
+    format_period,
+    format_period_label,
+    hidden_values,
+)
+from app.presentation.ranking import ranking_payload
 from app.presentation.sanitize import is_hidden
 from app.schemas.analysis import PresentedResult
 from app.schemas.datasets import DatasetColumn
@@ -307,12 +314,16 @@ def explanation_payload(result: PresentedResult) -> dict[str, Any]:
     """What the explanation call is shown, and what grounding checks the answer against."""
     display = result.display
     locale = display.locale
+    labels = _period_labels(result)  # "Dec 1, 2025" -> "December 2025" for a monthly series
     table = None
     if display.table is not None:
         rows = display.table.rows
         table = {
             "columns": display.table.columns,
-            "rows": [[clean(cell, RESULT_TEXT) for cell in row] for row in rows[:LLM_RESULT_ROWS]],
+            "rows": [
+                [clean(labels.get(cell, cell), RESULT_TEXT) for cell in row]
+                for row in rows[:LLM_RESULT_ROWS]
+            ],
             "rows_shown": format_count(min(len(rows), LLM_RESULT_ROWS), locale),
             "rows_in_result": format_count(len(rows), locale),
         }
@@ -335,13 +346,66 @@ def explanation_payload(result: PresentedResult) -> dict[str, Any]:
         "anchor_date": format_date(result.anchor_date, locale) if result.anchor_date else None,
         **_rows_used(result),
         "values": {
-            k: clean(v, RESULT_TEXT)
+            k: clean(labels.get(v, v) if k.endswith("period") else v, RESULT_TEXT)
             for k, v in display.values.items()
             if k not in hidden_values(result.tool_name, result.data) and k not in FOCUS_ROWS
         },
         "table": table,
         "warnings": [_warning(w, locale) for w in result.warnings],
         **({"comparison_period": comparison} if (comparison := comparison_period(result)) else {}),
+        # The highest and lowest groups and each group's rank, computed (so the explanation
+        # never has to work out an order from a table listed in calendar order).
+        **({"ranking": ranking} if (ranking := _ranking(result)) else {}),
+        # How the Enrich columns used were built (only when the result used one).
+        **(
+            {"derived_columns": [clean(n, RESULT_TEXT) for n in display.derived_notes]}
+            if display.derived_notes
+            else {}
+        ),
+    }
+
+
+def _period_labels(result: PresentedResult) -> dict[str, str]:
+    """A time series by month, quarter or year: each period's displayed first day ("Dec 1,
+    2025") -> its name ("December 2025"), so the explanation never calls a whole month by its
+    first day. Display strings for users are unchanged."""
+    grain = (result.grouping or {}).get("grain")
+    data = result.data if isinstance(result.data, Mapping) else {}
+    if grain not in ("month", "quarter", "year") or not isinstance(data, Mapping):
+        return {}
+    locale = result.display.locale
+    starts = [r.get("period_start") for r in data.get("rows") or () if isinstance(r, Mapping)]
+    summary = data.get("summary")
+    if isinstance(summary, Mapping):
+        starts += [summary.get("min_period"), summary.get("max_period")]
+    labels: dict[str, str] = {}
+    for start in starts:
+        if isinstance(start, str) and start:
+            label = format_period_label(start, str(grain), locale)
+            if label is not None:
+                labels[format_date(start, locale)] = label
+    return labels
+
+
+def _ranking(result: PresentedResult) -> dict[str, Any] | None:
+    found = ranking_payload(result)
+    if found is None:
+        return None
+    return {
+        **found,
+        "highest": [clean(g, RESULT_TEXT) for g in found["highest"]],
+        **(
+            {"lowest": [clean(g, RESULT_TEXT) for g in found["lowest"]]}
+            if "lowest" in found
+            else {}
+        ),
+        "ranks": [
+            {
+                "group": clean(r["group"], RESULT_TEXT),
+                "rank": format_count(r["rank"], result.display.locale),
+            }
+            for r in found["ranks"]
+        ],
     }
 
 

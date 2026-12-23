@@ -8,7 +8,7 @@ so the API answers 404 in both cases. is_demo is never written here.
 from __future__ import annotations
 
 import json
-from dataclasses import InitVar, dataclass
+from dataclasses import InitVar, dataclass, field
 from datetime import datetime
 from functools import partial
 from typing import Any
@@ -26,6 +26,8 @@ from app.schemas.datasets import (
     DatasetColumn,
     DatasetProfile,
 )
+
+DERIVED_ROLE: ColumnRole = "attribute"  # every derived column's role (PRD 10.8)
 
 _strict_dumps = partial(json.dumps, allow_nan=False, ensure_ascii=False)
 
@@ -81,7 +83,8 @@ _OWNED_SQL = (
 )
 _COLUMNS_SQL = (
     "select c.position, c.column_name, c.source_name, c.inferred_type, c.suggested_role,"
-    " c.role_confidence, c.confirmed_role, c.description, c.unit"
+    " c.role_confidence, c.confirmed_role, c.description, c.unit, c.is_derived,"
+    " c.derivation_json"
     " from public.dataset_columns c"
     " join public.dataset_versions v on v.id = c.dataset_version_id"
     " join public.datasets d on d.id = v.dataset_id"
@@ -123,8 +126,8 @@ _INSERT_PREPARED_COLUMN_SQL = (
     "insert into public.dataset_columns"
     " (dataset_version_id, position, column_name, source_name, inferred_type, suggested_role,"
     " role_confidence, confirmed_role, description, unit, null_count, distinct_count,"
-    " sample_values_json)"
-    " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+    " sample_values_json, is_derived, derivation_json)"
+    " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
 )
 _SWITCH_CURRENT_SQL = (
     "update public.datasets set current_version_id = %s, updated_at = now()"
@@ -188,6 +191,9 @@ class NewPreparedVersion:
     file_size_bytes: int
     profile: DatasetProfile
     prep_steps: list[dict[str, Any]]  # each step with its effect counts
+    # Derived columns of the new version (added by enrichment or carried and re-derived):
+    # name -> derivation (stored in derivation_json, with is_derived true).
+    derived: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -333,6 +339,8 @@ def list_columns(
             confirmed_role=r[6],
             description=r[7],
             unit=r[8],
+            is_derived=bool(r[9]),
+            derivation=r[10] if r[9] and isinstance(r[10], dict) else None,
         )
         for r in rows
     ]
@@ -448,6 +456,10 @@ def create_prepared_version(
     rows = []
     for c in profile.columns:
         role, description, unit = _carried_column(c, previous.get(c.name))
+        derivation = new.derived.get(c.name)
+        if derivation is not None:
+            # A derived column's role is set by its step (PRD 10.8), never left to confirm.
+            role = DERIVED_ROLE
         confidence = round(c.role_confidence, 3)
         rows.append(
             (
@@ -464,6 +476,8 @@ def create_prepared_version(
                 c.null_count,
                 c.distinct_count,
                 Jsonb(c.sample_values, dumps=_strict_dumps),
+                derivation is not None,
+                Jsonb(derivation, dumps=_strict_dumps) if derivation is not None else None,
             )
         )
         columns.append(
@@ -478,6 +492,8 @@ def create_prepared_version(
                 confirmed_role=role,
                 description=description,
                 unit=unit,
+                is_derived=derivation is not None,
+                derivation=derivation,
             )
         )
     with conn.cursor() as cursor:

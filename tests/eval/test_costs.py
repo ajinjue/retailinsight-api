@@ -13,7 +13,7 @@ from eval.items import read_items, select
 def test_skipped_items_cost_nothing_and_answers_cost_more_than_controls() -> None:
     items = {i.id: i for i in read_items()}
     prompts = prompt_sizes()
-    assert question_cost(items["E02"], "claude-opus-5-5", "medium", prompts, high=True) == 0
+    assert question_cost(items["E05"], "claude-opus-5-5", "medium", prompts, high=True) == 0
     answer = question_cost(items["S01"], "claude-opus-5-5", "medium", prompts, high=False)
     control = question_cost(items["A01"], "claude-opus-5-5", "medium", prompts, high=False)
     assert answer > control > 0
@@ -22,7 +22,7 @@ def test_skipped_items_cost_nothing_and_answers_cost_more_than_controls() -> Non
 def test_french_variants_and_follow_ups_are_counted() -> None:
     items = read_items()
     est = estimate(items, "claude-opus-5-5", "medium")
-    assert (est.scored, est.french, est.skipped, est.paid_questions) == (57, 3, 4, 60)
+    assert (est.scored, est.french, est.skipped, est.paid_questions) == (62, 3, 1, 65)
     without_french = estimate(
         [i for i in items if not i.french_variant], "claude-opus-5-5", "medium"
     )

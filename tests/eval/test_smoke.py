@@ -131,7 +131,14 @@ def test_templated_answers_are_scored_apart_and_disagreements_listed(smoke: dict
 
 def test_the_recorded_smoke_items_replay_their_cassettes(smoke: dict[str, Any]) -> None:
     """S01 and U02 were recorded on the app's default model (TD-065, 2026-12-19); A01 was not
-    (routing variation, TD-072), so it stays synthetic."""
+    (routing variation, TD-072), so it stays synthetic. A new prompt version has no recording
+    until the owner's paid run records one (--record): replies recorded for another version are
+    never replayed as this one's."""
+    from tests.eval.synthetic import cassette
+
+    version = smoke["data"]["meta"]["prompt_version"]
+    if not cassette(version, "S01").is_file():
+        pytest.skip(f"no cassettes recorded for prompt {version} yet (owner's --record run)")
     kinds = smoke["clients"].kinds
     assert (kinds["S01"], kinds["U02"]) == ("recorded", "recorded")
     assert kinds["A01"] == "synthetic"

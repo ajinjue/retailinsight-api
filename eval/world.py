@@ -37,16 +37,30 @@ from app.analytics.params import DatasetContext
 from app.analytics.registry import run_tool
 from app.config import Settings
 from app.db import Database
-from app.db.repositories.datasets import NewDataset, create_dataset_with_version
+from app.db.repositories.datasets import (
+    NewDataset,
+    NewPreparedVersion,
+    create_dataset_with_version,
+    create_prepared_version,
+    get_owned_dataset,
+    list_columns,
+)
 from app.errors import AppError
 from app.frames import FrameCache, LoadedDataset, load_dataset
+from app.frames.loader import read_parquet_frame
 from app.ingestion.csv_reader import read_csv
 from app.ingestion.pipeline import to_parquet
+from app.preparation.enrich.place import resolve
+from app.preparation.enrich.registry import EnrichSettings
+from app.preparation.numbers import currency_rule
+from app.preparation.runner import prepare, profile_result, validate_steps
+from app.presentation.derived import derivations_of
 from app.presentation.format import present
 from app.profiling import profile_table
 from app.questions.slots import SlotPool
 from app.questions.store import DbQuestionStore, QuestionRequest
 from app.schemas.analysis import PresentedResult
+from app.schemas.preparation import AddCalendarFeatures, AddDateParts
 from app.storage import StorageClient
 from tests.fakes import FakeDatasetDb, FakeStorage
 from tests.questions.helpers import seed_conversation
@@ -129,7 +143,13 @@ class World:
     def present(self, result: ToolResult) -> PresentedResult:
         loaded = self.loaded()
         types = {c.column_name: c.inferred_type for c in loaded.columns}
-        return present(result, loaded.business.locale, loaded.business.currency, types)
+        return present(
+            result,
+            loaded.business.locale,
+            loaded.business.currency,
+            types,
+            derivations_of(loaded.columns),
+        )
 
     def deps(self, client: ClaudeClient) -> Deps:
         return Deps(self.settings, self.database, self.storage, self.frames, self.store, client)
@@ -145,7 +165,11 @@ def build_world(
     *,
     locale: str = "en-CA",
     profile: tuple[object, ...] | None = None,
+    enriched: bool = False,
 ) -> World:
+    """One user's dataset; enriched: its version 2 made by Enrich (date parts and calendar
+    features for Canada, Ontario) through the same runner and repository as the apply route,
+    as the public demo will be."""
     db = FakeDatasetDb()
     with mock.patch.object(app.db.pool, "ConnectionPool", db):
         database = Database(settings)
@@ -167,7 +191,9 @@ def build_world(
         with database.connection() as conn:  # the pool is created here, from the stand-in
             create_dataset_with_version(conn, user_id=user_id, new=new)
     storage.objects[new.parquet_path] = to_parquet(profiled)
-    db.state.business[user_id] = ("America/Toronto", locale, "CAD")
+    db.state.business[user_id] = ("America/Toronto", locale, "CAD", *DEMO_PLACE)
+    if enriched:
+        _enrich(database, storage, profiled, user_id, dataset_id, locale)
     if profile is not None:
         db.state.profile_text[user_id] = profile
     return World(
@@ -182,6 +208,49 @@ def build_world(
         dataset_id,
         locale,
     )
+
+
+DEMO_PLACE = ("Canada", "Ontario")  # the demo business profile's country and region
+
+
+def _enrich(
+    database: Database,
+    storage: FakeStorage,
+    profiled: Any,
+    user_id: uuid.UUID,
+    dataset_id: uuid.UUID,
+    locale: str,
+) -> None:
+    """Version 2: add_date_parts and add_calendar_features, applied as the route applies them."""
+    with database.connection() as conn:
+        base = get_owned_dataset(conn, user_id=user_id, dataset_id=dataset_id)
+        if base is None or base.parquet_path is None:
+            raise RuntimeError("the eval dataset was not stored")
+        columns = list_columns(conn, user_id=user_id, version=base)
+    frame = read_parquet_frame(storage.objects[base.parquet_path])
+    settings = EnrichSettings(resolve(*DEMO_PLACE), locale, 100, 2_000_000)
+    steps: list[Any] = [
+        AddDateParts(operation="add_date_parts", column="transaction_date"),
+        AddCalendarFeatures(operation="add_calendar_features", column="transaction_date"),
+    ]
+    validate_steps(steps, columns, frame, settings)
+    prepared = prepare(frame, steps, currency_rule("CAD", locale), columns, settings)
+    result = profile_result(prepared.frame, profiled.profile, prepared.derived_types())
+    version_id = uuid.uuid4()
+    key = f"datasets/{user_id}/{dataset_id}/versions/{version_id}.parquet"
+    storage.objects[key] = to_parquet(result)
+    new = NewPreparedVersion(
+        version_id=version_id,
+        base=base,
+        parquet_path=key,
+        file_size_bytes=len(storage.objects[key]),
+        profile=result.profile,
+        prep_steps=[],
+        derived=prepared.derivations,
+    )
+    with database.connection() as conn:
+        if create_prepared_version(conn, user_id=user_id, new=new) is None:
+            raise RuntimeError("the enriched eval version was not stored")
 
 
 # ----- clients -----

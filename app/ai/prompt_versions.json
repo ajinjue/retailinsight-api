@@ -30,5 +30,9 @@
   "v8": {
     "prompts": "097dbc7680a121518d1ffcce4ae0d6d0f931091954278e363841186764b37d3d",
     "schemas": "a0c723f9b81a6369e108b2bffc88237eac0ac0a75d0b9cad19c071c2334326eb"
+  },
+  "v9": {
+    "prompts": "95ec72b2be0fdac41a8bef0a711cdc733ed7ff421749cfda433a104b4d7228c0",
+    "schemas": "a0c723f9b81a6369e108b2bffc88237eac0ac0a75d0b9cad19c071c2334326eb"
   }
 }

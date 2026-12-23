@@ -1,6 +1,89 @@
 {
   "components": {
     "schemas": {
+      "AddCalendarFeatures": {
+        "description": "Add is_public_holiday, holiday_name, is_holiday_week and (for countries with temperate\nseasons) season, read from the dataset's date column (column), for the country and region\nof the business profile. Rows without a date get empty values.",
+        "properties": {
+          "column": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "operation": {
+            "const": "add_calendar_features",
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "column"
+        ],
+        "title": "AddCalendarFeatures",
+        "type": "object"
+      },
+      "AddDateParts": {
+        "description": "Add year, quarter, month, week (ISO), day_of_week and is_weekend, read from the\ndataset's date column (column). Rows without a date get empty values.",
+        "properties": {
+          "column": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "operation": {
+            "const": "add_date_parts",
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "column"
+        ],
+        "title": "AddDateParts",
+        "type": "object"
+      },
+      "AddedColumn": {
+        "description": "A column an enrichment step adds (or refreshes).",
+        "properties": {
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "output": {
+            "title": "Output",
+            "type": "string"
+          },
+          "renamed": {
+            "default": false,
+            "title": "Renamed",
+            "type": "boolean"
+          },
+          "replaces": {
+            "default": false,
+            "title": "Replaces",
+            "type": "boolean"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "output",
+          "role",
+          "formula"
+        ],
+        "title": "AddedColumn",
+        "type": "object"
+      },
       "AnalyzeRequest": {
         "additionalProperties": false,
         "description": "One allowlisted tool and its explicit parameters (validated by the tool registry).",
@@ -204,6 +287,35 @@
         "title": "AskRequest",
         "type": "object"
       },
+      "Blocked": {
+        "description": "Why an enrichment step cannot be applied yet, and what the user must fix (in the\nbusiness locale's language). Sending the step anyway is refused with the same message.",
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "no_date_column",
+              "no_dated_rows",
+              "country_missing",
+              "country_unknown",
+              "region_unknown",
+              "too_many_columns",
+              "too_many_cells",
+              "dates_out_of_range"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "message"
+        ],
+        "title": "Blocked",
+        "type": "object"
+      },
       "Body_upload_dataset_api_datasets_post": {
         "properties": {
           "file": {
@@ -216,6 +328,81 @@
           "file"
         ],
         "title": "Body_upload_dataset_api_datasets_post",
+        "type": "object"
+      },
+      "CalendarCounts": {
+        "description": "add_calendar_features: the place and holidays used, read from the business profile.",
+        "properties": {
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "country_name": {
+            "title": "Country Name",
+            "type": "string"
+          },
+          "holiday_count": {
+            "default": 0,
+            "title": "Holiday Count",
+            "type": "integer"
+          },
+          "holidays": {
+            "items": {
+              "$ref": "#/components/schemas/HolidayDay"
+            },
+            "title": "Holidays",
+            "type": "array"
+          },
+          "holidays_version": {
+            "title": "Holidays Version",
+            "type": "string"
+          },
+          "national_only": {
+            "default": false,
+            "title": "National Only",
+            "type": "boolean"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
+          },
+          "region_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region Name"
+          },
+          "season_added": {
+            "default": false,
+            "title": "Season Added",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "country",
+          "country_name",
+          "holidays_version"
+        ],
+        "title": "CalendarCounts",
         "type": "object"
       },
       "CategoricalSummary": {
@@ -678,6 +865,18 @@
             ],
             "title": "Confirmed Role"
           },
+          "derivation": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Derivation"
+          },
           "description": {
             "anyOf": [
               {
@@ -692,6 +891,11 @@
           "inferred_type": {
             "title": "Inferred Type",
             "type": "string"
+          },
+          "is_derived": {
+            "default": false,
+            "title": "Is Derived",
+            "type": "boolean"
           },
           "needs_confirmation": {
             "title": "Needs Confirmation",
@@ -996,6 +1200,57 @@
           "month_first"
         ],
         "title": "DateReading",
+        "type": "object"
+      },
+      "DerivedRefresh": {
+        "description": "Derived columns re-computed after the other steps (so they never go stale), and those\nremoved because their date column is gone or no longer holds dates.",
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "holiday_changes": {
+            "items": {
+              "$ref": "#/components/schemas/HolidayChange"
+            },
+            "title": "Holiday Changes",
+            "type": "array"
+          },
+          "holidays_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holidays Version"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "removed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Removed",
+            "type": "array"
+          },
+          "rows_changed": {
+            "default": 0,
+            "title": "Rows Changed",
+            "type": "integer"
+          }
+        },
+        "title": "DerivedRefresh",
         "type": "object"
       },
       "DisplayTable": {
@@ -1572,6 +1827,81 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "HolidayChange": {
+        "description": "A day flagged differently after re-deriving with another holidays package version.",
+        "properties": {
+          "change": {
+            "enum": [
+              "added",
+              "removed",
+              "renamed"
+            ],
+            "title": "Change",
+            "type": "string"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "date",
+          "change"
+        ],
+        "title": "HolidayChange",
+        "type": "object"
+      },
+      "HolidayDay": {
+        "properties": {
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "date_display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Display"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "name_display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Display"
+          }
+        },
+        "required": [
+          "date",
+          "name"
+        ],
+        "title": "HolidayDay",
+        "type": "object"
+      },
       "KpiDisplay": {
         "additionalProperties": false,
         "description": "KPI card text: the value, and for a comparison the change and both periods.",
@@ -1951,6 +2281,16 @@
             "title": "Dataset Id",
             "type": "string"
           },
+          "derived": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DerivedRefresh"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "parent_version_id": {
             "format": "uuid",
             "title": "Parent Version Id",
@@ -2003,6 +2343,16 @@
             "format": "uuid",
             "title": "Dataset Id",
             "type": "string"
+          },
+          "derived": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DerivedRefresh"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "failed_values": {
             "title": "Failed Values",
@@ -2074,6 +2424,8 @@
             "items": {
               "discriminator": {
                 "mapping": {
+                  "add_calendar_features": "#/components/schemas/AddCalendarFeatures",
+                  "add_date_parts": "#/components/schemas/AddDateParts",
                   "convert_to_numeric": "#/components/schemas/ConvertToNumeric",
                   "drop_rows_with_missing": "#/components/schemas/DropRowsWithMissing",
                   "fill_missing": "#/components/schemas/FillMissing",
@@ -2105,6 +2457,12 @@
                 },
                 {
                   "$ref": "#/components/schemas/ParseDates"
+                },
+                {
+                  "$ref": "#/components/schemas/AddDateParts"
+                },
+                {
+                  "$ref": "#/components/schemas/AddCalendarFeatures"
                 }
               ]
             },
@@ -2879,6 +3237,14 @@
             ],
             "title": "Date Range"
           },
+          "derived_notes": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Derived Notes",
+            "type": "array"
+          },
           "kpi": {
             "anyOf": [
               {
@@ -3030,6 +3396,23 @@
       },
       "StepEffect": {
         "properties": {
+          "added_columns": {
+            "items": {
+              "$ref": "#/components/schemas/AddedColumn"
+            },
+            "title": "Added Columns",
+            "type": "array"
+          },
+          "calendar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalendarCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "cells_changed": {
             "title": "Cells Changed",
             "type": "integer"
@@ -3088,7 +3471,9 @@
               "remove_exact_duplicates",
               "fill_missing",
               "drop_rows_with_missing",
-              "parse_dates"
+              "parse_dates",
+              "add_date_parts",
+              "add_calendar_features"
             ],
             "title": "Operation",
             "type": "string"
@@ -3186,6 +3571,33 @@
       "SuggestedStep": {
         "description": "A step the data suggests, ready to send back in PrepareRequest.steps.",
         "properties": {
+          "added_columns": {
+            "items": {
+              "$ref": "#/components/schemas/AddedColumn"
+            },
+            "title": "Added Columns",
+            "type": "array"
+          },
+          "blocked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Blocked"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "calendar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalendarCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "dates": {
             "anyOf": [
               {
@@ -3228,6 +3640,15 @@
             "title": "Fill Options",
             "type": "array"
           },
+          "group": {
+            "default": "clean",
+            "enum": [
+              "clean",
+              "enrich"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
           "merges": {
             "items": {
               "$ref": "#/components/schemas/MergeSuggestion"
@@ -3251,6 +3672,8 @@
           "step": {
             "discriminator": {
               "mapping": {
+                "add_calendar_features": "#/components/schemas/AddCalendarFeatures",
+                "add_date_parts": "#/components/schemas/AddDateParts",
                 "convert_to_numeric": "#/components/schemas/ConvertToNumeric",
                 "drop_rows_with_missing": "#/components/schemas/DropRowsWithMissing",
                 "fill_missing": "#/components/schemas/FillMissing",
@@ -3282,6 +3705,12 @@
               },
               {
                 "$ref": "#/components/schemas/ParseDates"
+              },
+              {
+                "$ref": "#/components/schemas/AddDateParts"
+              },
+              {
+                "$ref": "#/components/schemas/AddCalendarFeatures"
               }
             ],
             "title": "Step"

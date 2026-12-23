@@ -74,6 +74,8 @@ from app.analytics.params import (
     DateRange,
     ParameterError,
     PeriodOutsideDataError,
+    StaleColumn,
+    StaleColumnError,
     calendar_dates,
     date_column,
     resolve_date_range,
@@ -100,7 +102,11 @@ from app.errors import (
     QuestionInProgressError,
 )
 from app.frames import FrameCache, LoadedDataset, load_dataset
+from app.preparation.enrich.place import resolve
+from app.preparation.enrich.registry import stale_columns
 from app.presentation.answer import StructuredAnswer
+from app.presentation.calendar_notes import stale_text
+from app.presentation.derived import derivations_of
 from app.presentation.format import present
 from app.presentation.sanitize import sanitize_list, sanitize_text
 from app.presentation.templates import (
@@ -185,13 +191,16 @@ class _Tally:
 
 @dataclass(frozen=True)
 class _Routed:
-    kind: Literal["result", "control", "text", "invalid", "refusal", "outside", "literal", "blank"]
+    kind: Literal[
+        "result", "control", "text", "invalid", "refusal", "outside", "literal", "blank", "stale"
+    ]
     name: str | None = None
     params: BaseModel | None = None
     result: ToolResult | None = None
     text: str = ""
     outside: PeriodOutsideDataError | None = None
     literal: str | None = None  # kind "literal": the word whose real dates have no data
+    stale: StaleColumn | None = None  # kind "stale": the holiday column built for another place
 
 
 @dataclass(frozen=True)
@@ -303,7 +312,12 @@ class _Question:
             return _Routed("control", name=name, params=params)
         self.tally.parameters = params.model_dump(mode="json", exclude_none=True)
         loaded = self._loaded
-        data = DatasetContext(columns=loaded.columns, frame=loaded.frame)
+        # New questions may not use a holiday column built for another place than the
+        # profile's current one (compared as resolved codes); exports never check this.
+        stale = stale_columns(
+            loaded.columns, resolve(loaded.business.country, loaded.business.region)
+        )
+        data = DatasetContext(columns=loaded.columns, frame=loaded.frame, stale=stale)
         literal = self._check_period(name, params, data)
         if literal is not None:
             return literal
@@ -324,6 +338,9 @@ class _Question:
             # A filter on "(no category)" would match no row: the app answers itself, never
             # with $0 or "no rows" (TD-078).
             return _Routed("blank", name=name, params=params, text=exc.column)
+        except StaleColumnError as exc:
+            # A holiday column built for another place: no number; refresh it in Enrich.
+            return _Routed("stale", name=name, params=params, stale=exc.stale)
         finally:
             self.tally.tool_ms = int((perf_counter() - started) * 1000)
         return _Routed("result", name=name, params=params, result=result)
@@ -412,7 +429,7 @@ class _Question:
                     suggested_alternative=fallback_text("decline.alternative", locale),
                 ),
             )
-        if routed.kind in ("outside", "literal", "blank"):
+        if routed.kind in ("outside", "literal", "blank", "stale"):
             return self._no_data(routed)
         if routed.kind == "invalid":
             return _clarify(fallback_text("rephrase", locale))
@@ -427,9 +444,18 @@ class _Question:
 
     def _no_data(self, routed: _Routed) -> _Answer:
         """The app's own reply, with no figure: a period wholly outside the data (TD-057),
-        a literal word whose real dates have no data (buttons, literal_days), or a filter on
-        the blank group's label, which no row could match (TD-078)."""
+        a literal word whose real dates have no data (buttons, literal_days), a filter on
+        the blank group's label, which no row could match (TD-078), or a holiday column
+        built for another place than the business profile's (refresh it in Enrich)."""
         locale = self._loaded.business.locale
+        if routed.kind == "stale":
+            assert routed.stale is not None  # noqa: S101 - kind "stale" always has one
+            reason, alternative = stale_text(routed.stale, locale)
+            return _Answer(
+                "unsupported",
+                "unsupported",
+                unsupported=Unsupported(reason=reason, suggested_alternative=alternative),
+            )
         if routed.kind == "blank":
             reason, alternative = blank_filter_text(routed.text, locale)
             return _Answer(
@@ -536,7 +562,13 @@ class _Question:
     def _explained(self, result: ToolResult) -> _Answer:
         loaded = self._loaded
         types = {c.column_name: c.inferred_type for c in loaded.columns}
-        presented = present(result, loaded.business.locale, loaded.business.currency, types)
+        presented = present(
+            result,
+            loaded.business.locale,
+            loaded.business.currency,
+            types,
+            derivations_of(loaded.columns),
+        )
         self.progress("explaining")
         explained = explain_result(
             self.deps.client,

@@ -1,4 +1,8 @@
-"""dataset_overview: dimensions, columns and roles, date coverage and a quality summary."""
+"""dataset_overview: dimensions, columns and roles, date coverage and a quality summary.
+
+Columns added by Enrich are marked derived and counted in derived_column_count; their empty
+cells (by design) are not counted in missing_cells.
+"""
 
 from __future__ import annotations
 
@@ -32,6 +36,7 @@ def run(params: DatasetOverviewParams, ctx: ToolContext) -> ToolResult:
             "needs_confirmation": c.confirmed_role is None and c.needs_confirmation,
             "missing": int(frame[c.column_name].isna().sum()),
             "distinct": int(frame[c.column_name].nunique(dropna=True)),
+            **({"derived": True} if c.is_derived else {}),
         }
         for c in ctx.data.columns
         if c.column_name in frame.columns
@@ -48,12 +53,15 @@ def run(params: DatasetOverviewParams, ctx: ToolContext) -> ToolResult:
             if resolved is not None
             else None
         )
+    derived = {c.column_name for c in ctx.data.columns if c.is_derived}
+    own = [name for name in frame.columns if name not in derived]
     data = {
         "row_count": rows,
         "column_count": len(columns),
+        **({"derived_column_count": len(derived & set(frame.columns))} if derived else {}),
         "columns": columns,
         "date_coverage": coverage,
-        "missing_cells": int(frame.isna().sum().sum()),
+        "missing_cells": int(frame[own].isna().sum().sum()),
         "duplicate_rows": int(frame.duplicated().sum()) if rows else 0,
     }
     out = Outcome(data=data, rows_used=rows, chart=choose_chart("other"), date_range=resolved)

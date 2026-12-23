@@ -18,7 +18,7 @@ from tests.eval.synthetic import synthetic_run
 @pytest.fixture(scope="module")
 def records(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, Any]]:
     out = tmp_path_factory.mktemp("cmp") / "r.json"
-    synthetic_run(out, ("S01", "A01", "U02", "E02"))
+    synthetic_run(out, ("S01", "A01", "U02", "E05"))
     return json.loads(out.read_text(encoding="utf-8"))["records"]
 
 

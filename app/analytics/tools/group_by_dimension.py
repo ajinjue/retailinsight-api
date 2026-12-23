@@ -3,16 +3,31 @@
 Rows with a missing category form their own group (key null), so additive group values always
 add up to the overall total. normalise = per_day divides each group's value by the number of
 distinct calendar days that group has rows on (for sum and count only).
+
+A column derived from the date by Enrich (app/analytics/calendar_groups.py) leaves rows without
+a date out, switches a sum or count to per day when its groups pool years or cover unequal
+days (grouping.normalise_reason), and lists day_of_week, month, quarter and season in calendar
+order with a rank.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from time import perf_counter
-from typing import Literal
+from typing import Any, Literal
 
 import pandas as pd
 from pydantic import Field
 
+from app.analytics.calendar_groups import (
+    CalendarDimension,
+    calendar_dimension,
+    calendar_order,
+    day_counts,
+    grouping_fields,
+    normalise_reason,
+    pooled,
+)
 from app.analytics.charts import choose_chart
 from app.analytics.contract import ToolContext, ToolResult, ToolWarning
 from app.analytics.params import (
@@ -60,8 +75,25 @@ class GroupByDimensionParams(StrictParams):
     share: bool = False
 
 
+@dataclass(frozen=True)
+class Grouping:
+    """How the groups were computed: per day or not, and why per day was chosen."""
+
+    per_day: bool
+    reason: str | None = None
+    calendar: CalendarDimension | None = None
+    extra: dict[str, Any] = field(default_factory=dict)
+
+
 def group_table(params: GroupByDimensionParams, ctx: ToolContext) -> tuple[pd.DataFrame, Scope]:
     """The unsorted group table and the scoped rows it was computed from."""
+    table, rows, _ = grouped_by(params, ctx)
+    return table, rows
+
+
+def grouped_by(
+    params: GroupByDimensionParams, ctx: ToolContext
+) -> tuple[pd.DataFrame, Scope, Grouping]:
     column = metric_column(ctx, params.metric)
     dimension = dimension_column(ctx, params.dimension)
     if params.normalise == "per_day" and params.metric.agg not in ADDITIVE:
@@ -69,28 +101,50 @@ def group_table(params: GroupByDimensionParams, ctx: ToolContext) -> tuple[pd.Da
             f"Invalid parameters: per_day needs sum or count, not {params.metric.agg} "
             f"(column {quoted(column.column_name)})."
         )
-    # Per day divides by the days with rows: rows without a date have no day, so they stay out.
-    rows = scope(ctx, params.filters, params.date_range, need_dates=params.normalise == "per_day")
+    calendar = calendar_dimension(dimension)
+    # Per day divides by the days with rows: rows without a date have no day, so they stay out;
+    # so do they for a column derived from the date (they have no weekday or holiday flag).
+    need_dates = params.normalise == "per_day" or calendar is not None
+    rows = scope(ctx, params.filters, params.date_range, need_dates=need_dates)
     frame = rows.frame
     keys = frame[dimension.column_name]
+    grouping = Grouping(per_day=params.normalise == "per_day", calendar=calendar)
+    # A share question keeps totals: a share of per-day averages means nothing.
+    if (
+        calendar is not None
+        and not grouping.per_day
+        and not params.share
+        and params.metric.agg in ADDITIVE
+    ):
+        reason = normalise_reason(calendar, frame, keys)
+        if reason is not None:
+            extra = pooled(calendar, frame, keys) if reason == "pooled_years" else {}
+            grouping = Grouping(True, reason, calendar, extra)
+    if calendar is not None:
+        fields = grouping_fields(calendar, frame)
+        grouping = Grouping(grouping.per_day, grouping.reason, calendar, grouping.extra | fields)
     table = grouped(frame, values_of(frame, column), keys, params.metric.agg)
-    if params.normalise == "per_day" and not table.empty:
+    if grouping.per_day and not table.empty:
         days_column = date_column(ctx.data).column_name
         days = calendar_dates(frame[days_column]).groupby(keys, dropna=False, sort=False).nunique()
         table["days"] = days.to_numpy()
         table["value"] = table["value"].astype(float) / table["days"].where(table["days"] > 0)
-    return table, rows
+    return table, rows, grouping
 
 
 def run(params: GroupByDimensionParams, ctx: ToolContext) -> ToolResult:
     started = perf_counter()
     column = metric_column(ctx, params.metric)
-    table, rows = group_table(params, ctx)
+    table, rows, how = grouped_by(params, ctx)
     used = len(rows.frame)
-    if params.metric.agg in ADDITIVE and not table.empty:
+    # A share of a sum of per-day averages means nothing: per day has no share column.
+    if params.metric.agg in ADDITIVE and not how.per_day and not table.empty:
         total = table["value"].astype(float).sum()
         table["share_pct"] = table["value"].astype(float) * 100 / total if total else None
-    table = sort_groups(table, descending=params.sort == "desc")
+    if how.calendar is not None and how.calendar.ordered and not table.empty:
+        table = calendar_order(table, how.calendar, descending=params.sort == "desc")
+    else:
+        table = sort_groups(table, descending=params.sort == "desc")
     warnings = list(rows.warnings)
     if table["key"].isna().any():
         missing = int(table.loc[table["key"].isna(), "rows"].sum())
@@ -98,15 +152,37 @@ def run(params: GroupByDimensionParams, ctx: ToolContext) -> ToolResult:
     groups = len(table)
     table = capped(table, warnings)
     chart = choose_chart(
-        "categories", categories=groups, share_requested=params.share, x="key", y="value"
+        "categories",
+        categories=groups,
+        share_requested=params.share and not how.per_day,
+        x="key",
+        y="value",
     )
     out = Outcome(
-        data={"rows": records(table), "groups": groups},
+        data={"rows": records(table), "groups": groups, **_days(params, rows, how)},
         rows_used=used,
         chart=chart,
-        grouping={"dimension": params.dimension, "normalise": params.normalise},
+        grouping=_grouping(params, how),
         date_range=rows.date_range,
         **metric_fields(params, column),
         warnings=warnings,
     )
     return build_result(NAME, ctx, started, out)
+
+
+def _days(params: GroupByDimensionParams, rows: Scope, how: Grouping) -> dict[str, Any]:
+    """Per day by a calendar column: the days behind the averages (calendar_groups)."""
+    if how.calendar is None or not how.per_day:
+        return {}
+    counts = day_counts(how.calendar, rows.frame, rows.frame[params.dimension])
+    return {"calendar_days": counts} if counts else {}
+
+
+def _grouping(params: GroupByDimensionParams, how: Grouping) -> dict[str, Any]:
+    grouping: dict[str, Any] = {
+        "dimension": params.dimension,
+        "normalise": "per_day" if how.per_day else params.normalise,
+    }
+    if how.reason is not None:
+        grouping["normalise_reason"] = how.reason
+    return grouping | how.extra

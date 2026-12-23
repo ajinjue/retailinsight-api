@@ -22,6 +22,12 @@ large or small: decimal work runs with enough precision for the largest float (a
 and its decimals, since the default 28 digits would raise from about 1e26. parse_number reads
 any of these strings back, with no-break, narrow no-break and ordinary spaces alike.
 
+- Groups of a column Enrich derived from the date (grouping.calendar): stored values stay
+  the same for every locale; days of the week and months are named by Babel ("Saturday",
+  "samedi"), quarters "Q1"/"T1", seasons and true/false groups get readable labels
+  ("Weekend"/"Weekdays", "Fin de semaine"/"Jours de semaine"), holiday names the holidays
+  package's French name when it has one, and the empty holiday group "(no holiday)".
+
 present() adds the display strings to a tool result after the tool has run; tools and the
 answer key stay locale-free.
 """
@@ -42,6 +48,7 @@ from babel import dates as babel_dates
 from babel import numbers as babel_numbers
 
 from app.analytics.contract import ToolResult, Unit
+from app.presentation.derived import derived_notes
 from app.presentation.undated import blank_label, undated_note, undated_warning
 from app.schemas.analysis import (
     BusinessLocale,
@@ -61,6 +68,39 @@ _CENT = Decimal("0.01")
 _TENTH = Decimal("0.1")
 _ONE = Decimal("1")
 _YES_NO = {"en": ("Yes", "No"), "fr": ("Oui", "Non")}
+_WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+_MONTHS = (
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
+_SEASONS = {
+    "en": {"winter": "winter", "spring": "spring", "summer": "summer", "autumn": "autumn"},
+    "fr": {"winter": "hiver", "spring": "printemps", "summer": "été", "autumn": "automne"},
+}
+# true/false groups of a calendar column: (label for true, label for false)
+_FLAG_LABELS = {
+    "en": {
+        "is_weekend": ("Weekend", "Weekdays"),
+        "is_public_holiday": ("Public holidays", "Other days"),
+        "is_holiday_week": ("Holiday weeks", "Other weeks"),
+    },
+    "fr": {
+        "is_weekend": ("Fin de semaine", "Jours de semaine"),
+        "is_public_holiday": ("Jours fériés", "Autres jours"),
+        "is_holiday_week": ("Semaines avec un jour férié", "Autres semaines"),
+    },
+}
+NO_HOLIDAY = {"en": "(no holiday)", "fr": "(aucun jour férié)"}
 # Digits for every finite float written out with its decimals (the largest has 309 digits).
 _PRECISION = 400
 
@@ -206,6 +246,88 @@ def format_period(start: date | str | None, end: date | str | None, locale: str)
     return babel_dates.format_interval(first, last, "yMMMd", locale=_babel_locale(locale))
 
 
+def _language(locale: str) -> str:
+    return "fr" if locale.startswith("fr") else "en"
+
+
+@functools.lru_cache(maxsize=64)
+def _french_holiday_names(
+    country: str, region: str | None, years: tuple[int, ...]
+) -> dict[str, str]:
+    """English holiday name -> the holidays package's French name for the same day (empty
+    when the package has no French names for this country)."""
+    import holidays  # only for French holiday labels
+
+    english = holidays.country_holidays(country, subdiv=region, years=years)
+    if "fr" not in (getattr(english, "supported_languages", ()) or ()):
+        return {}
+    french = holidays.country_holidays(country, subdiv=region, years=years, language="fr")
+    return {str(name): str(french[day]) for day, name in english.items() if day in french}
+
+
+def _holiday_label(text: str, locale: str, place: Mapping[str, Any] | None) -> str:
+    if _language(locale) != "fr" or not place:
+        return text
+    country, region = place.get("country"), place.get("region")
+    years = tuple(y for y in place.get("years") or () if isinstance(y, int) and 1901 <= y <= 2099)[
+        :30
+    ]
+    if not isinstance(country, str) or not years:
+        return text
+    names = _french_holiday_names(country, region if isinstance(region, str) else None, years)
+    return names.get(text, text)
+
+
+def _named(output: str, text: str, locale: str) -> str | None:
+    """Babel's name of a day of the week, month or quarter (None: not one of them)."""
+    babel = _babel_locale(locale)
+    if output == "day_of_week" and text in _WEEKDAYS:
+        return str(babel.days["format"]["wide"][_WEEKDAYS.index(text)])
+    if output == "month" and text in _MONTHS:
+        return str(babel.months["stand-alone"]["wide"][_MONTHS.index(text) + 1])
+    if output == "quarter" and text[1:] in ("1", "2", "3", "4"):
+        return str(babel.quarters["format"]["abbreviated"][int(text[1:])])
+    return None
+
+
+def calendar_label(
+    output: str, value: Any, locale: str, place: Mapping[str, Any] | None = None
+) -> str:
+    """The display label of a group key of a date-derived column (see the module notes)."""
+    language = _language(locale)
+    if value is None:
+        return NO_HOLIDAY[language] if output == "holiday_name" else DASH
+    if output in _FLAG_LABELS[language] and isinstance(value, bool):
+        yes, no = _FLAG_LABELS[language][output]
+        return yes if value else no
+    text = str(value)
+    if output == "season":
+        return _SEASONS[language].get(text, text)
+    if output == "holiday_name":
+        return _holiday_label(text, locale, place)
+    return _named(output, text, locale) or text
+
+
+def format_period_label(value: date | str, grain: str, locale: str) -> str | None:
+    """A whole month, quarter or year by its name, from its first day: "December 2025"
+    ("décembre 2025"), "Q4 2025" ("T4 2025"), "2025"; None for days and weeks."""
+    day = date.fromisoformat(value[:10]) if isinstance(value, str) else value
+    babel = _babel_locale(locale)
+    if grain == "month":
+        return str(babel_dates.format_date(day, "LLLL y", locale=babel))
+    if grain == "quarter":
+        quarter = (day.month - 1) // 3 + 1
+        return f"{babel.quarters['format']['abbreviated'][quarter]} {day.year}"
+    if grain == "year":
+        return format_year(day.year)
+    return None
+
+
+def format_year(value: int) -> str:
+    """A calendar year, as every locale writes it: 2026 (never grouped as 2,026)."""
+    return str(int(value))
+
+
 def format_bool(value: bool | None, locale: str) -> str:
     if value is None:
         return DASH
@@ -309,6 +431,12 @@ _COUNT_KEYS = frozenset(
         "periods_checked",
         "rows_used",
         "columns_with_missing",
+        "with_sales",
+        "without_sales",
+        "flagged_days",
+        "holidays_without_sales",
+        "derived_column_count",
+        "derived_left_out",
     }
 )
 _DATE_KEYS = frozenset({"start", "end", "period_start", "min_period", "max_period"})
@@ -346,6 +474,10 @@ class _Formatter:
         )
         data = result.data if isinstance(result.data, Mapping) else {}
         self.change_in_days = data.get("change_unit") == "days"
+        calendar = grouping.get("calendar")
+        self.calendar = calendar if isinstance(calendar, str) else None
+        place = grouping.get("holiday_place")
+        self.holiday_place = place if isinstance(place, Mapping) else None
 
     def metric(self, value: Any, *, signed: bool = False) -> str:
         if self.unit == "currency":
@@ -360,6 +492,12 @@ class _Formatter:
         if key in _DATE_KEYS or (key == "key" and self.keys_are_dates):
             return True
         return self.metric_is_date and key in _METRIC_KEYS and isinstance(value, str)
+
+    def cell(self, key: str, value: Any) -> str:
+        """A table cell: a calendar group's key gets its label, anything else as leaf."""
+        if key == "key" and self.calendar is not None:
+            return calendar_label(self.calendar, value, self.locale, self.holiday_place)
+        return self.leaf(key, value)
 
     def leaf(self, key: str, value: Any) -> str:
         if value is None:
@@ -410,7 +548,7 @@ class _Formatter:
     ) -> DisplayTable | None:
         if not isinstance(data, Mapping):
             return None
-        render = cell or self.leaf
+        render = cell or self.cell
         for name in _TABLE_KEYS:
             rows = data.get(name)
             if isinstance(rows, list) and all(isinstance(r, Mapping) for r in rows):
@@ -483,6 +621,8 @@ def _blank_label(result: ToolResult, locale: str) -> str | None:
     rows = _group_rows(result.data)
     if not any("key" in r and r["key"] is None for r in rows):
         return None
+    if (result.grouping or {}).get("calendar") == "holiday_name":
+        return NO_HOLIDAY[_language(locale)]
     return blank_label(dimension, locale)
 
 
@@ -509,12 +649,15 @@ def present(
     locale: BusinessLocale,
     currency: str,
     column_types: Mapping[str, str] | None = None,
+    derivations: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> PresentedResult:
     """The result with display strings for the business locale and currency.
 
     column_types (column name to inferred type) lets date metrics and date group keys show
-    as dates; without it they show as their ISO text.
+    as dates; without it they show as their ISO text. derivations (derived column name to its
+    derivation) gives the "How this was calculated" notes of the derived columns used.
     """
+
     fmt = _Formatter(result, locale, currency, column_types or {})
     values = fmt.values(result.data)
     date_range = None
@@ -536,6 +679,7 @@ def present(
             if undated is not None
             else None
         ),
+        derived_notes=derived_notes(result, derivations or {}, locale),
     )
     chart = PresentedChartSpec(
         **result.chart_spec.model_dump(), locale=locale, currency=currency, unit=result.unit
@@ -588,6 +732,9 @@ def raw_number(value: float | int | Decimal, kind: str) -> str:
 
 
 def _raw_leaf(fmt: _Formatter, key: str, value: Any) -> str:
+    if key == "key" and fmt.calendar is not None:
+        # A calendar group's label is text, as on screen ("Public holidays", not "true").
+        return calendar_label(fmt.calendar, value, fmt.locale, fmt.holiday_place)
     if value is None:
         return ""
     if isinstance(value, bool):

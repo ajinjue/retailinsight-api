@@ -23,13 +23,17 @@ from uuid import UUID
 from fastapi import APIRouter, Request
 
 from app.analytics.contract import ToolContext
-from app.analytics.params import DatasetContext, PeriodOutsideDataError
+from app.analytics.params import DatasetContext, PeriodOutsideDataError, StaleColumnError
 from app.analytics.registry import validate_arguments
 from app.auth import CurrentUser
 from app.db import Database
 from app.db.repositories.analysis_runs import NewAnalysisRun, insert_analysis_run, stored_result
 from app.errors import InvalidParametersError, NotFoundError
 from app.frames import FrameCache, load_dataset
+from app.preparation.enrich.place import resolve
+from app.preparation.enrich.registry import stale_columns
+from app.presentation.calendar_notes import stale_text
+from app.presentation.derived import derivations_of
 from app.presentation.format import present
 from app.presentation.templates import outside_data_text
 from app.schemas.analysis import AnalyzeRequest, AnalyzeResponse
@@ -77,8 +81,11 @@ def analyze_dataset(
         database=database, storage=storage, cache=cache, user_id=user.id, dataset_id=dataset_id
     )
     version = loaded.version
+    # A holiday column built for another place than the profile's is refused (422, in the
+    # business locale), as in a question.
+    stale = stale_columns(loaded.columns, resolve(loaded.business.country, loaded.business.region))
     ctx = ToolContext(
-        DatasetContext(columns=loaded.columns, frame=loaded.frame),
+        DatasetContext(columns=loaded.columns, frame=loaded.frame, stale=stale),
         dataset_id=version.dataset_id,
         version_id=version.version_id,
         time_zone=loaded.business.time_zone,
@@ -105,6 +112,9 @@ def analyze_dataset(
                 exc.periods, exc.data_start, exc.data_end, loaded.business.locale
             )
             raise InvalidParametersError(reason) from exc
+        if isinstance(exc, StaleColumnError):
+            reason, alternative = stale_text(exc.stale, loaded.business.locale)
+            raise InvalidParametersError(f"{reason} {alternative}") from exc
         raise
     tool_ms = _elapsed_ms(started)
     if any(w.code == "unknown_time_zone" for w in result.warnings):
@@ -115,7 +125,13 @@ def analyze_dataset(
             extra={"fields": {"tool": spec.name}},
         )
     types = {c.column_name: c.inferred_type for c in loaded.columns}
-    presented = present(result, loaded.business.locale, loaded.business.currency, types)
+    presented = present(
+        result,
+        loaded.business.locale,
+        loaded.business.currency,
+        types,
+        derivations_of(loaded.columns),
+    )
     success = NewAnalysisRun(
         version_id=version.version_id,
         tool_name=spec.name,
