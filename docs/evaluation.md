@@ -59,10 +59,12 @@ Runs of chosen items (for example the three smoke items). Not full results.
 | File | Configuration | Scope | State | Questions | Cost |
 |---|---|---|---|---|---|
 | `20261223T094952Z_claude-haiku-5-5_medium_subset.json` | claude-haiku-5-5 / medium / v9 (scoring v4) | subset (S01,U02) | complete | 2 | US$0.002153 |
+| `20261223T111231Z_claude-haiku-5-5_medium_subset.json` | claude-haiku-5-5 / medium / v9 (scoring v4) | subset (E02,E03,E04,E06,E07) | complete | 5 | US$0.004715 |
 
 Notes:
 
 - `20261223T094952Z_claude-haiku-5-5_medium_subset.json`: Recording of the smoke items S01 and U02 on prompt v9 (--record): both passed and are the CI cassettes in tests/cassettes/v9.
+- `20261223T111231Z_claude-haiku-5-5_medium_subset.json`: Owner's re-check of E02, E03, E04, E06 and E07 after the ranking check, the month names and the single holiday caveat: all passed at the first draft, and every ranking claim was checked by hand against pandas (Saturday best, Friday second, Sunday third, Tuesday lowest; December 2025 highest, September 2025 lowest).
 
 ## Incomplete runs
 

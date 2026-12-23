@@ -146,6 +146,12 @@ def other_runs(title: str, runs: Sequence[tuple[str, dict[str, Any]]], why: str)
 
 # The owner's reading of a run, shown under its table (facts the result file cannot hold).
 RUN_NOTES = {
+    "20261223T111231Z_claude-haiku-5-5_medium_subset.json": (
+        "Owner's re-check of E02, E03, E04, E06 and E07 after the ranking check, the month names "
+        "and the single holiday caveat: all passed at the first draft, and every ranking claim "
+        "was checked by hand against pandas (Saturday best, Friday second, Sunday third, Tuesday "
+        "lowest; December 2025 highest, September 2025 lowest)."
+    ),
     "20261223T092144Z_claude-haiku-5-5_medium.json": (
         "First full run on prompt v9 (branch feat/enrich-calendar, Enrich columns; E02 to E04, "
         "E06 and E07 run on the enriched demo). 63 of 65 passed, US$0.0427. The two failures "
