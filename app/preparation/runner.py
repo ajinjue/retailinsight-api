@@ -39,7 +39,7 @@ from app.preparation.numbers import CurrencyRule, Outcome, convert_value
 from app.preparation.variants import VariantGroup, variant_groups
 from app.profiling import ProfiledTable, profile_table
 from app.profiling.types import PARTIAL_SHARE
-from app.schemas.datasets import DatasetColumn, DatasetProfile, plain_text
+from app.schemas.datasets import ColumnRole, DatasetColumn, DatasetProfile, plain_text
 from app.schemas.preparation import (
     ENRICH_OPERATIONS,
     MAX_FROM_VALUE,
@@ -83,7 +83,6 @@ ORDER = {
     "add_date_parts": 7,
     "add_calendar_features": 8,
 }
-BOOLEAN_OUTPUTS = frozenset({"is_weekend", "is_public_holiday", "is_holiday_week"})
 DATE_TYPES = frozenset({"date", "datetime"})
 SALES_ROLES = ("revenue", "net_revenue")
 
@@ -268,10 +267,11 @@ class Prepared:
     before: Mapping[str, Any] | None = None  # the earlier derivations, by column name
 
     def derived_types(self) -> dict[str, str]:
-        return {
-            name: "boolean" if d.get("output") in BOOLEAN_OUTPUTS else "category"
-            for name, d in self.derivations.items()
-        }
+        return {name: enrich.output_type(d) for name, d in self.derivations.items()}
+
+    def derived_roles(self) -> dict[str, ColumnRole]:
+        """Each derived column's role, set by its step (PRD 10.8)."""
+        return {name: enrich.output_role(d) for name, d in self.derivations.items()}
 
     def changes_nothing(self) -> bool:
         """No row changed or removed, no column added or removed, and every derivation as

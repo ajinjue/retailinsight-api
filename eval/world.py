@@ -247,6 +247,7 @@ def _enrich(
         profile=result.profile,
         prep_steps=[],
         derived=prepared.derivations,
+        roles=prepared.derived_roles(),
     )
     with database.connection() as conn:
         if create_prepared_version(conn, user_id=user_id, new=new) is None:

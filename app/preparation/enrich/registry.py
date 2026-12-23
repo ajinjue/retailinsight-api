@@ -9,13 +9,14 @@ source (rows a drop removes take their derived values with them), and a refresh 
 features replaces only the step's own columns. A column of the file is never overwritten: a
 name it already uses gets "_from_<date column>" (and "_2", "_3" when that is taken too).
 
-Operations of the next branch (net sales, gross margin, unit price, value bands) are added as
-OPERATIONS entries with their own derive function.
+Each operation is an OperationSpec in OPERATIONS: the order it runs in, the types its source
+columns must keep, and how a derivation (or a step) turns back into values. Re-deriving follows
+that order, so a column derived from another derived column sees its refreshed values.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -41,7 +42,7 @@ from app.preparation.enrich.place import (
 from app.preparation.enrich.place import region_name as place_region_name
 from app.preparation.enrich.texts import count, counted, text
 from app.presentation.format import format_date
-from app.schemas.datasets import DatasetColumn
+from app.schemas.datasets import ColumnRole, DatasetColumn
 from app.schemas.preparation import (
     AddCalendarFeatures,
     AddDateParts,
@@ -58,12 +59,11 @@ from app.schemas.preparation import (
     SuggestedStep,
 )
 
-DERIVED_ROLE = "attribute"
+DERIVED_ROLE: ColumnRole = "attribute"
 DATE_TYPES = frozenset({"date", "datetime"})
 MAX_HOLIDAYS_LISTED = 60
 MAX_NOTE_CHANGES = 10  # changed holidays named in the note (the count gives them all)
 MAX_EXAMPLES = 5
-PLACE_OPERATIONS = frozenset({"add_calendar_features"})  # their columns depend on the place
 
 
 class EnrichRefusedError(InvalidParametersError):
@@ -158,13 +158,77 @@ def _calendar(days: pd.Series, source: str, place: Place) -> Derived:
     return Derived(result.columns, derivations, result.holidays)
 
 
-def derive(operation: str, days: pd.Series, source: str, place: Place | None) -> Derived:
-    if operation == "add_date_parts":
-        return _date_parts(days, source)
-    if operation == "add_calendar_features":
-        assert place is not None  # noqa: S101 - callers resolve the place first
-        return _calendar(days, source, place)
-    raise ValueError(f"unknown enrichment operation {operation}")  # pragma: no cover
+def _derive_date_parts(
+    frame: pd.DataFrame, recorded: Mapping[str, Any], place: Place | None
+) -> Derived:
+    source = str(recorded["source"])
+    return _date_parts(calendar_dates(frame[source]), source)
+
+
+def _derive_calendar(
+    frame: pd.DataFrame, recorded: Mapping[str, Any], place: Place | None
+) -> Derived:
+    assert place is not None  # noqa: S101 - callers resolve the place first
+    source = str(recorded["source"])
+    return _calendar(calendar_dates(frame[source]), source, place)
+
+
+@dataclass(frozen=True)
+class OperationSpec:
+    """One enrichment operation: when it runs, what its source must stay, how it derives."""
+
+    operation: str
+    order: int  # enrichment steps and re-derivation run in this order
+    source_types: frozenset[str]  # a recorded source of another type removes the columns
+    derive: Callable[[pd.DataFrame, Mapping[str, Any], Place | None], Derived]
+    types: Mapping[str, str]  # output -> the fixed column type of the result
+    uses_place: bool = False
+    roles: Mapping[str, ColumnRole] = field(default_factory=dict)  # output -> role
+
+    def role(self, output: str) -> ColumnRole:
+        return self.roles.get(output, DERIVED_ROLE)
+
+
+OPERATIONS: dict[str, OperationSpec] = {
+    spec.operation: spec
+    for spec in (
+        OperationSpec(
+            "add_date_parts",
+            0,
+            DATE_TYPES,
+            _derive_date_parts,
+            {o: "boolean" if o == "is_weekend" else "category" for o in date_parts.OUTPUTS},
+        ),
+        OperationSpec(
+            "add_calendar_features",
+            1,
+            DATE_TYPES,
+            _derive_calendar,
+            {o: "boolean" if o.startswith("is_") else "category" for o in calendar.OUTPUTS},
+            uses_place=True,
+        ),
+    )
+}
+PLACE_OPERATIONS = frozenset(o for o, spec in OPERATIONS.items() if spec.uses_place)
+
+
+def derive(
+    operation: str, frame: pd.DataFrame, recorded: Mapping[str, Any], place: Place | None
+) -> Derived:
+    """The values and derivations of an operation's columns; recorded holds its source and
+    parameters (a derivation, or a step's parameters)."""
+    return OPERATIONS[operation].derive(frame, recorded, place)
+
+
+def output_type(derivation: Mapping[str, Any]) -> str:
+    """The fixed column type of a derived column, from its derivation."""
+    spec = OPERATIONS[str(derivation["operation"])]
+    return spec.types[str(derivation["output"])]
+
+
+def output_role(derivation: Mapping[str, Any]) -> ColumnRole:
+    """The role a derived column gets, set by its step (PRD 10.8)."""
+    return OPERATIONS[str(derivation["operation"])].role(str(derivation["output"]))
 
 
 def recorded_place(derivation: Mapping[str, Any]) -> Place | None:
@@ -381,8 +445,7 @@ def run_step(
     if problem is not None:
         raise EnrichRefusedError(problem)
     place = settings.resolution.place
-    days = calendar_dates(frame[step.column])
-    derived = derive(step.operation, days, step.column, place)
+    derived = derive(step.operation, frame, {"source": step.column}, place)
     names = column_names(
         list(derived.columns),
         step.column,
@@ -405,7 +468,7 @@ def run_step(
                 output=output,
                 renamed=renamed,
                 replaces=replaces,
-                role=DERIVED_ROLE,
+                role=OPERATIONS[step.operation].role(output),
                 formula=derived.derivations[output]["formula"],
             )
         )
@@ -518,7 +581,7 @@ def _refresh_group(
 ) -> None:
     recorded = group[0].derivation or {}
     place = recorded_place(recorded) if operation in PLACE_OPERATIONS else None
-    derived = derive(operation, calendar_dates(frame[source]), source, place)
+    derived = derive(operation, frame, recorded, place)
     by_output = {str((c.derivation or {})["output"]): c.column_name for c in group}
     for output, name in by_output.items():
         if output not in derived.columns:  # pragma: no cover - the same place, the same outputs
@@ -579,11 +642,20 @@ def refresh(
         return Refreshed(frame, {}, None)
     types = {c.column_name: c.inferred_type for c in columns}
     out = _Refresh()
-    for (operation, source), group in groups.items():
-        if source not in frame.columns or types.get(source) not in DATE_TYPES:
+    working = frame
+    ordered = sorted(groups.items(), key=lambda item: OPERATIONS[item[0][0]].order)
+    for (operation, source), group in ordered:
+        spec = OPERATIONS[operation]
+        if (
+            source not in working.columns
+            or source in out.removed
+            or types.get(source) not in spec.source_types
+        ):
             out.removed += [c.column_name for c in group]
             continue
-        _refresh_group(frame, operation, source, group, out)
+        _refresh_group(working, operation, source, group, out)
+        written = {c.column_name for c in group} & set(out.updates)
+        working = working.assign(**{name: out.updates[name] for name in written})
     result = frame.drop(columns=out.removed).assign(**out.updates)
     report = DerivedRefresh(
         columns=sorted(out.updates),

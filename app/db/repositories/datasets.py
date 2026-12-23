@@ -8,6 +8,7 @@ so the API answers 404 in both cases. is_demo is never written here.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import InitVar, dataclass, field
 from datetime import datetime
 from functools import partial
@@ -27,7 +28,7 @@ from app.schemas.datasets import (
     DatasetProfile,
 )
 
-DERIVED_ROLE: ColumnRole = "attribute"  # every derived column's role (PRD 10.8)
+DERIVED_ROLE: ColumnRole = "attribute"  # a derived column's role unless its step sets one
 
 _strict_dumps = partial(json.dumps, allow_nan=False, ensure_ascii=False)
 
@@ -194,6 +195,8 @@ class NewPreparedVersion:
     # Derived columns of the new version (added by enrichment or carried and re-derived):
     # name -> derivation (stored in derivation_json, with is_derived true).
     derived: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # name -> the role its step gives a derived column (DERIVED_ROLE when not given).
+    roles: Mapping[str, ColumnRole] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -459,7 +462,7 @@ def create_prepared_version(
         derivation = new.derived.get(c.name)
         if derivation is not None:
             # A derived column's role is set by its step (PRD 10.8), never left to confirm.
-            role = DERIVED_ROLE
+            role = new.roles.get(c.name, DERIVED_ROLE)
         confidence = round(c.role_confidence, 3)
         rows.append(
             (

@@ -73,7 +73,7 @@ from app.preparation.runner import (
     validate_steps,
 )
 from app.profiling import ProfiledTable
-from app.schemas.datasets import DatasetProfile
+from app.schemas.datasets import ColumnRole, DatasetProfile
 from app.schemas.errors import ErrorResponse
 from app.schemas.preparation import (
     PrepareApplyResponse,
@@ -350,6 +350,7 @@ class _Output:
     parquet: bytes
     prep_steps: list[dict[str, Any]]
     derived: dict[str, dict[str, Any]]
+    roles: dict[str, ColumnRole]
 
 
 def _store(
@@ -368,6 +369,7 @@ def _store(
         profile=out.profiled.profile,
         prep_steps=out.prep_steps,
         derived=out.derived,
+        roles=out.roles,
     )
     committing = False
     try:
@@ -404,7 +406,13 @@ def apply_steps(
         try:
             profiled, prepared, parquet = _run_to_parquet(request, loaded, body)
             effects = prepared.effects
-            out = _Output(profiled, parquet, _prep_steps(body, effects), prepared.derivations)
+            out = _Output(
+                profiled,
+                parquet,
+                _prep_steps(body, effects),
+                prepared.derivations,
+                prepared.derived_roles(),
+            )
             version_id, created = _store(request, user, loaded, out)
         except _MaybeSavedError:
             raise  # the version exists or may exist: the upload stays counted
