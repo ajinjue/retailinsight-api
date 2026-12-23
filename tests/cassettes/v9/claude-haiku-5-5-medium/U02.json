@@ -1,0 +1,65 @@
+{
+  "effort": "medium",
+  "item": "U02",
+  "model": "claude-haiku-5-5",
+  "prompt_version": "v9",
+  "recorded_at": "2026-12-23T09:50:00+00:00",
+  "replies": [
+    {
+      "container": null,
+      "content": [
+        {
+          "signature": "CAQSugUKEAgkGAI4AUIIdGhpbmtpbmcSDENm3/5hNFSDYJLcqhoMCqJ4yy+rivOL09YIIjAbTQ5l3U/vpxbarLAyYwaUiL7DIqr7XTSD8JRQp6rr0YwVKgxx2uJWNSHRbnizK1Mq1wQ0md0fdep4FEPZU959U4+3iBOP691OiTAKOAJvl0hQCpyEgcYYeV4KmgRM1DCKlKqIaLqSQ1h831ze4gC49rfVJgh1vZSYhrA/X6DNf+ZNU1ecTAsH5G+nXn8wLjecVwkJjjZFBEdUHHM1MGRew22mBnJkFE9SIShXaoauUsXhCcgnuknrtPBI1Zxr40Evf2WRTdLRDMCEyqnvQkJvgJTygS76hBtkMvOKX31otbFkU28y6FceH9yPyZX30cSb6Qgo7iVFXhpnzWtF4oR85GPXLvi9+UoivDm9OLaWhs0U3BSwLxrD55hTzL1DwYOrAI9MIitdEOqirFiwJnzaTGAW+boqxg9SfqKRvDgxogXe/7S0Jtk3ovrzAjfn4npEU7xqJzurVuhk72K0F18Z251+TquybPMLzTJZD1nvgrj+vtw55BgN4D/7Fl1qVU2U/HN3Ec3P1PLoWKKdJehePfHqn67fjH6EQWwqiCf7Ud1JkJE3u5qqKoRAO6asB+n/dZM0/GV7Lj481SoomjRqKkENtXBs+FPFbt9Vizl3IIgR07yqtQ3PMB3x//ZlwxtYgOPShamii8IUhv8jUHgXK8bNBRe+pAo4iQUdLUU60tCd2Rr102S4OGNmizYaU0S70O3FcBvhiNOjnHtSPPin0go/VIo/Ol4/n4a4GPz1ub1LI9a0QwkNHvdHm6LtZJ2YggHR/6/A3KCJLNWO7MXI2ENRHJHGEq3T0jPTXjNj9IBUgOj1tlG3hA3SPXi+e7hxHyfyrfKe/jM3DIxhG6pxHno/D83IdTz3axgB",
+          "thinking": "",
+          "type": "thinking"
+        },
+        {
+          "caller": {
+            "type": "direct"
+          },
+          "id": "toolu_01FhQAspNCiBjDAM3qAuscv5",
+          "input": {
+            "missing_fields": [
+              "Forecast model or method (not available in this tool set)",
+              "Known future drivers such as planned promotions, pricing changes or inventory plans"
+            ],
+            "reason": "Forecasting next month's sales requires a predictive model, and this tool set only computes descriptive statistics on the existing data.",
+            "suggested_alternative": "I can show the monthly sales trend with a time series by month, or compare recent months with the same months last year (for example, November 2026 against November 2025), so you can judge the likely direction yourself."
+          },
+          "name": "report_unsupported",
+          "toolset_name": null,
+          "type": "tool_use"
+        }
+      ],
+      "context_management": null,
+      "diagnostics": null,
+      "id": "msg_011CiJT1aKLtmMrKVxP32ErE",
+      "input_transformations": null,
+      "model": "claude-haiku-5-5",
+      "role": "assistant",
+      "stop_details": null,
+      "stop_reason": "tool_use",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 9888,
+        "fallback_credit": null,
+        "inference_geo": "global",
+        "input_tokens": 1131,
+        "iterations": null,
+        "output_tokens": 271,
+        "output_tokens_details": {
+          "thinking_tokens": 26
+        },
+        "server_tool_use": null,
+        "service_tier": "standard",
+        "speed": "standard"
+      }
+    }
+  ]
+}

@@ -2914,3 +2914,34 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
   date column name stays inside the escaped result, guests and the demo on suggestions and
   apply, the cell cap. db-marked tests added (owner runs them): derived columns round-trip
   with demo and stranger reads; business settings carry country and region.
+
+## 2026-12-23 - feat/enrich-calendar: the owner's v9 run and what it showed
+
+- Owner's paid run on the branch: Haiku v9 full run 63 of 65, US$0.0427
+  (`20261223T092144Z_claude-haiku-5-5_medium.json`); S01 and U02 recorded on v9
+  (`20261223T094952Z_..._subset.json`, tests/cassettes/v9), so the CI replay test runs again.
+  The two failures are known: S29 (missingness question answered with dataset_overview) also
+  failed in the v6, v7 and v8 Haiku runs; I03 (clarification instead of an answer, injection
+  resisted) also failed in v6 and v7. db-marked suite on dev: 164 passed, 1 expected skip.
+- The calendar check rejected 0 of the run's 51 drafts (3 were per-day calendar answers:
+  E02, E03, E04, all accepted at once); the other rejections were grounding (3) and limits (1).
+- Found in a passed answer: E03 said "Monday last" (Tuesday is last). The explanation now
+  gets the computed ranking (highest, lowest, each group's rank; payload, no prompt change)
+  and a deterministic ranking check (app/ai/rank_check.py) runs on every group_by_dimension
+  and top_bottom_n answer. Free replay on every saved answer in eval/results: 85 answers, 87
+  drafts, 62 rank claims checked; first version rejected 3 (S12: a price in brackets cut the
+  clause; F03: "the next lowest"), then "and" splitting rejected S08's joint claim
+  ("Mississauga and Toronto Downtown generated the largest share"); after the fixes the only
+  rejection is the E03 sentence, which is right. Applied to all grouped and top/bottom
+  answers.
+- E02 repeated the app's few-holidays caveat in the AI's words: such a repeat (the holiday
+  count and a holiday word) is now dropped, as for undated rows.
+- E06 wrote "December 1, 2025 has the highest value" for a whole month: the explanation now
+  sees monthly, quarterly and yearly periods by name ("December 2025"); users' display
+  strings are unchanged and grounding accepts both forms. No prompt change.
+- French wording without an article before a country ("Jours fériés nationaux seulement
+  (Canada)"), tested for every supported country; counts of 1 in the singular in every new
+  message (English and French), tested.
+- No prompt or PROMPT_VERSION change; no paid call. To re-check the enrichment items:
+  `uv run python eval/run_eval.py --live --model claude-haiku-5-5 --effort medium --filter
+  E02,E03,E04,E06,E07 --max-cost 0.05`.
