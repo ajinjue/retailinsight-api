@@ -45,6 +45,161 @@
         "title": "AddDateParts",
         "type": "object"
       },
+      "AddGrossMargin": {
+        "description": "Add gross_margin = base − cost_column and margin_pct = gross_margin / base × 100, where\nthe base is the net sales column made from the revenue column (column) or the revenue\nitself. Costs are read as line totals. For a group, margin % is total margin / total base,\nnever the average of the row percentages.",
+        "properties": {
+          "basis": {
+            "default": "net_sales",
+            "enum": [
+              "net_sales",
+              "revenue"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "column": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "cost_column": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Cost Column",
+            "type": "string"
+          },
+          "operation": {
+            "const": "add_gross_margin",
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "column",
+          "cost_column"
+        ],
+        "title": "AddGrossMargin",
+        "type": "object"
+      },
+      "AddNetSales": {
+        "description": "Add net_sales from the revenue column (column): revenue − discount_column\n(definition \"subtract_discount\") or the revenue itself (\"already_net\"). The user chooses\nthe definition; a suggestion leaves it null and the step is refused until it is chosen.\nDiscounts are read as line totals (the amount for the whole row).",
+        "properties": {
+          "column": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "definition": {
+            "anyOf": [
+              {
+                "enum": [
+                  "subtract_discount",
+                  "already_net"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Definition"
+          },
+          "discount_column": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Column"
+          },
+          "operation": {
+            "const": "add_net_sales",
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "column"
+        ],
+        "title": "AddNetSales",
+        "type": "object"
+      },
+      "AddUnitPrice": {
+        "description": "Add unit_price_calc = revenue (column) / quantity_column, empty when the quantity is 0\nor the two have opposite signs.",
+        "properties": {
+          "column": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "operation": {
+            "const": "add_unit_price",
+            "title": "Operation",
+            "type": "string"
+          },
+          "quantity_column": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Quantity Column",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "column",
+          "quantity_column"
+        ],
+        "title": "AddUnitPrice",
+        "type": "object"
+      },
+      "AddValueBands": {
+        "description": "Add \"<column>_band\": Low (up to and including the first limit), Medium (above it, up\nto and including the second) and High (above the second). limits null: three equal-sized\ngroups; or the user's own two limits, in increasing order.",
+        "properties": {
+          "column": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "limits": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limits"
+          },
+          "operation": {
+            "const": "add_value_bands",
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "column"
+        ],
+        "title": "AddValueBands",
+        "type": "object"
+      },
       "AddedColumn": {
         "description": "A column an enrichment step adds (or refreshes).",
         "properties": {
@@ -287,6 +442,88 @@
         "title": "AskRequest",
         "type": "object"
       },
+      "BandCounts": {
+        "description": "add_value_bands: the limits used and the rows in each band.",
+        "properties": {
+          "bands": {
+            "items": {
+              "$ref": "#/components/schemas/BandRows"
+            },
+            "title": "Bands",
+            "type": "array"
+          },
+          "empty_rows": {
+            "default": 0,
+            "title": "Empty Rows",
+            "type": "integer"
+          },
+          "limits": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Limits",
+            "type": "array"
+          },
+          "limits_display": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limits Display",
+            "type": "array"
+          },
+          "method": {
+            "enum": [
+              "equal",
+              "own"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "method",
+          "limits",
+          "limits_display",
+          "bands"
+        ],
+        "title": "BandCounts",
+        "type": "object"
+      },
+      "BandRows": {
+        "properties": {
+          "band": {
+            "enum": [
+              "Low",
+              "Medium",
+              "High"
+            ],
+            "title": "Band",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "band",
+          "label",
+          "rows"
+        ],
+        "title": "BandRows",
+        "type": "object"
+      },
       "Blocked": {
         "description": "Why an enrichment step cannot be applied yet, and what the user must fix (in the\nbusiness locale's language). Sending the step anyway is refused with the same message.",
         "properties": {
@@ -303,7 +540,14 @@
               "region_unknown",
               "too_many_columns",
               "too_many_cells",
-              "dates_out_of_range"
+              "dates_out_of_range",
+              "no_revenue_column",
+              "no_discount_column",
+              "no_cost_column",
+              "no_quantity_column",
+              "no_net_sales",
+              "too_few_values",
+              "not_a_number_column"
             ],
             "title": "Reason",
             "type": "string"
@@ -1902,6 +2146,24 @@
         "title": "HolidayDay",
         "type": "object"
       },
+      "InputCount": {
+        "properties": {
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "column",
+          "rows"
+        ],
+        "title": "InputCount",
+        "type": "object"
+      },
       "KpiDisplay": {
         "additionalProperties": false,
         "description": "KPI card text: the value, and for a comparison the change and both periods.",
@@ -2078,6 +2340,82 @@
           "agg"
         ],
         "title": "Metric",
+        "type": "object"
+      },
+      "MoneyCounts": {
+        "description": "add_net_sales, add_gross_margin, add_unit_price: the formula, the line-total assumption\nand what the inputs hold (rows whose result stays empty, values below zero, and so on).\nTexts are in the business locale's language.",
+        "properties": {
+          "assumption": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assumption"
+          },
+          "below_zero": {
+            "items": {
+              "$ref": "#/components/schemas/InputCount"
+            },
+            "title": "Below Zero",
+            "type": "array"
+          },
+          "blank": {
+            "items": {
+              "$ref": "#/components/schemas/InputCount"
+            },
+            "title": "Blank",
+            "type": "array"
+          },
+          "empty_results": {
+            "default": 0,
+            "title": "Empty Results",
+            "type": "integer"
+          },
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "formula_display": {
+            "title": "Formula Display",
+            "type": "string"
+          },
+          "larger_than_base": {
+            "default": 0,
+            "title": "Larger Than Base",
+            "type": "integer"
+          },
+          "negative_results": {
+            "default": 0,
+            "title": "Negative Results",
+            "type": "integer"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "opposite_signs": {
+            "default": 0,
+            "title": "Opposite Signs",
+            "type": "integer"
+          },
+          "zero_quantity": {
+            "default": 0,
+            "title": "Zero Quantity",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "formula",
+          "formula_display"
+        ],
+        "title": "MoneyCounts",
         "type": "object"
       },
       "NumericSummary": {
@@ -2426,6 +2764,10 @@
                 "mapping": {
                   "add_calendar_features": "#/components/schemas/AddCalendarFeatures",
                   "add_date_parts": "#/components/schemas/AddDateParts",
+                  "add_gross_margin": "#/components/schemas/AddGrossMargin",
+                  "add_net_sales": "#/components/schemas/AddNetSales",
+                  "add_unit_price": "#/components/schemas/AddUnitPrice",
+                  "add_value_bands": "#/components/schemas/AddValueBands",
                   "convert_to_numeric": "#/components/schemas/ConvertToNumeric",
                   "drop_rows_with_missing": "#/components/schemas/DropRowsWithMissing",
                   "fill_missing": "#/components/schemas/FillMissing",
@@ -2463,6 +2805,18 @@
                 },
                 {
                   "$ref": "#/components/schemas/AddCalendarFeatures"
+                },
+                {
+                  "$ref": "#/components/schemas/AddNetSales"
+                },
+                {
+                  "$ref": "#/components/schemas/AddGrossMargin"
+                },
+                {
+                  "$ref": "#/components/schemas/AddUnitPrice"
+                },
+                {
+                  "$ref": "#/components/schemas/AddValueBands"
                 }
               ]
             },
@@ -3394,6 +3748,87 @@
         "title": "StageEvent",
         "type": "object"
       },
+      "StepChoice": {
+        "properties": {
+          "money": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneyCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "step": {
+            "discriminator": {
+              "mapping": {
+                "add_calendar_features": "#/components/schemas/AddCalendarFeatures",
+                "add_date_parts": "#/components/schemas/AddDateParts",
+                "add_gross_margin": "#/components/schemas/AddGrossMargin",
+                "add_net_sales": "#/components/schemas/AddNetSales",
+                "add_unit_price": "#/components/schemas/AddUnitPrice",
+                "add_value_bands": "#/components/schemas/AddValueBands",
+                "convert_to_numeric": "#/components/schemas/ConvertToNumeric",
+                "drop_rows_with_missing": "#/components/schemas/DropRowsWithMissing",
+                "fill_missing": "#/components/schemas/FillMissing",
+                "merge_category_variants": "#/components/schemas/MergeCategoryVariants",
+                "parse_dates": "#/components/schemas/ParseDates",
+                "remove_exact_duplicates": "#/components/schemas/RemoveExactDuplicates",
+                "trim_and_normalise_text": "#/components/schemas/TrimAndNormaliseText"
+              },
+              "propertyName": "operation"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MergeCategoryVariants"
+              },
+              {
+                "$ref": "#/components/schemas/TrimAndNormaliseText"
+              },
+              {
+                "$ref": "#/components/schemas/ConvertToNumeric"
+              },
+              {
+                "$ref": "#/components/schemas/RemoveExactDuplicates"
+              },
+              {
+                "$ref": "#/components/schemas/FillMissing"
+              },
+              {
+                "$ref": "#/components/schemas/DropRowsWithMissing"
+              },
+              {
+                "$ref": "#/components/schemas/ParseDates"
+              },
+              {
+                "$ref": "#/components/schemas/AddDateParts"
+              },
+              {
+                "$ref": "#/components/schemas/AddCalendarFeatures"
+              },
+              {
+                "$ref": "#/components/schemas/AddNetSales"
+              },
+              {
+                "$ref": "#/components/schemas/AddGrossMargin"
+              },
+              {
+                "$ref": "#/components/schemas/AddUnitPrice"
+              },
+              {
+                "$ref": "#/components/schemas/AddValueBands"
+              }
+            ],
+            "title": "Step"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "title": "StepChoice",
+        "type": "object"
+      },
       "StepEffect": {
         "properties": {
           "added_columns": {
@@ -3402,6 +3837,16 @@
             },
             "title": "Added Columns",
             "type": "array"
+          },
+          "bands": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BandCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "calendar": {
             "anyOf": [
@@ -3463,6 +3908,16 @@
               }
             ]
           },
+          "money": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneyCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "operation": {
             "enum": [
               "merge_category_variants",
@@ -3473,7 +3928,11 @@
               "drop_rows_with_missing",
               "parse_dates",
               "add_date_parts",
-              "add_calendar_features"
+              "add_calendar_features",
+              "add_net_sales",
+              "add_gross_margin",
+              "add_unit_price",
+              "add_value_bands"
             ],
             "title": "Operation",
             "type": "string"
@@ -3500,6 +3959,46 @@
           "cells_changed"
         ],
         "title": "StepEffect",
+        "type": "object"
+      },
+      "StepRequirement": {
+        "description": "Another step this one needs, ticked in the same request (or already applied): the\nmargin on net sales needs the net sales step with a definition chosen.",
+        "properties": {
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "operation": {
+            "enum": [
+              "merge_category_variants",
+              "trim_and_normalise_text",
+              "convert_to_numeric",
+              "remove_exact_duplicates",
+              "fill_missing",
+              "drop_rows_with_missing",
+              "parse_dates",
+              "add_date_parts",
+              "add_calendar_features",
+              "add_net_sales",
+              "add_gross_margin",
+              "add_unit_price",
+              "add_value_bands"
+            ],
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation"
+        ],
+        "title": "StepRequirement",
         "type": "object"
       },
       "StreamEventDoc": {
@@ -3578,6 +4077,16 @@
             "title": "Added Columns",
             "type": "array"
           },
+          "bands": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BandCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "blocked": {
             "anyOf": [
               {
@@ -3597,6 +4106,13 @@
                 "type": "null"
               }
             ]
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/StepChoice"
+            },
+            "title": "Choices",
+            "type": "array"
           },
           "dates": {
             "anyOf": [
@@ -3656,10 +4172,27 @@
             "title": "Merges",
             "type": "array"
           },
+          "money": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MoneyCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "other_currency": {
             "default": 0,
             "title": "Other Currency",
             "type": "integer"
+          },
+          "requires": {
+            "items": {
+              "$ref": "#/components/schemas/StepRequirement"
+            },
+            "title": "Requires",
+            "type": "array"
           },
           "rows": {
             "title": "Rows",
@@ -3674,6 +4207,10 @@
               "mapping": {
                 "add_calendar_features": "#/components/schemas/AddCalendarFeatures",
                 "add_date_parts": "#/components/schemas/AddDateParts",
+                "add_gross_margin": "#/components/schemas/AddGrossMargin",
+                "add_net_sales": "#/components/schemas/AddNetSales",
+                "add_unit_price": "#/components/schemas/AddUnitPrice",
+                "add_value_bands": "#/components/schemas/AddValueBands",
                 "convert_to_numeric": "#/components/schemas/ConvertToNumeric",
                 "drop_rows_with_missing": "#/components/schemas/DropRowsWithMissing",
                 "fill_missing": "#/components/schemas/FillMissing",
@@ -3711,6 +4248,18 @@
               },
               {
                 "$ref": "#/components/schemas/AddCalendarFeatures"
+              },
+              {
+                "$ref": "#/components/schemas/AddNetSales"
+              },
+              {
+                "$ref": "#/components/schemas/AddGrossMargin"
+              },
+              {
+                "$ref": "#/components/schemas/AddUnitPrice"
+              },
+              {
+                "$ref": "#/components/schemas/AddValueBands"
               }
             ],
             "title": "Step"

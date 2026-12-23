@@ -4,11 +4,13 @@ enrichment steps.
 A step names its operation; the API runs the steps of one request in a fixed order
 (merge_category_variants, trim_and_normalise_text, convert_to_numeric, parse_dates,
 remove_exact_duplicates, fill_missing, drop_rows_with_missing, then the enrichment steps
-add_date_parts and add_calendar_features) whatever order they are sent in.
+add_date_parts, add_calendar_features, add_net_sales, add_unit_price, add_gross_margin and
+add_value_bands) whatever order they are sent in.
 """
 
 from __future__ import annotations
 
+import math
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -31,6 +33,8 @@ MAX_CONSTANT = 200  # a fill_missing constant, after cleaning
 
 FillMethod = Literal["lookup", "median", "mode", "zero", "constant"]
 DateOrder = Literal["day_first", "month_first"]
+NetSalesDefinition = Literal["subtract_discount", "already_net"]
+MarginBasis = Literal["net_sales", "revenue"]
 ColumnName = Annotated[str, Field(min_length=1, max_length=MAX_NAME)]
 ColumnList = Annotated[list[ColumnName], Field(min_length=1, max_length=MAX_STEP_COLUMNS)]
 
@@ -169,6 +173,80 @@ class AddCalendarFeatures(BaseModel):
     column: ColumnName
 
 
+class AddNetSales(BaseModel):
+    """Add net_sales from the revenue column (column): revenue − discount_column
+    (definition "subtract_discount") or the revenue itself ("already_net"). The user chooses
+    the definition; a suggestion leaves it null and the step is refused until it is chosen.
+    Discounts are read as line totals (the amount for the whole row)."""
+
+    operation: Literal["add_net_sales"]
+    column: ColumnName
+    discount_column: ColumnName | None = None  # subtract_discount only
+    definition: NetSalesDefinition | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self) -> AddNetSales:
+        if self.definition == "subtract_discount" and self.discount_column is None:
+            raise ValueError("discount_column is required to subtract the discount")
+        if self.definition == "already_net" and self.discount_column is not None:
+            raise ValueError("discount_column is only used to subtract the discount")
+        if self.discount_column == self.column:
+            raise ValueError("the discount column must differ from the revenue column")
+        return self
+
+
+class AddGrossMargin(BaseModel):
+    """Add gross_margin = base − cost_column and margin_pct = gross_margin / base × 100, where
+    the base is the net sales column made from the revenue column (column) or the revenue
+    itself. Costs are read as line totals. For a group, margin % is total margin / total base,
+    never the average of the row percentages."""
+
+    operation: Literal["add_gross_margin"]
+    column: ColumnName
+    cost_column: ColumnName
+    basis: MarginBasis = "net_sales"
+
+    @model_validator(mode="after")
+    def _consistent(self) -> AddGrossMargin:
+        if self.cost_column == self.column:
+            raise ValueError("the cost column must differ from the revenue column")
+        return self
+
+
+class AddUnitPrice(BaseModel):
+    """Add unit_price_calc = revenue (column) / quantity_column, empty when the quantity is 0
+    or the two have opposite signs."""
+
+    operation: Literal["add_unit_price"]
+    column: ColumnName
+    quantity_column: ColumnName
+
+    @model_validator(mode="after")
+    def _consistent(self) -> AddUnitPrice:
+        if self.quantity_column == self.column:
+            raise ValueError("the quantity column must differ from the revenue column")
+        return self
+
+
+class AddValueBands(BaseModel):
+    """Add "<column>_band": Low (up to and including the first limit), Medium (above it, up
+    to and including the second) and High (above the second). limits null: three equal-sized
+    groups; or the user's own two limits, in increasing order."""
+
+    operation: Literal["add_value_bands"]
+    column: ColumnName
+    limits: Annotated[list[float], Field(min_length=2, max_length=2)] | None = None
+
+    @field_validator("limits")
+    @classmethod
+    def _increasing(cls, value: list[float] | None) -> list[float] | None:
+        if value is not None and not (
+            math.isfinite(value[0]) and math.isfinite(value[1]) and value[0] < value[1]
+        ):
+            raise ValueError("the two limits must be finite numbers in increasing order")
+        return value
+
+
 PrepStep = Annotated[
     MergeCategoryVariants
     | TrimAndNormaliseText
@@ -178,11 +256,34 @@ PrepStep = Annotated[
     | DropRowsWithMissing
     | ParseDates
     | AddDateParts
-    | AddCalendarFeatures,
+    | AddCalendarFeatures
+    | AddNetSales
+    | AddGrossMargin
+    | AddUnitPrice
+    | AddValueBands,
     Field(discriminator="operation"),
 ]
-EnrichStep = AddDateParts | AddCalendarFeatures
-ENRICH_OPERATIONS = frozenset({"add_date_parts", "add_calendar_features"})
+EnrichStep = (
+    AddDateParts | AddCalendarFeatures | AddNetSales | AddGrossMargin | AddUnitPrice | AddValueBands
+)
+ENRICH_STEPS = (
+    AddDateParts,
+    AddCalendarFeatures,
+    AddNetSales,
+    AddGrossMargin,
+    AddUnitPrice,
+    AddValueBands,
+)
+ENRICH_OPERATIONS = frozenset(
+    {
+        "add_date_parts",
+        "add_calendar_features",
+        "add_net_sales",
+        "add_gross_margin",
+        "add_unit_price",
+        "add_value_bands",
+    }
+)
 Operation = Literal[
     "merge_category_variants",
     "trim_and_normalise_text",
@@ -193,8 +294,12 @@ Operation = Literal[
     "parse_dates",
     "add_date_parts",
     "add_calendar_features",
+    "add_net_sales",
+    "add_gross_margin",
+    "add_unit_price",
+    "add_value_bands",
 ]
-_PER_COLUMN = (MergeCategoryVariants, FillMissing, ParseDates)
+_PER_COLUMN = (MergeCategoryVariants, FillMissing, ParseDates, AddValueBands)
 
 
 class PrepareRequest(BaseModel):
@@ -208,8 +313,8 @@ class PrepareRequest(BaseModel):
         keys = [(s.operation, s.column if isinstance(s, _PER_COLUMN) else None) for s in self.steps]
         if len(set(keys)) != len(keys):
             raise ValueError(
-                "each operation may appear once (merge_category_variants, fill_missing and "
-                "parse_dates once per column)"
+                "each operation may appear once (merge_category_variants, fill_missing, "
+                "parse_dates and add_value_bands once per column)"
             )
         merges = sum(len(s.mapping) for s in self.steps if isinstance(s, MergeCategoryVariants))
         if merges > MAX_MERGES:
@@ -286,6 +391,13 @@ BlockedReason = Literal[
     "too_many_columns",
     "too_many_cells",
     "dates_out_of_range",
+    "no_revenue_column",
+    "no_discount_column",
+    "no_cost_column",
+    "no_quantity_column",
+    "no_net_sales",
+    "too_few_values",
+    "not_a_number_column",
 ]
 
 
@@ -350,6 +462,59 @@ class DerivedRefresh(BaseModel):
     notes: list[str] = Field(default_factory=list)  # in the business locale's language
 
 
+class InputCount(BaseModel):
+    column: str
+    rows: int
+
+
+class MoneyCounts(BaseModel):
+    """add_net_sales, add_gross_margin, add_unit_price: the formula, the line-total assumption
+    and what the inputs hold (rows whose result stays empty, values below zero, and so on).
+    Texts are in the business locale's language."""
+
+    formula: str  # as stored (English), with the column names
+    formula_display: str  # in the business locale's language
+    assumption: str | None = None  # discounts and costs are line totals, not per unit
+    blank: list[InputCount] = Field(default_factory=list)  # empty inputs: empty result
+    below_zero: list[InputCount] = Field(default_factory=list)
+    zero_quantity: int = 0  # unit price left empty: quantity 0
+    opposite_signs: int = 0  # unit price left empty: quantity and revenue of opposite signs
+    larger_than_base: int = 0  # discount above the revenue, or cost above the margin's base
+    negative_results: int = 0  # net sales or gross margins below zero
+    empty_results: int = 0  # rows whose result stays empty
+    notes: list[str] = Field(default_factory=list)  # each count above as a sentence
+
+
+class BandRows(BaseModel):
+    band: Literal["Low", "Medium", "High"]  # as stored
+    label: str  # with its limits, in the business locale ("Low (up to $51.49)")
+    rows: int
+
+
+class BandCounts(BaseModel):
+    """add_value_bands: the limits used and the rows in each band."""
+
+    method: Literal["equal", "own"]
+    limits: list[float]  # [a, b]: Low <= a < Medium <= b < High
+    limits_display: list[str]
+    bands: list[BandRows]  # Low, Medium, High
+    empty_rows: int = 0  # rows without a value: no band
+    notes: list[str] = Field(default_factory=list)
+
+
+class StepRequirement(BaseModel):
+    """Another step this one needs, ticked in the same request (or already applied): the
+    margin on net sales needs the net sales step with a definition chosen."""
+
+    operation: Operation
+    column: str | None = None
+
+
+class StepChoice(BaseModel):
+    step: PrepStep
+    money: MoneyCounts | None = None
+
+
 class SuggestedStep(BaseModel):
     """A step the data suggests, ready to send back in PrepareRequest.steps."""
 
@@ -367,6 +532,14 @@ class SuggestedStep(BaseModel):
     dates: DateCounts | None = None  # parse_dates
     added_columns: list[AddedColumn] = Field(default_factory=list)  # enrichment steps
     calendar: CalendarCounts | None = None  # add_calendar_features
+    money: MoneyCounts | None = None  # add_net_sales, add_gross_margin, add_unit_price
+    bands: BandCounts | None = None  # add_value_bands
+    # Ready alternatives to send instead of step (the two net sales definitions; the margin
+    # on revenue instead of net sales), each with its own counts.
+    choices: list[StepChoice] = Field(default_factory=list)
+    # Steps that must be ticked (with their choice made) for this one to be applied; the
+    # server refuses it otherwise.
+    requires: list[StepRequirement] = Field(default_factory=list)
 
 
 class SuggestionsResponse(BaseModel):
@@ -397,6 +570,8 @@ class StepEffect(BaseModel):
     drop: DropCounts | None = None  # drop_rows_with_missing
     added_columns: list[AddedColumn] = Field(default_factory=list)  # enrichment steps
     calendar: CalendarCounts | None = None  # add_calendar_features
+    money: MoneyCounts | None = None  # add_net_sales, add_gross_margin, add_unit_price
+    bands: BandCounts | None = None  # add_value_bands
 
 
 class TypeChange(BaseModel):

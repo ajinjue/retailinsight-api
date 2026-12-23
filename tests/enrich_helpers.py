@@ -5,6 +5,7 @@ them)."""
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache
 from typing import Any
@@ -20,7 +21,7 @@ from app.preparation.enrich.registry import EnrichSettings
 from app.preparation.numbers import currency_rule
 from app.preparation.runner import Prepared, prepare, profile_result
 from app.profiling import ProfiledTable, profile_table
-from app.schemas.datasets import DatasetColumn
+from app.schemas.datasets import ColumnRole, DatasetColumn
 from app.schemas.preparation import AddCalendarFeatures, AddDateParts, PrepStep
 from tests.analytics.helpers import DEMO_CSV
 from tests.conftest import make_settings
@@ -35,13 +36,16 @@ def settings_for(
     max_columns: int = 100,
     max_cells: int = 2_000_000,
 ) -> EnrichSettings:
-    return EnrichSettings(resolve(country, region), locale, max_columns, max_cells)
+    return EnrichSettings(resolve(country, region), locale, max_columns, max_cells, "CAD")
 
 
 def columns_of(
-    profiled: ProfiledTable, derived: dict[str, dict[str, Any]] | None = None
+    profiled: ProfiledTable,
+    derived: dict[str, dict[str, Any]] | None = None,
+    roles: Mapping[str, ColumnRole] | None = None,
 ) -> list[DatasetColumn]:
     found = derived or {}
+    given = roles or {}
     columns = new_dataset_columns(
         NewDataset(uuid.uuid4(), uuid.uuid4(), "n", "f", "csv", "o", "p", 1, profiled.profile)
     )
@@ -50,7 +54,7 @@ def columns_of(
             update={
                 "is_derived": True,
                 "derivation": found[c.column_name],
-                "confirmed_role": DERIVED_ROLE,
+                "confirmed_role": given.get(c.column_name, DERIVED_ROLE),
             }
         )
         if c.column_name in found
@@ -92,7 +96,7 @@ def applied(
         c.model_copy(update={"confirmed_role": carried[c.column_name].confirmed_role})
         if c.column_name in carried and not c.is_derived
         else c
-        for c in columns_of(profiled, prepared.derivations)
+        for c in columns_of(profiled, prepared.derivations, prepared.derived_roles())
     ]
     return Version(profiled, frame, columns, prepared)
 

@@ -42,12 +42,17 @@ from app.profiling.types import PARTIAL_SHARE
 from app.schemas.datasets import ColumnRole, DatasetColumn, DatasetProfile, plain_text
 from app.schemas.preparation import (
     ENRICH_OPERATIONS,
+    ENRICH_STEPS,
     MAX_FROM_VALUE,
     MAX_MERGES,
     MAX_NAME,
     MAX_STEPS,
     AddCalendarFeatures,
     AddDateParts,
+    AddGrossMargin,
+    AddNetSales,
+    AddUnitPrice,
+    AddValueBands,
     CategoryMerge,
     ConvertToNumeric,
     DerivedRefresh,
@@ -65,6 +70,7 @@ from app.schemas.preparation import (
 )
 
 TEXT_TYPES = frozenset({"string", "category"})
+_ONE_COLUMN = (MergeCategoryVariants, ParseDates, AddDateParts, AddCalendarFeatures, AddValueBands)
 ID_REPEAT_SHARE = 0.01
 _SAMPLE = 200
 # Suggestions never exceed MAX_STEPS: merges take at most MAX_MERGE_STEPS, trim and convert
@@ -82,6 +88,10 @@ ORDER = {
     "drop_rows_with_missing": 6,
     "add_date_parts": 7,
     "add_calendar_features": 8,
+    "add_net_sales": 9,
+    "add_unit_price": 10,
+    "add_gross_margin": 11,
+    "add_value_bands": 12,
 }
 DATE_TYPES = frozenset({"date", "datetime"})
 SALES_ROLES = ("revenue", "net_revenue")
@@ -94,7 +104,12 @@ def _invalid(detail: str) -> InvalidParametersError:
 def _step_columns(step: PrepStep) -> list[str]:
     if isinstance(step, FillMissing):
         return [step.column] + ([step.key_column] if step.key_column else [])
-    if isinstance(step, MergeCategoryVariants | ParseDates | AddDateParts | AddCalendarFeatures):
+    if isinstance(step, AddNetSales):
+        return [step.column] + ([step.discount_column] if step.discount_column else [])
+    if isinstance(step, AddGrossMargin | AddUnitPrice):
+        second = step.cost_column if isinstance(step, AddGrossMargin) else step.quantity_column
+        return [step.column, second]
+    if isinstance(step, _ONE_COLUMN):
         return [step.column]
     return step.columns or []
 
@@ -150,7 +165,7 @@ def _check_enrich(
 ) -> None:
     """Enrichment steps: the date column, the business place and the column caps, checked
     before anything runs (so a preparation never fails halfway)."""
-    chosen = [s for s in steps if isinstance(s, AddDateParts | AddCalendarFeatures)]
+    chosen = [s for s in ordered_steps(list(steps)) if isinstance(s, ENRICH_STEPS)]
     if not chosen:
         return
     if settings is None:  # pragma: no cover - the routes always pass the settings
@@ -166,13 +181,26 @@ def _check_enrich(
     }
     checked = frame.assign(**read) if read else frame
     for step in chosen:
-        problem = enrich.step_problem(step, dated, checked, settings)
+        problem = enrich.step_problem(step, dated, checked, settings, _planned(chosen))
         if problem is not None:
             raise enrich.EnrichRefusedError(problem)
+        missing_choice = enrich.missing_choice(step, settings.locale)
+        if missing_choice is not None:
+            raise InvalidParametersError(missing_choice)
     added = enrich.new_column_count(chosen, columns, settings)
     problem = enrich.size_problem(len(frame), len(frame.columns) + added, settings)
     if problem is not None:
         raise enrich.EnrichRefusedError(problem)
+
+
+def _planned(chosen: Sequence[PrepStep]) -> dict[str, dict[str, Any]]:
+    """The net sales the enrichment steps of a request will add (by a placeholder name), so a
+    margin on net sales of the same request is checked as it will run."""
+    return {
+        f"(net sales of {s.column})": {"operation": "add_net_sales", "source": s.column}
+        for s in chosen
+        if isinstance(s, AddNetSales) and s.definition is not None
+    }
 
 
 def _parsed_columns(
@@ -316,9 +344,9 @@ def prepare(
     dated = _parsed_columns(steps, columns)
     derivations: dict[str, dict[str, Any]] = {}
     for step in ordered_steps(steps):
-        if isinstance(step, AddDateParts | AddCalendarFeatures):
+        if isinstance(step, ENRICH_STEPS):
             assert settings is not None  # noqa: S101 - validate_steps refuses it without
-            run = enrich.run_step(result, step, dated, settings)
+            run = enrich.run_step(result, step, dated, settings, derivations)
             result, effect = run.frame, run.effect
             derivations.update(run.derivations)
             effects.append(effect)
@@ -329,7 +357,8 @@ def prepare(
     if not refresh:
         return Prepared(result, effects, derivations, None, before)
     locale = settings.locale if settings is not None else "en-CA"
-    refreshed = enrich.refresh(result, columns, frozenset(derivations), locale)
+    currency = settings.currency if settings is not None else None
+    refreshed = enrich.refresh(result, columns, frozenset(derivations), locale, currency)
     replaced_by_steps = {a.name for e in effects for a in e.added_columns}
     kept = {
         name: d

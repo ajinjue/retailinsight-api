@@ -170,6 +170,7 @@ def _enrich_settings(request: Request, loaded: LoadedDataset) -> EnrichSettings:
         locale=business.locale,
         max_columns=settings.max_columns,
         max_cells=settings.max_cells,
+        currency=business.currency,
     )
 
 

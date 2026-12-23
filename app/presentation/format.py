@@ -37,7 +37,7 @@ from __future__ import annotations
 import copy
 import functools
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, localcontext
@@ -306,6 +306,44 @@ def calendar_label(
     if output == "holiday_name":
         return _holiday_label(text, locale, place)
     return _named(output, text, locale) or text
+
+
+_BAND_NAMES = {
+    "en": {"Low": "Low", "Medium": "Medium", "High": "High"},
+    "fr": {"Low": "Faible", "Medium": "Moyen", "High": "Élevé"},
+}
+_BAND_RANGES = {
+    "en": {
+        "Low": "{name} (up to {a})",
+        "Medium": "{name} (above {a} up to {b})",
+        "High": "{name} (above {b})",
+    },
+    "fr": {
+        "Low": "{name} (jusqu'à {a})",
+        "Medium": "{name} (plus de {a} jusqu'à {b})",
+        "High": "{name} (plus de {b})",
+    },
+}
+
+
+def format_limit(value: float, locale: str, currency: str | None) -> str:
+    """A value band limit: in the currency for a money column, else as a plain number."""
+    if currency is not None:
+        return format_currency(value, locale, currency)
+    return format_count(value, locale)
+
+
+def band_label(band: Any, limits: Sequence[float], locale: str, currency: str | None = None) -> str:
+    """A value band with its limits (owner decision 2026-12-23): Low is up to and including
+    the first limit, Medium above it up to and including the second, High above the second."""
+    language = _language(locale)
+    if band is None:
+        return DASH
+    text = str(band)
+    if text not in _BAND_NAMES[language] or len(limits) != 2:
+        return text
+    a, b = (format_limit(float(v), locale, currency) for v in limits)
+    return _BAND_RANGES[language][text].format(name=_BAND_NAMES[language][text], a=a, b=b)
 
 
 def format_period_label(value: date | str, grain: str, locale: str) -> str | None:

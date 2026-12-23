@@ -64,6 +64,84 @@ _TEXT: dict[str, dict[str, str]] = {
         ),
         "derived_step": "{columns} are added by Enrich: change them by running Enrich again.",
         "derived_step.one": "{columns} is added by Enrich: change it by running Enrich again.",
+        "no_revenue_column": (
+            "Confirm your revenue column (the role revenue) in Columns first: net sales, "
+            "margins, unit prices and bands are read from it."
+        ),
+        "no_discount_column": (
+            "Confirm your discount column (the role discount) in Columns to subtract "
+            "discounts, or choose that the revenue is already net."
+        ),
+        "no_cost_column": (
+            "Confirm your cost column (the role cost) in Columns first: the margin is read from it."
+        ),
+        "no_quantity_column": (
+            "Confirm your quantity column (the role quantity) in Columns first: the unit price "
+            "is read from it."
+        ),
+        "no_net_sales": (
+            "Tick net sales and choose how it is computed, or base the margin on revenue."
+        ),
+        "too_few_values": (
+            "{column} has too few different values for three equal groups; set your own limits."
+        ),
+        "choose_definition": (
+            "Choose how net sales is computed: revenue minus discount, or revenue that is "
+            "already net."
+        ),
+        "not_a_number_column": "Value bands are made from a number column.",
+        "assumption.discount": (
+            "{column} is read as a line total: the discount for the whole row, not per unit."
+        ),
+        "assumption.cost": (
+            "{column} is read as a line total: the cost for the whole row, not per unit."
+        ),
+        "formula.subtract_discount": "net sales = {revenue} − {discount}",
+        "formula.already_net": "net sales = {revenue} (already net of discounts)",
+        "formula.margin": (
+            "gross margin = {base} − {cost}; margin % = gross margin ÷ {base} × 100 (for a "
+            "group: total gross margin ÷ total {base})"
+        ),
+        "formula.unit_price": (
+            "unit price = {revenue} ÷ {quantity} (empty when {quantity} is 0 or the two have "
+            "opposite signs)"
+        ),
+        "count.blank": "{n} rows have no {column}: {output} is left empty for them.",
+        "count.blank.one": "1 row has no {column}: {output} is left empty for it.",
+        "count.below_zero": "{n} rows have {column} below zero.",
+        "count.below_zero.one": "1 row has {column} below zero.",
+        "count.zero_quantity": "{n} rows have a quantity of 0: unit price is left empty.",
+        "count.zero_quantity.one": "1 row has a quantity of 0: unit price is left empty.",
+        "count.opposite_signs": (
+            "{n} rows have quantity and revenue of opposite signs (a data error, not a "
+            "return): unit price is left empty."
+        ),
+        "count.opposite_signs.one": (
+            "1 row has quantity and revenue of opposite signs (a data error, not a return): "
+            "unit price is left empty."
+        ),
+        "count.larger_discount": "{n} rows have a discount larger than the revenue.",
+        "count.larger_discount.one": "1 row has a discount larger than the revenue.",
+        "count.larger_cost": "{n} rows have a cost larger than {base}.",
+        "count.larger_cost.one": "1 row has a cost larger than {base}.",
+        "count.negative_net": "{n} rows have net sales below zero.",
+        "count.negative_net.one": "1 row has net sales below zero.",
+        "count.negative_margin": "{n} rows have a gross margin below zero.",
+        "count.negative_margin.one": "1 row has a gross margin below zero.",
+        "fill_hint": ("If an empty {column} means zero, fill it with zero in Clean first."),
+        "bands.equal": (
+            "Three equal-sized groups by {column}: rows with the same value stay in one band, "
+            "so the counts can differ a little."
+        ),
+        "bands.empty": "{n} rows have no {column}: they get no band.",
+        "bands.empty.one": "1 row has no {column}: it gets no band.",
+        "bands.changed": "Equal-group limits of {name} recomputed: {old} became {new}.",
+        "removed_inputs": (
+            "{columns} removed: a column they were read from is gone or no longer holds numbers."
+        ),
+        "removed_inputs.one": (
+            "{columns} removed: a column it was read from is gone or no longer holds numbers."
+        ),
     },
     "fr": {
         "no_date_column": (
@@ -132,6 +210,90 @@ _TEXT: dict[str, dict[str, str]] = {
         ),
         "derived_step.one": (
             "{columns} est ajoutée par Enrichir : modifiez-la en relançant Enrichir."
+        ),
+        "no_revenue_column": (
+            "Confirmez d'abord votre colonne de revenus (le rôle revenue) dans Colonnes : "
+            "ventes nettes, marges, prix unitaires et tranches en sont tirés."
+        ),
+        "no_discount_column": (
+            "Confirmez votre colonne de remises (le rôle discount) dans Colonnes pour "
+            "soustraire les remises, ou indiquez que les revenus sont déjà nets."
+        ),
+        "no_cost_column": (
+            "Confirmez d'abord votre colonne de coûts (le rôle cost) dans Colonnes : la marge "
+            "en est tirée."
+        ),
+        "no_quantity_column": (
+            "Confirmez d'abord votre colonne de quantités (le rôle quantity) dans Colonnes : "
+            "le prix unitaire en est tiré."
+        ),
+        "no_net_sales": (
+            "Cochez les ventes nettes et choisissez leur calcul, ou calculez la marge sur les "
+            "revenus."
+        ),
+        "too_few_values": (
+            "{column} a trop peu de valeurs différentes pour trois groupes égaux; indiquez vos "
+            "propres limites."
+        ),
+        "choose_definition": (
+            "Choisissez le calcul des ventes nettes : revenus moins remises, ou revenus déjà nets."
+        ),
+        "not_a_number_column": "Les tranches de valeurs se font sur une colonne de nombres.",
+        "assumption.discount": (
+            "{column} est lue comme un total de ligne : la remise de toute la ligne, pas par unité."
+        ),
+        "assumption.cost": (
+            "{column} est lue comme un total de ligne : le coût de toute la ligne, pas par unité."
+        ),
+        "formula.subtract_discount": "ventes nettes = {revenue} − {discount}",
+        "formula.already_net": "ventes nettes = {revenue} (déjà nettes de remises)",
+        "formula.margin": (
+            "marge brute = {base} − {cost}; % de marge = marge brute ÷ {base} × 100 (pour un "
+            "groupe : marge brute totale ÷ total de {base})"
+        ),
+        "formula.unit_price": (
+            "prix unitaire = {revenue} ÷ {quantity} (vide quand {quantity} vaut 0 ou que les "
+            "deux sont de signes opposés)"
+        ),
+        "count.blank": "{n} lignes sans {column} : {output} y reste vide.",
+        "count.blank.one": "1 ligne sans {column} : {output} y reste vide.",
+        "count.below_zero": "{n} lignes ont {column} sous zéro.",
+        "count.below_zero.one": "1 ligne a {column} sous zéro.",
+        "count.zero_quantity": "{n} lignes ont une quantité de 0 : le prix unitaire reste vide.",
+        "count.zero_quantity.one": "1 ligne a une quantité de 0 : le prix unitaire reste vide.",
+        "count.opposite_signs": (
+            "{n} lignes ont une quantité et des revenus de signes opposés (une erreur de "
+            "données, pas un retour) : le prix unitaire reste vide."
+        ),
+        "count.opposite_signs.one": (
+            "1 ligne a une quantité et des revenus de signes opposés (une erreur de données, "
+            "pas un retour) : le prix unitaire reste vide."
+        ),
+        "count.larger_discount": "{n} lignes ont une remise supérieure aux revenus.",
+        "count.larger_discount.one": "1 ligne a une remise supérieure aux revenus.",
+        "count.larger_cost": "{n} lignes ont un coût supérieur à {base}.",
+        "count.larger_cost.one": "1 ligne a un coût supérieur à {base}.",
+        "count.negative_net": "{n} lignes ont des ventes nettes sous zéro.",
+        "count.negative_net.one": "1 ligne a des ventes nettes sous zéro.",
+        "count.negative_margin": "{n} lignes ont une marge brute sous zéro.",
+        "count.negative_margin.one": "1 ligne a une marge brute sous zéro.",
+        "fill_hint": (
+            "Si {column} vide veut dire zéro, remplissez-la par zéro dans Nettoyer d'abord."
+        ),
+        "bands.equal": (
+            "Trois groupes de même taille selon {column} : les lignes de même valeur restent "
+            "dans la même tranche, les nombres peuvent donc différer un peu."
+        ),
+        "bands.empty": "{n} lignes sans {column} : elles n'ont pas de tranche.",
+        "bands.empty.one": "1 ligne sans {column} : elle n'a pas de tranche.",
+        "bands.changed": "Limites des groupes égaux de {name} recalculées : {old} devient {new}.",
+        "removed_inputs": (
+            "{columns} retirées : une colonne dont elles étaient tirées n'existe plus ou ne "
+            "contient plus de nombres."
+        ),
+        "removed_inputs.one": (
+            "{columns} retirée : une colonne dont elle était tirée n'existe plus ou ne "
+            "contient plus de nombres."
         ),
     },
 }

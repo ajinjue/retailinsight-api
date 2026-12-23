@@ -228,7 +228,7 @@ def _enrich(
             raise RuntimeError("the eval dataset was not stored")
         columns = list_columns(conn, user_id=user_id, version=base)
     frame = read_parquet_frame(storage.objects[base.parquet_path])
-    settings = EnrichSettings(resolve(*DEMO_PLACE), locale, 100, 2_000_000)
+    settings = EnrichSettings(resolve(*DEMO_PLACE), locale, 100, 2_000_000, "CAD")
     steps: list[Any] = [
         AddDateParts(operation="add_date_parts", column="transaction_date"),
         AddCalendarFeatures(operation="add_calendar_features", column="transaction_date"),

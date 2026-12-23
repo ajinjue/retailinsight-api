@@ -44,8 +44,18 @@ def _profile(api: Api, country: str | None, region: str | None, locale: str = "e
     api.db.state.business[api.owner] = ("America/Toronto", locale, "CAD", country, region)
 
 
-def _enrich_body(api: Api, dataset_id: uuid.UUID) -> dict[str, Any]:
+DATE_OPERATIONS = frozenset({"add_date_parts", "add_calendar_features"})
+
+
+def _date_steps(api: Api, dataset_id: uuid.UUID) -> dict[str, Any]:
+    """The Enrich tab's date steps (money and band steps: test_enrich_money_api.py)."""
     body = suggestions(api, dataset_id, "enrich")
+    body["steps"] = [s for s in body["steps"] if s["step"]["operation"] in DATE_OPERATIONS]
+    return body
+
+
+def _enrich_body(api: Api, dataset_id: uuid.UUID) -> dict[str, Any]:
+    body = _date_steps(api, dataset_id)
     steps = [s["step"] for s in body["steps"] if s["selected"]]
     return {"base_version_id": body["version_id"], "steps": steps}
 
@@ -61,7 +71,7 @@ def _enriched(api: Api, locale: str = "en-CA") -> uuid.UUID:
 def test_enrich_suggestions_preview_and_apply(api: Api) -> None:
     _profile(api, "Canada", "Ontario")
     dataset_id = api.uploaded(_sales())
-    body = suggestions(api, dataset_id, "enrich")
+    body = _date_steps(api, dataset_id)
     assert [(s["step"]["operation"], s["selected"], s["blocked"]) for s in body["steps"]] == [
         ("add_date_parts", True, None),
         ("add_calendar_features", True, None),
@@ -122,7 +132,7 @@ def test_enrich_suggestions_preview_and_apply(api: Api) -> None:
         if w["column"] in columns and columns[w["column"]]["is_derived"]
     ]
     # Nothing left to suggest; applying the same steps again changes nothing.
-    assert suggestions(api, dataset_id, "enrich")["steps"] == []
+    assert _date_steps(api, dataset_id)["steps"] == []
     again = {"base_version_id": applied["version_id"], "steps": request["steps"]}
     before = snapshot(api)
     used = api.db.state.usage[api.owner][1]
@@ -133,7 +143,7 @@ def test_enrich_suggestions_preview_and_apply(api: Api) -> None:
 def test_a_missing_country_blocks_holidays_and_says_what_to_fix(api: Api) -> None:
     _profile(api, None, None, "fr-CA")
     dataset_id = api.uploaded(_sales())
-    steps = suggestions(api, dataset_id, "enrich")["steps"]
+    steps = _date_steps(api, dataset_id)["steps"]
     assert steps[0]["blocked"] is None and steps[0]["selected"]
     assert steps[1]["blocked"] == {
         "reason": "country_missing",
@@ -155,7 +165,7 @@ def test_too_many_columns_are_refused_before_anything_is_stored(api: Api) -> Non
     header = ",".join(["transaction_date"] + [f"c{i}" for i in range(94)])
     rows = [",".join([f"2026-01-0{d}"] + ["1"] * 94) for d in range(1, 4)]
     dataset_id = api.uploaded("\n".join([header, *rows]).encode())
-    steps = suggestions(api, dataset_id, "enrich")["steps"]
+    steps = _date_steps(api, dataset_id)["steps"]
     # Each step is measured on its own: date parts (6 columns) would pass the cap, calendar
     # features (4) alone would not; both together are refused below.
     assert [s["blocked"] and s["blocked"]["reason"] for s in steps] == ["too_many_columns", None]
