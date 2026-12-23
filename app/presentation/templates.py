@@ -28,7 +28,7 @@ from app.presentation.answer import (
     StructuredAnswer,
     count_words,
 )
-from app.presentation.calendar_notes import calendar_caveats, per_day_detail
+from app.presentation.calendar_notes import calendar_caveats, holiday_count, per_day_detail
 from app.presentation.format import (
     DASH,
     format_count,
@@ -122,6 +122,8 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "missing.detail": "{rows} rows checked.",
         "missing.derived": "{n} columns added by Enrich are left out: they are empty by "
         "design on rows without a date or on days without a holiday.",
+        "missing.derived.one": "1 column added by Enrich is left out: it is empty by design on "
+        "rows without a date or on days without a holiday.",
         "duplicate.headline": "{duplicates} duplicate rows ({percent}).",
         "duplicate.detail": "{rows} rows checked.",
         "overview.headline": "The dataset has {rows} rows and {columns} columns.",
@@ -220,11 +222,15 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "missing.detail": "{rows} lignes vérifiées.",
         "missing.derived": "{n} colonnes ajoutées par Enrichir sont exclues : elles sont vides "
         "par conception sur les lignes sans date ou les jours sans jour férié.",
+        "missing.derived.one": "1 colonne ajoutée par Enrichir est exclue : elle est vide par "
+        "conception sur les lignes sans date ou les jours sans jour férié.",
         "duplicate.headline": "{duplicates} lignes en double ({percent}).",
         "duplicate.detail": "{rows} lignes vérifiées.",
         "overview.headline": "Le jeu de données compte {rows} lignes et {columns} colonnes.",
         "overview.headline.derived": "Le jeu de données compte {rows} lignes et {columns} "
         "colonnes (dont {derived} ajoutées par Enrichir).",
+        "overview.headline.derived.one": "Le jeu de données compte {rows} lignes et {columns} "
+        "colonnes (dont 1 ajoutée par Enrichir).",
         "overview.detail": "{missing} cellules vides et {duplicates} lignes en double.",
         "overview.dates": "Dates du {start} au {end}.",
         "grain.day": "jour",
@@ -446,7 +452,10 @@ def _missing(w: _Writer) -> tuple[str, list[str]]:
     headline = w.t("missing.headline", columns=w.v("columns_with_missing"))
     details = [w.t("missing.detail", rows=w.v("rows"))]
     if w.v("derived_left_out") != DASH:
-        details.append(w.t("missing.derived", n=w.v("derived_left_out")))
+        one = w.v("derived_left_out") == "1"
+        details.append(
+            w.t("missing.derived.one" if one else "missing.derived", n=w.v("derived_left_out"))
+        )
     return headline, details
 
 
@@ -461,7 +470,9 @@ def _overview(w: _Writer) -> tuple[str, list[str]]:
     derived = w.v("derived_column_count")
     if derived != DASH:
         headline = w.t(
-            "overview.headline.derived",
+            "overview.headline.derived.one"
+            if derived == "1" and w.lang == "fr"
+            else "overview.headline.derived",
             rows=w.v("row_count"),
             columns=w.v("column_count"),
             derived=derived,
@@ -529,8 +540,9 @@ def app_details(result: PresentedResult) -> list[str]:
 
 def with_app_caveats(answer: StructuredAnswer, result: PresentedResult) -> StructuredAnswer:
     """The answer with the app's details and caveats first; an AI caveat about the same
-    undated rows (it names their count and a date) is dropped as a repeat; at most
-    MAX_DETAILS details and MAX_CAVEATS caveats in all."""
+    undated rows (it names their count and a date) or the same holidays (their count and a
+    holiday word) is dropped as a repeat; at most MAX_DETAILS details and MAX_CAVEATS caveats
+    in all."""
     details = app_details(result)
     if details:
         answer = answer.model_copy(update={"details": [*details, *answer.details][:MAX_DETAILS]})
@@ -540,7 +552,12 @@ def with_app_caveats(answer: StructuredAnswer, result: PresentedResult) -> Struc
     undated = undated_warning(result.warnings)
     count = format_count(undated.count, result.display.locale) if undated else ""
     column = undated.column if undated else None
-    others = [c for c in answer.caveats if not _repeats_undated(c, count, column)]
+    holidays = holiday_count(result)
+    others = [
+        c
+        for c in answer.caveats
+        if not _repeats_undated(c, count, column) and not _repeats_holidays(c, holidays)
+    ]
     return answer.model_copy(update={"caveats": [*own, *others][:MAX_CAVEATS]})
 
 
@@ -571,6 +588,19 @@ def _repeats_undated(caveat: str, count: str, column: str | None = None) -> bool
     # Not part of a longer number ("1,060", "1 060"): no digit, separator or space-digit next.
     whole = re.search(rf"(?<![\w.,])(?<!\d\s){re.escape(count)}(?![\w.,])(?!\s\d)", caveat)
     return whole is not None and _no_date(column).search(caveat) is not None
+
+
+_HOLIDAY_WORD = re.compile(r"(?<!\w)(?:holidays?|fériée?s?)(?!\w)", re.IGNORECASE)
+
+
+def _repeats_holidays(caveat: str, count: str) -> bool:
+    """An AI caveat repeating the app's few-holidays caveat: it names the number of holiday
+    days as a whole number and says holiday ("Only 12 public holiday days are included"). A
+    caveat with another count stays."""
+    if not count:
+        return False
+    whole = re.search(rf"(?<![\w.,])(?<!\d\s){re.escape(count)}(?![\w.,])(?!\s\d)", caveat)
+    return whole is not None and _HOLIDAY_WORD.search(caveat) is not None
 
 
 def templated_answer(result: PresentedResult) -> StructuredAnswer:

@@ -39,7 +39,7 @@ from app.preparation.enrich.place import (
     place_label,
 )
 from app.preparation.enrich.place import region_name as place_region_name
-from app.preparation.enrich.texts import count, text
+from app.preparation.enrich.texts import count, counted, text
 from app.presentation.format import format_date
 from app.schemas.datasets import DatasetColumn
 from app.schemas.preparation import (
@@ -544,7 +544,7 @@ def _refresh_group(
 def _notes(out: _Refresh, locale: str) -> list[str]:
     notes = []
     if out.removed:
-        notes.append(text("removed", locale, columns=", ".join(out.removed)))
+        notes.append(counted("removed", len(out.removed), locale, columns=", ".join(out.removed)))
     if out.holiday_changes:
         listed = out.holiday_changes[:MAX_NOTE_CHANGES]
         changes = "; ".join(
@@ -552,8 +552,9 @@ def _notes(out: _Refresh, locale: str) -> list[str]:
             for c in listed
         ) + ("; …" if len(out.holiday_changes) > len(listed) else "")
         notes.append(
-            text(
+            counted(
                 "holiday_changes",
+                len(out.holiday_changes),
                 locale,
                 version=out.version or "",
                 count=count(len(out.holiday_changes), locale),

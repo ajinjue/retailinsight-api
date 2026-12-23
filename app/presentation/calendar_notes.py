@@ -31,10 +31,14 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
     "en": {
         "per_day": "Each value is an average per day with recorded sales: the group's total "
         "divided by its days with sales ({example}: {days} days).",
+        "per_day.one": "Each value is an average per day with recorded sales: the group's total "
+        "divided by its days with sales ({example}: 1 day).",
         "pooled": "{keys} include days from more than one year ({years}), so each value is an "
         "average per day with recorded sales, not a total.",
         "few_holidays": "Only {flagged} of {total} days with sales were public holidays "
         "({place}): few days, and the difference does not show its cause.",
+        "few_holidays.one": "Only 1 of {total} days with sales was a public holiday ({place}): "
+        "one day, and the difference does not show its cause.",
         "few_holiday_weeks": "{flagged} of {total} days with sales fell in weeks with a public "
         "holiday ({place}); this shows a difference, not its cause.",
         "no_sales_days": "{n} days in this period have no sales recorded and are not counted "
@@ -43,6 +47,8 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "the averages.",
         "no_sales_with_holidays": "{n} days in this period have no sales recorded ({m} of them "
         "public holidays, for example closed days) and are not counted in the averages.",
+        "no_sales_with_holidays.one": "{n} days in this period have no sales recorded (1 a "
+        "public holiday, perhaps closed) and are not counted in the averages.",
         "no_sales_day_holiday": "{n} day in this period has no sales recorded (a public "
         "holiday, for example a closed day) and is not counted in the averages.",
         "range": "{first} to {last}",
@@ -64,30 +70,39 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
     "fr": {
         "per_day": "Chaque valeur est une moyenne par jour avec des ventes : le total du "
         "groupe divisé par ses jours avec des ventes ({example} : {days} jours).",
+        "per_day.one": "Chaque valeur est une moyenne par jour avec des ventes : le total du "
+        "groupe divisé par ses jours avec des ventes ({example} : 1 jour).",
         "pooled": "{keys} comprennent des jours de plus d'une année ({years}) : chaque valeur "
         "est donc une moyenne par jour avec des ventes, pas un total.",
         "few_holidays": "Seuls {flagged} des {total} jours avec des ventes étaient fériés "
         "({place}) : c'est peu de jours, et l'écart n'en montre pas la cause.",
+        "few_holidays.one": "Seul 1 des {total} jours avec des ventes était férié ({place}) : "
+        "c'est un seul jour, et l'écart n'en montre pas la cause.",
         "few_holiday_weeks": "{flagged} des {total} jours avec des ventes tombaient dans une "
         "semaine avec un jour férié ({place}); cela montre un écart, pas sa cause.",
+        "few_holiday_weeks.one": "1 des {total} jours avec des ventes tombait dans une semaine "
+        "avec un jour férié ({place}); cela montre un écart, pas sa cause.",
         "no_sales_days": "{n} jours de cette période n'ont aucune vente enregistrée et ne sont "
         "pas comptés dans les moyennes.",
         "no_sales_day": "{n} jour de cette période n'a aucune vente enregistrée et n'est pas "
         "compté dans les moyennes.",
         "no_sales_with_holidays": "{n} jours de cette période n'ont aucune vente (dont {m} "
         "jours fériés, peut-être fermés) et ne sont pas comptés dans les moyennes.",
+        "no_sales_with_holidays.one": "{n} jours de cette période n'ont aucune vente (dont 1 "
+        "jour férié, peut-être fermé) et ne sont pas comptés dans les moyennes.",
         "no_sales_day_holiday": "{n} jour de cette période n'a aucune vente enregistrée (un "
         "jour férié, par exemple un jour de fermeture) et n'est pas compté dans les moyennes.",
         "range": "{first} à {last}",
         "and": " et ",
-        "stale.reason": "Les colonnes de jours fériés ont été créées pour {built}; votre profil "
-        "d'entreprise indique maintenant {now}.",
-        "stale.reason_missing": "Les colonnes de jours fériés ont été créées pour {built}, mais "
-        "le pays de votre profil d'entreprise est maintenant absent ou non reconnu.",
+        "stale.reason": "Les colonnes de jours fériés ont été créées pour ce lieu : {built}; "
+        "votre profil d'entreprise indique maintenant : {now}.",
+        "stale.reason_missing": "Les colonnes de jours fériés ont été créées pour ce lieu : "
+        "{built}; le pays de votre profil d'entreprise est maintenant absent ou non reconnu.",
         "stale.alternative": "Actualisez les jours fériés dans Préparer les données, puis "
         "Enrichir, et posez la question de nouveau.",
-        "stale.reason_region": "Les colonnes de jours fériés ont été créées pour {built}, mais la "
-        "province ou l'État de votre profil d'entreprise n'est pas reconnu pour {country}.",
+        "stale.reason_region": "Les colonnes de jours fériés ont été créées pour ce lieu : "
+        "{built}; la province ou l'État de votre profil d'entreprise n'est pas reconnu (pays : "
+        "{country}).",
         "stale.alternative_region": "Corrigez la province ou l'État dans le profil d'entreprise "
         "(ou laissez-le vide pour les jours fériés nationaux), puis actualisez les jours fériés "
         "dans Préparer les données, puis Enrichir.",
@@ -103,6 +118,13 @@ def _lang(locale: str) -> str:
 
 def _t(key: str, locale: str, **fields: str) -> str:
     return _TEXT[_lang(locale)][key].format(**fields)
+
+
+def _counted(key: str, number: object, locale: str, /, **fields: str) -> str:
+    """The sentence for a count: its ".one" form when n is 1 and there is one."""
+    table = _TEXT[_lang(locale)]
+    chosen = f"{key}.one" if number == 1 and f"{key}.one" in table else key
+    return table[chosen].format(**fields)
 
 
 def _grouping(result: PresentedResult) -> Mapping[str, Any]:
@@ -189,14 +211,25 @@ def per_day_detail(result: PresentedResult) -> str | None:
         return None
     first = next((r for r in rows if r.get("rank") == 1), rows[0])
     place = grouping.get("holiday_place")
-    return _t(
+    return _counted(
         "per_day",
+        first.get("days"),
         locale,
         example=calendar_label(
             output, first.get("key"), locale, place if isinstance(place, Mapping) else None
         ),
         days=format_count(first.get("days"), locale),
     )
+
+
+def holiday_count(result: PresentedResult) -> str:
+    """The number of holiday days the app's few-holidays caveat names, formatted ("" when the
+    result has no such caveat)."""
+    grouping = _grouping(result)
+    flagged = _calendar_days(result).get("flagged_days")
+    if grouping.get("calendar") not in HOLIDAY_OUTPUTS or not isinstance(flagged, int):
+        return ""
+    return format_count(flagged, result.display.locale)
 
 
 def calendar_caveats(result: PresentedResult) -> list[str]:
@@ -213,8 +246,9 @@ def calendar_caveats(result: PresentedResult) -> list[str]:
     if output in HOLIDAY_OUTPUTS and isinstance(flagged, int) and isinstance(total, int):
         key = "few_holiday_weeks" if output == "is_holiday_week" else "few_holidays"
         found.append(
-            _t(
+            _counted(
                 key,
+                flagged,
                 locale,
                 flagged=format_count(flagged, locale),
                 total=format_count(total, locale),
@@ -231,7 +265,9 @@ def calendar_caveats(result: PresentedResult) -> list[str]:
         else:
             key = "no_sales_with_holidays" if closed else "no_sales_days"
         found.append(
-            _t(key, locale, n=format_count(without, locale), m=format_count(closed, locale))
+            _counted(
+                key, closed, locale, n=format_count(without, locale), m=format_count(closed, locale)
+            )
         )
     return found
 

@@ -34,7 +34,7 @@ from app.preparation import missing
 from app.preparation import steps as ops
 from app.preparation import suggest_missing as more
 from app.preparation.enrich import registry as enrich
-from app.preparation.enrich.texts import text
+from app.preparation.enrich.texts import counted
 from app.preparation.numbers import CurrencyRule, Outcome, convert_value
 from app.preparation.variants import VariantGroup, variant_groups
 from app.profiling import ProfiledTable, profile_table
@@ -234,8 +234,10 @@ def validate_steps(
         if step.operation in ENRICH_OPERATIONS:
             continue
         if set(names) & derived:
-            named = ", ".join(n for n in names if n in derived)
-            raise InvalidParametersError(text("derived_step", locale, columns=named))
+            hit = [n for n in names if n in derived]
+            raise InvalidParametersError(
+                counted("derived_step", len(hit), locale, columns=", ".join(hit))
+            )
         _check_clean(step, types, roles, after, frame)
     _check_enrich(steps, columns, frame, settings)
 

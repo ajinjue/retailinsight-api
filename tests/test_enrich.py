@@ -6,6 +6,7 @@ app (PRD 15.3), and compared with the derived columns and with group_by_dimensio
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from typing import Any
 from unittest import mock
@@ -141,7 +142,7 @@ def test_national_only_without_a_region_and_said_so() -> None:
     french = settings_for("Canada", None, "fr-CA")
     run = prepare(demo_v1().frame, both_steps()[1:], CAD, demo_v1().columns, french)
     assert run.effects[0].calendar is not None
-    assert run.effects[0].calendar.notes[0].startswith("Jours fériés nationaux de Canada seulement")
+    assert run.effects[0].calendar.notes[0].startswith("Jours fériés nationaux seulement (Canada)")
 
 
 def test_derived_values_types_and_roles() -> None:
@@ -382,7 +383,7 @@ def test_a_newer_holidays_version_is_recorded_and_its_changes_said() -> None:
         ("2025-07-01", "added", "Canada Day")
     ]
     assert run.refreshed.notes == [
-        f"With holidays {cal.package_version()}, 1 flagged days changed: Jul 1, 2025 added "
+        f"With holidays {cal.package_version()}, 1 flagged day changed: Jul 1, 2025 added "
         "(Canada Day)."
     ]
     assert run.derivations["is_public_holiday"]["holidays_version"] == cal.package_version()
@@ -595,3 +596,87 @@ def test_a_hostile_profile_text_is_never_echoed() -> None:
         with pytest.raises(registry.EnrichRefusedError) as raised:
             validate_steps(both_steps(), base.columns, base.frame, chosen)
         assert "<b>" not in raised.value.message and "ignore" not in raised.value.message
+
+
+# ----- owner review 2026-12-23: French articles and counts of 1 -----
+
+PLURAL_AFTER_ONE = re.compile(
+    r"(?<![\d,.\s])1\s+(?:days|jours|columns|colonnes|flagged\s+days|jours\s+(?:signal|f\u00e9ri)"
+    r"|public\s+holidays|weeks|semaines)",
+    re.IGNORECASE,
+)
+
+
+def test_no_new_message_puts_a_plural_after_one() -> None:
+    from app.preparation.enrich import texts
+    from app.presentation import calendar_notes
+
+    fields = {
+        "count": "1",
+        "n": "1",
+        "m": "1",
+        "flagged": "1",
+        "total": "14",
+        "days": "1",
+        "columns": "month",
+        "version": "0.110",
+        "changes": "Jul 1, 2025 added (Canada Day)",
+        "country": "Canada",
+        "regions": "Ontario",
+        "place": "Canada, Ontario",
+        "built": "Canada, Ontario",
+        "now": "Canada, Quebec",
+        "example": "Saturday",
+        "keys": "June",
+        "years": "2025",
+        "first": "a",
+        "last": "b",
+        "limit": "100",
+        "output": "month",
+        "name": "month_2",
+        "date": "Jul 1, 2025",
+    }
+    for locale in ("en-CA", "fr-CA"):
+        for key in texts._TEXT[texts.language(locale)]:
+            if not key.endswith(".one"):
+                message = texts.counted(key, 1, locale, **fields)
+                assert not PLURAL_AFTER_ONE.search(message), (locale, key, message)
+        for key in calendar_notes._TEXT[calendar_notes._lang(locale)]:
+            # One day without sales uses no_sales_day or no_sales_day_holiday, never these.
+            own = fields | (
+                {"n": "2"} if key in ("no_sales_days", "no_sales_with_holidays") else {}
+            )
+            if not key.endswith(".one"):
+                sentence = calendar_notes._counted(key, 1, locale, **own)
+                assert not PLURAL_AFTER_ONE.search(sentence), (locale, key, sentence)
+
+
+def test_holiday_changes_and_removed_columns_say_one_in_the_singular() -> None:
+    from app.preparation.enrich.texts import counted
+
+    assert counted("holiday_changes", 1, "en-CA", version="0.110", changes="x") == (
+        "With holidays 0.110, 1 flagged day changed: x."
+    )
+    assert counted("holiday_changes", 1, "fr-CA", version="0.110", changes="x") == (
+        "Avec holidays 0.110, 1 jour signalé a changé : x."
+    )
+    assert counted("derived_step", 1, "fr-CA", columns="month") == (
+        "month est ajoutée par Enrichir : modifiez-la en relançant Enrichir."
+    )
+
+
+def test_french_messages_never_put_an_article_before_a_country_name() -> None:
+    """ "Jours fériés nationaux de Canada" was wrong; the country now stands in brackets."""
+    from app.preparation.enrich.place import country_name, supported_countries
+    from app.preparation.enrich.texts import text
+
+    for code in sorted(supported_countries()):
+        name = country_name(code, "fr-CA")
+        for key in ("national_only", "region_ignored", "no_season"):
+            message = text(key, "fr-CA", country=name)
+            assert f"({name})" in message, (key, message)
+            assert not re.search(rf"(?:\bde|\bpour|\bdu|\ben)\s+{re.escape(name)}", message)
+    chosen = settings_for("Canada", None, "fr-CA")
+    run = prepare(demo_v1().frame, both_steps()[1:], CAD, demo_v1().columns, chosen)
+    assert run.effects[0].calendar is not None
+    assert run.effects[0].calendar.notes[0].startswith("Jours fériés nationaux seulement (Canada)")

@@ -50,7 +50,8 @@ _TEXT: dict[str, dict[str, str]] = {
             "temperate seasons."
         ),
         "renamed": "{output} is added as {name}: your file already has a column called {output}.",
-        "holiday_changes": ("With holidays {version}, {count} flagged days changed: {changes}."),
+        "holiday_changes": "With holidays {version}, {count} flagged days changed: {changes}.",
+        "holiday_changes.one": "With holidays {version}, 1 flagged day changed: {changes}.",
         "change.added": "{date} added ({name})",
         "change.removed": "{date} removed ({name})",
         "change.renamed": "{date} renamed ({name})",
@@ -58,7 +59,11 @@ _TEXT: dict[str, dict[str, str]] = {
             "{columns} removed: the date column they were read from is gone or no longer "
             "holds dates."
         ),
+        "removed.one": (
+            "{columns} removed: the date column it was read from is gone or no longer holds dates."
+        ),
         "derived_step": "{columns} are added by Enrich: change them by running Enrich again.",
+        "derived_step.one": "{columns} is added by Enrich: change it by running Enrich again.",
     },
     "fr": {
         "no_date_column": (
@@ -79,9 +84,9 @@ _TEXT: dict[str, dict[str, str]] = {
             "entier (par exemple Canada ou France) pour ajouter les jours fériés."
         ),
         "region_unknown": (
-            "La province ou l'État du profil d'entreprise n'est pas reconnu pour {country}. "
-            "Utilisez l'un de ces noms : {regions}; ou laissez-le vide pour n'utiliser que "
-            "les jours fériés nationaux."
+            "La province ou l'État du profil d'entreprise n'est pas reconnu (pays : "
+            "{country}). Utilisez l'un de ces noms : {regions}; ou laissez-le vide pour "
+            "n'utiliser que les jours fériés nationaux."
         ),
         "too_many_columns": (
             "L'ajout de ces colonnes donnerait {count} colonnes; la limite est de {limit}. "
@@ -92,16 +97,16 @@ _TEXT: dict[str, dict[str, str]] = {
             "limite est de {limit}. Rien n'a été modifié."
         ),
         "national_only": (
-            "Jours fériés nationaux de {country} seulement; ajoutez votre province ou votre "
+            "Jours fériés nationaux seulement ({country}); ajoutez votre province ou votre "
             "État dans le profil d'entreprise pour inclure les jours fériés régionaux."
         ),
         "region_ignored": (
-            "Les données de jours fériés n'ont pas de jours fériés régionaux pour {country} : "
-            "les jours fériés nationaux sont utilisés."
+            "Aucun jour férié régional dans les données de jours fériés ({country}) : les "
+            "jours fériés nationaux sont utilisés."
         ),
         "no_season": (
-            "La saison n'est pas ajoutée : {country} ne figure pas dans la liste des pays à "
-            "quatre saisons tempérées."
+            "La saison n'est pas ajoutée : ce pays ({country}) ne figure pas dans la liste des "
+            "pays à quatre saisons tempérées."
         ),
         "renamed": (
             "{output} est ajoutée sous le nom {name} : votre fichier a déjà une colonne "
@@ -110,6 +115,7 @@ _TEXT: dict[str, dict[str, str]] = {
         "holiday_changes": (
             "Avec holidays {version}, {count} jours signalés ont changé : {changes}."
         ),
+        "holiday_changes.one": "Avec holidays {version}, 1 jour signalé a changé : {changes}.",
         "change.added": "{date} ajouté ({name})",
         "change.removed": "{date} retiré ({name})",
         "change.renamed": "{date} renommé ({name})",
@@ -117,8 +123,15 @@ _TEXT: dict[str, dict[str, str]] = {
             "{columns} retirées : la colonne de dates dont elles étaient tirées n'existe plus "
             "ou ne contient plus de dates."
         ),
+        "removed.one": (
+            "{columns} retirée : la colonne de dates dont elle était tirée n'existe plus ou ne "
+            "contient plus de dates."
+        ),
         "derived_step": (
             "{columns} sont ajoutées par Enrichir : modifiez-les en relançant Enrichir."
+        ),
+        "derived_step.one": (
+            "{columns} est ajoutée par Enrichir : modifiez-la en relançant Enrichir."
         ),
     },
 }
@@ -130,6 +143,13 @@ def language(locale: str) -> str:
 
 def text(key: str, locale: str, **fields: str) -> str:
     return _TEXT[language(locale)][key].format(**fields)
+
+
+def counted(key: str, number: int, locale: str, /, **fields: str) -> str:
+    """The message for a count: its ".one" form when n is 1 and there is one."""
+    table = _TEXT[language(locale)]
+    chosen = f"{key}.one" if number == 1 and f"{key}.one" in table else key
+    return table[chosen].format(**fields)
 
 
 def count(value: int, locale: str) -> str:

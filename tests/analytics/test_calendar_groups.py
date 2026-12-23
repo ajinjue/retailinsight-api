@@ -277,7 +277,7 @@ def test_a_place_without_a_region_still_labels() -> None:
     )
     types = {c.column_name: c.inferred_type for c in version.columns}
     answer = templated_answer(present(result, "en-CA", "CAD", types))
-    assert "public holidays (Canada)" in answer.caveats[0]
+    assert "public holiday (Canada)" in answer.caveats[0]
 
 
 def test_every_app_sentence_fits_the_answer_limits() -> None:
@@ -309,7 +309,7 @@ def test_every_app_sentence_fits_the_answer_limits() -> None:
             if key.startswith("stale."):  # a refusal, not an answer item: the reply's own cap
                 assert len(text) <= 300, (language, key)
                 continue
-            limit = DETAIL_WORDS if key in ("per_day", "pooled") else CAVEAT_WORDS
+            limit = DETAIL_WORDS if key.split(".")[0] in ("per_day", "pooled") else CAVEAT_WORDS
             assert count_words(text) <= limit, (language, key)
 
 
@@ -347,6 +347,33 @@ def test_days_and_holidays_without_sales_make_one_caveat() -> None:
     types = {c.column_name: c.inferred_type for c in version.columns}
     caveats = templated_answer(present(result, "en-CA", "CAD", types)).caveats
     assert caveats[-1] == (
-        "2 days in this period have no sales recorded (1 of them public holidays, for example "
-        "closed days) and are not counted in the averages."
+        "2 days in this period have no sales recorded (1 a public holiday, perhaps closed) and "
+        "are not counted in the averages."
     )
+
+
+def test_an_ai_repeat_of_the_few_holidays_caveat_is_dropped() -> None:
+    """The live E02 answer (2026-12-23) repeated the app's caveat in its own words."""
+    from app.presentation.answer import StructuredAnswer
+    from app.presentation.templates import with_app_caveats
+
+    result = shown(by("is_public_holiday"))
+    draft = StructuredAnswer(
+        headline="Per day, public holidays averaged $5,211.53 in sales.",
+        details=["Sales were averaged per day."],
+        caveats=[
+            "Only 12 public holiday days are included, so the comparison rests on a small sample.",
+            "Holidays fall on 12 different weeks.",  # holiday and 12: a repeat too
+            "Store hours on 120 days are unknown.",  # another count: kept
+        ],
+        explanation_source="ai",
+    )
+    caveats = with_app_caveats(draft, result).caveats
+    assert caveats == [
+        "Only 12 of 548 days with sales were public holidays (Canada, Ontario): few days, and "
+        "the difference does not show its cause.",
+        "Store hours on 120 days are unknown.",
+    ]
+    french = shown(by("is_public_holiday"), "fr-CA")
+    draft_fr = draft.model_copy(update={"caveats": ["Seuls 12 jours fériés sont inclus."]})
+    assert len(with_app_caveats(draft_fr, french).caveats) == 1

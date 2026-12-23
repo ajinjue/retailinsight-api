@@ -5,11 +5,13 @@ only. Only Supabase Storage and PostgreSQL are faked (tests/fakes.py)."""
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import date, timedelta
 from typing import Any
 
 from app.preparation.enrich.calendar import package_version
+from tests.ai.fakes import json_response, message, text, thinking
 from tests.conftest import assert_error_shape
 from tests.test_analyze_api import analyze
 from tests.test_conversations_api import Qa, QaFactory, draft, routed
@@ -208,7 +210,7 @@ def test_clean_after_enrich_keeps_the_derived_columns_current(api: Api) -> None:
     response = post(api, dataset_id, "preview", refused)
     assert_error_shape(response, 422, "invalid_parameters")
     assert response.json()["error"]["message"] == (
-        "month are added by Enrich: change them by running Enrich again."
+        "month is added by Enrich: change it by running Enrich again."
     )
 
 
@@ -287,7 +289,7 @@ def test_a_stale_holiday_column_is_refused_for_new_questions_and_exports_still_w
     caveats = answer["answer"]["caveats"]
     assert caveats[0] == "1 row has no date and is not included."
     assert caveats[1] == (
-        "Only 1 of 14 days with sales were public holidays (Canada, Ontario): few days, and the "
+        "Only 1 of 14 days with sales was a public holiday (Canada, Ontario): one day, and the "
         "difference does not show its cause."
     )
     assert answer["answer"]["details"][0].startswith("Each value is an average per day")
@@ -395,3 +397,46 @@ def test_too_many_cells_are_refused_before_anything_is_stored(build_api: Any) ->
         "Nothing was changed."
     )
     assert snapshot(api) == before and api.db.state.usage[api.owner][1] == used
+
+
+BY_WEEKDAY = {"metric": "sales_amount", "agg": "sum", "dimension": "day_of_week"}
+
+
+def _draft(headline: str, *details: str) -> Any:
+    body = {"headline": headline, "details": list(details), "caveats": []}
+    return json_response(message([thinking(), text(json.dumps(body))]))
+
+
+def test_a_wrong_rank_is_regenerated_then_accepted(build_qa: QaFactory) -> None:
+    """The live E03 slip ("Monday last" when Tuesday is last) is sent back once with the
+    ranking reason; the corrected draft is shown."""
+    qa = _qa_enriched(
+        build_qa,
+        [
+            routed(BY_WEEKDAY, "group_by_dimension"),
+            _draft("Monday ranks last per day.", "Every value is per day."),
+            _draft("Tuesday sells best per day.", "Every value is per day."),
+        ],
+    )
+    response = qa.ask(qa.conversation(), "Which day of the week sells best?")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["answer"]["headline"] == "Tuesday sells best per day."
+    assert body["answer"]["explanation_source"] == "ai"
+    retry = qa.claude.requests[-1]["messages"][0]["content"]
+    assert "rejected_draft" in retry and "ranking" in retry
+    assert "Monday: last" in retry
+
+
+def test_a_wrong_rank_twice_falls_back_to_the_template(build_qa: QaFactory) -> None:
+    qa = _qa_enriched(
+        build_qa,
+        [
+            routed(BY_WEEKDAY, "group_by_dimension"),
+            _draft("Monday ranks last per day.", "Every value is per day."),
+            _draft("Sunday sells best per day.", "Every value is per day."),
+        ],
+    )
+    body = qa.ask(qa.conversation(), "Which day of the week sells best?").json()
+    assert body["answer"]["explanation_source"] == "template"
+    assert body["answer"]["headline"].startswith("Total sales_amount per day by day_of_week:")
