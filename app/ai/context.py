@@ -38,6 +38,7 @@ from app.presentation.format import (
     format_period_label,
     hidden_values,
 )
+from app.presentation.ranking import ranking_payload
 from app.presentation.sanitize import is_hidden
 from app.schemas.analysis import PresentedResult
 from app.schemas.datasets import DatasetColumn
@@ -352,6 +353,9 @@ def explanation_payload(result: PresentedResult) -> dict[str, Any]:
         "table": table,
         "warnings": [_warning(w, locale) for w in result.warnings],
         **({"comparison_period": comparison} if (comparison := comparison_period(result)) else {}),
+        # The highest and lowest groups and each group's rank, computed (so the explanation
+        # never has to work out an order from a table listed in calendar order).
+        **({"ranking": ranking} if (ranking := _ranking(result)) else {}),
         # How the Enrich columns used were built (only when the result used one).
         **(
             {"derived_columns": [clean(n, RESULT_TEXT) for n in display.derived_notes]}
@@ -381,6 +385,28 @@ def _period_labels(result: PresentedResult) -> dict[str, str]:
             if label is not None:
                 labels[format_date(start, locale)] = label
     return labels
+
+
+def _ranking(result: PresentedResult) -> dict[str, Any] | None:
+    found = ranking_payload(result)
+    if found is None:
+        return None
+    return {
+        **found,
+        "highest": [clean(g, RESULT_TEXT) for g in found["highest"]],
+        **(
+            {"lowest": [clean(g, RESULT_TEXT) for g in found["lowest"]]}
+            if "lowest" in found
+            else {}
+        ),
+        "ranks": [
+            {
+                "group": clean(r["group"], RESULT_TEXT),
+                "rank": format_count(r["rank"], result.display.locale),
+            }
+            for r in found["ranks"]
+        ],
+    }
 
 
 def _grouping_value(key: str, value: Any, locale: str) -> Any:

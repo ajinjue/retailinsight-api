@@ -40,6 +40,7 @@ from app.ai.context import clean, data_tag, explanation_context, load_prompt
 from app.ai.deadline import Deadline
 from app.ai.grounding import Problem, check_grounding, loggable_words
 from app.ai.literal_days import Continuation, data_names, mentions
+from app.ai.rank_check import RANKING, RANKING_DETAIL, ranking_problems
 from app.ai.verdict import verdict_problems
 from app.ai.whole_data import WHOLE_DATA, WHOLE_DATA_DETAIL, whole_data_problems
 from app.errors import LlmBusyError, LlmUnavailableError
@@ -144,15 +145,19 @@ def _content_checks(
     if chosen is not None and mentions(answer.texts(), chosen.kind, data_names(result)):
         # The dates a button chose are never called by the word they replace ("today").
         return _Checked(None, "replaced_word", (Problem("replaced_word", chosen.word),))
-    verdict = verdict_problems(answer, result)
-    if verdict:
-        return _Checked(None, "verdict", verdict)
-    whole = whole_data_problems(answer.texts(), result)
-    if whole:  # rows without a date were left out: never "the whole file"
-        return _Checked(None, WHOLE_DATA, whole)
-    calendar = calendar_problems(answer, result)
-    if calendar:  # per day by weekday or holiday: say per day, never claim a cause
-        return _Checked(None, CALENDAR, calendar)
+    # The deterministic content checks, in order: the outlier verdict, "the whole file" when
+    # undated rows were left out, per day without a cause for calendar groups, and the rank a
+    # group is called by.
+    checks: tuple[tuple[str, Callable[[], tuple[Problem, ...]]], ...] = (
+        ("verdict", lambda: verdict_problems(answer, result)),
+        (WHOLE_DATA, lambda: whole_data_problems(answer.texts(), result)),
+        (CALENDAR, lambda: calendar_problems(answer, result)),
+        (RANKING, lambda: ranking_problems(answer, result)),
+    )
+    for reason, check in checks:
+        problems = check()
+        if problems:
+            return _Checked(None, reason, problems)
     return _Checked(answer)
 
 
@@ -169,6 +174,8 @@ def retry_content(content: str, reason: str, problems: tuple[Problem, ...]) -> s
         feedback["detail"] = WHOLE_DATA_DETAIL
     if reason == CALENDAR:
         feedback["detail"] = CALENDAR_DETAIL
+    if reason == RANKING:
+        feedback["detail"] = RANKING_DETAIL
     parts = (content, data_tag("rejected_draft", feedback), load_prompt(RETRY_PROMPT))
     return "\n".join(parts)
 
