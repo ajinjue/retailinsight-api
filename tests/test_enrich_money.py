@@ -21,6 +21,7 @@ from app.schemas.preparation import (
     AddGrossMargin,
     AddNetSales,
     AddUnitPrice,
+    AddValueBands,
     FillMissing,
 )
 from tests.analytics.helpers import DEMO_CSV
@@ -369,3 +370,61 @@ def test_suggestions_offer_the_choices_and_the_margin_lock() -> None:
     assert [c.step.basis for c in margin.choices] == ["revenue"]  # type: ignore[union-attr]
     assert not found["add_unit_price"].selected  # the demo already has unit_price
     assert not found["add_value_bands"].selected
+
+
+# ----- security review of feat/enrich-money (M1, M2, L1) -----
+
+
+def test_columns_read_from_a_stale_column_are_stale_too() -> None:
+    bands = AddValueBands(operation="add_value_bands", column="gross_margin")
+    v2 = applied(demo_v1(), [NET, MARGIN])
+    v3 = applied(v2, [bands])
+    changed = [
+        c.model_copy(update={"confirmed_role": "other"})
+        if c.column_name == "discount_amount"
+        else c
+        for c in v3.columns
+    ]
+    stale = registry.stale_columns(changed, settings_for().resolution)
+    assert set(stale) == {"net_sales", "gross_margin", "margin_pct", "gross_margin_band"}
+    assert (stale["net_sales"].source, stale["net_sales"].role) == ("discount_amount", "discount")
+    assert (stale["gross_margin"].source, stale["gross_margin"].role) == ("net_sales", None)
+    with pytest.raises(registry.EnrichRefusedError, match="Tick net sales"):
+        validate_steps([MARGIN], changed, v3.frame, settings_for())
+
+
+def test_enrich_never_reads_a_derived_column_that_a_clean_of_the_same_request_updates() -> None:
+    v2 = applied(edge_v1(), [NET])
+    fill = FillMissing(operation="fill_missing", column="discount_amount", method="zero")
+    with pytest.raises(InvalidParametersError, match="Apply the Clean steps first"):
+        validate_steps([fill, MARGIN], v2.columns, v2.frame, settings_for())
+    validate_steps([fill, NET, MARGIN], v2.columns, v2.frame, settings_for())  # rebuilt: fine
+    v3 = applied(v2, [fill])  # Clean first, then Enrich
+    v4 = applied(v3, [MARGIN])
+    frame = v4.frame
+    both = frame["net_sales"].notna() & frame["cost_amount"].notna()
+    assert (
+        frame.loc[both, "gross_margin"]
+        == frame.loc[both, "net_sales"] - frame.loc[both, "cost_amount"]
+    ).all()
+
+
+def test_a_column_name_with_the_output_mark_is_never_rewritten() -> None:
+    data = EDGE_CSV.replace(b",cost_amount\n", b",@output:gross_margin\n", 1)
+    v1 = uploaded(data)
+    columns = [
+        c.model_copy(update={"confirmed_role": "cost"})
+        if c.column_name == "@output:gross_margin"
+        else c
+        for c in v1.columns
+    ]
+    step = MARGIN_ON_REVENUE.model_copy(update={"cost_column": "@output:gross_margin"})
+    v2 = applied(Version(v1.profiled, v1.frame, columns), [step])
+    derivation = next(c for c in v2.columns if c.column_name == "gross_margin").derivation or {}
+    assert derivation["inputs"] == {"base": "sales_amount", "cost": "@output:gross_margin"}
+    fill = FillMissing(operation="fill_missing", column="discount_amount", method="zero")
+    v3 = applied(v2, [fill])
+    again = next(c for c in v3.columns if c.column_name == "gross_margin").derivation or {}
+    assert again["inputs"]["cost"] == "@output:gross_margin"
+    pct = next(c for c in v3.columns if c.column_name == "margin_pct").derivation or {}
+    assert pct["ratio"]["numerator"] == "gross_margin"

@@ -78,6 +78,8 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "column roles have changed since.",
         "stale.source_alternative": "Run Enrich again in Prepare data to rebuild it from the "
         "current roles, then ask again.",
+        "stale.input_reason": "{column} was read from {source}, which must be rebuilt first: "
+        "the column roles have changed since.",
         "stale.alternative_missing": "Fix the country in Business profile, then refresh "
         "calendar features in Prepare data, then Enrich.",
     },
@@ -124,6 +126,8 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "rôles des colonnes ont changé depuis.",
         "stale.source_alternative": "Relancez Enrichir dans Préparer les données pour la "
         "recréer selon les rôles actuels, puis posez la question de nouveau.",
+        "stale.input_reason": "{column} a été tirée de {source}, qu'il faut d'abord recréer : "
+        "les rôles des colonnes ont changé depuis.",
         "stale.alternative_missing": "Corrigez le pays dans le profil d'entreprise, puis "
         "actualisez les jours fériés dans Préparer les données, puis Enrichir.",
     },
@@ -293,6 +297,11 @@ def calendar_caveats(result: PresentedResult) -> list[str]:
 def stale_text(stale: StaleColumn, locale: str) -> tuple[str, str]:
     """The refusal (reason, suggested alternative) for a stale holiday column, or a money or
     band column whose input changed role."""
+    if stale.kind == "source" and stale.role is None:  # read from a stale column
+        return (
+            _t("stale.input_reason", locale, column=stale.column, source=stale.source or ""),
+            _t("stale.source_alternative", locale),
+        )
     if stale.kind == "source":
         role = _ROLE_WORDS[_lang(locale)].get(stale.role or "", stale.role or "")
         return (

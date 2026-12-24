@@ -82,8 +82,21 @@ def net_sales_column(
     for c in columns:
         d = c.derivation or {}
         if c.is_derived and d.get("operation") == "add_net_sales" and d.get("source") == source:
-            return c.column_name
+            # Stale net sales (an input changed role) must be rebuilt before a margin uses it.
+            return c.column_name if source_change(d, columns) is None else None
     return None
+
+
+def read_columns(derivation: Mapping[str, Any] | None) -> list[str]:
+    """The columns a money or band column was read from (its inputs and ratio sides)."""
+    found: list[str] = []
+    inputs = (derivation or {}).get("inputs")
+    if isinstance(inputs, Mapping):
+        found += [str(v) for v in inputs.values()]
+    ratio = (derivation or {}).get("ratio")
+    if isinstance(ratio, Mapping):
+        found += [str(ratio.get("numerator", "")), str(ratio.get("denominator", ""))]
+    return [n for n in dict.fromkeys(found) if n]
 
 
 # ----- problems -----
@@ -306,18 +319,21 @@ def derive(operation: str, frame: pd.DataFrame, recorded: Mapping[str, Any]) -> 
 
 
 def resolve_outputs(derivation: dict[str, Any], names: Mapping[str, str]) -> dict[str, Any]:
-    """The derivation with every OUTPUT_MARK + output replaced by that output's stored name."""
-
-    def fix(value: Any) -> Any:
-        if isinstance(value, str):
-            for output, name in names.items():
-                value = value.replace(OUTPUT_MARK + output, name)
-            return value
-        if isinstance(value, dict):
-            return {k: fix(v) for k, v in value.items()}
-        return value
-
-    return {k: fix(v) for k, v in derivation.items()}
+    """The derivation with its ratio numerator (when it is exactly OUTPUT_MARK + output) and its
+    formula text naming the output's stored name. Nothing else is rewritten: a column of the
+    file whose name contains the mark keeps its name in source, inputs and ratio (security
+    review of feat/enrich-money, L1)."""
+    marks = {OUTPUT_MARK + output: name for output, name in names.items()}
+    resolved = dict(derivation)
+    formula = resolved.get("formula")
+    if isinstance(formula, str):
+        for mark, name in marks.items():
+            formula = formula.replace(mark, name)
+        resolved["formula"] = formula
+    ratio = resolved.get("ratio")
+    if isinstance(ratio, dict) and ratio.get("numerator") in marks:
+        resolved["ratio"] = {**ratio, "numerator": marks[ratio["numerator"]]}
+    return resolved
 
 
 # ----- preview counts -----

@@ -33,8 +33,9 @@ from app.ingestion.table import RawTable, SourceInfo
 from app.preparation import missing
 from app.preparation import steps as ops
 from app.preparation import suggest_missing as more
+from app.preparation.enrich import measures
 from app.preparation.enrich import registry as enrich
-from app.preparation.enrich.texts import counted
+from app.preparation.enrich.texts import counted, text
 from app.preparation.numbers import CurrencyRule, Outcome, convert_value
 from app.preparation.variants import VariantGroup, variant_groups
 from app.profiling import ProfiledTable, profile_table
@@ -187,10 +188,36 @@ def _check_enrich(
         missing_choice = enrich.missing_choice(step, settings.locale)
         if missing_choice is not None:
             raise InvalidParametersError(missing_choice)
+    _check_clean_first(steps, chosen, columns, settings.locale)
     added = enrich.new_column_count(chosen, columns, settings)
     problem = enrich.size_problem(len(frame), len(frame.columns) + added, settings)
     if problem is not None:
         raise enrich.EnrichRefusedError(problem)
+
+
+def _check_clean_first(
+    steps: Sequence[PrepStep],
+    chosen: Sequence[PrepStep],
+    columns: Sequence[DatasetColumn],
+    locale: str,
+) -> None:
+    """With cleaning steps in the same request, an Enrich step may not read a column an earlier
+    Enrich derived (net sales under a margin, a band of a margin): Clean re-derives it only
+    after the Enrich steps run, so the new column would be built from old values (security
+    review of feat/enrich-money, M2). 422: apply Clean first."""
+    if not any(s.operation not in ENRICH_OPERATIONS for s in steps):
+        return
+    derived = enrich.derived_names(columns)
+    net_in_request = any(isinstance(s, AddNetSales) for s in chosen)
+    read: list[str] = []
+    for step in chosen:
+        if isinstance(step, AddValueBands) and step.column in derived:
+            read.append(step.column)
+        if isinstance(step, AddGrossMargin) and step.basis == "net_sales" and not net_in_request:
+            net = measures.net_sales_column(step.column, columns, {})
+            read += [net] if net is not None else []
+    if read:
+        raise InvalidParametersError(text("clean_first", locale, columns=", ".join(read)))
 
 
 def _planned(chosen: Sequence[PrepStep]) -> dict[str, dict[str, Any]]:

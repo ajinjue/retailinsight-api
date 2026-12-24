@@ -878,9 +878,26 @@ def stale_columns(
     columns: Sequence[DatasetColumn], resolution: Resolution
 ) -> dict[str, StaleColumn]:
     """Calendar columns whose recorded place differs from the profile's resolved place (codes,
-    never the typed text: "canada" and "Canada" are the same), and money or band columns
-    read from a column that no longer holds the role it was read for (or whose role another
-    column now holds too)."""
+    never the typed text: "canada" and "Canada" are the same), money or band columns read
+    from a column that no longer holds the role it was read for (or whose role another column
+    now holds too), and every column read from a stale column (a margin on stale net sales, a
+    band of a stale margin; security review of feat/enrich-money, M1)."""
+    found = _stale_own(columns, resolution)
+    while True:
+        more = {
+            c.column_name: StaleColumn(c.column_name, ("", None), None, kind="source", source=hit)
+            for c in columns
+            if is_derived(c)
+            and c.column_name not in found
+            and (hit := next((n for n in measures.read_columns(c.derivation) if n in found), None))
+        }
+        if not more:
+            return found
+        found |= more
+
+
+def _stale_own(columns: Sequence[DatasetColumn], resolution: Resolution) -> dict[str, StaleColumn]:
+    """Columns stale for a reason of their own (their place, or an input's role)."""
     now = resolution.place.codes() if resolution.place is not None else None
     found: dict[str, StaleColumn] = {}
     for c in columns:
@@ -917,7 +934,8 @@ def _needs(step: EnrichStep, columns: Sequence[DatasetColumn], settings: EnrichS
         return True
     derivation = own[0].derivation or {}
     if isinstance(step, MEASURE_STEPS):
-        return any(measures.source_change(c.derivation or {}, columns) for c in own)
+        stale = stale_columns(columns, settings.resolution)
+        return any(c.column_name in stale for c in own)
     if not isinstance(step, AddCalendarFeatures):
         return False
     place = settings.resolution.place

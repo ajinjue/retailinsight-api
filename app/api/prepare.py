@@ -335,6 +335,10 @@ def _prep_steps(body: PrepareRequest, effects: list[StepEffect]) -> list[dict[st
                     "fill": {"fill_value", "fill_display"},
                     "drop": {"sales_removed_display", "sales_share_display"},
                     "calendar": {"holidays", "notes"},
+                    # Equal-group limits are values of the user's column (security review of
+                    # feat/enrich-money, L2); the derivation keeps them for re-deriving.
+                    "bands": {"limits", "limits_display", "bands", "notes"},
+                    "money": {"notes"},
                 },
             ),
         }

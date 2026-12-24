@@ -117,3 +117,37 @@ def test_a_role_change_makes_the_margin_stale_for_new_analyses(api: Api) -> None
     assert analyze(api, dataset_id, net).status_code == 200
     operations = [s["step"]["operation"] for s in suggestions(api, dataset_id, "enrich")["steps"]]
     assert "add_gross_margin" in operations and "add_net_sales" not in operations
+
+
+def test_guests_cannot_enrich_with_money_steps(api: Api) -> None:
+    dataset_id = api.uploaded(SALES)
+    found = _money(api, dataset_id)
+    guest = api.auth(guest=True)
+    body = _body(api, dataset_id, found["add_net_sales"]["choices"][0]["step"])
+    for action in ("preview", "apply"):
+        response = api.client.post(
+            f"/api/datasets/{dataset_id}/prepare/{action}", json=body, headers=guest
+        )
+        assert_error_shape(response, 403, "guest_not_allowed")
+
+
+def test_band_limits_stay_out_of_the_stored_steps(api: Api) -> None:
+    dataset_id = api.uploaded(SALES)
+    found = _money(api, dataset_id)
+    body = _body(api, dataset_id, found["add_value_bands"]["step"])
+    assert post(api, dataset_id, "apply", body).status_code == 201
+    effect = current(api, dataset_id)["prep_steps_json"][0]["effect"]
+    assert set(effect["bands"]) == {"method", "empty_rows"}  # no values of the column
+
+
+def test_the_role_of_a_derived_money_column_cannot_be_changed(api: Api) -> None:
+    dataset_id = api.uploaded(SALES)
+    found = _money(api, dataset_id)
+    body = _body(api, dataset_id, found["add_net_sales"]["choices"][0]["step"])
+    assert post(api, dataset_id, "apply", body).status_code == 201
+    change = {"columns": [{"column_name": "net_sales", "confirmed_role": "revenue"}]}
+    response = api.client.patch(
+        f"/api/datasets/{dataset_id}/columns", json=change, headers=api.auth(api.owner)
+    )
+    assert_error_shape(response, 422, "invalid_parameters")
+    assert "keeps the role Enrich gave it" in response.json()["error"]["message"]

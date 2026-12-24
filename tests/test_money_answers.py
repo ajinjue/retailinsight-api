@@ -151,3 +151,17 @@ def test_the_stale_source_refusal_in_french() -> None:
         "ont changé depuis."
     )
     assert alternative.startswith("Relancez Enrichir dans Préparer les données")
+
+
+def test_a_caveat_without_reasons_never_lists_nothing() -> None:
+    from app.analytics.contract import ToolWarning
+    from app.presentation.derived import blank_caveat
+    from app.presentation.format import format_count
+
+    warning = ToolWarning(code="derived_blank", column="gross_margin", count=3, reasons={})
+    assert blank_caveat(warning, "en-CA", format_count) == (
+        "3 rows have no value in gross_margin and are not included."
+    )
+    assert blank_caveat(warning, "fr-CA", format_count) == (
+        "3 lignes sans valeur dans gross_margin ne sont pas incluses."
+    )

@@ -90,6 +90,10 @@ _TEXT: dict[str, dict[str, str]] = {
             "already net."
         ),
         "not_a_number_column": "Value bands are made from a number column.",
+        "clean_first": (
+            "Apply the Clean steps first, then run Enrich: {columns} would be read before "
+            "Clean updates it."
+        ),
         "assumption.discount": (
             "{column} is read as a line total: the discount for the whole row, not per unit."
         ),
@@ -239,6 +243,10 @@ _TEXT: dict[str, dict[str, str]] = {
             "Choisissez le calcul des ventes nettes : revenus moins remises, ou revenus déjà nets."
         ),
         "not_a_number_column": "Les tranches de valeurs se font sur une colonne de nombres.",
+        "clean_first": (
+            "Appliquez d'abord les étapes de Nettoyer, puis lancez Enrichir : {columns} serait "
+            "lue avant que Nettoyer la mette à jour."
+        ),
         "assumption.discount": (
             "{column} est lue comme un total de ligne : la remise de toute la ligne, pas par unité."
         ),
