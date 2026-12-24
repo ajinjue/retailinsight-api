@@ -162,10 +162,10 @@ def test_a_caveat_without_reasons_never_lists_nothing() -> None:
 
     warning = ToolWarning(code="derived_blank", column="gross_profit", count=3, reasons={})
     assert blank_caveat(warning, "en-CA", format_count) == (
-        "3 rows have no value in gross_profit and are not included."
+        "3 rows have no gross_profit and are not included."
     )
     assert blank_caveat(warning, "fr-CA", format_count) == (
-        "3 lignes sans valeur dans gross_profit ne sont pas incluses."
+        "3 lignes sans gross_profit ne sont pas incluses."
     )
 
 

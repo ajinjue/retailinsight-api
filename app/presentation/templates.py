@@ -92,6 +92,8 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "focus.no": "No, {period} was not unusual.",
         "focus.no_rows": "No sales were recorded for {period}.",
         "focus.no_rows_day": "No sales were recorded for {period}.",
+        "focus.no_values": "{metric} is not available for {period}: its rows have no {column}.",
+        "focus.no_values_day": "{metric} is not available for {period}: its rows have no {column}.",
         "focus.short": "There is not enough earlier data to judge {period}: only {count} "
         "{earlier}.",
         "focus.short_day": "There is not enough earlier data to judge {period}: only {count} "
@@ -194,6 +196,10 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "focus.no_day": "Non, rien d'inhabituel le {period}.",
         "focus.no_rows": "Aucune vente n'a été enregistrée pour la période {period}.",
         "focus.no_rows_day": "Aucune vente n'a été enregistrée le {period}.",
+        "focus.no_values": "{metric} n'est pas disponible pour la période {period} : ses lignes "
+        "n'ont pas de {column}.",
+        "focus.no_values_day": "{metric} n'est pas disponible le {period} : ses lignes n'ont pas "
+        "de {column}.",
         "focus.short": "Il n'y a pas assez de données antérieures pour juger la période {period} : "
         "seulement {count} {earlier}.",
         "focus.short_day": "Il n'y a pas assez de données antérieures pour juger le {period} : "
@@ -380,6 +386,23 @@ def _outlier(w: _Writer) -> tuple[str, list[str]]:
     return headline, details
 
 
+def _no_verdict(w: _Writer, reason: str, period: str, day: str, grain: str) -> str | None:
+    """The headline of a focus without a verdict, by its reason (None when there is one)."""
+    if reason == "no_rows":
+        sales = w.result.unit == "currency"
+        return w.t(f"focus.{'no_rows' if sales else 'no_data'}{day}", period=period)
+    if reason == "no_values":  # rows, but none has a value: not available
+        column = w.label(w.result.metric.column if w.result.metric else "", "column")
+        return w.t(f"focus.no_values{day}", metric=w.metric(), period=period, column=column)
+    if reason == "partial_period":
+        return w.t("focus.partial", period=period, unit=w.t(f"unit.{grain}"))
+    if reason == "too_little_history":
+        count = w.v("baseline.n")
+        earlier = w.t(f"earlier.{grain}")
+        return w.t(f"focus.short{day}", period=period, count=count, earlier=earlier)
+    return None
+
+
 def _focus(w: _Writer, data: Mapping[str, Any]) -> tuple[str, list[str]]:
     """outlier_check on one short asked period: the verdict for it, then its history."""
     focus, baseline = data["focus"], data.get("baseline") or {}
@@ -390,14 +413,9 @@ def _focus(w: _Writer, data: Mapping[str, Any]) -> tuple[str, list[str]]:
     cells = _flagged_cells(w, flagged)
     asked = [cells[i] for i, r in enumerate(flagged) if r.get("asked")]
     sales = w.result.unit == "currency"  # a money metric: "sales"; otherwise "data"
-    if focus.get("reason") == "no_rows":
-        headline = w.t(f"focus.{'no_rows' if sales else 'no_data'}{day}", period=period)
-    elif focus.get("reason") == "partial_period":
-        headline = w.t("focus.partial", period=period, unit=w.t(f"unit.{grain}"))
-    elif focus.get("reason") == "too_little_history":
-        count = w.v("baseline.n")
-        earlier = w.t(f"earlier.{grain}")
-        headline = w.t(f"focus.short{day}", period=period, count=count, earlier=earlier)
+    no_verdict = _no_verdict(w, str(focus.get("reason")), period, day, grain)
+    if no_verdict is not None:
+        headline = no_verdict
     elif not focus.get("unusual"):
         headline = w.t(f"focus.no{day}", period=period)
     elif len(asked) == 1:

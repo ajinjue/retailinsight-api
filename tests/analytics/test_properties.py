@@ -58,8 +58,18 @@ def test_group_totals_add_up_to_the_total(rows: list[Any], metric: dict[str, str
     ctx = frame_of(rows)
     groups = call("group_by_dimension", ctx, metric=metric, dimension="store")
     total = call("aggregate_metric", ctx, metric=metric).data["value"]
-    assert sum(r["value"] for r in groups.data["rows"]) == pytest.approx(total, abs=1e-6)
-    assert sum(r["rows"] for r in groups.data["rows"]) == len(rows)
+    values = [r["value"] for r in groups.data["rows"] if r["value"] is not None]
+    # Rows without a value are not used: a group (or the total) with none of them is empty.
+    if total is None:
+        assert values == []
+    else:
+        assert sum(values) == pytest.approx(total, abs=1e-6)
+    present = sum(1 for r in rows if metric is UNITS or _finite(r[2]))
+    assert sum(r["rows"] for r in groups.data["rows"]) == groups.row_count_used == present
+
+
+def _finite(amount: float | None) -> bool:
+    return amount is not None and math.isfinite(amount)
 
 
 @TOOL_TIMING

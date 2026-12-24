@@ -3076,3 +3076,36 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
   sales_amount with 2 of 5 empty: "Based on 5 rows", no caveat; a mean of 3 values says 5
   rows). scripts/compute_answer_key.py counts len(group), which would differ from the tools
   on an item with blank derived values.
+
+## 2026-12-24 - fix/rows-used-blank-measures: rows used and empty values for every measure
+
+- Bug: on the cleaned messy file, the sum of cost_amount said 19,883 rows used although only
+  19,287 rows have a cost, with no caveat. blank_mask (app/analytics/tools/_common.py) now
+  also covers integer and decimal columns that Enrich did not add: for sum, mean, median, min
+  and max the rows whose value is empty are left out of row_count_used and the Rows column in
+  aggregate_metric, group_by_dimension, top_bottom_n, time_series_summary and
+  compare_periods. Counts keep every row. A row both undated and blank is counted once (the
+  used_rows rule of PR #53).
+- Caveat: the existing derived_blank code, without reasons for an ordinary column, so
+  openapi.json and the website types do not change. The app writes it first: "596 rows have
+  no cost_amount and are not included." / "596 lignes sans cost_amount ne sont pas
+  incluses." The same wording replaces "have no value in gross_profit" for an Enrich column
+  whose own value is empty.
+- Owner decision: a group, period or scope with rows but none with a value shows an empty
+  value (a dash), never $0.00, also for sum and for Enrich columns (the all-blank category C
+  of PR #53 now shows a dash, not 0). A period or category with no rows at all keeps 0. In
+  compare_periods an empty value gives a null change and is never a zero base; top_bottom_n
+  leaves such a group out of the ranking; a share of an empty group is null.
+- outlier_check had the same problem: every row in scope was counted, and a period whose rows
+  all lacked a value became 0 and could be flagged "low". Now rows used leave blank rows out
+  (focus.rows_used and baseline.rows_used too), one derived_blank counts the blank rows of the
+  asked period and the history together, and empty periods are not checked. A focus whose
+  asked period has rows but no value gets the new reason no_values; the app answers "Total
+  cost_amount is not available for Jan 31, 2026: its rows have no cost_amount." with no
+  explanation call (explain.app_answers), so the answer never says "not unusual" or "no
+  rows". Too few earlier values after blank days keep too_little_history.
+- correlation_check was already right: rows_used is n, the rows with both values.
+- Not changed: min and max of a date column (TD-090), prompts and tool descriptions (no new
+  PROMPT_VERSION, no paid run), openapi.json, eval/answer_key.json (the eval data has no empty
+  cells; scripts/compute_answer_key.py follows the same rule with plain pandas and --check
+  passes unchanged).

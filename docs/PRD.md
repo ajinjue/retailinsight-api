@@ -1034,6 +1034,18 @@ strings for the business locale, so formatting never affects the answer
 key or the behaviour fingerprints. Results never contain NaN or infinite
 values (JSON rejects them): they become null and display as a dash.
 
+row_count_used, and the rows of each group or period, count only the rows
+behind the value: for sum, mean, median, min and max, rows whose value of the
+measure is empty (an empty cell, or for a money column added by Enrich an
+empty input) are left out and counted in one derived_blank warning, which the
+app writes as the first caveat ("596 rows have no cost_amount and are not
+included."). Counts keep every row. A group, period or scope that has rows
+but none with a value has an empty value (a dash), never 0, also for sum;
+a period or category with no rows at all keeps 0 for sum and counts. In an
+outlier_check focus, an asked period with rows but no value has no verdict
+(reason no_values) and the app answers that the value is not available,
+without an explanation call (owner decision, 24 December 2026).
+
 ### Chart selection rules (deterministic, in the API)
 
 | **Result shape** | **Chart** |

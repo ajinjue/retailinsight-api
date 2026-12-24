@@ -2,7 +2,8 @@
 owner decision 2026-12-24): the explanation payload, the templated answer, the "Rows used"
 panel and the Rows column of tables (and their CSV export) count only the rows behind the
 value; each row once. A row both undated and blank is in neither count. Values, totals and
-caveats stay as they were."""
+caveats stay as they were, except that a group or scope whose rows are all blank has an empty
+value, also for sum (fix/rows-used-blank-measures)."""
 
 from __future__ import annotations
 
@@ -106,7 +107,7 @@ def test_a_period_leaves_undated_rows_out_and_keeps_their_count() -> None:
 def test_a_grouped_result_rows_add_up_to_rows_used() -> None:
     result, shown = run("group_by_dimension", metric=NET_SUM, dimension="category")
     rows = {r["key"]: (r["value"], r["rows"]) for r in result.data["rows"]}
-    assert rows == {"B": (63.0, 3), "A": (57.0, 2), "C": (0.0, 0)}  # C kept, with 0 rows
+    assert rows == {"B": (63.0, 3), "A": (57.0, 2), "C": (None, 0)}  # C kept: no value, 0 rows
     assert [r["key"] for r in result.data["rows"]] == ["B", "A", "C"]
     assert sum(r for _, r in rows.values()) == result.row_count_used == 5
     exported = {r["Category"]: r["Rows"] for r in csv_rows(shown)}
@@ -115,7 +116,8 @@ def test_a_grouped_result_rows_add_up_to_rows_used() -> None:
 
 def test_top_bottom_rows_leave_out_blank_rows() -> None:
     result, _ = run("top_bottom_n", metric=NET_SUM, dimension="category", n=5, direction="top")
-    assert [(r["key"], r["rows"]) for r in result.data["rows"]] == [("B", 3), ("A", 2), ("C", 0)]
+    # C has no value (its only row is blank), so it is not ranked.
+    assert [(r["key"], r["rows"]) for r in result.data["rows"]] == [("B", 3), ("A", 2)]
     assert result.row_count_used == 5
 
 
@@ -155,7 +157,9 @@ def test_overlapping_periods_subtract_a_shared_blank_row_once() -> None:
 def test_a_scope_whose_rows_are_all_blank_keeps_its_answer() -> None:
     only_c = [{"column": "category", "op": "eq", "value": "C"}]
     result, shown = run("aggregate_metric", metric=NET_SUM, filters=only_c)
-    assert (result.status, result.data, result.row_count_used) == ("ok", {"value": 0}, 0)
+    # Rows, but none with a value: an empty value, never a made-up 0.
+    assert (result.status, result.data, result.row_count_used) == ("ok", {"value": None}, 0)
+    assert shown.display.values["value"] == "—"
     assert templated_answer(shown).caveats == [
         "1 row has no discount_amount and is not included in net_sales."
     ]

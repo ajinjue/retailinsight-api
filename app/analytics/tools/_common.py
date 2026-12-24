@@ -204,7 +204,8 @@ def _ratio(sides: pd.DataFrame) -> Any:
 
 
 def aggregate(series: Any, agg: str) -> Any:
-    """One value; mean, median, min and max of no values are None (sum and counts are 0);
+    """One value; mean, median, min and max of no values are None, and so is the sum of rows
+    that all lack a value (a sum over no rows and counts are 0);
     ratio is the total of the numerator / the total of the denominator (None without one)."""
     if agg == "ratio":
         return _ratio(series)
@@ -213,11 +214,8 @@ def aggregate(series: Any, agg: str) -> Any:
     if agg == "count_distinct":
         return int(series.nunique(dropna=True))
     present = series.dropna()
-    if agg == "sum":
-        total = present.sum()
-        return json_safe(total) if not present.empty else 0
-    if present.empty:
-        return None
+    if present.empty:  # a sum over no rows: 0; rows without a value: empty, never a made-up 0
+        return 0 if agg == "sum" and series.empty else None
     return json_safe(getattr(present, agg)())
 
 
@@ -227,7 +225,7 @@ def grouped(
     """Per key (missing keys form one group): the aggregated value and the number of rows.
     ratio: each group's total of the numerator / its total of the denominator. used (from
     used_rows) leaves the derived_blank rows out of each group's rows; a group whose rows are
-    all left out stays, with 0 rows."""
+    all left out stays, with 0 rows and an empty value (also for sum)."""
     if frame.empty:
         return pd.DataFrame({"key": [], "value": [], "rows": []})
     counted = (used if used is not None else pd.Series(True, index=frame.index)).astype(int)
@@ -245,10 +243,8 @@ def grouped(
         )
         return table.reset_index(names="key")
     groups = values.groupby(keys, dropna=False, sort=False)
-    table = pd.DataFrame({"value": groups.agg(_PANDAS_AGG[agg]), "rows": rows}).reset_index(
-        names="key"
-    )
-    return table
+    value = groups.sum(min_count=1) if agg == "sum" else groups.agg(_PANDAS_AGG[agg])
+    return pd.DataFrame({"value": value, "rows": rows}).reset_index(names="key")
 
 
 def sort_groups(table: pd.DataFrame, *, descending: bool) -> pd.DataFrame:
@@ -279,14 +275,25 @@ def unit_of(column: DatasetColumn, agg: str) -> Any:
     return unit_for(effective_role(column), agg)
 
 
+def _inputs(column: DatasetColumn) -> dict[str, Any] | None:
+    """The inputs of a column added by Enrich (None for any other column)."""
+    inputs = (column.derivation or {}).get("inputs") if column.is_derived else None
+    return inputs if isinstance(inputs, dict) else None
+
+
 def blank_mask(frame: pd.DataFrame, column: DatasetColumn, agg: str) -> pd.Series:
-    """The rows of frame a money column added by Enrich leaves out because its value is empty
-    (an empty input; for unit price also a zero quantity or opposite signs). All False for
-    counts, value bands and columns that are not such a column."""
+    """The rows of frame a measure leaves out because its value is empty: for a money column
+    added by Enrich an empty input (for unit price also a zero quantity or opposite signs);
+    for any other integer or decimal column an empty value (fix/rows-used-blank-measures).
+    All False for counts, value bands and dates (TD-090)."""
     derivation = column.derivation if column.is_derived else None
-    inputs = (derivation or {}).get("inputs")
-    if agg in ("count", "count_distinct") or not isinstance(inputs, dict) or frame.empty:
+    inputs = _inputs(column)
+    if agg in ("count", "count_distinct") or frame.empty:
         return pd.Series(False, index=frame.index)
+    if inputs is None:
+        if column.inferred_type not in NUMERIC:
+            return pd.Series(False, index=frame.index)
+        return values_of(frame, column).isna().astype(bool)
     if "value" in inputs:  # value bands are not a measure
         return pd.Series(False, index=frame.index)
     spec = ratio_spec(derivation)
@@ -298,13 +305,16 @@ def blank_mask(frame: pd.DataFrame, column: DatasetColumn, agg: str) -> pd.Serie
 
 
 def blank_derived(frame: pd.DataFrame, column: DatasetColumn, agg: str) -> list[ToolWarning]:
-    """derived_blank: rows of the scope that blank_mask leaves out, with the reasons by input.
-    None when there are none."""
+    """derived_blank: rows of the scope that blank_mask leaves out, with the reasons by input
+    for a column added by Enrich (none for another column: its own value is empty). None when
+    there are none."""
     left_out = blank_mask(frame, column, agg)
     count = int(left_out.sum())
     if not count:
         return []
-    inputs: dict[str, Any] = (column.derivation or {})["inputs"]  # blank_mask checked it
+    inputs = _inputs(column)
+    if inputs is None:
+        return [ToolWarning(code="derived_blank", column=column.column_name, count=count)]
     rows = frame[left_out]
     reasons = {
         name: int(rows[name].isna().sum())
@@ -323,7 +333,8 @@ def blank_derived(frame: pd.DataFrame, column: DatasetColumn, agg: str) -> list[
 
 @dataclass
 class UsedRows:
-    """The scope's rows that a metric actually uses: all but the derived_blank ones."""
+    """The scope's rows that a metric actually uses: all but the derived_blank ones (rows
+    whose value, or an input of it, is empty)."""
 
     mask: pd.Series  # True for the rows used
     warnings: list[ToolWarning]

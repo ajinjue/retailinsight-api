@@ -78,8 +78,9 @@ _NOTES: Mapping[str, Mapping[str, str]] = {
 }
 
 
-# Rows a money column added by Enrich leaves out of a result (owner decision 2026-12-23):
-# one app-written caveat, also under "How this was calculated". (key, singular).
+# Rows a money column added by Enrich leaves out of a result (owner decision 2026-12-23), or
+# rows whose own value of a measure is empty ("empty", fix/rows-used-blank-measures): one
+# app-written caveat, also under "How this was calculated". (key, singular).
 _BLANK: Mapping[str, Mapping[tuple[str, bool], str]] = {
     "en": {
         ("input", False): "{n} rows have no {input} and are not included in {column}.",
@@ -97,8 +98,8 @@ _BLANK: Mapping[str, Mapping[tuple[str, bool], str]] = {
             "included in {column}."
         ),
         ("several", False): "{n} rows are not included in {column}: {parts}.",
-        ("empty", False): "{n} rows have no value in {column} and are not included.",
-        ("empty", True): "{n} row has no value in {column} and is not included.",
+        ("empty", False): "{n} rows have no {column} and are not included.",
+        ("empty", True): "{n} row has no {column} and is not included.",
         ("part.input", False): "{n} have no {input}",
         ("part.input", True): "{n} has no {input}",
         ("part.zero_quantity", False): "{n} have a quantity of 0",
@@ -124,8 +125,8 @@ _BLANK: Mapping[str, Mapping[tuple[str, bool], str]] = {
             "données) n'est pas incluse dans {column}."
         ),
         ("several", False): "{n} lignes ne sont pas incluses dans {column} : {parts}.",
-        ("empty", False): "{n} lignes sans valeur dans {column} ne sont pas incluses.",
-        ("empty", True): "{n} ligne sans valeur dans {column} n'est pas incluse.",
+        ("empty", False): "{n} lignes sans {column} ne sont pas incluses.",
+        ("empty", True): "{n} ligne sans {column} n'est pas incluse.",
         ("part.input", False): "{n} sans {input}",
         ("part.input", True): "{n} sans {input}",
         ("part.zero_quantity", False): "{n} avec une quantité de 0",
@@ -152,7 +153,7 @@ def blank_caveat(warning: ToolWarning, locale: str, format_count: CountText) -> 
     table = _BLANK[_lang(locale)]
     column = warning.column or ""
     reasons = warning.reasons or {}
-    if not reasons:  # no input is empty (the value itself is): never an empty list of reasons
+    if not reasons:  # the value itself is empty (any measure): never an empty list of reasons
         key = ("empty", warning.count == 1)
         return table[key].format(n=format_count(warning.count, locale), column=column)
     if len(reasons) == 1:

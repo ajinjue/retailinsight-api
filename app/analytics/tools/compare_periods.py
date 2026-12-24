@@ -5,7 +5,8 @@ negates the change. The same calendar periods (SAME_PERIODS), or two that the da
 the same days (SAME_DATA), are refused.
 A zero base gives pct_change null with a zero_base warning. With a dimension, the same
 comparison is made per category; a category without rows in one period counts 0 for sum
-and counts, and null for other aggregations. Categories are sorted by change
+and counts, and null for other aggregations. A period or category whose rows all lack a value
+has an empty value (also for sum), so its change is null. Categories are sorted by change
 (largest first) and capped at MAX_RESULT_ROWS with a truncated warning. row_count_used counts
 each row once, also when the periods overlap.
 
@@ -123,8 +124,10 @@ def _by_dimension(
     merged = side_a[["key", "value"]].merge(
         side_b[["key", "value"]], on="key", how="outer", suffixes=("_a", "_b")
     )
-    if agg in ZERO_WHEN_EMPTY:
-        merged[["value_a", "value_b"]] = merged[["value_a", "value_b"]].fillna(0)
+    if agg in ZERO_WHEN_EMPTY:  # 0 only where the category has no rows in that period
+        for side, name in ((side_a, "value_a"), (side_b, "value_b")):
+            absent = ~merged["key"].isin(side["key"])
+            merged[name] = merged[name].mask(absent, 0)
     pairs = [
         change(None if pd.isna(x) else x, None if pd.isna(y) else y, dates=dates)
         for x, y in zip(merged["value_a"], merged["value_b"], strict=True)
