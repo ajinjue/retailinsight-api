@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 from app.ai.client import ClaudeClient
-from eval.items import Item, read_items, select
+from eval.items import SKIP_PHASE, Item, read_items, select
 from eval.run_eval import CASSETTES, DEFAULT_EFFORT, DEFAULT_MODEL, RunOptions, RunState, run
 from eval.scripted import responder
 from eval.world import ReplayTransport, ScriptedTransport, World, claude_client, eval_settings
@@ -24,9 +25,16 @@ MODEL = "claude-opus-5-5"
 EFFORT = "medium"
 # Ten items: the three smoke items and one of every other kind (one injection with HTML and
 # a Markdown link in the data, one follow-up, one enrichment, one French variant), plus a
-# phase-6 item that must be reported as skipped.
+# phase-6 item that must be reported as skipped. No item of questions.yaml waits for a phase
+# any more (E05 became active on 2026-12-23), so the harness marks a copy of E05 as phase 6
+# to keep the skip path tested.
 SMOKE_CI_IDS = ("S01", "A01", "U02", "S12", "S19", "I01", "I02", "F03", "E01", "S08-FR")
-SKIPPED_ID = "E05"  # gross margin: the next Enrich branch
+SKIPPED_ID = "E05"  # marked phase 6 here only (as_skipped)
+
+
+def as_skipped(items: Sequence[Item]) -> list[Item]:
+    """The items, with SKIPPED_ID marked as waiting for phase 6 (a stand-in for one)."""
+    return [replace(i, phase=SKIP_PHASE) if i.id == SKIPPED_ID else i for i in items]
 
 
 def cassette(prompt_version: str, item_id: str) -> Path:
@@ -65,7 +73,7 @@ def synthetic_run(
     high: dict[str, Decimal] | None = None,
     clients: Any = None,
 ) -> tuple[RunState, CiClients]:
-    items = select(read_items(), ",".join(ids))
+    items = as_skipped(select(read_items(), ",".join(ids)))
     settings = eval_settings(model=MODEL, effort=EFFORT)
     chosen = clients or CiClients(tokens)
     meta = {
