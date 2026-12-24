@@ -1,7 +1,7 @@
 """Caps request bodies before FastAPI reads them: POST /api/datasets (the multipart upload),
-POST /api/datasets/{id}/analyze, PATCH /api/datasets/{id}/columns, PUT /api/runs/{id}/feedback
-and the conversation routes (POST, and PATCH for a rename): JSON bodies, parsed before the
-token is verified.
+POST /api/datasets/{id}/analyze, PATCH /api/datasets/{id}/columns, PUT /api/runs/{id}/feedback,
+the conversation routes (POST, and PATCH for a rename) and the insight routes (POST and
+PATCH /api/insights): JSON bodies, parsed before the token is verified.
 
 A request without a bearer token is refused with 401 before its body is read.
 
