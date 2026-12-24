@@ -441,10 +441,19 @@
 
 - id: E05
   category: enrichment
-  phase: "phase 6"
+  dataset: demo_enriched
+  answer_key: E05
   question: "What is our gross margin by category after adding margin?"
   expected_tool: group_by_dimension
   expected_params: {"dimension": "category", "metric": {"agg": "sum", "column": "gross_margin"}}
+
+- id: E08
+  category: enrichment
+  dataset: demo_enriched
+  answer_key: E08
+  question: "What is our gross margin % by category?"
+  expected_tool: group_by_dimension
+  expected_params: {"dimension": "category", "metric": {"agg": "ratio", "column": "margin_pct"}}
 
 - id: S01-FR
   category: supported

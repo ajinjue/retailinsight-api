@@ -22,7 +22,13 @@ from app.preparation.numbers import currency_rule
 from app.preparation.runner import Prepared, prepare, profile_result
 from app.profiling import ProfiledTable, profile_table
 from app.schemas.datasets import ColumnRole, DatasetColumn
-from app.schemas.preparation import AddCalendarFeatures, AddDateParts, PrepStep
+from app.schemas.preparation import (
+    AddCalendarFeatures,
+    AddDateParts,
+    AddGrossMargin,
+    AddNetSales,
+    PrepStep,
+)
 from tests.analytics.helpers import DEMO_CSV
 from tests.conftest import make_settings
 
@@ -110,3 +116,21 @@ def demo_v1() -> Version:
 def demo_enriched() -> Version:
     """The clean demo with date parts and calendar features for Canada, Ontario."""
     return applied(demo_v1(), both_steps())
+
+
+@cache
+def demo_eval_enriched() -> Version:
+    """The demo_enriched evaluation dataset as eval/world.py makes it: date parts, calendar
+    features, net sales (sales_amount - discount_amount) and gross margin on net sales."""
+    money: list[PrepStep] = [
+        AddNetSales(
+            operation="add_net_sales",
+            column="sales_amount",
+            discount_column="discount_amount",
+            definition="subtract_discount",
+        ),
+        AddGrossMargin(
+            operation="add_gross_margin", column="sales_amount", cost_column="cost_amount"
+        ),
+    ]
+    return applied(demo_v1(), [*both_steps(), *money])

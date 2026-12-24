@@ -3,8 +3,12 @@
 This script is the ground truth the analytical tools are tested against, so it must never import
 anything from app/. It re-implements the PRD 10.2-10.5 semantics with plain pandas and NumPy.
 
-The enrichment items (E02 to E04) run on the demo enriched as Enrich makes it for Canada,
+The enrichment items (E02 to E05, E08) run on the demo enriched as Enrich makes it for Canada,
 Ontario: the derived columns are computed here with plain pandas and the holidays package.
+Money columns: net_sales = sales_amount - discount_amount, gross_margin = net_sales -
+cost_amount, margin_pct = gross_margin / net_sales * 100 per row. A ratio column aggregates
+with agg "ratio" as sum(numerator) / sum(denominator) * 100 per group, never as the mean of
+row percentages.
 
 Usage:
     uv run python scripts/compute_answer_key.py           # write eval/answer_key.json
@@ -292,7 +296,21 @@ ENRICHED_QUESTIONS: list[tuple[str, str, str, Json]] = [
         "group_by_dimension",
         {"metric": SALES_SUM, "dimension": "is_weekend", "normalise": "per_day"},
     ),
+    (
+        "E05",
+        "What is our gross margin by category after adding margin?",
+        "group_by_dimension",
+        {"dimension": "category", "metric": {"agg": "sum", "column": "gross_margin"}},
+    ),
+    (
+        "E08",
+        "What is our gross margin % by category?",
+        "group_by_dimension",
+        {"dimension": "category", "metric": {"agg": "ratio", "column": "margin_pct"}},
+    ),
 ]
+# Ratio columns: (numerator, denominator). agg "ratio" = sum(numerator) / sum(denominator) * 100.
+RATIO_INPUTS = {"margin_pct": ("gross_margin", "net_sales")}
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
@@ -313,10 +331,16 @@ def enriched_frame(df: pd.DataFrame) -> pd.DataFrame:
     ontario = holidays.country_holidays(
         "CA", subdiv="ON", years=sorted(days.dt.year.unique()), categories=("public",)
     )
+    net_sales = df["sales_amount"] - df["discount_amount"]
+    gross_margin = net_sales - df["cost_amount"]
+    margin_pct = (gross_margin / net_sales.where(net_sales != 0)) * 100
     return df.assign(
         day_of_week=days.dt.day_name(),
         is_weekend=days.dt.day_of_week >= 5,
         is_public_holiday=days.dt.date.map(lambda d: d in ontario),
+        net_sales=net_sales,
+        gross_margin=gross_margin,
+        margin_pct=margin_pct,
     )
 
 
@@ -431,6 +455,23 @@ def aggregate(series: pd.Series, agg: str) -> Any:
     return getattr(present, agg)()
 
 
+def ratio_value(frame: pd.DataFrame, column: str) -> float | None:
+    """sum(numerator) / sum(denominator) * 100 over rows with both inputs present; None when
+    there are no such rows or the denominator sums to zero."""
+    numerator, denominator = RATIO_INPUTS[column]
+    pair = frame[[numerator, denominator]].dropna()
+    total = pair[denominator].sum()
+    if len(pair) == 0 or total == 0:
+        return None
+    return float(pair[numerator].sum() / total * 100)
+
+
+def metric_value(frame: pd.DataFrame, metric: Json) -> Any:
+    if metric["agg"] == "ratio":
+        return ratio_value(frame, metric["column"])
+    return aggregate(frame[metric["column"]], metric["agg"])
+
+
 def scoped(
     df: pd.DataFrame, params: Json
 ) -> tuple[pd.DataFrame, tuple[pd.Timestamp, pd.Timestamp]]:
@@ -441,7 +482,7 @@ def scoped(
 def group_values(frame: pd.DataFrame, metric: Json, dimension: str) -> list[Json]:
     rows = []
     for key, group in frame.groupby(dimension, sort=True):
-        value = aggregate(group[metric["column"]], metric["agg"])
+        value = metric_value(group, metric)
         label = bool(key) if isinstance(key, bool | np.bool_) else str(key)
         rows.append({"key": label, "value": value, "rows": len(group), "_frame": group})
     return rows
@@ -672,6 +713,9 @@ def interpretation(df: pd.DataFrame, tool: str, params: Json) -> Json:
         record["period_b"] = _range_record(params["period_b"], df)
     elif tool not in ("dataset_overview", "missingness_report", "duplicate_report"):
         record["date_range"] = _range_record(params.get("date_range"), df)
+    if metric.get("agg") == "ratio":
+        numerator, denominator = RATIO_INPUTS[metric["column"]]
+        record["formula"] = f"sum({numerator}) / sum({denominator}) * 100 per group"
     return record
 
 
