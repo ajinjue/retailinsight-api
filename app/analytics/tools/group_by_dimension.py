@@ -43,24 +43,27 @@ from app.analytics.params import (
 from app.analytics.tools._common import (
     Outcome,
     Scope,
+    blank_derived,
     build_result,
     capped,
     dimension_column,
     grouped,
     metric_column,
     metric_fields,
+    metric_values,
     records,
     scope,
     sort_groups,
-    values_of,
 )
+from app.analytics.value_bands import band_fields, band_order
 
 NAME = "group_by_dimension"
 DESCRIPTION = (
     "Compute a metric for each value of a category column (dimension), ranked. normalise "
     "per_day divides each group's total by its number of distinct days (for comparing groups "
     "that occur on different numbers of days, such as holidays). share adds each group's share "
-    "of the total; set it only when the user asks for a share or mix."
+    "of the total; set it only when the user asks for a share or mix. agg ratio: no per_day "
+    "or share."
 )
 ADDITIVE = frozenset({"sum", "count"})
 
@@ -101,6 +104,11 @@ def grouped_by(
             f"Invalid parameters: per_day needs sum or count, not {params.metric.agg} "
             f"(column {quoted(column.column_name)})."
         )
+    if params.metric.agg == "ratio" and params.share:
+        raise ParameterError(
+            "Invalid parameters: share does not apply to agg ratio (a percentage or a price "
+            f"per group has no share of a total; column {quoted(column.column_name)})."
+        )
     calendar = calendar_dimension(dimension)
     # Per day divides by the days with rows: rows without a date have no day, so they stay out;
     # so do they for a column derived from the date (they have no weekday or holiday flag).
@@ -123,7 +131,7 @@ def grouped_by(
     if calendar is not None:
         fields = grouping_fields(calendar, frame)
         grouping = Grouping(grouping.per_day, grouping.reason, calendar, grouping.extra | fields)
-    table = grouped(frame, values_of(frame, column), keys, params.metric.agg)
+    table = grouped(frame, metric_values(frame, column, params.metric.agg), keys, params.metric.agg)
     if grouping.per_day and not table.empty:
         days_column = date_column(ctx.data).column_name
         days = calendar_dates(frame[days_column]).groupby(keys, dropna=False, sort=False).nunique()
@@ -141,11 +149,14 @@ def run(params: GroupByDimensionParams, ctx: ToolContext) -> ToolResult:
     if params.metric.agg in ADDITIVE and not how.per_day and not table.empty:
         total = table["value"].astype(float).sum()
         table["share_pct"] = table["value"].astype(float) * 100 / total if total else None
+    bands = band_fields(dimension_column(ctx, params.dimension))
     if how.calendar is not None and how.calendar.ordered and not table.empty:
         table = calendar_order(table, how.calendar, descending=params.sort == "desc")
+    elif bands is not None and not table.empty:
+        table = band_order(table, descending=params.sort == "desc")
     else:
         table = sort_groups(table, descending=params.sort == "desc")
-    warnings = list(rows.warnings)
+    warnings = [*rows.warnings, *blank_derived(rows.frame, column, params.metric.agg)]
     if table["key"].isna().any():
         missing = int(table.loc[table["key"].isna(), "rows"].sum())
         warnings.append(ToolWarning(code="missing_values", column=params.dimension, count=missing))
@@ -162,7 +173,7 @@ def run(params: GroupByDimensionParams, ctx: ToolContext) -> ToolResult:
         data={"rows": records(table), "groups": groups, **_days(params, rows, how)},
         rows_used=used,
         chart=chart,
-        grouping=_grouping(params, how),
+        grouping=_grouping(params, how) | (bands or {}),
         date_range=rows.date_range,
         **metric_fields(params, column),
         warnings=warnings,

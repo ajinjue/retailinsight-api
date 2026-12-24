@@ -41,8 +41,9 @@ WarningCode = Literal[
     "truncated",
     "missing_values",
     "undated_rows",
+    "derived_blank",
 ]
-Unit = Literal["currency", "count", "ratio"]
+Unit = Literal["currency", "count", "ratio", "percent"]
 _CURRENCY_ROLES = frozenset({"revenue", "net_revenue", "unit_price", "discount", "cost", "profit"})
 
 
@@ -58,6 +59,9 @@ class ToolWarning(BaseModel):
     # undated_rows: whether the rows without a date are in the result (no period asked) or
     # left out (a period was asked, or the tool needs dates).
     included: bool | None = None
+    # derived_blank: why the rows were left out, by input column (or zero_quantity,
+    # opposite_signs); a row may count under several.
+    reasons: dict[str, int] | None = None
 
 
 class ToolResult(BaseModel):

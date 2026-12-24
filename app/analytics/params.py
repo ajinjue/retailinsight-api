@@ -30,6 +30,7 @@ import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from app.analytics.blank import blank_labels
+from app.analytics.ratios import ratio_spec
 from app.errors import InvalidParametersError
 from app.schemas.datasets import ColumnRole, DatasetColumn
 
@@ -41,7 +42,7 @@ _NAME_IN_MESSAGE = 100
 # Control, format, surrogate and line/paragraph separator characters never reach a message.
 _HIDDEN = frozenset({"Cc", "Cf", "Cs", "Zl", "Zp"})
 
-Agg = Literal["sum", "mean", "median", "count", "count_distinct", "min", "max"]
+Agg = Literal["sum", "mean", "median", "count", "count_distinct", "min", "max", "ratio"]
 FilterOp = Literal["eq", "neq", "in", "not_in", "gt", "gte", "lt", "lte", "between", "contains"]
 Preset = Literal[
     "full",
@@ -291,6 +292,7 @@ def validate_metric(
     name = quoted(column.column_name)
     if metric.agg in _COUNTS:
         return metric
+    _check_ratio(metric, column, ctx)
     allowed = _ORDERED if metric.agg in ("min", "max") else _NUMERIC
     if column.inferred_type not in allowed:
         raise ParameterError(
@@ -309,6 +311,29 @@ def validate_metric(
                 f"Invalid parameters: column {name} needs the role {wanted}, not {role or 'none'}."
             )
     return metric
+
+
+def _check_ratio(metric: Metric, column: DatasetColumn, ctx: DatasetContext) -> None:
+    """ratio only on a ratio column added by Enrich (margin_pct, unit_price_calc), whose two
+    columns are present; on such a column, a sum or an average of the row values is refused
+    (owner decision 2026-12-23: margin % of a group is total margin / total base)."""
+    spec = ratio_spec(column.derivation if column.is_derived else None)
+    name = quoted(column.column_name)
+    if metric.agg == "ratio":
+        if spec is None:
+            raise ParameterError(
+                f"Invalid parameters: column {name} is not a ratio; agg ratio works only on a "
+                "ratio column added by Enrich (such as margin_pct or unit_price_calc)."
+            )
+        for side in (spec.numerator, spec.denominator):
+            ctx.column(side)  # 422 when it is gone (or stale)
+        return
+    if spec is not None and metric.agg in ("sum", "mean"):
+        raise ParameterError(
+            f"Invalid parameters: column {name} is a ratio; use agg ratio (the total of "
+            f"{quoted(spec.numerator)} divided by the total of {quoted(spec.denominator)}), "
+            "never a sum or an average of its row values."
+        )
 
 
 # ----- filters -----

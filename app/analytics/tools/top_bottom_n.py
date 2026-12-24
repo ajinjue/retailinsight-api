@@ -31,16 +31,18 @@ from app.analytics.params import (
 )
 from app.analytics.tools._common import (
     Outcome,
+    blank_derived,
     build_result,
     dimension_column,
     grouped,
     metric_column,
     metric_fields,
+    metric_values,
     records,
     scope,
     sort_groups,
-    values_of,
 )
+from app.analytics.value_bands import band_fields
 
 NAME = "top_bottom_n"
 ADDITIVE = frozenset({"sum", "count"})
@@ -67,7 +69,7 @@ def run(params: TopBottomNParams, ctx: ToolContext) -> ToolResult:
     rows = scope(ctx, params.filters, params.date_range, need_dates=calendar is not None)
     frame = rows.frame
     keys = frame[dimension.column_name]
-    table = grouped(frame, values_of(frame, column), keys, params.metric.agg)
+    table = grouped(frame, metric_values(frame, column, params.metric.agg), keys, params.metric.agg)
     grouping: dict[str, Any] = {
         "dimension": params.dimension,
         "n": params.n,
@@ -86,6 +88,7 @@ def run(params: TopBottomNParams, ctx: ToolContext) -> ToolResult:
             grouping |= pooled(calendar, frame, keys)
     if calendar is not None:
         grouping |= grouping_fields(calendar, frame)
+    grouping |= band_fields(dimension) or {}
     behind: dict[str, Any] = {}
     if reason is not None and calendar is not None:
         counts = day_counts(calendar, frame, keys)
@@ -100,6 +103,6 @@ def run(params: TopBottomNParams, ctx: ToolContext) -> ToolResult:
         grouping=grouping,
         date_range=rows.date_range,
         **metric_fields(params, column),
-        warnings=rows.warnings,
+        warnings=[*rows.warnings, *blank_derived(frame, column, params.metric.agg)],
     )
     return build_result(NAME, ctx, started, out)

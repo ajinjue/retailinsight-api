@@ -2945,3 +2945,35 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
 - No prompt or PROMPT_VERSION change; no paid call. To re-check the enrichment items:
   `uv run python eval/run_eval.py --live --model claude-haiku-5-5 --effort medium --filter
   E02,E03,E04,E06,E07 --max-cost 0.05`.
+
+## 2026-12-23 - feat/enrich-money: margin % from totals (agg ratio), prompt v10
+
+- Owner decision: margin % for a group or a period is total margin / total base, never the
+  average of the row percentages. On the clean demo, net sales 2,850,081.87, gross margin
+  1,149,009.75: 40.3% from totals; the average of row percentages is 42.4% and can no longer
+  be produced: sum and mean on margin_pct (and unit_price_calc) are refused with a message
+  naming agg ratio.
+- New aggregation "ratio" (app/analytics/ratios.py, _common.metric_values/aggregate/grouped):
+  only on a ratio column added by Enrich, whose derivation names its numerator, denominator
+  and rule. aggregate_metric, group_by_dimension, top_bottom_n, time_series_summary (no
+  summary mean) and compare_periods (change in percentage points, no percentage change)
+  support it; outlier_check refuses it; correlation_check takes no aggregation;
+  dataset_overview, missingness_report and duplicate_report take no metric. per_day and share
+  are refused with ratio.
+- Average unit price leaves out, on both sides, rows with quantity 0 or with quantity and
+  sales of opposite signs (the messy demo's 15 negative quantities with a positive sales
+  amount); true returns (both negative) stay. Rows a money column leaves out are counted in
+  a derived_blank warning with the reasons, written by the app as the first caveat and under
+  "How this was calculated" (English and French), e.g. "2 rows are not included in
+  margin_pct: 1 has no net_sales, 1 has no cost_amount."
+- Units: margin_pct results are "percent" (1 decimal, rounded once: 265,466.04 / 825,714.02 =
+  32.14988% shows 32.1%, tested); a change of a margin % is "+1.2 percentage points".
+- Prompt v10: routing says margin %, margin rate and "average margin" are margin_pct with
+  agg ratio (never refused when listed), average price is unit_price_calc with agg ratio,
+  "sales" stays the revenue column unless net sales are asked, band columns are categories;
+  the explanation says a ratio is totals divided and a points change is in percentage points.
+- Tool definitions: 18,982 characters at v9 (18 below the 19,000 cap), 19,220 at v10 after
+  shortening every new description to a few words (the routing prompt carries the rule).
+  The cap is now 19,500 (tests/ai/test_tool_schemas.py).
+- v10 cassettes are not recorded yet: the smoke replay test skips until the owner's
+  `--record --filter S01,U02` run. No paid call made.

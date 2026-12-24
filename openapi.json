@@ -385,7 +385,8 @@
                 "enum": [
                   "currency",
                   "count",
-                  "ratio"
+                  "ratio",
+                  "percent"
                 ],
                 "type": "string"
               },
@@ -2323,7 +2324,8 @@
               "count",
               "count_distinct",
               "min",
-              "max"
+              "max",
+              "ratio"
             ],
             "title": "Agg",
             "type": "string"
@@ -2889,7 +2891,8 @@
                 "enum": [
                   "currency",
                   "count",
-                  "ratio"
+                  "ratio",
+                  "percent"
                 ],
                 "type": "string"
               },
@@ -3049,7 +3052,8 @@
                 "enum": [
                   "currency",
                   "count",
-                  "ratio"
+                  "ratio",
+                  "percent"
                 ],
                 "type": "string"
               },
@@ -4320,7 +4324,8 @@
               "too_few_values",
               "truncated",
               "missing_values",
-              "undated_rows"
+              "undated_rows",
+              "derived_blank"
             ],
             "title": "Code",
             "type": "string"
@@ -4369,6 +4374,20 @@
               }
             ],
             "title": "Included"
+          },
+          "reasons": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasons"
           },
           "start": {
             "anyOf": [

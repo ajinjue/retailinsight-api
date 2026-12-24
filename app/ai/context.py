@@ -268,6 +268,11 @@ def _warning(warning: ToolWarning, locale: str) -> dict[str, Any]:
         out["period"] = format_period(warning.start, warning.end, locale)
     if warning.included is not None:  # undated_rows: in the result, or left out
         out["included"] = warning.included
+    if warning.reasons:  # derived_blank: rows left out, by input column or reason
+        out["reasons"] = {
+            clean(readable_name(k), RESULT_TEXT): format_count(v, locale)
+            for k, v in warning.reasons.items()
+        }
     return out
 
 

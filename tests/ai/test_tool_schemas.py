@@ -43,8 +43,9 @@ MAX_OPTIONAL = 24
 MAX_UNIONS = 16
 # Characters of all 12 tool definitions as compact JSON (names, descriptions and schemas):
 # they are sent, and paid for, with every routing call. 18,453 at prompt v3; the owner's live
-# check wrote 8,550 tokens to the cache for the routing system prompt and the tools.
-MAX_TOOL_DEFINITION_CHARS = 19_000
+# check wrote 8,550 tokens to the cache for the routing system prompt and the tools. 18,982
+# at v9; 19,220 at v10 (agg ratio, build log 2026-12-23), so the cap rose from 19,000.
+MAX_TOOL_DEFINITION_CHARS = 19_500
 
 COLUMN_TYPES = ("integer", "decimal", "boolean", "date", "datetime", "category", "string")
 

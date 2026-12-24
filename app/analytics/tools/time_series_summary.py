@@ -28,20 +28,21 @@ from app.analytics.params import (
 from app.analytics.tools._common import (
     ZERO_WHEN_EMPTY,
     Outcome,
+    blank_derived,
     build_result,
     grouped,
     metric_column,
     metric_fields,
+    metric_values,
     records,
     scope,
-    values_of,
 )
 
 NAME = "time_series_summary"
 DESCRIPTION = (
     "Compute a metric for each day, week (starting Monday), month or quarter in the date range, "
     "with the mean, minimum and maximum across periods. Partly covered first or last periods "
-    "are flagged."
+    "are flagged. agg ratio has no mean."
 )
 Grain = Literal["day", "week", "month", "quarter"]
 _FREQ = {"day": "D", "week": "W-MON", "month": "MS", "quarter": "QS"}
@@ -90,7 +91,16 @@ def _partial_periods(
     return found
 
 
-def _summary(table: pd.DataFrame) -> dict[str, Any]:
+def _summary(table: pd.DataFrame, agg: str = "sum") -> dict[str, Any]:
+    """The mean, lowest and highest periods; a ratio has no mean (it would average
+    percentages or prices of periods of different sizes)."""
+    found = _extremes(table)
+    if agg == "ratio":
+        found["mean"] = None
+    return found
+
+
+def _extremes(table: pd.DataFrame) -> dict[str, Any]:
     present = table[table["value"].notna()]
     if present.empty:
         return {"mean": None, "min": None, "max": None, "min_period": None, "max_period": None}
@@ -122,16 +132,16 @@ def run(params: TimeSeriesSummaryParams, ctx: ToolContext) -> ToolResult:
         )
     frame = rows.frame
     keys = period_starts(calendar_dates(frame[resolved.column]), grain)
-    table = grouped(frame, values_of(frame, column), keys, params.metric.agg)
+    table = grouped(frame, metric_values(frame, column, params.metric.agg), keys, params.metric.agg)
     table = table.set_index("key").reindex(periods)
     table["rows"] = table["rows"].fillna(0).astype(int)
     if params.metric.agg in ZERO_WHEN_EMPTY:
         table["value"] = table["value"].fillna(0)
     table = table.rename_axis("period_start").reset_index()
-    warnings = list(rows.warnings)
+    warnings = [*rows.warnings, *blank_derived(frame, column, params.metric.agg)]
     warnings.extend(_partial_periods(resolved.start, resolved.end, first, last, grain))
     out = Outcome(
-        data={"rows": records(table), "summary": _summary(table)},
+        data={"rows": records(table), "summary": _summary(table, params.metric.agg)},
         rows_used=len(frame),
         chart=choose_chart("time_series", x="period_start", y="value"),
         grouping={"grain": grain, "date_column": resolved.column},

@@ -64,7 +64,8 @@ from app.schemas.datasets import DatasetColumn
 NAME = "outlier_check"
 DESCRIPTION = (
     "Find unusual periods (grain) or categories (dimension) for a metric with the IQR rule "
-    "(k = 1.5): values outside Q1 - 1.5 x IQR to Q3 + 1.5 x IQR are flagged, with the bounds."
+    "(k = 1.5): values outside Q1 - 1.5 x IQR to Q3 + 1.5 x IQR are flagged, with the bounds. "
+    "No agg ratio."
 )
 K = 1.5
 MIN_VALUES = 4
@@ -98,6 +99,12 @@ def bounds(values: pd.Series) -> dict[str, Any]:
 def run(params: OutlierCheckParams, ctx: ToolContext) -> ToolResult:
     started = perf_counter()
     column = metric_column(ctx, params.metric)
+    if params.metric.agg == "ratio":
+        raise ParameterError(
+            "Invalid parameters: outlier_check does not support agg ratio (unusual values of a "
+            "percentage or a price per period are not computed); ask for it by period with "
+            "time_series_summary, for example margin % by month."
+        )
     if column.inferred_type in DATE_TYPES and params.metric.agg in ("min", "max"):
         raise ParameterError(
             f"Invalid parameters: column {quoted(column.column_name)} is "

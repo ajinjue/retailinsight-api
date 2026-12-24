@@ -220,6 +220,9 @@ def _allow_values(allowed: _Allowed, result: PresentedResult, payload: Mapping[s
         own += [warning.get("count"), warning.get("period")]
         if warning.get("column"):
             _label(allowed, str(warning["column"]), locale)
+        for reason, count in (warning.get("reasons") or {}).items():
+            own.append(count)
+            _label(allowed, str(reason), locale)
     for text in own:
         if isinstance(text, str):
             _trusted(allowed, text, locale)

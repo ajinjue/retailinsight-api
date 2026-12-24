@@ -37,6 +37,16 @@ from app.analytics.params import (
     validate_filters,
     validate_metric,
 )
+from app.analytics.ratios import (
+    OPPOSITE_SIGNS,
+    ZERO_QUANTITY,
+    kept_rows,
+    numbers,
+    ratio_sides,
+    ratio_spec,
+    ratio_value,
+    unit_price_excluded,
+)
 from app.schemas.datasets import DatasetColumn
 
 NUMERIC = frozenset({"integer", "decimal"})
@@ -176,8 +186,28 @@ def values_of(frame: pd.DataFrame, column: DatasetColumn) -> pd.Series:
     return series
 
 
-def aggregate(series: pd.Series, agg: str) -> Any:
-    """One value; mean, median, min and max of no values are None (sum and counts are 0)."""
+def metric_values(frame: pd.DataFrame, column: DatasetColumn, agg: str) -> Any:
+    """What an aggregation reads: the column's values, or for ratio the numerator and the
+    denominator per row (num, den; NaN on both sides where the row is left out)."""
+    if agg != "ratio":
+        return values_of(frame, column)
+    spec = ratio_spec(column.derivation)
+    assert spec is not None  # noqa: S101 - validate_metric refuses ratio otherwise
+    sides = ratio_sides(frame, spec)
+    sides.attrs["rule"] = spec.rule
+    return sides
+
+
+def _ratio(sides: pd.DataFrame) -> Any:
+    num, den = sides["num"].dropna(), sides["den"].dropna()
+    return json_safe(ratio_value(float(num.sum()), float(den.sum()), sides.attrs["rule"]))
+
+
+def aggregate(series: Any, agg: str) -> Any:
+    """One value; mean, median, min and max of no values are None (sum and counts are 0);
+    ratio is the total of the numerator / the total of the denominator (None without one)."""
+    if agg == "ratio":
+        return _ratio(series)
     if agg == "count":
         return int(series.notna().sum())
     if agg == "count_distinct":
@@ -191,10 +221,23 @@ def aggregate(series: pd.Series, agg: str) -> Any:
     return json_safe(getattr(present, agg)())
 
 
-def grouped(frame: pd.DataFrame, values: pd.Series, keys: pd.Series, agg: str) -> pd.DataFrame:
-    """Per key (missing keys form one group): the aggregated value and the number of rows."""
+def grouped(frame: pd.DataFrame, values: Any, keys: pd.Series, agg: str) -> pd.DataFrame:
+    """Per key (missing keys form one group): the aggregated value and the number of rows.
+    ratio: each group's total of the numerator / its total of the denominator."""
     if frame.empty:
         return pd.DataFrame({"key": [], "value": [], "rows": []})
+    if agg == "ratio":
+        sums = values[["num", "den"]].groupby(keys, dropna=False, sort=False)
+        totals = sums.sum(min_count=1)
+        rule = values.attrs["rule"]
+        value = [
+            ratio_value(float(n), float(d), rule) if pd.notna(n) and pd.notna(d) else None
+            for n, d in zip(totals["num"], totals["den"], strict=True)
+        ]
+        table = pd.DataFrame(
+            {"value": pd.Series(value, index=totals.index, dtype=object), "rows": sums.size()}
+        )
+        return table.reset_index(names="key")
     groups = values.groupby(keys, dropna=False, sort=False)
     table = pd.DataFrame(
         {"value": groups.agg(_PANDAS_AGG[agg]), "rows": groups.size()}
@@ -224,7 +267,46 @@ def records(table: pd.DataFrame) -> list[dict[str, Any]]:
 
 
 def unit_of(column: DatasetColumn, agg: str) -> Any:
+    spec = ratio_spec(column.derivation if column.is_derived else None)
+    if spec is not None and spec.rule == "margin" and agg not in ("count", "count_distinct"):
+        return "percent"  # margin_pct holds percentages, and so does its ratio
     return unit_for(effective_role(column), agg)
+
+
+def blank_derived(frame: pd.DataFrame, column: DatasetColumn, agg: str) -> list[ToolWarning]:
+    """derived_blank: rows of the scope a money column added by Enrich leaves out because its
+    value is empty (an empty input; for unit price also a zero quantity or opposite signs),
+    with the reasons by input. None for counts or a column that is not such a column."""
+    derivation = column.derivation if column.is_derived else None
+    inputs = (derivation or {}).get("inputs")
+    if agg in ("count", "count_distinct") or not isinstance(inputs, dict) or frame.empty:
+        return []
+    if "value" in inputs:  # value bands are not a measure
+        return []
+    spec = ratio_spec(derivation)
+    if agg == "ratio" and spec is not None:
+        left_out = ~kept_rows(
+            numbers(frame[spec.numerator]), numbers(frame[spec.denominator]), spec.rule
+        )
+    else:
+        left_out = numbers(frame[column.column_name]).isna()
+    count = int(left_out.sum())
+    if not count:
+        return []
+    rows = frame[left_out]
+    reasons = {
+        name: int(rows[name].isna().sum())
+        for name in dict.fromkeys(str(v) for v in inputs.values())
+        if name in rows.columns and rows[name].isna().any()
+    }
+    if "quantity" in inputs and "revenue" in inputs:
+        units, sales = numbers(rows[inputs["quantity"]]), numbers(rows[inputs["revenue"]])
+        zero = int((units == 0).sum())
+        opposite = int((unit_price_excluded(sales, units) & (units != 0)).sum())
+        reasons |= {k: n for k, n in ((ZERO_QUANTITY, zero), (OPPOSITE_SIGNS, opposite)) if n}
+    return [
+        ToolWarning(code="derived_blank", column=column.column_name, count=count, reasons=reasons)
+    ]
 
 
 @dataclass
