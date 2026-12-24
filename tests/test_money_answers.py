@@ -136,3 +136,18 @@ def test_a_band_grouping_comes_low_to_high_with_ranks_and_its_limits() -> None:
     cells = [row[french.display.table.columns.index("key")] for row in french.display.table.rows]
     assert cells[1] == "Moyen (plus de 51,49\u00a0$ jusqu'à 120,49\u00a0$)"
     assert any("Low up to and including" in n for n in shown.display.derived_notes)
+
+
+def test_the_stale_source_refusal_in_french() -> None:
+    from app.analytics.params import StaleColumn
+    from app.presentation.calendar_notes import stale_text
+
+    stale = StaleColumn(
+        "margin_pct", ("", None), None, kind="source", source="cost_amount", role="cost"
+    )
+    reason, alternative = stale_text(stale, "fr-CA")
+    assert reason == (
+        "margin_pct a été tirée de cost_amount comme colonne de coûts, et les rôles des colonnes "
+        "ont changé depuis."
+    )
+    assert alternative.startswith("Relancez Enrichir dans Préparer les données")

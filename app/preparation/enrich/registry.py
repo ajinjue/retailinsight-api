@@ -878,10 +878,18 @@ def stale_columns(
     columns: Sequence[DatasetColumn], resolution: Resolution
 ) -> dict[str, StaleColumn]:
     """Calendar columns whose recorded place differs from the profile's resolved place (codes,
-    never the typed text: "canada" and "Canada" are the same)."""
+    never the typed text: "canada" and "Canada" are the same), and money or band columns
+    read from a column that no longer holds the role it was read for (or whose role another
+    column now holds too)."""
     now = resolution.place.codes() if resolution.place is not None else None
     found: dict[str, StaleColumn] = {}
     for c in columns:
+        changed = measures.source_change(c.derivation or {}, columns) if is_derived(c) else None
+        if changed is not None:
+            found[c.column_name] = StaleColumn(
+                c.column_name, ("", None), None, kind="source", source=changed[0], role=changed[1]
+            )
+            continue
         if not is_derived(c) or (c.derivation or {}).get("operation") not in PLACE_OPERATIONS:
             continue
         place = recorded_place(c.derivation or {})

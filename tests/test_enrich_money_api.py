@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from tests.conftest import assert_error_shape
+from tests.test_analyze_api import analyze
 from tests.test_datasets_api import Api
 from tests.test_datasets_api import api as api  # noqa: F401 - fixture
 from tests.test_datasets_api import build_api as build_api  # noqa: F401 - fixture
@@ -82,3 +83,37 @@ def test_what_the_website_must_not_send_is_refused_and_nothing_is_stored(api: Ap
     assert_error_shape(response, 422, "invalid_parameters")
     assert response.json()["error"]["message"].startswith("Tick net sales")
     assert snapshot(api) == before
+
+
+def test_a_role_change_makes_the_margin_stale_for_new_analyses(api: Api) -> None:
+    dataset_id = api.uploaded(SALES)
+    found = _money(api, dataset_id)
+    body = _body(api, dataset_id, found["add_net_sales"]["choices"][0]["step"],
+                 found["add_gross_margin"]["step"])  # fmt: skip
+    assert post(api, dataset_id, "apply", body).status_code == 201
+    by_product = {
+        "tool": "aggregate_metric",
+        "params": {"metric": {"agg": "ratio", "column": "margin_pct"}},
+    }
+    response = analyze(api, dataset_id, by_product)
+    assert response.status_code == 200, response.text
+    assert response.json()["unit"] == "percent"
+    assert response.json()["display"]["values"]["value"].endswith("%")
+
+    change = {"columns": [{"column_name": "cost_amount", "confirmed_role": "other"}]}
+    patched = api.client.patch(
+        f"/api/datasets/{dataset_id}/columns", json=change, headers=api.auth(api.owner)
+    )
+    assert patched.status_code == 200, patched.text
+    response = analyze(api, dataset_id, by_product)
+    assert_error_shape(response, 422, "invalid_parameters")
+    assert response.json()["error"]["message"] == (
+        "margin_pct was read from cost_amount as the cost column, and the column roles have "
+        "changed since. Run Enrich again in Prepare data to rebuild it from the current roles, "
+        "then ask again."
+    )
+    # Net sales did not read cost_amount: still fine.
+    net = {"tool": "aggregate_metric", "params": {"metric": {"agg": "sum", "column": "net_sales"}}}
+    assert analyze(api, dataset_id, net).status_code == 200
+    operations = [s["step"]["operation"] for s in suggestions(api, dataset_id, "enrich")["steps"]]
+    assert "add_gross_margin" in operations and "add_net_sales" not in operations

@@ -644,6 +644,8 @@ def test_no_new_message_puts_a_plural_after_one() -> None:
         "discount": "discount_amount",
         "cost": "cost_amount",
         "quantity": "quantity",
+        "source": "cost_amount",
+        "role": "cost",
         "old": "1 / 2",
         "new": "1 / 3",
     }

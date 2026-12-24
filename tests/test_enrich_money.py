@@ -322,7 +322,7 @@ def test_a_removed_input_removes_the_columns_read_from_it() -> None:
     ]
 
 
-def test_a_role_change_suggests_the_step_again() -> None:
+def test_a_role_change_makes_the_columns_stale_and_suggested_again() -> None:
     v2 = applied(demo_v1(), [NET, MARGIN_ON_REVENUE, PRICE])
     suggested = [s.step.operation for s in _enrich_suggestions(v2)]
     assert "add_net_sales" not in suggested and "add_gross_margin" not in suggested
@@ -330,6 +330,10 @@ def test_a_role_change_suggests_the_step_again() -> None:
         c.model_copy(update={"confirmed_role": "other"}) if c.column_name == "cost_amount" else c
         for c in v2.columns
     ]
+    stale = registry.stale_columns(changed, settings_for().resolution)
+    assert set(stale) == {"gross_margin", "margin_pct"}
+    assert (stale["gross_margin"].kind, stale["gross_margin"].source) == ("source", "cost_amount")
+    assert registry.stale_columns(v2.columns, settings_for().resolution) == {}
     again = [s.step.operation for s in _enrich_suggestions(Version(v2.profiled, v2.frame, changed))]
     assert "add_gross_margin" in again and "add_net_sales" not in again
 

@@ -208,6 +208,11 @@ class StaleColumn:
     # now None because the profile's region is not recognised for this country (the country
     # itself is fine): the reply asks to fix the province or state, not the country.
     region_unknown_in: str | None = None
+    # "source": a money or band column read from a column whose role has changed since (the
+    # owner changed roles in Columns); source is that column and role the one it was read for.
+    kind: Literal["place", "source"] = "place"
+    source: str | None = None
+    role: str | None = None
 
 
 class StaleColumnError(ParameterError):
@@ -218,10 +223,14 @@ class StaleColumnError(ParameterError):
 
     def __init__(self, stale: StaleColumn) -> None:
         self.stale = stale
-        super().__init__(
-            f"Invalid parameters: column {quoted(stale.column)} was built for another business "
-            "country or region; refresh calendar features in Enrich."
+        reason = (
+            f"was read from column {quoted(stale.source or '')} as the {stale.role} column, "
+            "and the column roles have changed since; run Enrich again"
+            if stale.kind == "source"
+            else "was built for another business country or region; refresh calendar features "
+            "in Enrich"
         )
+        super().__init__(f"Invalid parameters: column {quoted(stale.column)} {reason}.")
 
 
 @dataclass(frozen=True)
