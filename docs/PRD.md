@@ -614,7 +614,7 @@ requirement.
 | FR-23 | CSV export | P0 | API | Download any result table as CSV with a provenance header row, written as UTF-8 with a byte-order mark so Excel on Windows and macOS shows accented characters correctly, with a file name made of safe characters. Numbers stay raw (machine-readable); text cells starting with =, +, -, @, tab or carriage return are neutralised with a leading single quote to prevent spreadsheet formula injection. |
 | FR-24 | PDF report | P1 | API or Lovable | Report of selected insights with business name, dataset, period, charts, warnings and limitations. |
 | FR-25 | Error handling | P0 | API + Lovable | Invalid files, unsupported questions, processing failures, rate limits and provider errors produce plain-language messages and never corrupt saved data. |
-| FR-26 | Deletion | P0 | API | Deleting a dataset removes all versions, stored files, column metadata, analysis runs, conversations and insights tied to it. |
+| FR-26 | Deletion | P0 | API | Deleting a dataset removes all versions, stored files, column metadata, conversations, messages, ratings and insights tied to it. Its analysis runs stay only as cost records (model, tokens, cost, timings, status, dates), with their parameters, results, charts and links cleared (owner decision 2026-12-19, TD-047). |
 | FR-27 | Usage controls | P0 | API | Per-user daily question and upload caps, a global daily question cap, and token limits per request (§14). |
 | FR-28 | Health and warm-up | P0 | API + Lovable | GET /health (no DB) and GET /health/db; the landing page calls /health to wake the backend. |
 | FR-29 | LLM telemetry and versioning | P0 | API | Each analysis run stores model ID, effort, prompt version, input/output tokens, estimated cost, LLM latency and tool latency. |
@@ -1451,10 +1451,11 @@ and contains the umbrella documentation.
 | POST /api/conversations/{id}/messages | Ask a question; returns the structured answer, chart spec, table with display values, provenance, warnings (used by tests, the evaluation and as a fallback). |
 | POST /api/conversations/{id}/messages/stream | Same question flow as Server-Sent Events: progress stages, then one result or error event. |
 | PATCH /api/conversations/{id} | Rename a conversation (title 1-200 characters after trimming; the same title changes nothing, and a rename keeps the conversation's place in the list). |
-| DELETE /api/conversations/{id} | Delete a conversation with its messages and analysis runs (and the insights and ratings saved from them, TD-047); the daily question count is unchanged. |
-| POST /api/analysis-runs/{id}/feedback | Rate an answer (1 or -1) with an optional comment. |
-| POST /api/insights · DELETE /api/insights/{id} | Save or delete an insight. |
-| GET /api/analysis-runs/{id}/export.csv | CSV export with provenance header. |
+| DELETE /api/conversations/{id} | Delete a conversation with its messages and the ratings of its answers; its analysis runs stay as cost records without their text, and insights saved from it stay with their own copy of the answer and an empty run link (TD-047, migrations 007 to 009); the daily question count is unchanged. |
+| PUT /api/runs/{id}/feedback · DELETE /api/runs/{id}/feedback | Rate an answer (1 or -1) with an optional comment (the latest rating replaces the earlier one), or remove the rating. |
+| POST /api/insights | Save one of the user's answers as an insight (analysis_run_id, title, note); 201, or 200 with the existing insight unchanged when that answer is already saved. Guests may save. |
+| PATCH /api/insights/{id} · DELETE /api/insights/{id} | Change the title, note or pinned; delete the insight. The website lists insights by reading saved_insights (own rows) through Supabase. |
+| GET /api/runs/{id}/export.csv | CSV export: provenance lines, then the answer's table (up to 1,000 rows, with a note when cut), or one row for a single-number answer. |
 
 FastAPI publishes an OpenAPI schema; TypeScript types for the frontend
 are generated from it so the contract stays in sync.
