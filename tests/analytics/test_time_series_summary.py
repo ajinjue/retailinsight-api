@@ -56,7 +56,8 @@ def test_quarters_and_days() -> None:
         grain="day",
         date_range={"start": "2024-02-28", "end": "2024-03-01"},
     )
-    assert series(days) == [("2024-02-28", 0), ("2024-02-29", 0), ("2024-03-01", 40)]
+    # Feb 28 has no rows (0); Feb 29 has a row without a sale (empty, never 0).
+    assert series(days) == [("2024-02-28", 0), ("2024-02-29", None), ("2024-03-01", 40)]
 
 
 def test_single_partial_period_gives_one_warning() -> None:

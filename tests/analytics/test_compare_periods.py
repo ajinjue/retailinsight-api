@@ -22,7 +22,7 @@ def test_change_and_percentage_change() -> None:
     assert (data["period_b"]["start"], data["period_b"]["end"]) == ("2024-01-30", "2024-01-31")
     assert any(w.code == "partial_period" for w in result.warnings)  # January is clipped
     assert result.chart_spec.type == "kpi"
-    assert result.row_count_used == 5
+    assert result.row_count_used == 4  # 5 rows; Feb 29 has no sale
 
 
 def test_swapping_the_periods_negates_the_change() -> None:
@@ -33,10 +33,19 @@ def test_swapping_the_periods_negates_the_change() -> None:
 
 
 def test_zero_base_gives_null_percentage_with_a_warning() -> None:
-    leap_day = {"start": "2024-02-29", "end": "2024-02-29"}  # only a missing sale
-    result = call("compare_periods", small(), metric=sales(), period_a=FEB, period_b=leap_day)
+    no_rows = {"start": "2024-02-02", "end": "2024-02-28"}  # inside the data, no rows: 0
+    result = call("compare_periods", small(), metric=sales(), period_a=FEB, period_b=no_rows)
+    assert (result.data["period_b"]["value"], result.data["period_b"]["rows"]) == (0, 0)
     assert (result.data["change"], result.data["pct_change"]) == (35, None)
     assert [w.count for w in result.warnings if w.code == "zero_base"] == [1]
+
+
+def test_a_base_with_rows_but_no_value_is_empty_not_a_zero_base() -> None:
+    leap_day = {"start": "2024-02-29", "end": "2024-02-29"}  # only a missing sale
+    result = call("compare_periods", small(), metric=sales(), period_a=FEB, period_b=leap_day)
+    assert (result.data["period_b"]["value"], result.data["period_b"]["rows"]) == (None, 0)
+    assert (result.data["change"], result.data["pct_change"]) == (None, None)
+    assert not [w for w in result.warnings if w.code == "zero_base"]
 
 
 def test_by_dimension() -> None:
@@ -77,8 +86,9 @@ def test_both_periods_are_required() -> None:
 def test_overlapping_periods_count_each_row_once() -> None:
     feb_to_march = {"start": "2024-02-01", "end": "2024-03-01"}
     result = call("compare_periods", small(), metric=sales(), period_a=FEB, period_b=feb_to_march)
-    assert (result.data["period_a"]["rows"], result.data["period_b"]["rows"]) == (3, 4)
-    assert result.row_count_used == 4  # the three February rows are in both periods
+    # Feb 29 has no sale, so it is not used on either side.
+    assert (result.data["period_a"]["rows"], result.data["period_b"]["rows"]) == (2, 3)
+    assert result.row_count_used == 3  # the two February rows with a sale are in both periods
 
 
 def test_by_dimension_is_capped_like_group_by_dimension() -> None:

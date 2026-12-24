@@ -10,22 +10,24 @@ from app.analytics.params import ParameterError
 from tests.analytics.helpers import NOW, call, sales, small
 
 
+# Rows used: the row without a sale is not used by sum, mean or max of sales
+# (fix/rows-used-blank-measures); counts, other columns and dates use all 6 rows.
 @pytest.mark.parametrize(
-    ("metric", "value"),
+    ("metric", "value", "rows"),
     [
-        (sales("sum"), 105),
-        (sales("mean"), 21.0),
-        (sales("count"), 5),  # the missing sale is not counted
-        ({"column": "product", "agg": "count_distinct"}, 3),
-        ({"column": "units", "agg": "median"}, 2.0),
-        ({"column": "day", "agg": "min"}, "2024-01-30"),
-        (sales("max"), 40),
+        (sales("sum"), 105, 5),
+        (sales("mean"), 21.0, 5),
+        (sales("count"), 5, 6),  # the missing sale is not counted
+        ({"column": "product", "agg": "count_distinct"}, 3, 6),
+        ({"column": "units", "agg": "median"}, 2.0, 6),
+        ({"column": "day", "agg": "min"}, "2024-01-30", 6),
+        (sales("max"), 40, 5),
     ],
 )
-def test_aggregations(metric: dict[str, str], value: object) -> None:
+def test_aggregations(metric: dict[str, str], value: object, rows: int) -> None:
     result = call("aggregate_metric", small(), metric=metric)
     assert result.data == {"value": value}
-    assert result.row_count_used == 6
+    assert result.row_count_used == rows
     assert result.status == "ok"
     assert result.chart_spec.type == "kpi"
 
@@ -42,7 +44,7 @@ def test_contract_fields() -> None:
 
 def test_date_range_and_filters() -> None:
     month = call("aggregate_metric", small(), metric=sales(), date_range={"preset": "last_month"})
-    assert (month.data, month.row_count_used) == ({"value": 35}, 3)
+    assert (month.data, month.row_count_used) == ({"value": 35}, 2)  # 3 rows, 1 without a sale
     assert (month.date_range.start, month.date_range.end) == (date(2024, 2, 1), date(2024, 2, 29))
     online = call(
         "aggregate_metric",
@@ -65,7 +67,7 @@ def test_empty_result() -> None:
 def test_boundary_dates_are_inclusive() -> None:
     leap_day = {"start": "2024-02-29", "end": "2024-03-01"}
     result = call("aggregate_metric", small(), metric=sales(), date_range=leap_day)
-    assert (result.data, result.row_count_used) == ({"value": 40}, 2)
+    assert (result.data, result.row_count_used) == ({"value": 40}, 1)  # Feb 29 has no sale
 
 
 @pytest.mark.parametrize(
