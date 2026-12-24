@@ -1864,6 +1864,151 @@
       "question": "Do weekends sell more per day than weekdays?",
       "status": "ok",
       "tool": "group_by_dimension"
+    },
+    {
+      "dataset": "demo_enriched",
+      "expected": {
+        "rows": [
+          {
+            "key": "Electronics",
+            "rows": 1856,
+            "value": 265466.04
+          },
+          {
+            "key": "Home & Kitchen",
+            "rows": 3081,
+            "value": 230790.07
+          },
+          {
+            "key": "Toys & Games",
+            "rows": 2664,
+            "value": 185718.61
+          },
+          {
+            "key": "Beauty",
+            "rows": 4043,
+            "value": 164969.54
+          },
+          {
+            "key": "Apparel",
+            "rows": 2308,
+            "value": 139441.93
+          },
+          {
+            "key": "Sports & Outdoors",
+            "rows": 1212,
+            "value": 113099.16
+          },
+          {
+            "key": "Grocery",
+            "rows": 3484,
+            "value": 24941.55
+          },
+          {
+            "key": "Books & Stationery",
+            "rows": 1235,
+            "value": 24582.85
+          }
+        ]
+      },
+      "id": "E05",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "gross_profit",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "full"
+          },
+          "start": "2025-06-01"
+        },
+        "filters": [],
+        "grouping": "category"
+      },
+      "params": {
+        "dimension": "category",
+        "metric": {
+          "agg": "sum",
+          "column": "gross_profit"
+        }
+      },
+      "question": "What is our gross profit by category?",
+      "status": "ok",
+      "tool": "group_by_dimension"
+    },
+    {
+      "dataset": "demo_enriched",
+      "expected": {
+        "rows": [
+          {
+            "key": "Beauty",
+            "rows": 4043,
+            "value": 55.000627
+          },
+          {
+            "key": "Apparel",
+            "rows": 2308,
+            "value": 48.519933
+          },
+          {
+            "key": "Books & Stationery",
+            "rows": 1235,
+            "value": 44.053621
+          },
+          {
+            "key": "Toys & Games",
+            "rows": 2664,
+            "value": 42.723879
+          },
+          {
+            "key": "Home & Kitchen",
+            "rows": 3081,
+            "value": 40.493622
+          },
+          {
+            "key": "Sports & Outdoors",
+            "rows": 1212,
+            "value": 37.573189
+          },
+          {
+            "key": "Grocery",
+            "rows": 3484,
+            "value": 32.997422
+          },
+          {
+            "key": "Electronics",
+            "rows": 1856,
+            "value": 32.149877
+          }
+        ]
+      },
+      "id": "E08",
+      "interpretation": {
+        "aggregation": "ratio",
+        "anchor_date": "2026-11-30",
+        "column": "gross_margin_pct",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "full"
+          },
+          "start": "2025-06-01"
+        },
+        "filters": [],
+        "formula": "sum(gross_profit) / sum(net_sales) * 100 per group",
+        "grouping": "category"
+      },
+      "params": {
+        "dimension": "category",
+        "metric": {
+          "agg": "ratio",
+          "column": "gross_margin_pct"
+        }
+      },
+      "question": "What is our gross margin by category?",
+      "status": "ok",
+      "tool": "group_by_dimension"
     }
   ]
 }

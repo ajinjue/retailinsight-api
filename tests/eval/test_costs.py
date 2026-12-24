@@ -8,10 +8,11 @@ from pathlib import Path
 
 from eval.costs import describe, estimate, prompt_sizes, question_cost
 from eval.items import read_items, select
+from tests.eval.synthetic import as_skipped
 
 
 def test_skipped_items_cost_nothing_and_answers_cost_more_than_controls() -> None:
-    items = {i.id: i for i in read_items()}
+    items = {i.id: i for i in as_skipped(read_items())}
     prompts = prompt_sizes()
     assert question_cost(items["E05"], "claude-opus-5-5", "medium", prompts, high=True) == 0
     answer = question_cost(items["S01"], "claude-opus-5-5", "medium", prompts, high=False)
@@ -22,7 +23,9 @@ def test_skipped_items_cost_nothing_and_answers_cost_more_than_controls() -> Non
 def test_french_variants_and_follow_ups_are_counted() -> None:
     items = read_items()
     est = estimate(items, "claude-opus-5-5", "medium")
-    assert (est.scored, est.french, est.skipped, est.paid_questions) == (62, 3, 1, 65)
+    assert (est.scored, est.french, est.skipped, est.paid_questions) == (64, 3, 0, 67)
+    skipped = estimate(as_skipped(items), "claude-opus-5-5", "medium")
+    assert (skipped.scored, skipped.skipped, skipped.paid_questions) == (63, 1, 66)
     without_french = estimate(
         [i for i in items if not i.french_variant], "claude-opus-5-5", "medium"
     )

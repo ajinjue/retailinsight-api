@@ -1,4 +1,4 @@
-"""aggregate_metric: one number (sum, mean, median, count, count_distinct, min or max)."""
+"""aggregate_metric: one number (sum, mean, median, count, count_distinct, min, max or ratio)."""
 
 from __future__ import annotations
 
@@ -10,17 +10,19 @@ from app.analytics.params import DateRange, Filters, Metric, StrictParams
 from app.analytics.tools._common import (
     Outcome,
     aggregate,
+    blank_derived,
     build_result,
     metric_column,
     metric_fields,
+    metric_values,
     scope,
-    values_of,
 )
 
 NAME = "aggregate_metric"
 DESCRIPTION = (
     "Compute one number: a metric (column and aggregation) over the rows that match the filters "
-    "and the date range. Returns the value and the number of rows used."
+    "and the date range. Returns the value and the number of rows used. agg ratio (only "
+    "gross_margin_pct, unit_price_calc) divides the totals."
 )
 
 
@@ -34,13 +36,14 @@ def run(params: AggregateMetricParams, ctx: ToolContext) -> ToolResult:
     started = perf_counter()
     column = metric_column(ctx, params.metric)
     rows = scope(ctx, params.filters, params.date_range)
-    value = aggregate(values_of(rows.frame, column), params.metric.agg)
+    agg = params.metric.agg
+    value = aggregate(metric_values(rows.frame, column, agg), agg)
     out = Outcome(
         data={"value": value},
         rows_used=len(rows.frame),
         chart=choose_chart("value"),
         date_range=rows.date_range,
         **metric_fields(params, column),
-        warnings=rows.warnings,
+        warnings=[*rows.warnings, *blank_derived(rows.frame, column, agg)],
     )
     return build_result(NAME, ctx, started, out)

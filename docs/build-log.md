@@ -2945,3 +2945,110 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
 - No prompt or PROMPT_VERSION change; no paid call. To re-check the enrichment items:
   `uv run python eval/run_eval.py --live --model claude-haiku-5-5 --effort medium --filter
   E02,E03,E04,E06,E07 --max-cost 0.05`.
+
+## 2026-12-23 - feat/enrich-money: margin % from totals (agg ratio), prompt v10
+
+- Owner decision: margin % for a group or a period is total margin / total base, never the
+  average of the row percentages. On the clean demo, net sales 2,850,081.87, gross margin
+  1,149,009.75: 40.3% from totals; the average of row percentages is 42.4% and can no longer
+  be produced: sum and mean on margin_pct (and unit_price_calc) are refused with a message
+  naming agg ratio.
+- New aggregation "ratio" (app/analytics/ratios.py, _common.metric_values/aggregate/grouped):
+  only on a ratio column added by Enrich, whose derivation names its numerator, denominator
+  and rule. aggregate_metric, group_by_dimension, top_bottom_n, time_series_summary (no
+  summary mean) and compare_periods (change in percentage points, no percentage change)
+  support it; outlier_check refuses it; correlation_check takes no aggregation;
+  dataset_overview, missingness_report and duplicate_report take no metric. per_day and share
+  are refused with ratio.
+- Average unit price leaves out, on both sides, rows with quantity 0 or with quantity and
+  sales of opposite signs (the messy demo's 15 negative quantities with a positive sales
+  amount); true returns (both negative) stay. Rows a money column leaves out are counted in
+  a derived_blank warning with the reasons, written by the app as the first caveat and under
+  "How this was calculated" (English and French), e.g. "2 rows are not included in
+  margin_pct: 1 has no net_sales, 1 has no cost_amount."
+- Units: margin_pct results are "percent" (1 decimal, rounded once: 265,466.04 / 825,714.02 =
+  32.14988% shows 32.1%, tested); a change of a margin % is "+1.2 percentage points".
+- Prompt v10: routing says margin %, margin rate and "average margin" are margin_pct with
+  agg ratio (never refused when listed), average price is unit_price_calc with agg ratio,
+  "sales" stays the revenue column unless net sales are asked, band columns are categories;
+  the explanation says a ratio is totals divided and a points change is in percentage points.
+- Tool definitions: 18,982 characters at v9 (18 below the 19,000 cap), 19,220 at v10 after
+  shortening every new description to a few words (the routing prompt carries the rule).
+  The cap is now 19,500 (tests/ai/test_tool_schemas.py).
+- v10 cassettes are not recorded yet: the smoke replay test skips until the owner's
+  `--record --filter S01,U02` run. No paid call made.
+
+## 2026-12-24 - feat/enrich-money: evaluation items, costs and the owner's checks
+
+- The eval's demo_enriched now also has net sales and gross margin on net sales (eval/world.py,
+  as Enrich makes them). E05 (gross margin by category, sum) is active; E08 (gross margin % by
+  category, agg ratio) is new. Keys from scripts/compute_answer_key.py (answer-key-verifier,
+  plain pandas, no app import): E05 Electronics 265,466.04 ... Books & Stationery 24,582.85;
+  E08 Beauty 55.000627 ... Electronics 32.149877 (32.1% rounded once). Both match the owner's
+  known answers. Enrichment items: 8; dry run 64 scored, 67 paid questions.
+- The owner's known answers were recomputed before use: Electronics margin is 32.14988%, so
+  32.1% (the 32.2% given first came from rounding twice; confirmed by the owner).
+- Prompt v10 size per question (CHARS_PER_TOKEN 3, eval/costs.py): routing system prompt +1,004
+  characters (about +335 tokens), tool definitions +238 (about +80), explanation system prompt
+  +335 (about +112): about +527 input tokens per question, the routing part cached after the
+  first call. The routing context of the money-enriched demo is 3,876 characters typical and
+  8,792 worst (cap 24,000).
+- Work was split into commits that each passed CI before the next (the development PC runs
+  single test files only): refactor (1885f0e), steps (99b3a1e), ratio and v10 (74c12db),
+  role staleness (a3cf537, with its test fix 13bfcad), evaluation (6b4fce4).
+- Owner's paid checks (none run by Claude Code):
+  1. Record the v10 smoke cassettes (the CI replay test skips until then):
+     `uv run python eval/run_eval.py --live --model claude-haiku-5-5 --effort medium --filter
+     S01,U02 --record --max-cost 0.02` (estimate US$0.0021, high US$0.0084).
+  2. The enrichment and margin items:
+     `uv run python eval/run_eval.py --live --model claude-haiku-5-5 --effort medium --filter
+     E01,E02,E03,E04,E05,E06,E07,E08 --max-cost 0.05` (estimate US$0.0107, high US$0.0408).
+- Security review of the branch (security-reviewer): 0 high, 2 medium, 2 low; all fixed with
+  tests:
+  - M1, staleness did not pass on: a column read from a stale column (a margin on stale net
+    sales, a band of a stale margin) is now stale too. A margin on stale net sales is refused
+    until net sales is rebuilt.
+  - M2, an Enrich step in the same request as Clean steps could read an earlier derived column
+    before Clean re-derived it: refused (422, "Apply the Clean steps first, then run Enrich").
+  - L1, a file column whose name contained the internal output mark could rewrite a stored
+    derivation: only the ratio numerator (exact match) and the formula text are resolved now.
+  - L2, equal-group band limits (values of the column) are no longer copied into
+    prep_steps_json; the derivation keeps them for re-deriving.
+  - Also: a rows-left-out caveat with no empty input now reads "N rows have no value in X"
+    instead of an empty list. Added guest, stored-steps and derived-role PATCH tests.
+
+## 2026-12-24 - feat/enrich-money: standard accounting names (owner decision)
+
+- Before the paid checks the derived columns take standard names; calculations unchanged:
+  gross_margin -> gross_profit (net sales - cost, an amount; French "bénéfice brut") and
+  margin_pct -> gross_margin_pct (gross profit / net sales, a percentage; French "marge
+  brute (%)"). The operation stays add_gross_margin; the roles stay profit and margin.
+- Routing (v10): "gross profit", "profit" and "gross margin in dollars" are gross_profit with
+  sum; "gross margin", "gross profit margin", "margin %", "margin rate" and "average margin" are
+  gross_margin_pct with ratio. Previews, notes, caveats and messages use the same terms; a base
+  of revenue is said in the preview formula and in "How this was calculated".
+- Eval: E05 is "What is our gross profit by category?" and E08 "What is our gross margin by
+  category?" (percentages). E01 asks the same as E08 on the plain demo and still expects
+  report_unsupported. The answer key's numbers are unchanged (only column names, the
+  formula label and the two questions changed).
+- v10 kept: it is not on main and has no cassettes or eval results, so its recorded hashes
+  were rewritten rather than a v11 added (no run can be confused with another text).
+
+## 2026-12-24 - feat/enrich-money: the owner's v10 run
+
+- Owner's paid runs on the branch: Haiku v10 full run 65 of 67, US$0.044265
+  (`20261224T121111Z_claude-haiku-5-5_medium.json`): S29 and I03 failed, both known from
+  earlier runs (S29 since v6, I03 in v6, v7 and v9). Every enrichment item passed (8 of 8):
+  E01 still declines gross margin on the plain demo; E05 answers gross profit by category
+  (sum); E08 answers gross margin by category in percentages from totals (Beauty 55.0% ...
+  Electronics 32.1%), its explanation saying it is total gross profit divided by total net
+  sales. Strict routing 90% (27/30), independent grounding 100% (41/41), 1 templated answer of
+  42 (limits), mean US$0.000661 per question, p50/p90 3.5 s / 6.6 s.
+- S01 and U02 recorded on v10, US$0.002238 (`20261224T122213Z_..._subset.json`,
+  tests/cassettes/v10): the CI replay test runs again (passed locally).
+- db-marked suite on dev (owner): 164 passed, 1 skipped.
+- One checker disagreement for review: S22's first draft wrote "up $2.40" for the displayed
+  "+$2.40"; the app's grounding rejected it, the independent check accepted it; the retry was
+  accepted and S22 passed. Not related to this branch.
+- docs/evaluation.md regenerated: v10 is the only comparable full run (the v9 runs used the
+  earlier questions file and answer key).

@@ -14,7 +14,7 @@ import pytest
 from eval.items import QUESTIONS, parse
 from eval.scoring import EXTRACTORS
 from tests.analytics.helpers import ROOT, call, dataset, demo
-from tests.enrich_helpers import demo_enriched
+from tests.enrich_helpers import demo_eval_enriched
 
 KEY = json.loads((ROOT / "eval" / "answer_key.json").read_text(encoding="utf-8"))
 ITEMS = KEY["items"]
@@ -34,7 +34,13 @@ def approx(value: Any) -> Any:
 def test_the_key_covers_30_questions_and_every_tool() -> None:
     supported = [item for item in ITEMS if "dataset" not in item]
     assert len(supported) == 30
-    assert [item["id"] for item in ITEMS if "dataset" in item] == ["E02", "E03", "E04"]
+    assert [item["id"] for item in ITEMS if "dataset" in item] == [
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E08",
+    ]
     assert {item["dataset"] for item in ITEMS if "dataset" in item} == {"demo_enriched"}
     assert KEY["anchor_date"] == "2026-11-30"
     tools = {item["tool"] for item in ITEMS}
@@ -48,7 +54,7 @@ def test_the_key_covers_30_questions_and_every_tool() -> None:
 @pytest.mark.parametrize("item", ITEMS, ids=[item["id"] for item in ITEMS])
 def test_tool_result_matches_the_answer_key(item: dict[str, Any]) -> None:
     if item.get("dataset") == "demo_enriched":
-        enriched = demo_enriched()
+        enriched = demo_eval_enriched()
         ctx = dataset(enriched.frame, enriched.columns)
     else:
         ctx = demo()

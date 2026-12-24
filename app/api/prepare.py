@@ -73,7 +73,7 @@ from app.preparation.runner import (
     validate_steps,
 )
 from app.profiling import ProfiledTable
-from app.schemas.datasets import DatasetProfile
+from app.schemas.datasets import ColumnRole, DatasetProfile
 from app.schemas.errors import ErrorResponse
 from app.schemas.preparation import (
     PrepareApplyResponse,
@@ -170,6 +170,7 @@ def _enrich_settings(request: Request, loaded: LoadedDataset) -> EnrichSettings:
         locale=business.locale,
         max_columns=settings.max_columns,
         max_cells=settings.max_cells,
+        currency=business.currency,
     )
 
 
@@ -334,6 +335,10 @@ def _prep_steps(body: PrepareRequest, effects: list[StepEffect]) -> list[dict[st
                     "fill": {"fill_value", "fill_display"},
                     "drop": {"sales_removed_display", "sales_share_display"},
                     "calendar": {"holidays", "notes"},
+                    # Equal-group limits are values of the user's column (security review of
+                    # feat/enrich-money, L2); the derivation keeps them for re-deriving.
+                    "bands": {"limits", "limits_display", "bands", "notes"},
+                    "money": {"notes"},
                 },
             ),
         }
@@ -350,6 +355,7 @@ class _Output:
     parquet: bytes
     prep_steps: list[dict[str, Any]]
     derived: dict[str, dict[str, Any]]
+    roles: dict[str, ColumnRole]
 
 
 def _store(
@@ -368,6 +374,7 @@ def _store(
         profile=out.profiled.profile,
         prep_steps=out.prep_steps,
         derived=out.derived,
+        roles=out.roles,
     )
     committing = False
     try:
@@ -404,7 +411,13 @@ def apply_steps(
         try:
             profiled, prepared, parquet = _run_to_parquet(request, loaded, body)
             effects = prepared.effects
-            out = _Output(profiled, parquet, _prep_steps(body, effects), prepared.derivations)
+            out = _Output(
+                profiled,
+                parquet,
+                _prep_steps(body, effects),
+                prepared.derivations,
+                prepared.derived_roles(),
+            )
             version_id, created = _store(request, user, loaded, out)
         except _MaybeSavedError:
             raise  # the version exists or may exist: the upload stays counted

@@ -29,6 +29,7 @@ from app.presentation.answer import (
     count_words,
 )
 from app.presentation.calendar_notes import calendar_caveats, holiday_count, per_day_detail
+from app.presentation.derived import blank_caveats
 from app.presentation.format import (
     DASH,
     format_count,
@@ -57,6 +58,7 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "agg.count_distinct": "Number of different {column} values",
         "agg.min": "Lowest {column}",
         "agg.max": "Highest {column}",
+        "agg.ratio": "{column} (totals divided)",
         "metric": "the metric",
         "column": "the column",
         "group": "the first group",
@@ -154,6 +156,7 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "agg.count_distinct": "Nombre de valeurs différentes de {column}",
         "agg.min": "Minimum de {column}",
         "agg.max": "Maximum de {column}",
+        "agg.ratio": "{column} (totaux divisés)",
         "metric": "la mesure",
         "column": "la colonne",
         "group": "le premier groupe",
@@ -522,12 +525,13 @@ def _rows_used(w: _Writer) -> str:
 
 def app_caveats(result: PresentedResult) -> list[str]:
     """Caveats the app writes itself, first in every answer (AI or templated): rows without a
-    date, then for calendar groups the holiday caveat and the days without sales."""
-    found = calendar_caveats(result)
+    date, rows a money column added by Enrich leaves out (an empty input), then for calendar
+    groups the holiday caveat and the days without sales."""
+    locale = result.display.locale
+    found = [*blank_caveats(result.warnings, locale, format_count), *calendar_caveats(result)]
     undated = undated_warning(result.warnings)
     if undated is None:
         return found
-    locale = result.display.locale
     return [undated_caveat(undated, locale, format_count(undated.count, locale)), *found]
 
 
@@ -553,10 +557,13 @@ def with_app_caveats(answer: StructuredAnswer, result: PresentedResult) -> Struc
     count = format_count(undated.count, result.display.locale) if undated else ""
     column = undated.column if undated else None
     holidays = holiday_count(result)
+    blanks = _blank_counts(result)
     others = [
         c
         for c in answer.caveats
-        if not _repeats_undated(c, count, column) and not _repeats_holidays(c, holidays)
+        if not _repeats_undated(c, count, column)
+        and not _repeats_holidays(c, holidays)
+        and not _repeats_blank(c, blanks)
     ]
     return answer.model_copy(update={"caveats": [*own, *others][:MAX_CAVEATS]})
 
@@ -590,6 +597,28 @@ def _repeats_undated(caveat: str, count: str, column: str | None = None) -> bool
     return whole is not None and _no_date(column).search(caveat) is not None
 
 
+def _blank_counts(result: PresentedResult) -> list[str]:
+    locale = result.display.locale
+    return [
+        format_count(w.count, locale)
+        for w in result.warnings
+        if w.code == "derived_blank" and w.count
+    ]
+
+
+def _repeats_blank(caveat: str, counts: list[str]) -> bool:
+    """An AI caveat repeating the app's rows-left-out caveat: it names the same count as a
+    whole number with "not included", "left out" or "excluded" (or the French words)."""
+    for count in counts:
+        whole = re.search(rf"(?<![\w.,])(?<!\d\s){re.escape(count)}(?![\w.,])(?!\s\d)", caveat)
+        if whole is not None and _LEFT_OUT.search(caveat) is not None:
+            return True
+    return False
+
+
+_LEFT_OUT = re.compile(
+    r"not included|left out|excluded|pas incluses?|exclues?|écartées?|sans", re.IGNORECASE
+)
 _HOLIDAY_WORD = re.compile(r"(?<!\w)(?:holidays?|fériée?s?)(?!\w)", re.IGNORECASE)
 
 
@@ -620,7 +649,8 @@ def templated_answer(result: PresentedResult) -> StructuredAnswer:
         headline = w.t("aggregate.headline", metric=w.t("metric"), value=DASH)
     details = [d for d in details if _within(d, DETAIL_WORDS)][:3]
     codes = [c for c in dict.fromkeys(warning.code for warning in result.warnings)]
-    codes = [c for c in codes if c != "undated_rows"]  # the app's own caveat, first
+    # The app's own caveats come first (app_caveats).
+    codes = [c for c in codes if c not in ("undated_rows", "derived_blank")]
     caveats = [*app_caveats(result), *(w.t(f"warning.{code}") for code in codes)]
     caveats = [c for c in caveats if _within(c, CAVEAT_WORDS)][:MAX_CAVEATS]
     return StructuredAnswer(

@@ -25,7 +25,7 @@ EXPECTED_COUNTS = {
     "unsupported": 8,
     "injection": 5,
     "follow_up": 5,
-    "enrichment": 7,
+    "enrichment": 8,
 }
 CONTROL_TOOLS = ("ask_clarification", "report_unsupported")
 DATASETS = ("demo", "demo_enriched", "injection")

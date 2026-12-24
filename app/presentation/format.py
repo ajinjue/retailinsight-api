@@ -37,7 +37,7 @@ from __future__ import annotations
 import copy
 import functools
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, localcontext
@@ -214,6 +214,20 @@ def format_percent(
     return _signed(pattern.apply(rounded / 100, loc), rounded, loc, signed)
 
 
+_POINTS = {"en": "{n} percentage points", "fr": "{n} points de pourcentage"}
+_POINT = {"en": "{n} percentage point", "fr": "{n} point de pourcentage"}
+
+
+def format_points(value: float | int | Decimal | None, locale: str, *, signed: bool = False) -> str:
+    """A change of a percentage, in percentage points with 1 decimal (+1.2 percentage points),
+    rounded once from the unrounded value."""
+    if value is None:
+        return DASH
+    number = format_number(value, locale, decimals=1, fixed=True, signed=signed)
+    one = abs(_round(value, _TENTH)) == 1
+    return (_POINT if one else _POINTS)[_language(locale)].format(n=number)
+
+
 def format_ratio(value: float | int | Decimal | None, locale: str) -> str:
     """A correlation coefficient or another ratio, with 2 decimals."""
     return format_number(value, locale, decimals=2, fixed=True)
@@ -306,6 +320,44 @@ def calendar_label(
     if output == "holiday_name":
         return _holiday_label(text, locale, place)
     return _named(output, text, locale) or text
+
+
+_BAND_NAMES = {
+    "en": {"Low": "Low", "Medium": "Medium", "High": "High"},
+    "fr": {"Low": "Faible", "Medium": "Moyen", "High": "Élevé"},
+}
+_BAND_RANGES = {
+    "en": {
+        "Low": "{name} (up to {a})",
+        "Medium": "{name} (above {a} up to {b})",
+        "High": "{name} (above {b})",
+    },
+    "fr": {
+        "Low": "{name} (jusqu'à {a})",
+        "Medium": "{name} (plus de {a} jusqu'à {b})",
+        "High": "{name} (plus de {b})",
+    },
+}
+
+
+def format_limit(value: float, locale: str, currency: str | None) -> str:
+    """A value band limit: in the currency for a money column, else as a plain number."""
+    if currency is not None:
+        return format_currency(value, locale, currency)
+    return format_count(value, locale)
+
+
+def band_label(band: Any, limits: Sequence[float], locale: str, currency: str | None = None) -> str:
+    """A value band with its limits (owner decision 2026-12-23): Low is up to and including
+    the first limit, Medium above it up to and including the second, High above the second."""
+    language = _language(locale)
+    if band is None:
+        return DASH
+    text = str(band)
+    if text not in _BAND_NAMES[language] or len(limits) != 2:
+        return text
+    a, b = (format_limit(float(v), locale, currency) for v in limits)
+    return _BAND_RANGES[language][text].format(name=_BAND_NAMES[language][text], a=a, b=b)
 
 
 def format_period_label(value: date | str, grain: str, locale: str) -> str | None:
@@ -474,8 +526,15 @@ class _Formatter:
         )
         data = result.data if isinstance(result.data, Mapping) else {}
         self.change_in_days = data.get("change_unit") == "days"
+        self.change_in_points = data.get("change_unit") == "points"
         calendar = grouping.get("calendar")
         self.calendar = calendar if isinstance(calendar, str) else None
+        bands = grouping.get("bands")
+        self.band_limits: list[float] | None = None
+        self.band_currency: str | None = None
+        if isinstance(bands, Mapping) and isinstance(bands.get("limits"), list):
+            self.band_limits = [float(v) for v in bands["limits"]]
+            self.band_currency = currency if bands.get("money") else None
         place = grouping.get("holiday_place")
         self.holiday_place = place if isinstance(place, Mapping) else None
 
@@ -486,6 +545,8 @@ class _Formatter:
             return format_count(value, self.locale, signed=signed)
         if self.unit == "ratio":
             return format_number(value, self.locale, decimals=2, fixed=True, signed=signed)
+        if self.unit == "percent":
+            return format_percent(value, self.locale, signed=signed)
         return format_number(value, self.locale, signed=signed)
 
     def _is_date(self, key: str, value: Any) -> bool:
@@ -495,9 +556,19 @@ class _Formatter:
 
     def cell(self, key: str, value: Any) -> str:
         """A table cell: a calendar group's key gets its label, anything else as leaf."""
-        if key == "key" and self.calendar is not None:
+        label = self.group_label(key, value)
+        return label if label is not None else self.leaf(key, value)
+
+    def group_label(self, key: str, value: Any) -> str | None:
+        """The label of a calendar group or a value band ("Public holidays", "Low (up to
+        $51.49)"); None for any other cell."""
+        if key != "key":
+            return None
+        if self.calendar is not None:
             return calendar_label(self.calendar, value, self.locale, self.holiday_place)
-        return self.leaf(key, value)
+        if self.band_limits is not None and value is not None:
+            return band_label(value, self.band_limits, self.locale, self.band_currency)
+        return None
 
     def leaf(self, key: str, value: Any) -> str:
         if value is None:
@@ -515,6 +586,8 @@ class _Formatter:
     def _number(self, key: str, value: Any) -> str:
         if self.change_in_days and key in _CHANGE_KEYS:
             return format_count(value, self.locale, signed=True)
+        if self.change_in_points and key in _CHANGE_KEYS:
+            return format_points(value, self.locale, signed=True)
         kinds: tuple[tuple[frozenset[str], Callable[[Any], str]], ...] = (
             (_METRIC_KEYS, self.metric),
             (_CHANGE_KEYS, lambda v: self.metric(v, signed=True)),
@@ -679,7 +752,7 @@ def present(
             if undated is not None
             else None
         ),
-        derived_notes=derived_notes(result, derivations or {}, locale),
+        derived_notes=derived_notes(result, derivations or {}, locale, format_count),
     )
     chart = PresentedChartSpec(
         **result.chart_spec.model_dump(), locale=locale, currency=currency, unit=result.unit
@@ -700,7 +773,7 @@ def _raw_kind(fmt: _Formatter, key: str) -> str:
     if fmt.change_in_days and key in _CHANGE_KEYS:
         return "count"
     if key in _METRIC_KEYS or key in _CHANGE_KEYS:
-        return fmt.unit if fmt.unit in ("currency", "count", "ratio") else "number"
+        return fmt.unit if fmt.unit in ("currency", "count", "ratio", "percent") else "number"
     if key in _SIGNED_PERCENT_KEYS or key in _PERCENT_KEYS:
         return "percent"
     if key in _COUNT_KEYS:
@@ -732,9 +805,11 @@ def raw_number(value: float | int | Decimal, kind: str) -> str:
 
 
 def _raw_leaf(fmt: _Formatter, key: str, value: Any) -> str:
-    if key == "key" and fmt.calendar is not None:
-        # A calendar group's label is text, as on screen ("Public holidays", not "true").
-        return calendar_label(fmt.calendar, value, fmt.locale, fmt.holiday_place)
+    # A calendar group's or a band's label is text, as on screen ("Public holidays", not
+    # "true"; "Low (up to $51.49)", not "Low").
+    label = fmt.group_label(key, value)
+    if label is not None:
+        return label
     if value is None:
         return ""
     if isinstance(value, bool):

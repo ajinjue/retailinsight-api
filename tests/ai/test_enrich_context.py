@@ -17,7 +17,7 @@ from app.ai.context import (
     Turn,
     routing_context,
 )
-from tests.enrich_helpers import Version, demo_enriched, demo_v1
+from tests.enrich_helpers import Version, demo_enriched, demo_eval_enriched, demo_v1
 
 
 def _input(version: Version, *, worst: bool) -> RoutingInput:
@@ -51,7 +51,11 @@ def _input(version: Version, *, worst: bool) -> RoutingInput:
 def sizes() -> dict[str, int]:
     return {
         f"{name}_{case}": len(routing_context(_input(version, worst=case == "worst")))
-        for name, version in (("v1", demo_v1()), ("enriched", demo_enriched()))
+        for name, version in (
+            ("v1", demo_v1()),
+            ("enriched", demo_enriched()),
+            ("eval_enriched", demo_eval_enriched()),
+        )
         for case in ("typical", "worst")
     }
 
@@ -60,11 +64,14 @@ def test_the_enriched_demo_fits_the_routing_cap_with_every_sample() -> None:
     found = sizes()
     assert found["enriched_typical"] > found["v1_typical"]
     assert found["enriched_worst"] <= MAX_CONTEXT_CHARS
-    for case in ("typical", "worst"):
-        text = routing_context(_input(demo_enriched(), worst=case == "worst"))
-        # The first attempt fits: samples of every column, the Enrich ones included, are sent.
-        assert '"name":"day_of_week"' in text and "Sunday" in text
-        assert text.count('"samples":') == len(demo_enriched().columns)
+    # With net sales, gross profit and gross margin too (the eval's demo_enriched).
+    assert found["eval_enriched_worst"] <= MAX_CONTEXT_CHARS
+    for version in (demo_enriched(), demo_eval_enriched()):
+        for case in ("typical", "worst"):
+            text = routing_context(_input(version, worst=case == "worst"))
+            # The first attempt fits: samples of every column, the Enrich ones included.
+            assert '"name":"day_of_week"' in text and "Sunday" in text
+            assert text.count('"samples":') == len(version.columns)
 
 
 def test_a_hostile_date_column_name_stays_inside_the_escaped_result() -> None:

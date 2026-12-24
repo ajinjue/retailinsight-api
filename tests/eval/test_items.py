@@ -19,29 +19,35 @@ def test_the_set_has_the_prd_counts() -> None:
         "unsupported": 8,
         "injection": 5,
         "follow_up": 5,
-        "enrichment": 7,
+        "enrichment": 8,
     }
     assert [i.id for i in items if i.french_variant] == ["S01-FR", "S08-FR", "S19-FR"]
 
 
-def test_enrichment_items_run_on_the_enriched_demo_and_margin_waits() -> None:
+def test_enrichment_items_run_on_the_enriched_demo() -> None:
     enrichment = {i.id: i for i in read_items() if i.category == "enrichment"}
-    assert [i for i, item in enrichment.items() if not item.skipped] == [
+    assert sorted(i for i, item in enrichment.items() if not item.skipped) == [
         "E01",
         "E02",
         "E03",
         "E04",
+        "E05",
         "E06",
         "E07",
+        "E08",
     ]
     assert enrichment["E01"].expected_tool == "report_unsupported"
     assert enrichment["E01"].dataset == "demo"  # margin is declined before any Enrich
-    for item_id in ("E02", "E03", "E04", "E06", "E07"):
+    for item_id in ("E02", "E03", "E04", "E05", "E06", "E07", "E08"):
         assert enrichment[item_id].dataset == "demo_enriched"
         assert enrichment[item_id].answer_key in (item_id, "S15")
+        assert enrichment[item_id].scored
     # Months keep each year apart: time_series_summary, never the month column.
     assert {enrichment[i].expected_tool for i in ("E06", "E07")} == {"time_series_summary"}
-    assert enrichment["E05"].phase == "phase 6" and not enrichment["E05"].scored
+    # Gross profit is a sum; the gross margin divides the totals (owner decisions 2026-12-23).
+    profit, margin = (enrichment[i].expected_params["metric"] for i in ("E05", "E08"))
+    assert profit == {"agg": "sum", "column": "gross_profit"}
+    assert margin == {"agg": "ratio", "column": "gross_margin_pct"}
 
 
 def test_every_routed_item_names_its_tool_and_parameters() -> None:
@@ -73,7 +79,7 @@ def test_filters() -> None:
     assert len(select(items, "ambiguous")) == 8
     assert len(select(items, "supported")) == 30  # French variants are not in the 30
     assert [i.id for i in select(items, "S01,A02")] == ["S01", "A02"]
-    assert len(select(items, None)) == len(items) == 66
+    assert len(select(items, None)) == len(items) == 67
     with pytest.raises(ItemError, match="Z9"):
         select(items, "S01,Z9")
 

@@ -16,7 +16,7 @@ import pytest
 from app.presentation.format import parse_number, present
 from eval.items import answer_key
 from tests.analytics.helpers import call, dataset, demo
-from tests.enrich_helpers import demo_enriched
+from tests.enrich_helpers import demo_eval_enriched
 
 KEY = answer_key()
 LOCALES = ("en-CA", "fr-CA")
@@ -26,7 +26,7 @@ FR_BAD = re.compile(r"\d,\d{3}(?!\d)|\d\.\d")  # en-CA grouping or a decimal poi
 def presented(item_id: str, locale: str) -> Any:
     item = KEY[item_id]
     if item.get("dataset") == "demo_enriched":
-        enriched = demo_enriched()
+        enriched = demo_eval_enriched()
         ctx = dataset(enriched.frame, enriched.columns)
     else:
         ctx = demo()

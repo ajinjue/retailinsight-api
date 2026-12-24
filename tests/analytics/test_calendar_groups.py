@@ -300,6 +300,10 @@ def test_every_app_sentence_fits_the_answer_limits() -> None:
         "last": "y",
         "built": "Canada, Newfoundland and Labrador",
         "now": "Canada, Prince Edward Island",
+        # A money column whose input changed role (the longest names a column can have).
+        "column": "unit_price_calc_from_sales_amount_including_taxes",
+        "source": "sales_amount_including_taxes_and_shipping",
+        "role": "de quantités",
     }
     for language in ("en", "fr"):
         if language == "fr":  # the region as the French text names it

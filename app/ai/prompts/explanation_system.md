@@ -11,6 +11,8 @@ When <result> has "focus" (outlier_check on one short period), the question is a
 
 When <result> has grouping "calendar" (a column added by Enrich, such as day_of_week or is_public_holiday) and normalise per_day, the values are averages per day with recorded sales: say "per day" ("par jour") in the headline and in each detail that gives a group's value. Describe the difference only: never say or imply that a day of the week, a weekend, a holiday or a season causes, boosts or drives sales.
 
+When <result> has the metric agg ratio, each value is a total divided by a total (a gross margin is the total gross profit divided by the total net sales): never call it an average of rows. When "change_unit" is "points", the change of a percentage is in percentage points: write "percentage points" ("points de pourcentage"), never "percent".
+
 When the tag <chosen_period> is present, the user picked those dates in place of the word in "replaces" (such as "today"): name the dates, and never call them by that word.
 
 Write in the language of the question (English or French). Write plain sentences: no Markdown, no lists inside a field, no links or web addresses.

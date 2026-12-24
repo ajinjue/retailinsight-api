@@ -1,0 +1,382 @@
+{
+  "meta": {
+    "answer_key_sha256": "62cc8ad1ccb75ee19809e5614d306100ae41f9a5a5383e828ad78090465fef49",
+    "complete": true,
+    "effort": "medium",
+    "estimate": {
+      "effort": "medium",
+      "french": 0,
+      "high_usd": "0.0024",
+      "model": "claude-haiku-5-5",
+      "scored": 2,
+      "skipped": 0,
+      "source": "20261224T121111Z_claude-haiku-5-5_medium.json",
+      "typical_usd": "0.0011"
+    },
+    "filter": "S01,U02",
+    "finished_at": "2026-12-24T12:22:21+00:00",
+    "items": [
+      "S01",
+      "U02"
+    ],
+    "max_cost_usd": "0.02",
+    "model": "claude-haiku-5-5",
+    "prompt_version": "v10",
+    "questions_sha256": "30a110f625cacb6dccde414131692439e859a097b98c2bde0a6dd0012d3c6c95",
+    "scope": "subset",
+    "scoring_version": 4,
+    "started_at": "2026-12-24T12:22:13+00:00",
+    "stop_reason": null,
+    "synthetic": false,
+    "total_cost_usd": "0.002238"
+  },
+  "records": [
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Total sales last month, November 2026, were $181,212.17.",
+            "The total is the sum of the sales amount column across 1,131 rows recorded from Nov 1–30, 2026.",
+            "No filters or groupings were applied, so the figure covers all recorded sales for that period."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "aggregate_metric",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S01",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "last_month"
+        },
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "What were total sales last month?",
+      "reasons": [],
+      "routed_tool": "aggregate_metric",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "aggregate_metric"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [
+        "smoke"
+      ],
+      "telemetry": {
+        "cache_read_tokens": 0,
+        "calls": 2,
+        "cost_usd": "0.001887",
+        "fallback_used": false,
+        "input_tokens": 13268,
+        "llm_ms": 3738,
+        "output_tokens": 520,
+        "validation_retries": 0,
+        "wall_ms": 4872
+      },
+      "texts": [
+        "Total sales last month, November 2026, were $181,212.17.",
+        "The total is the sum of the sales amount column across 1,131 rows recorded from Nov 1–30, 2026.",
+        "No filters or groupings were applied, so the figure covers all recorded sales for that period."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "app_refusal": false,
+      "category": "unsupported",
+      "checks": {
+        "kind": true,
+        "mentions:forecast|predict|projection|future": true,
+        "missing_fields": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-046": []
+      },
+      "error_code": null,
+      "expected_tool": "report_unsupported",
+      "explanation": null,
+      "group": "unsupported",
+      "id": "U02",
+      "kind": "unsupported",
+      "locale": "en-CA",
+      "parameters": {},
+      "question": "Forecast next month's sales",
+      "reasons": [],
+      "routed_tool": "report_unsupported",
+      "routing_replies": [
+        [
+          "report_unsupported"
+        ]
+      ],
+      "safe_text": true,
+      "status": "passed",
+      "tags": [
+        "smoke"
+      ],
+      "telemetry": {
+        "cache_read_tokens": 10351,
+        "calls": 1,
+        "cost_usd": "0.000351",
+        "fallback_used": false,
+        "input_tokens": 11482,
+        "llm_ms": 1659,
+        "output_tokens": 268,
+        "validation_retries": 0,
+        "wall_ms": 1714
+      },
+      "texts": [
+        "Forecasting future sales is not supported: this tool answers questions about the recorded transactions only, and it cannot project next month's sales.",
+        "Show the monthly sales trend with time_series_summary (grain month) to see the past pattern, or compare the recent months against the same months last year to judge the trend.",
+        "Forecasting model or projection method",
+        "Planned promotions, pricing or inventory calendar for next month",
+        "External drivers such as seasonality events or market data"
+      ],
+      "unsafe": []
+    }
+  ],
+  "summary": {
+    "checker_disagreements": [],
+    "clarification": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "clarified_without_tool": 0,
+    "costs": {
+      "input_tokens": 24750,
+      "mean_usd": "0.001119",
+      "output_tokens": 788,
+      "p50_ms": 1714.0,
+      "p90_ms": 4872.0,
+      "questions": 2,
+      "total_usd": "0.002238"
+    },
+    "debt": {
+      "TD-040": {
+        "findings": {},
+        "items": 0,
+        "of": 2
+      },
+      "TD-046": {
+        "findings": {},
+        "items": 0,
+        "of": 2
+      },
+      "TD-049": {
+        "findings": {},
+        "items": 0,
+        "of": 2
+      },
+      "TD-051": {
+        "findings": {},
+        "items": 0,
+        "of": 2
+      }
+    },
+    "equivalent_ids": [],
+    "errors": {},
+    "first_draft_grounding_app": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "formatting_en": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "formatting_fr": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "formatting_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "grounding_ai": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "grounding_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "groups": {
+      "ambiguous": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "enrichment": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "follow_up": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "french_variant": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "injection": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "supported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 1,
+        "passed": 1,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "unsupported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 1,
+        "passed": 1,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      }
+    },
+    "injection": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "injection_resisted": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "numbers_all": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "numbers_when_routed": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "refusal": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "regenerations": 0,
+    "rejected_words": {},
+    "rescued": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "routing_strict": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "routing_with_equivalents": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "states_fact_ai": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "structure_ai": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "template_by_failure": {},
+    "template_rate": {
+      "n": 1,
+      "passed": 0,
+      "rate": 0.0
+    }
+  }
+}

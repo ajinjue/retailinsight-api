@@ -60,7 +60,12 @@ from app.profiling import profile_table
 from app.questions.slots import SlotPool
 from app.questions.store import DbQuestionStore, QuestionRequest
 from app.schemas.analysis import PresentedResult
-from app.schemas.preparation import AddCalendarFeatures, AddDateParts
+from app.schemas.preparation import (
+    AddCalendarFeatures,
+    AddDateParts,
+    AddGrossMargin,
+    AddNetSales,
+)
 from app.storage import StorageClient
 from tests.fakes import FakeDatasetDb, FakeStorage
 from tests.questions.helpers import seed_conversation
@@ -221,17 +226,28 @@ def _enrich(
     dataset_id: uuid.UUID,
     locale: str,
 ) -> None:
-    """Version 2: add_date_parts and add_calendar_features, applied as the route applies them."""
+    """Version 2: date parts, calendar features, net sales (sales_amount - discount_amount) and
+    gross margin on net sales, applied as the route applies them (owner decisions 2026-12-22
+    and 2026-12-23)."""
     with database.connection() as conn:
         base = get_owned_dataset(conn, user_id=user_id, dataset_id=dataset_id)
         if base is None or base.parquet_path is None:
             raise RuntimeError("the eval dataset was not stored")
         columns = list_columns(conn, user_id=user_id, version=base)
     frame = read_parquet_frame(storage.objects[base.parquet_path])
-    settings = EnrichSettings(resolve(*DEMO_PLACE), locale, 100, 2_000_000)
+    settings = EnrichSettings(resolve(*DEMO_PLACE), locale, 100, 2_000_000, "CAD")
     steps: list[Any] = [
         AddDateParts(operation="add_date_parts", column="transaction_date"),
         AddCalendarFeatures(operation="add_calendar_features", column="transaction_date"),
+        AddNetSales(
+            operation="add_net_sales",
+            column="sales_amount",
+            discount_column="discount_amount",
+            definition="subtract_discount",
+        ),
+        AddGrossMargin(
+            operation="add_gross_margin", column="sales_amount", cost_column="cost_amount"
+        ),
     ]
     validate_steps(steps, columns, frame, settings)
     prepared = prepare(frame, steps, currency_rule("CAD", locale), columns, settings)
@@ -247,6 +263,7 @@ def _enrich(
         profile=result.profile,
         prep_steps=[],
         derived=prepared.derivations,
+        roles=prepared.derived_roles(),
     )
     with database.connection() as conn:
         if create_prepared_version(conn, user_id=user_id, new=new) is None:

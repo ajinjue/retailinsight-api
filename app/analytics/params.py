@@ -30,6 +30,7 @@ import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from app.analytics.blank import blank_labels
+from app.analytics.ratios import ratio_spec
 from app.errors import InvalidParametersError
 from app.schemas.datasets import ColumnRole, DatasetColumn
 
@@ -41,7 +42,7 @@ _NAME_IN_MESSAGE = 100
 # Control, format, surrogate and line/paragraph separator characters never reach a message.
 _HIDDEN = frozenset({"Cc", "Cf", "Cs", "Zl", "Zp"})
 
-Agg = Literal["sum", "mean", "median", "count", "count_distinct", "min", "max"]
+Agg = Literal["sum", "mean", "median", "count", "count_distinct", "min", "max", "ratio"]
 FilterOp = Literal["eq", "neq", "in", "not_in", "gt", "gte", "lt", "lte", "between", "contains"]
 Preset = Literal[
     "full",
@@ -207,6 +208,11 @@ class StaleColumn:
     # now None because the profile's region is not recognised for this country (the country
     # itself is fine): the reply asks to fix the province or state, not the country.
     region_unknown_in: str | None = None
+    # "source": a money or band column read from a column whose role has changed since (the
+    # owner changed roles in Columns); source is that column and role the one it was read for.
+    kind: Literal["place", "source"] = "place"
+    source: str | None = None
+    role: str | None = None
 
 
 class StaleColumnError(ParameterError):
@@ -217,10 +223,14 @@ class StaleColumnError(ParameterError):
 
     def __init__(self, stale: StaleColumn) -> None:
         self.stale = stale
-        super().__init__(
-            f"Invalid parameters: column {quoted(stale.column)} was built for another business "
-            "country or region; refresh calendar features in Enrich."
+        reason = (
+            f"was read from column {quoted(stale.source or '')} as the {stale.role} column, "
+            "and the column roles have changed since; run Enrich again"
+            if stale.kind == "source"
+            else "was built for another business country or region; refresh calendar features "
+            "in Enrich"
         )
+        super().__init__(f"Invalid parameters: column {quoted(stale.column)} {reason}.")
 
 
 @dataclass(frozen=True)
@@ -291,6 +301,7 @@ def validate_metric(
     name = quoted(column.column_name)
     if metric.agg in _COUNTS:
         return metric
+    _check_ratio(metric, column, ctx)
     allowed = _ORDERED if metric.agg in ("min", "max") else _NUMERIC
     if column.inferred_type not in allowed:
         raise ParameterError(
@@ -309,6 +320,30 @@ def validate_metric(
                 f"Invalid parameters: column {name} needs the role {wanted}, not {role or 'none'}."
             )
     return metric
+
+
+def _check_ratio(metric: Metric, column: DatasetColumn, ctx: DatasetContext) -> None:
+    """ratio only on a ratio column added by Enrich (gross_margin_pct, unit_price_calc), whose two
+    columns are present; on such a column, a sum or an average of the row values is refused
+    (owner decision 2026-12-23: the gross margin of a group is its total gross profit / its total
+    base)."""
+    spec = ratio_spec(column.derivation if column.is_derived else None)
+    name = quoted(column.column_name)
+    if metric.agg == "ratio":
+        if spec is None:
+            raise ParameterError(
+                f"Invalid parameters: column {name} is not a ratio; agg ratio works only on a "
+                "ratio column added by Enrich (such as gross_margin_pct or unit_price_calc)."
+            )
+        for side in (spec.numerator, spec.denominator):
+            ctx.column(side)  # 422 when it is gone (or stale)
+        return
+    if spec is not None and metric.agg in ("sum", "mean"):
+        raise ParameterError(
+            f"Invalid parameters: column {name} is a ratio; use agg ratio (the total of "
+            f"{quoted(spec.numerator)} divided by the total of {quoted(spec.denominator)}), "
+            "never a sum or an average of its row values."
+        )
 
 
 # ----- filters -----

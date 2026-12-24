@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+import numpy as np
 import pandas as pd
 
 from app.ingestion.table import RawTable
@@ -32,10 +33,13 @@ DERIVED_ROLE = RoleSuggestion("attribute", 1.0)
 
 def derived_column(raw: pd.Series, kind: str) -> TypedColumn:
     """A column an enrichment step derived: its type is fixed by the step (a year or a week
-    stays a category, never a number to add up) and it gets no quality warnings (holiday_name
-    is empty on most days by design)."""
+    stays a category, never a number to add up; net sales and margins are decimals) and it gets
+    no quality warnings (holiday_name is empty on most days by design)."""
     if kind == "boolean":
         return TypedColumn("boolean", raw.astype("boolean"))
+    if kind == "decimal":  # net sales, margins and unit prices: unrounded numbers
+        numbers = pd.to_numeric(raw, errors="coerce").astype(float)
+        return TypedColumn("decimal", numbers.where(np.isfinite(numbers)))
     return TypedColumn("category", as_text(raw))
 
 

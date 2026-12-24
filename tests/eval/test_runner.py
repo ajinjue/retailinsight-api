@@ -196,8 +196,8 @@ def test_record_writes_reply_bodies_without_headers_or_keys(
 def test_the_dry_run_counts_items_and_calls_nothing(capsys: pytest.CaptureFixture[str]) -> None:
     assert run_eval.main([]) == 0
     out = capsys.readouterr().out
-    assert "62 scored, 3 French variants (formatting), 1 skipped (phase 6)" in out
-    assert "65 paid questions" in out
+    assert "64 scored, 3 French variants (formatting), 0 skipped (phase 6)" in out
+    assert "67 paid questions" in out
     assert "Owner's command: uv run python eval/run_eval.py --live --model claude-haiku-5-5" in out
     assert "WARNING" not in out  # a full Haiku run fits US$2.00
     assert run_eval.main(["--model", "claude-opus-5-5"]) == 0

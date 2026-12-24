@@ -45,6 +45,9 @@ from tests.test_prepare_missing import _clean_everything, _messy
 
 DATE_PARTS = ["year", "quarter", "month", "week", "day_of_week", "is_weekend"]
 CALENDAR = ["is_public_holiday", "holiday_name", "is_holiday_week", "season"]
+# The date steps of the Enrich tab (the money and band steps are tested in
+# test_enrich_money.py and test_enrich_bands.py).
+DATE_OPERATIONS = frozenset({"add_date_parts", "add_calendar_features"})
 
 
 # ----- known answers (plain pandas + holidays, outside the app) -----
@@ -353,7 +356,7 @@ def test_clean_suggestions_skip_derived_columns() -> None:
     }
     assert not named & set(DATE_PARTS + CALENDAR)
     # Nothing to enrich again: both steps are current.
-    assert [s for s in suggested if s.group == "enrich"] == []
+    assert [s for s in suggested if s.step.operation in DATE_OPERATIONS] == []
 
 
 def test_a_newer_holidays_version_is_recorded_and_its_changes_said() -> None:
@@ -396,7 +399,7 @@ def test_a_suggestion_to_refresh_after_a_package_update() -> None:
         suggested = suggest_steps(
             version.frame, version.profiled.profile, version.columns, CAD, settings_for()
         )
-    enrich = [s for s in suggested if s.group == "enrich"]
+    enrich = [s for s in suggested if s.step.operation in DATE_OPERATIONS]
     assert [s.step.operation for s in enrich] == ["add_calendar_features"] and enrich[0].selected
 
 
@@ -417,7 +420,7 @@ def test_calendar_features_wait_for_the_profile_to_be_fixed(
     base = demo_v1()
     chosen = settings_for(country, region)
     suggested = suggest_steps(base.frame, base.profiled.profile, base.columns, CAD, chosen)
-    enrich = {s.step.operation: s for s in suggested if s.group == "enrich"}
+    enrich = {s.step.operation: s for s in suggested if s.step.operation in DATE_OPERATIONS}
     assert enrich["add_date_parts"].selected and enrich["add_date_parts"].blocked is None
     blocked = enrich["add_calendar_features"]
     assert not blocked.selected and blocked.blocked is not None
@@ -431,7 +434,7 @@ def test_calendar_features_wait_for_the_profile_to_be_fixed(
 def test_without_a_confirmed_date_column_nothing_can_be_added() -> None:
     base = uploaded(b"when,amount\nsoon,1\nlater,2\n")
     suggested = suggest_steps(base.frame, base.profiled.profile, base.columns, CAD, settings_for())
-    enrich = [s for s in suggested if s.group == "enrich"]
+    enrich = [s for s in suggested if s.step.operation in DATE_OPERATIONS]
     assert {s.blocked.reason for s in enrich if s.blocked} == {"no_date_column"}
     with pytest.raises(registry.EnrichRefusedError, match="Confirm one date column"):
         validate_steps(
@@ -465,9 +468,8 @@ def test_too_many_columns_are_refused_before_anything_is_applied() -> None:
         validate_steps(both_steps(), columns, base.frame, french)
     validate_steps(both_steps()[:1], columns, base.frame, settings_for(max_columns=101))
     suggested = suggest_steps(base.frame, base.profiled.profile, columns, CAD, settings_for())
-    assert {s.blocked.reason for s in suggested if s.group == "enrich" and s.blocked} == {
-        "too_many_columns"
-    }
+    dated = [s for s in suggested if s.step.operation in DATE_OPERATIONS]
+    assert {s.blocked.reason for s in dated if s.blocked} == {"too_many_columns"}
     with pytest.raises(registry.EnrichRefusedError, match="cells"):
         validate_steps(
             both_steps()[:1], columns, base.frame, settings_for(max_columns=200, max_cells=200)
@@ -562,12 +564,12 @@ def test_suggestions_count_the_ticked_steps_together_against_the_cap() -> None:
         for c in base.columns
     ]
     suggested = suggest_steps(base.frame, base.profiled.profile, columns, CAD, settings_for())
-    enrich = [s for s in suggested if s.group == "enrich"]
+    enrich = [s for s in suggested if s.step.operation in DATE_OPERATIONS]
     # 90 + 6 = 96 fits; 96 + 4 = 100 fits; at 91 columns the second would not.
     assert [s.selected for s in enrich] == [True, True]
     wider = settings_for(max_columns=99)
     suggested = suggest_steps(base.frame, base.profiled.profile, columns, CAD, wider)
-    enrich = [s for s in suggested if s.group == "enrich"]
+    enrich = [s for s in suggested if s.step.operation in DATE_OPERATIONS]
     assert [s.selected for s in enrich] == [True, False]
     assert enrich[1].blocked is not None and enrich[1].blocked.reason == "too_many_columns"
 
@@ -636,6 +638,17 @@ def test_no_new_message_puts_a_plural_after_one() -> None:
         "output": "month",
         "name": "month_2",
         "date": "Jul 1, 2025",
+        "column": "cost_amount",
+        "base": "net_sales",
+        "revenue": "sales_amount",
+        "discount": "discount_amount",
+        "cost": "cost_amount",
+        "quantity": "quantity",
+        "source": "cost_amount",
+        "role": "cost",
+        "basis": " (on revenue, not net sales)",
+        "old": "1 / 2",
+        "new": "1 / 3",
     }
     for locale in ("en-CA", "fr-CA"):
         for key in texts._TEXT[texts.language(locale)]:

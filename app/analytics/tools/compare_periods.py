@@ -36,6 +36,7 @@ from app.analytics.tools._common import (
     ZERO_WHEN_EMPTY,
     Outcome,
     aggregate,
+    blank_derived,
     build_result,
     capped,
     dimension_column,
@@ -44,19 +45,22 @@ from app.analytics.tools._common import (
     in_range,
     metric_column,
     metric_fields,
+    metric_values,
     records,
     refuse_outside,
     resolve_range,
     sort_groups,
     undated_rows,
-    values_of,
+    unit_of,
 )
+from app.analytics.value_bands import band_fields
 
 NAME = "compare_periods"
 DESCRIPTION = (
     "Compare a metric between period_a (the period of interest) and period_b (the base): both "
     "values, the absolute change (a - b) and the percentage change relative to b (null when b "
-    "is 0). Optionally per value of a category column (dimension)."
+    "is 0). Optionally per value of a category column (dimension). With agg ratio a gross margin "
+    "changes in percentage points."
 )
 
 
@@ -103,10 +107,13 @@ def _period(resolved: ResolvedDateRange, value: Any, rows: int) -> dict[str, Any
 
 
 def _by_dimension(
-    a: pd.DataFrame, b: pd.DataFrame, column: Any, dimension: str, agg: str, *, dates: bool
+    a: pd.DataFrame, b: pd.DataFrame, column: Any, dimension: str, agg: str, *, unit: str
 ) -> pd.DataFrame:
-    side_a = grouped(a, values_of(a, column), a[dimension], agg)
-    side_b = grouped(b, values_of(b, column), b[dimension], agg)
+    """unit: "days" (min or max of dates), "points" (a gross margin: no percentage change) or
+    "value"."""
+    dates, points = unit == "days", unit == "points"
+    side_a = grouped(a, metric_values(a, column, agg), a[dimension], agg)
+    side_b = grouped(b, metric_values(b, column, agg), b[dimension], agg)
     merged = side_a[["key", "value"]].merge(
         side_b[["key", "value"]], on="key", how="outer", suffixes=("_a", "_b")
     )
@@ -117,7 +124,7 @@ def _by_dimension(
         for x, y in zip(merged["value_a"], merged["value_b"], strict=True)
     ]
     merged["value"] = [p[0] for p in pairs]  # the change, so rows sort by it
-    merged["pct_change"] = [p[1] for p in pairs]
+    merged["pct_change"] = [None if points else p[1] for p in pairs]
     ordered = sort_groups(merged, descending=True)
     return ordered.rename(columns={"value": "change"})
 
@@ -140,11 +147,16 @@ def run(params: ComparePeriodsParams, ctx: ToolContext) -> ToolResult:
     agg = params.metric.agg
     dates = agg in ("min", "max") and column.inferred_type in DATE_TYPES
     value_a, value_b = (
-        aggregate(values_of(rows_a, column), agg),
-        aggregate(values_of(rows_b, column), agg),
+        aggregate(metric_values(rows_a, column, agg), agg),
+        aggregate(metric_values(rows_b, column, agg), agg),
     )
     difference, pct = change(value_a, value_b, dates=dates)
-    warnings = [*scope_a.warnings, *scope_b.warnings]
+    # A gross margin (%) changes in percentage points: a percentage of a percentage is not given.
+    points = agg == "ratio" and unit_of(column, agg) == "percent"
+    if points:
+        pct = None
+    both = pd.concat([rows_a, rows_b[~rows_b.index.isin(rows_a.index)]])
+    warnings = [*scope_a.warnings, *scope_b.warnings, *blank_derived(both, column, agg)]
     warnings.extend(undated_rows(base, range_a, included=False))  # counted once
     data: dict[str, Any] = {
         "period_a": _period(range_a, value_a, len(rows_a)),
@@ -154,11 +166,14 @@ def run(params: ComparePeriodsParams, ctx: ToolContext) -> ToolResult:
     }
     if dates:
         data["change_unit"] = "days"
-    zero_bases = 0 if dates else int(value_b == 0)
+    if points:
+        data["change_unit"] = "points"
+    zero_bases = 0 if dates or points else int(value_b == 0)
     chart = choose_chart("comparison")
     if dimension is not None:
-        table = _by_dimension(rows_a, rows_b, column, dimension.column_name, agg, dates=dates)
-        if not dates:
+        unit = "days" if dates else "points" if points else "value"
+        table = _by_dimension(rows_a, rows_b, column, dimension.column_name, agg, unit=unit)
+        if not dates and not points:
             zero_bases += int((table["value_b"] == 0).sum())
         chart = choose_chart("categories", categories=len(table), x="key", y="change")
     if zero_bases:
@@ -173,6 +188,7 @@ def run(params: ComparePeriodsParams, ctx: ToolContext) -> ToolResult:
         grouping={
             "dimension": params.dimension,
             "period_b": {"start": range_b.start, "end": range_b.end},
+            **((band_fields(dimension) or {}) if dimension is not None else {}),
         },
         date_range=range_a,
         **metric_fields(params, column),
