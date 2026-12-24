@@ -3149,3 +3149,14 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
   stays open and can follow once dev and demo hold no null rows.
 - openapi.json regenerated (insights routes and schemas, export description). Lovable prompt:
   docs/lovable/step-6-2-insights-export.md. No paid calls.
+- Security review (security-reviewer): 0 high, 0 medium, 1 low.
+  - L1: an insight save and a dataset delete could deadlock. The save locked the version,
+    then the insert's dataset_id foreign key needed the dataset row, which delete_dataset
+    holds FOR UPDATE before its cascade reaches the version. Fixed: save_insight takes the
+    run's dataset row FOR KEY SHARE first (_LOCK_DATASET_SQL), the delete's own order; db
+    test with the dataset row locked before the save starts (no deadlock, nothing saved).
+    Ratings are unaffected (answer_feedback has no dataset foreign key).
+  - Test gaps closed: client-sent dataset_id, answer_json and user_id refused on save and
+    edit; negative numbers in a one-row export stay unquoted.
+  - Not caused by this branch: a guest purge during a save has the same lock pattern through
+    user_id, as for ratings and questions (503, nothing half-written); noted under TD-050.

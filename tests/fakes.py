@@ -421,6 +421,12 @@ class FakeDatasetConnection:
         }
         return _Result([(iid,)])
 
+    def lock_run_dataset(self, rid: uuid.UUID, uid: uuid.UUID) -> _Result:
+        r = self._qualifying_run(rid, uid)
+        v = self.state.versions.get(r["dataset_version_id"]) if r is not None else None
+        ok = v is not None and v["dataset_id"] in self.state.datasets
+        return _Result([(v["dataset_id"],)] if ok and v is not None else [])
+
     def insight_id_by_run(self, rid: uuid.UUID, uid: uuid.UUID) -> _Result:
         found = [
             i["id"]
@@ -955,6 +961,7 @@ class FakeDatasetDb:
         feedback_repo._UPSERT_SQL: FakeDatasetConnection.upsert_feedback,
         feedback_repo._HAS_ANSWER_SQL: FakeDatasetConnection.has_answer,
         feedback_repo._DELETE_SQL: FakeDatasetConnection.delete_feedback,
+        insights_repo._LOCK_DATASET_SQL: FakeDatasetConnection.lock_run_dataset,
         insights_repo._INSERT_SQL: FakeDatasetConnection.insert_insight,
         insights_repo._ID_BY_RUN_SQL: FakeDatasetConnection.insight_id_by_run,
         insights_repo._ROW_SQL: FakeDatasetConnection.insight_row,

@@ -121,6 +121,11 @@ def test_a_title_of_120_characters_and_a_note_of_1000_are_kept(build_qa: QaFacto
         {"note": "x" * 1001},
         {"extra": 1},
         {"analysis_run_id": "not-a-uuid"},
+        # The server alone sets these (TD-047): a client value is refused, never stored.
+        {"dataset_id": "00000000-0000-4000-8000-000000000000"},
+        {"answer_json": {"kind": "answer"}},
+        {"user_id": "00000000-0000-4000-8000-000000000000"},
+        {"pinned": True},
     ],
 )
 def test_an_invalid_save_is_422(build_qa: QaFactory, change: dict[str, Any]) -> None:
@@ -236,6 +241,9 @@ def test_each_field_is_edited_and_the_rest_stays(build_qa: QaFactory) -> None:
         {"pinned": 1},
         {"pinned": "true"},
         {"analysis_run_id": str(uuid.uuid4())},
+        {"dataset_id": str(uuid.uuid4())},
+        {"answer_json": {"kind": "answer"}},
+        {"user_id": str(uuid.uuid4())},
     ],
 )
 def test_an_invalid_edit_is_422_and_changes_nothing(

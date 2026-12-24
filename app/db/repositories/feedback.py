@@ -98,7 +98,8 @@ def get_answered_run(
 def lock_answered_run(conn: psycopg.Connection, *, user_id: UUID, run_id: UUID) -> bool:
     """Take the run's dataset version, then its conversation, FOR KEY SHARE (the order a
     dataset delete cascades); False when the run is not the user's or is detached. Writers of
-    rows that reference a run (ratings, saved insights) call it first in their transaction."""
+    rows that reference a run call it in their transaction before writing; a writer whose row
+    also references the dataset (saved insights) takes the dataset row first."""
     keys = (run_id, user_id)
     if conn.execute(_LOCK_VERSION_SQL, keys).fetchone() is None:
         return False

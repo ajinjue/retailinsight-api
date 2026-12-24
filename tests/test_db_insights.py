@@ -226,3 +226,37 @@ def test_an_insight_never_survives_a_dataset_delete(committed_answer: Any, first
             "select count(*) from public.saved_insights where user_id = %s", (user,)
         ).fetchone()
         assert left == (0,)
+
+
+def test_a_save_waiting_on_a_locked_dataset_never_deadlocks(committed_answer: Any) -> None:
+    """Security review of step 6.2, L1: the delete holds the dataset row (FOR UPDATE, as
+    delete_dataset starts) before the save begins. The save must wait at its first lock, the
+    dataset row, not take the version and then block at the insert's dataset_id check while
+    the delete's cascade waits for the version (a deadlock)."""
+    url, user, run_id, dataset_id = committed_answer
+    with (
+        psycopg.connect(url, prepare_threshold=None) as save_conn,
+        psycopg.connect(url, prepare_threshold=None) as delete_conn,
+    ):
+        delete_conn.execute(
+            "select id from public.datasets where id = %s for update", (dataset_id,)
+        )
+
+        def save() -> Any:
+            saved = save_insight(save_conn, user_id=user, run_id=run_id, title="T", note=None)
+            save_conn.commit()
+            return saved
+
+        thread, out = _in_thread(save)
+        time.sleep(0.5)
+        assert thread.is_alive()  # waiting for the dataset row
+        assert delete_dataset(delete_conn, user_id=user, dataset_id=dataset_id) is not None
+        delete_conn.commit()
+        thread.join(timeout=20)
+        assert "error" not in out, out.get("error")  # no DeadlockDetected
+        assert out["result"] is None  # the run was detached meanwhile
+    with psycopg.connect(url, prepare_threshold=None) as c:
+        left = c.execute(
+            "select count(*) from public.saved_insights where user_id = %s", (user,)
+        ).fetchone()
+        assert left == (0,)

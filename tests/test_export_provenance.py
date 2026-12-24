@@ -206,3 +206,13 @@ def test_an_empty_single_number_has_no_row() -> None:
         filters=[{"column": "store_location", "op": "eq", "value": "Nowhere"}],
     )
     assert result.status == "empty" and kpi_table(result) is None
+
+
+def test_negative_numbers_in_a_one_row_export_stay_numbers() -> None:
+    result = presented("compare_periods", metric=SALES, period_a=NOVEMBER, period_b=OCTOBER)
+    table = kpi_table(result)
+    assert table is not None
+    text = to_csv(table).decode("utf-8-sig")
+    [headings, row] = list(csv.reader(io.StringIO(text, newline="")))
+    assert row[headings.index("Change (CAD)")] == "-4232.86"  # no leading quote
+    assert row[headings.index("Change (%)")] == "-2.3"

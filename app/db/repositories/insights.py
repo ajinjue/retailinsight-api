@@ -10,9 +10,12 @@ clarifying question or an "unsupported" reply. Migration 007 (TD-047) asks the w
 - refuse a detached run (conversation or version link null).
 
 One insight per run and user (unique saved_insights_run_user_key): saving an answer again
-returns the existing insight unchanged. Saving takes the run's version, then its
-conversation, FOR KEY SHARE first (feedback.lock_answered_run), the order a delete cascades:
-a delete in progress makes the save wait and then find the run detached (nothing saved), and
+returns the existing insight unchanged. Saving first takes FOR KEY SHARE on the run's
+dataset row, then its version and its conversation (feedback.lock_answered_run): the order
+delete_dataset locks them (dataset FOR UPDATE, then the cascade to versions and
+conversations). The insert's foreign key on saved_insights.dataset_id needs the dataset row,
+so taking it last could deadlock with a dataset delete (security review of step 6.2, L1).
+A delete in progress makes the save wait and then find the run detached (nothing saved), and
 a delete that starts later waits for the save.
 
 conversation_id is read from the run, so it is null once the conversation was deleted (the
@@ -43,6 +46,14 @@ _INSERT_SQL = (
     " and jsonb_typeof(a.answer_json) = 'object' and a.answer_json ->> 'kind' = 'answer'"
     " on conflict (analysis_run_id, user_id) do nothing"
     " returning id"
+)
+_LOCK_DATASET_SQL = (
+    "select d.id from public.analysis_runs r"
+    " join public.dataset_versions v on v.id = r.dataset_version_id"
+    " join public.datasets d on d.id = v.dataset_id"
+    " where r.id = %s and r.user_id = %s"
+    " and r.conversation_id is not null and r.dataset_version_id is not null"
+    " for key share of d"
 )
 _ID_BY_RUN_SQL = "select id from public.saved_insights where analysis_run_id = %s and user_id = %s"
 _ROW_SQL = (
@@ -96,6 +107,8 @@ def save_insight(
     """Save the user's answer as an insight: (insight, True) when new, (the existing insight,
     False) when the answer was already saved, None when the run does not qualify. Call it in
     its own transaction: the locks it takes last until the commit."""
+    if conn.execute(_LOCK_DATASET_SQL, (run_id, user_id)).fetchone() is None:
+        return None
     if not lock_answered_run(conn, user_id=user_id, run_id=run_id):
         return None
     row = conn.execute(_INSERT_SQL, (title, note, run_id, user_id)).fetchone()
