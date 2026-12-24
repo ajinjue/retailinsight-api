@@ -54,11 +54,21 @@ def export(qa: Qa, run_id: Any, user: uuid.UUID | None = None) -> Any:
     )
 
 
-def read_csv(content: bytes) -> list[list[str]]:
+def read_export(content: bytes) -> tuple[list[str], list[list[str]]]:
+    """(provenance lines, table rows): one-cell lines, an empty line, then the table."""
     assert content.startswith(b"\xef\xbb\xbf")  # UTF-8 BOM
     text = content[3:].decode("utf-8")
     assert "\r\n" in text
-    return list(csv.reader(io.StringIO(text, newline="")))
+    rows = list(csv.reader(io.StringIO(text, newline="")))
+    blank = rows.index([])
+    preface = rows[:blank]
+    assert preface and all(len(line) == 1 for line in preface)
+    return [line[0] for line in preface], rows[blank + 1 :]
+
+
+def read_csv(content: bytes) -> list[list[str]]:
+    """The table part of an export (headings, then rows)."""
+    return read_export(content)[1]
 
 
 def _saved_answer(qa: Qa, run_id: str) -> dict[str, Any]:
@@ -220,11 +230,102 @@ def test_the_export_is_the_table_the_answer_shows(build_qa: QaFactory) -> None:
     assert response.headers["x-rows-shown"] == response.headers["x-rows-total"] == shown
 
 
-def test_a_kpi_answer_has_no_table_to_export(build_qa: QaFactory) -> None:
+def test_the_export_starts_with_its_provenance(build_qa: QaFactory) -> None:
+    qa, answer = answered(build_qa, BY_STORE)
+    preface, rows = read_export(export(qa, answer["analysis_run_id"]).content)
+    result = answer["result"]
+    name = qa.db.state.datasets[qa.dataset_id]["name"]
+    assert preface[:5] == [
+        "RetailInsight AI export",
+        f"Dataset: {name} (version 1)",
+        "Measure: Total of Sales amount",
+        "Grouped by: Store location",
+        f"Period: {result['date_range']['start']} to {result['date_range']['end']}",
+    ]
+    assert preface[5:7] == ["Filters: None", f"Rows used: {result['row_count_used']}"]
+    assert preface[7].startswith("Calculated at: ") and preface[7].endswith("Z")
+    assert rows[0][0] == "Store location"
+
+
+def test_a_dataset_name_that_could_be_a_formula_is_protected(build_qa: QaFactory) -> None:
+    qa, answer = answered(build_qa, BY_STORE)
+    qa.db.state.datasets[qa.dataset_id]["name"] = "Shop,=HYPERLINK(1)"
+    content = export(qa, answer["analysis_run_id"]).content
+    preface, _ = read_export(content)
+    assert preface[1] == "'Dataset: Shop,=HYPERLINK(1) (version 1)"
+
+
+def test_a_single_number_answer_exports_one_row(build_qa: QaFactory) -> None:
     qa, answer = answered(build_qa, SUM, "aggregate_metric")
+    response = export(qa, answer["analysis_run_id"])
+    assert response.status_code == 200, response.text
+    preface, rows = read_export(response.content)
+    assert preface[2] == "Measure: Total of Sales amount"
+    shown = answer["result"]["display"]["kpi"]["value"]
+    assert rows == [
+        ["Measure", "Value (CAD)"],
+        ["Total of Sales amount", shown.replace("$", "").replace(",", "")],
+    ]
+    assert response.headers["x-rows-shown"] == response.headers["x-rows-total"] == "1"
+
+
+def test_a_comparison_exports_both_periods_and_the_change(build_qa: QaFactory) -> None:
+    arguments = {
+        "metric": "sales_amount",
+        "agg": "sum",
+        "a_start": "2025-06-16",
+        "a_end": "2025-06-30",
+        "b_start": "2025-06-01",
+        "b_end": "2025-06-15",
+    }
+    qa, answer = answered(build_qa, arguments, "compare_periods")
+    preface, rows = read_export(export(qa, answer["analysis_run_id"]).content)
+    assert any(
+        line.startswith("Periods: 2025-06-16 to 2025-06-30 compared with") for line in preface
+    )
+    assert rows[0] == [
+        "Measure",
+        "Current period",
+        "Current (CAD)",
+        "Previous period",
+        "Previous (CAD)",
+        "Change (CAD)",
+        "Change (%)",
+    ]
+    assert rows[1][1] == "2025-06-16 to 2025-06-30" and len(rows) == 2
+
+
+def test_a_clarifying_question_has_nothing_to_export(build_qa: QaFactory) -> None:
+    qa = build_qa([routed({"question": "Which period?"}, "ask_clarification")])
+    answer = qa.ask(qa.conversation()).json()
+    assert answer["kind"] == "clarification"
     response = export(qa, answer["analysis_run_id"])
     assert_error_shape(response, 404, "not_found")
     assert response.json()["error"]["message"] == "This answer has no table to export."
+
+
+def test_an_empty_result_has_nothing_to_export(build_qa: QaFactory) -> None:
+    nowhere = {**BY_STORE, "filters": [{"column": "store_location", "op": "eq", "values": ["X"]}]}
+    qa = build_qa([routed(nowhere, "group_by_dimension"), draft("No sales matched.")])
+    answer = qa.ask(qa.conversation()).json()
+    assert answer["result"]["status"] == "empty"
+    response = export(qa, answer["analysis_run_id"])
+    assert_error_shape(response, 404, "not_found")
+    assert response.json()["error"]["message"] == "This answer has no table to export."
+
+
+def test_a_guest_exports_their_own_answer_on_the_demo(build_qa: QaFactory) -> None:
+    qa = build_qa([routed(BY_STORE, "group_by_dimension"), draft("Sales are in the table.")])
+    qa.db.mark_demo(qa.dataset_id)
+    guest = uuid.uuid4()
+    answer = qa.ask(qa.conversation(guest, guest=True), user=guest, guest=True).json()
+    run_id = answer["analysis_run_id"]
+    mine = qa.client.get(f"/api/runs/{run_id}/export.csv", headers=qa.api.auth(guest, guest=True))
+    assert mine.status_code == 200, mine.text
+    assert read_csv(mine.content)[0][0] == "Store location"
+    other = uuid.uuid4()  # another guest on the same demo data
+    theirs = qa.client.get(f"/api/runs/{run_id}/export.csv", headers=qa.api.auth(other, guest=True))
+    assert_error_shape(theirs, 404, "not_found")
 
 
 def test_a_capped_answer_exports_every_row(build_qa: QaFactory) -> None:

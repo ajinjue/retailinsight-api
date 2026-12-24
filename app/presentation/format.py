@@ -862,6 +862,65 @@ def _raw_units(fmt: _Formatter, currency: str, data: Mapping[str, Any]) -> dict[
     return units
 
 
+@dataclass(frozen=True)
+class RawKpiCell:
+    """One value of a KPI answer as raw text: its data key ("value", "period_a",
+    "period_a.value", "change", ...), the text, and its unit ("CAD", "%", "days", "points";
+    none for counts and plain numbers)."""
+
+    key: str
+    text: str
+    unit: str | None = None
+
+
+_KPI_KEYS = ("value", "duplicate_rows", "duplicate_pct")
+_KPI_PERIODS = ("period_a", "period_b")
+
+
+def _raw_period(period: Mapping[str, Any]) -> str:
+    start, end = period.get("start"), period.get("end")
+    if not isinstance(start, str) or not isinstance(end, str):
+        return ""
+    return start if start == end else f"{start} to {end}"
+
+
+def raw_kpi(result: PresentedResult) -> list[RawKpiCell]:
+    """A single-number answer (a KPI card) as raw cells, in the card's order: the value, or
+    for a comparison each period and its value, then the change and the % change; empty for
+    any other result. Rounding and units are the CSV table's (raw_display)."""
+    if result.chart_spec.type != "kpi" or not isinstance(result.data, Mapping):
+        return []
+    fmt = _Formatter(result, result.display.locale, result.display.currency, {})
+    data = result.data
+
+    def cell(key: str, leaf: str, value: Any) -> RawKpiCell:
+        kind = _raw_kind(fmt, leaf)
+        text = _raw_leaf(fmt, leaf, value)
+        unit = None
+        if fmt.change_in_days and leaf in _CHANGE_KEYS:
+            unit = "days"
+        elif fmt.change_in_points and leaf in _CHANGE_KEYS:
+            unit = "points"
+        elif _is_number(value) and kind == "currency":
+            unit = result.display.currency
+        elif _is_number(value) and kind == "percent":
+            unit = "%"
+        return RawKpiCell(key=key, text=text, unit=unit)
+
+    cells: list[RawKpiCell] = []
+    periods = [data.get(p) for p in _KPI_PERIODS]
+    if all(isinstance(p, Mapping) for p in periods):
+        for name, period in zip(_KPI_PERIODS, periods, strict=True):
+            assert isinstance(period, Mapping)  # noqa: S101 - checked above
+            cells.append(RawKpiCell(key=name, text=_raw_period(period)))
+            cells.append(cell(f"{name}.value", "value", period.get("value")))
+        cells.append(cell("change", "change", data.get("change")))
+        if not fmt.change_in_points:  # a change of a percentage has no % change
+            cells.append(cell("pct_change", "pct_change", data.get("pct_change")))
+        return cells
+    return [cell(key, key, data[key]) for key in _KPI_KEYS if key in data]
+
+
 def raw_display(result: PresentedResult) -> RawDisplay:
     fmt = _Formatter(result, result.display.locale, result.display.currency, {})
     data = result.data if isinstance(result.data, Mapping) else {}
