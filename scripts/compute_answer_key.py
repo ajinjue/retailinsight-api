@@ -443,9 +443,13 @@ def apply_filters(df: pd.DataFrame, filters: list[Json] | None) -> pd.DataFrame:
 
 
 def aggregate(series: pd.Series, agg: str) -> Any:
+    """Sum over no rows is 0; over rows that all lack a value it is empty (None), like the
+    other aggregations (fix/rows-used-blank-measures)."""
     present = series.dropna()
     if agg == "sum":
-        return present.sum() if len(present) else 0
+        if len(present) == 0:
+            return 0 if len(series) == 0 else None
+        return present.sum()
     if agg == "count":
         return int(present.count())
     if agg == "count_distinct":
@@ -466,6 +470,16 @@ def ratio_value(frame: pd.DataFrame, column: str) -> float | None:
     return float(pair[numerator].sum() / total * 100)
 
 
+def rows_behind(frame: pd.DataFrame, metric: Json) -> int:
+    """The rows a value uses: all rows for counts; for ratio the rows with both inputs; else
+    the rows with a value of the column."""
+    if metric["agg"] in ("count", "count_distinct"):
+        return len(frame)
+    if metric["agg"] == "ratio":
+        return len(frame[list(RATIO_INPUTS[metric["column"]])].dropna())
+    return int(frame[metric["column"]].notna().sum())
+
+
 def metric_value(frame: pd.DataFrame, metric: Json) -> Any:
     if metric["agg"] == "ratio":
         return ratio_value(frame, metric["column"])
@@ -484,7 +498,9 @@ def group_values(frame: pd.DataFrame, metric: Json, dimension: str) -> list[Json
     for key, group in frame.groupby(dimension, sort=True):
         value = metric_value(group, metric)
         label = bool(key) if isinstance(key, bool | np.bool_) else str(key)
-        rows.append({"key": label, "value": value, "rows": len(group), "_frame": group})
+        rows.append(
+            {"key": label, "value": value, "rows": rows_behind(group, metric), "_frame": group}
+        )
     return rows
 
 
@@ -504,7 +520,7 @@ def tool_aggregate_metric(df: pd.DataFrame, params: Json) -> Json:
     metric = params["metric"]
     return {
         "value": aggregate(frame[metric["column"]], metric["agg"]),
-        "row_count_used": len(frame),
+        "row_count_used": rows_behind(frame, metric),
     }
 
 
@@ -551,7 +567,7 @@ def period_values(frame: pd.DataFrame, metric: Json, grain: str) -> dict[pd.Time
     for start, group in frame.groupby(periods, sort=True):
         out[start] = {
             "value": aggregate(group[metric["column"]], metric["agg"]),
-            "rows": len(group),
+            "rows": rows_behind(group, metric),
         }
     return out
 

@@ -14,13 +14,18 @@ first period, without the asked days, clipped at the first date in the data (Nov
 Nov 2-29; Nov 24-30 against Oct 27-Nov 23). The asked periods are flagged against them, and
 so are the history's own values (flagged rows say whether they are asked). data.focus gives
 the verdict for the asked period: unusual true or false, or null with a reason (no_rows: no
-rows in it; too_little_history: fewer than MIN_HISTORY history values, with a too_few_values
-warning counting them; partial_period: with grain week, month or quarter, the asked dates
-(clipped to the data) are not whole periods, so their total is not comparable). The history
-holds whole periods only: a first period the data covers in part is left out.
+rows in it; no_values: rows, but none has a value of the metric; too_little_history: fewer
+than MIN_HISTORY history values, with a too_few_values warning counting them;
+partial_period: with grain week, month or quarter, the asked dates (clipped to the data) are
+not whole periods, so their total is not comparable). The history holds whole periods only:
+a first period the data covers in part is left out.
 data.baseline names the history dates and how many values it has. focus.value is the asked
 period's own value when it is one period with rows (left out otherwise). focus.rows_used and
 baseline.rows_used count the rows of each side; row_count_used is their sum.
+
+Rows whose value is empty are not used (fix/rows-used-blank-measures): they are left out of
+every rows count, one derived_blank warning counts them (both sides of a focus together), and
+a period or category whose rows all lack a value has no value, so it is not checked.
 """
 
 from __future__ import annotations
@@ -47,6 +52,7 @@ from app.analytics.params import (
 from app.analytics.tools._common import (
     DATE_TYPES,
     Outcome,
+    blank_mask,
     build_result,
     capped,
     dimension_column,
@@ -56,6 +62,7 @@ from app.analytics.tools._common import (
     metric_fields,
     records,
     scope,
+    used_rows,
     values_of,
 )
 from app.analytics.tools.time_series_summary import Grain, period_starts
@@ -123,11 +130,12 @@ def run(params: OutlierCheckParams, ctx: ToolContext) -> ToolResult:
     else:
         keys = frame[dimension_column(ctx, params.dimension or "").column_name]
         grouping = {"dimension": params.dimension}
-    table = grouped(frame, values_of(frame, column), keys, params.metric.agg)
+    used = used_rows(frame, column, params.metric.agg, rows.warnings)
+    table = grouped(frame, values_of(frame, column), keys, params.metric.agg, used=used.mask)
     table = table[table["key"].notna() & table["value"].notna()]
     if params.grain is not None:
         table = table.sort_values("key", kind="stable")
-    warnings = list(rows.warnings)
+    warnings = list(used.warnings)
     limits: dict[str, Any] | None = None
     table = table.assign(outlier=False, direction=None)
     if len(table) < MIN_VALUES:
@@ -152,7 +160,8 @@ def run(params: OutlierCheckParams, ctx: ToolContext) -> ToolResult:
             "values": records(table.drop(columns="direction")),
             "values_checked": checked,
         },
-        rows_used=len(frame),
+        rows_used=used.count,
+        scope_rows=len(frame),
         chart=choose_chart(shape, categories=checked, x="key", y="value"),
         grouping=grouping,
         date_range=rows.date_range,
@@ -223,8 +232,9 @@ def _per_period(
     column: DatasetColumn,
     date_name: str,
     period: tuple[date, date],
-) -> tuple[pd.DataFrame, int]:
-    """The metric per period of grain for the filtered rows inside period, and the rows."""
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The metric per period of grain for the filtered rows inside period (periods whose rows
+    all lack a value left out), and those rows."""
     frame = filtered(ctx, params.filters)
     days = calendar_dates(frame[date_name])
     inside = (days >= pd.Timestamp(period[0])) & (days <= pd.Timestamp(period[1]))
@@ -232,7 +242,7 @@ def _per_period(
     keys = period_starts(calendar_dates(frame[date_name]), params.grain or "day")
     table = grouped(frame, values_of(frame, column), keys, params.metric.agg)
     table = table[table["key"].notna() & table["value"].notna()]
-    return table.sort_values("key", kind="stable"), len(frame)
+    return table.sort_values("key", kind="stable"), frame
 
 
 def _focused(
@@ -247,12 +257,20 @@ def _focused(
     name = resolved.column
     asked, asked_rows = _per_period(ctx, params, column, name, (resolved.start, resolved.end))
     if resolved.empty:
-        asked, asked_rows = asked.iloc[0:0], 0
+        asked, asked_rows = asked.iloc[0:0], asked_rows.iloc[0:0]
     window = _history(resolved, grain)
     history, history_rows = (
-        _per_period(ctx, params, column, name, window) if window else (asked.iloc[0:0], 0)
+        _per_period(ctx, params, column, name, window)
+        if window
+        else (asked.iloc[0:0], asked_rows.iloc[0:0])
     )
-    warnings = list(warnings)
+    # The history ends before the asked period's first period: no row is on both sides, so
+    # one derived_blank counts each blank row once and agrees with the two rows_used counts.
+    agg = params.metric.agg
+    used = used_rows(pd.concat([asked_rows, history_rows]), column, agg, warnings)
+    asked_used = int((~blank_mask(asked_rows, column, agg)).sum())
+    history_used = int((~blank_mask(history_rows, column, agg)).sum())
+    warnings = list(used.warnings)
     limits: dict[str, Any] | None = None
     if len(history) >= MIN_HISTORY[grain]:
         limits = bounds(history["value"])
@@ -267,8 +285,10 @@ def _focused(
             for v in table["value"].astype(float)
         ]
     flagged = table[table["direction"].notna()][["key", "value", "direction", "asked"]]
-    if asked.empty:
+    if asked_rows.empty:
         unusual, reason = None, "no_rows"
+    elif asked.empty:  # rows, but none has a value: not available, never "not unusual"
+        unusual, reason = None, "no_values"
     elif not _whole(resolved.start, resolved.end, grain):
         # Part of a week, month or quarter is not comparable with whole ones (code review).
         unusual, reason = None, "partial_period"
@@ -284,7 +304,7 @@ def _focused(
         "reason": reason,
         "periods_asked": len(asked_starts),
         "periods_checked": len(asked),
-        "rows_used": asked_rows,  # rows in the asked period only (row_count_used adds both)
+        "rows_used": asked_used,  # rows in the asked period only (row_count_used adds both)
     }
     if len(asked_starts) == 1 and len(asked) == 1:
         # One asked period with rows: its own value, so an answer may quote it (owner review).
@@ -302,10 +322,11 @@ def _focused(
                 "start": window[0] if window else None,
                 "end": window[1] if window else None,
                 "n": len(history),
-                "rows_used": history_rows,
+                "rows_used": history_used,
             },
         },
-        rows_used=asked_rows + history_rows,
+        rows_used=asked_used + history_used,
+        scope_rows=len(asked_rows) + len(history_rows),
         chart=choose_chart("time_series", categories=len(table), x="key", y="value"),
         grouping={"grain": grain},
         date_range=resolved,

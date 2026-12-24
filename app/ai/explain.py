@@ -23,13 +23,18 @@ from Explanation.drafts (telemetry for the evaluation, TD-053). The log holds th
 of failure and, per attempt, the rejected words that come from grounding's fixed number- and
 quantity-word lists (grounding.loggable_words); the AI text, the question, labels and values
 are never logged.
+
+An outlier_check focus whose asked period has rows but no value of the metric (focus.reason
+no_values) is answered by the app's own template with no call (fix/rows-used-blank-measures):
+the answer must say the value is not available, never that the period was not unusual or had
+no rows.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
 from pydantic import ValidationError
@@ -66,6 +71,13 @@ RETRY_PROMPT = "explanation_retry.md"
 REJECTED_ITEMS = 5  # rejected words or numbers sent back to the regeneration
 REJECTED_CHARS = 40
 CHECK_ERROR = "check_error"  # a check raised: the template answers at once
+
+
+def app_answers(result: PresentedResult) -> bool:
+    """Whether the app answers alone: an outlier_check focus with rows but no values."""
+    data = result.data if isinstance(result.data, Mapping) else {}
+    focus = data.get("focus") if result.tool_name == "outlier_check" else None
+    return isinstance(focus, Mapping) and focus.get("reason") == "no_values"
 
 
 @dataclass(frozen=True)
@@ -194,6 +206,9 @@ def explain_result(
     With a deadline, an attempt is started only while MIN_EXPLAIN_S is left; otherwise the
     template answers at once (failure kind "deadline"), since the numbers already exist.
     """
+    if app_answers(result):
+        logger.info("app answer", extra={"fields": {"tool": result.tool_name}})
+        return Explanation(templated_answer(result), [], [], [])
     system = load_prompt(SYSTEM_PROMPT)
     payload = chosen.payload(result.display.locale) if chosen is not None else None
     content = explanation_context(question, result, payload)

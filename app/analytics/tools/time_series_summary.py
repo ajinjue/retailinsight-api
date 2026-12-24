@@ -1,7 +1,8 @@
 """time_series_summary: a metric per day, week (from Monday), month or quarter.
 
 Every period between the range's start and end is listed, including periods without rows
-(sum and counts 0, other aggregations null). A first or last period that the range only
+(sum and counts 0, other aggregations null). A period with rows of which none has a value
+has an empty value, also for sum. A first or last period that the range only
 partly covers is flagged with a partial_period warning. The summary gives the mean, minimum and
 maximum of the period values (dates, for min or max of a date column; their mean is a
 timestamp).
@@ -135,10 +136,12 @@ def run(params: TimeSeriesSummaryParams, ctx: ToolContext) -> ToolResult:
     used = used_rows(frame, column, params.metric.agg, rows.warnings)
     values = metric_values(frame, column, params.metric.agg)
     table = grouped(frame, values, keys, params.metric.agg, used=used.mask)
-    table = table.set_index("key").reindex(periods)
+    table = table.set_index("key")
+    absent = ~periods.isin(table.index)  # periods without any row
+    table = table.reindex(periods)
     table["rows"] = table["rows"].fillna(0).astype(int)
     if params.metric.agg in ZERO_WHEN_EMPTY:
-        table["value"] = table["value"].fillna(0)
+        table["value"] = table["value"].mask(absent, 0)
     table = table.rename_axis("period_start").reset_index()
     warnings = list(used.warnings)
     warnings.extend(_partial_periods(resolved.start, resolved.end, first, last, grain))

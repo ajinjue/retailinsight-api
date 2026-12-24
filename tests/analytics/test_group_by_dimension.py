@@ -16,7 +16,7 @@ def pairs(result: object) -> list[tuple[object, object]]:
 def test_groups_are_ranked_and_missing_keys_form_a_group() -> None:
     result = call("group_by_dimension", small(), metric=sales(), dimension="store")
     assert pairs(result) == [("C", 40), ("A", 30), ("B", 30), (None, 5)]
-    assert [r["rows"] for r in result.data["rows"]] == [1, 2, 2, 1]
+    assert [r["rows"] for r in result.data["rows"]] == [1, 2, 1, 1]  # B's Feb 29 has no sale
     assert sum(v for _, v in pairs(result)) == 105
     assert result.data["rows"][0]["share_pct"] == pytest.approx(40 * 100 / 105)
     missing = [w for w in result.warnings if w.code == "missing_values"]
