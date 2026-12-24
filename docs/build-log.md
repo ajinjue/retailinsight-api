@@ -3052,3 +3052,27 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
   accepted and S22 passed. Not related to this branch.
 - docs/evaluation.md regenerated: v10 is the only comparable full run (the v9 runs used the
   earlier questions file and answer key).
+
+## 2026-12-24 - fix/rows-used-blank-derived: rows used leave out derived_blank rows
+
+- Bug: with 199 of 19,883 rows missing net_sales, the total was right, but "Rows used" said
+  19,883 while the caveat said 199 rows were not included. Every tool counted the rows in
+  scope. Now row_count_used (explanation payload, templated answer, "Rows used" panel) and
+  each group's or period's rows (table Rows column and CSV export) leave out the rows that
+  the derived_blank warning names: 19,684. This is in every tool that emits derived_blank
+  (aggregate_metric, group_by_dimension, top_bottom_n, time_series_summary, compare_periods,
+  where a blank row in both overlapping periods is subtracted once). Shared helpers:
+  blank_mask and used_rows in app/analytics/tools/_common.py.
+- Owner decision: a row both undated and blank is counted once. When undated rows are counted
+  in (no period asked), undated_rows counts only the undated rows that are used, so the rows
+  text, the panel note and the "Includes N" caveat agree. When they are left out, nothing
+  changes.
+- Unchanged: values and totals, group order, the missing_values count (all rows without a
+  category), the derived_blank caveat, prompts, openapi.json, the behaviour fingerprints and
+  the answer key (the eval demo has no blank derived values). A group whose rows are all blank
+  stays with 0 rows. Its value is unchanged: empty for ratio and mean, 0 for sum. The status
+  follows the scope, so an all-blank scope keeps its answer ("Based on 0 rows.") and caveat.
+- Found, not fixed here: an ordinary measure with empty cells counts those rows too (sum of
+  sales_amount with 2 of 5 empty: "Based on 5 rows", no caveat; a mean of 3 values says 5
+  rows). scripts/compute_answer_key.py counts len(group), which would differ from the tools
+  on an item with blank derived values.

@@ -36,7 +36,7 @@ from app.analytics.tools._common import (
     ZERO_WHEN_EMPTY,
     Outcome,
     aggregate,
-    blank_derived,
+    blank_mask,
     build_result,
     capped,
     dimension_column,
@@ -52,6 +52,7 @@ from app.analytics.tools._common import (
     sort_groups,
     undated_rows,
     unit_of,
+    used_rows,
 )
 from app.analytics.value_bands import band_fields
 
@@ -106,6 +107,11 @@ def _period(resolved: ResolvedDateRange, value: Any, rows: int) -> dict[str, Any
     return {"start": resolved.start, "end": resolved.end, "value": value, "rows": rows}
 
 
+def _used(rows: pd.DataFrame, column: Any, agg: str) -> int:
+    """A period's rows that the metric uses (derived_blank rows left out)."""
+    return int((~blank_mask(rows, column, agg)).sum())
+
+
 def _by_dimension(
     a: pd.DataFrame, b: pd.DataFrame, column: Any, dimension: str, agg: str, *, unit: str
 ) -> pd.DataFrame:
@@ -156,11 +162,12 @@ def run(params: ComparePeriodsParams, ctx: ToolContext) -> ToolResult:
     if points:
         pct = None
     both = pd.concat([rows_a, rows_b[~rows_b.index.isin(rows_a.index)]])
-    warnings = [*scope_a.warnings, *scope_b.warnings, *blank_derived(both, column, agg)]
+    used = used_rows(both, column, agg, [*scope_a.warnings, *scope_b.warnings])
+    warnings = list(used.warnings)
     warnings.extend(undated_rows(base, range_a, included=False))  # counted once
     data: dict[str, Any] = {
-        "period_a": _period(range_a, value_a, len(rows_a)),
-        "period_b": _period(range_b, value_b, len(rows_b)),
+        "period_a": _period(range_a, value_a, _used(rows_a, column, agg)),
+        "period_b": _period(range_b, value_b, _used(rows_b, column, agg)),
         "change": difference,
         "pct_change": pct,
     }
@@ -183,7 +190,8 @@ def run(params: ComparePeriodsParams, ctx: ToolContext) -> ToolResult:
         data["rows"] = records(capped(table, warnings))
     out = Outcome(
         data=data,
-        rows_used=len(rows_a.index.union(rows_b.index)),  # overlapping periods count once
+        rows_used=used.count,  # overlapping periods count once
+        scope_rows=len(both),
         chart=chart,
         grouping={
             "dimension": params.dimension,

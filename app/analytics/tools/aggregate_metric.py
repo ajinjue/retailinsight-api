@@ -10,12 +10,12 @@ from app.analytics.params import DateRange, Filters, Metric, StrictParams
 from app.analytics.tools._common import (
     Outcome,
     aggregate,
-    blank_derived,
     build_result,
     metric_column,
     metric_fields,
     metric_values,
     scope,
+    used_rows,
 )
 
 NAME = "aggregate_metric"
@@ -38,12 +38,14 @@ def run(params: AggregateMetricParams, ctx: ToolContext) -> ToolResult:
     rows = scope(ctx, params.filters, params.date_range)
     agg = params.metric.agg
     value = aggregate(metric_values(rows.frame, column, agg), agg)
+    used = used_rows(rows.frame, column, agg, rows.warnings)
     out = Outcome(
         data={"value": value},
-        rows_used=len(rows.frame),
+        rows_used=used.count,
+        scope_rows=len(rows.frame),
         chart=choose_chart("value"),
         date_range=rows.date_range,
         **metric_fields(params, column),
-        warnings=[*rows.warnings, *blank_derived(rows.frame, column, agg)],
+        warnings=used.warnings,
     )
     return build_result(NAME, ctx, started, out)

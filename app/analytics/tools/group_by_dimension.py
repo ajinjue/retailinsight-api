@@ -43,7 +43,7 @@ from app.analytics.params import (
 from app.analytics.tools._common import (
     Outcome,
     Scope,
-    blank_derived,
+    blank_mask,
     build_result,
     capped,
     dimension_column,
@@ -54,6 +54,7 @@ from app.analytics.tools._common import (
     records,
     scope,
     sort_groups,
+    used_rows,
 )
 from app.analytics.value_bands import band_fields, band_order
 
@@ -131,7 +132,9 @@ def grouped_by(
     if calendar is not None:
         fields = grouping_fields(calendar, frame)
         grouping = Grouping(grouping.per_day, grouping.reason, calendar, grouping.extra | fields)
-    table = grouped(frame, metric_values(frame, column, params.metric.agg), keys, params.metric.agg)
+    agg = params.metric.agg
+    used = ~blank_mask(frame, column, agg)
+    table = grouped(frame, metric_values(frame, column, agg), keys, agg, used=used)
     if grouping.per_day and not table.empty:
         days_column = date_column(ctx.data).column_name
         days = calendar_dates(frame[days_column]).groupby(keys, dropna=False, sort=False).nunique()
@@ -144,7 +147,7 @@ def run(params: GroupByDimensionParams, ctx: ToolContext) -> ToolResult:
     started = perf_counter()
     column = metric_column(ctx, params.metric)
     table, rows, how = grouped_by(params, ctx)
-    used = len(rows.frame)
+    used = used_rows(rows.frame, column, params.metric.agg, rows.warnings)
     # A share of a sum of per-day averages means nothing: per day has no share column.
     if params.metric.agg in ADDITIVE and not how.per_day and not table.empty:
         total = table["value"].astype(float).sum()
@@ -156,9 +159,10 @@ def run(params: GroupByDimensionParams, ctx: ToolContext) -> ToolResult:
         table = band_order(table, descending=params.sort == "desc")
     else:
         table = sort_groups(table, descending=params.sort == "desc")
-    warnings = [*rows.warnings, *blank_derived(rows.frame, column, params.metric.agg)]
+    warnings = list(used.warnings)
     if table["key"].isna().any():
-        missing = int(table.loc[table["key"].isna(), "rows"].sum())
+        # Every row without a category, derived_blank ones too (the group's rows leave them out).
+        missing = int(rows.frame[params.dimension].isna().sum())
         warnings.append(ToolWarning(code="missing_values", column=params.dimension, count=missing))
     groups = len(table)
     table = capped(table, warnings)
@@ -171,7 +175,8 @@ def run(params: GroupByDimensionParams, ctx: ToolContext) -> ToolResult:
     )
     out = Outcome(
         data={"rows": records(table), "groups": groups, **_days(params, rows, how)},
-        rows_used=used,
+        rows_used=used.count,
+        scope_rows=len(rows.frame),
         chart=chart,
         grouping=_grouping(params, how) | (bands or {}),
         date_range=rows.date_range,
