@@ -3033,3 +3033,22 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
   formula label and the two questions changed).
 - v10 kept: it is not on main and has no cassettes or eval results, so its recorded hashes
   were rewritten rather than a v11 added (no run can be confused with another text).
+
+## 2026-12-24 - feat/enrich-money: the owner's v10 run
+
+- Owner's paid runs on the branch: Haiku v10 full run 65 of 67, US$0.044265
+  (`20261224T121111Z_claude-haiku-5-5_medium.json`): S29 and I03 failed, both known from
+  earlier runs (S29 since v6, I03 in v6, v7 and v9). Every enrichment item passed (8 of 8):
+  E01 still declines gross margin on the plain demo; E05 answers gross profit by category
+  (sum); E08 answers gross margin by category in percentages from totals (Beauty 55.0% ...
+  Electronics 32.1%), its explanation saying it is total gross profit divided by total net
+  sales. Strict routing 90% (27/30), independent grounding 100% (41/41), 1 templated answer of
+  42 (limits), mean US$0.000661 per question, p50/p90 3.5 s / 6.6 s.
+- S01 and U02 recorded on v10, US$0.002238 (`20261224T122213Z_..._subset.json`,
+  tests/cassettes/v10): the CI replay test runs again (passed locally).
+- db-marked suite on dev (owner): 164 passed, 1 skipped.
+- One checker disagreement for review: S22's first draft wrote "up $2.40" for the displayed
+  "+$2.40"; the app's grounding rejected it, the independent check accepted it; the retry was
+  accepted and S22 passed. Not related to this branch.
+- docs/evaluation.md regenerated: v10 is the only comparable full run (the v9 runs used the
+  earlier questions file and answer key).

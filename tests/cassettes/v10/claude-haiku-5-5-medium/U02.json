@@ -1,0 +1,66 @@
+{
+  "effort": "medium",
+  "item": "U02",
+  "model": "claude-haiku-5-5",
+  "prompt_version": "v10",
+  "recorded_at": "2026-12-24T12:22:21+00:00",
+  "replies": [
+    {
+      "container": null,
+      "content": [
+        {
+          "signature": "CAQStAUKEAgkGAI4AUIIdGhpbmtpbmcSDPUWkVpsS6/x0yr4GBoM5gpkSQXVo5CD1taGIjDElfewhH9EEWCRAB0mQpPBD1pQiXkpmc4uSlPTtHhqvyrJ4nOO6Xqb7Lx1Nv/12Uwq0QRzZKgbyrXyYFGQfD2/bfZ1YrhG0JIDKcFp0sVdWC0eumonV+zptEsFWCm0swGVXzaHRg74p0wpRu5VwT1lEHjSdClNfFypbm0VmRU7arVWzITFnc7CgveXBKqvCwkSyXoi/akxFsjUB88X6eEDLmAhLF8EzyIXpOspLjerRlIpYEFgBeW6M0C7fLEhjhTL0/uRZUbIjMWo6sdymvTOD0R8eWrTFsLVcnbakWFNZH0QpRPPMQnF5bGtNAeMSh0eV77ty5z7zE7vyI9P34ZPYXVqCYY1ifB5j+w8rUytwHHx7GqiGkVzeMyOvS0oYnC2/pHB51TzD7wzaUP4Z980i+vkuu+ezpBfSlUBbTNNaX008KlqqxzWe1INJ9H/0ssifTMHBNVPEpHg49D5lseurf2hv0Q6QihWKrsmDQFXtll8r8uwrMC5L8fkO/4VEVw+f/1EcfISXNMreBKxwvGV+bHsmcuporiULMEeypwOJKKloJJsfOZ3dGH4W1h27aVnB/2xvoknMkJxCxDGHbxxYRMrfxht+2+2RESAUUlpRZuZl9zst/hrTm/22MNDhlxJGavsqlZ5D7GBaczusIVAnLPDzZaUbhSNALnr1tOBba35EcIBr5s9aiKxLTH7yhdAH1JMKfBnF/xu0KE+8XM4tElrcyAVSsCftkH4yHWKVX//IxhAzjrYo+U7X6ZWTYArxCS7y1AzzJqji+Fq2PImVatMd0LG51ZjxjhJcueyk131jEBsN88WgRsHetwZ6kcFVRBf3BM1FLAVdgrV1jYiRG0IKRgB",
+          "thinking": "",
+          "type": "thinking"
+        },
+        {
+          "caller": {
+            "type": "direct"
+          },
+          "id": "toolu_016QBPJ5t2Q3oC6WkVistCww",
+          "input": {
+            "missing_fields": [
+              "Forecasting model or projection method",
+              "Planned promotions, pricing or inventory calendar for next month",
+              "External drivers such as seasonality events or market data"
+            ],
+            "reason": "Forecasting future sales is not supported: this tool answers questions about the recorded transactions only, and it cannot project next month's sales.",
+            "suggested_alternative": "Show the monthly sales trend with time_series_summary (grain month) to see the past pattern, or compare the recent months against the same months last year to judge the trend."
+          },
+          "name": "report_unsupported",
+          "toolset_name": null,
+          "type": "tool_use"
+        }
+      ],
+      "context_management": null,
+      "diagnostics": null,
+      "id": "msg_011CiLYSAfLHVFd918r4e4Xa",
+      "input_transformations": null,
+      "model": "claude-haiku-5-5",
+      "role": "assistant",
+      "stop_details": null,
+      "stop_reason": "tool_use",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 10351,
+        "fallback_credit": null,
+        "inference_geo": "global",
+        "input_tokens": 1131,
+        "iterations": null,
+        "output_tokens": 268,
+        "output_tokens_details": {
+          "thinking_tokens": 24
+        },
+        "server_tool_use": null,
+        "service_tier": "standard",
+        "speed": "standard"
+      }
+    }
+  ]
+}
