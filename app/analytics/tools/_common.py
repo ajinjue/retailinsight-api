@@ -221,11 +221,17 @@ def aggregate(series: Any, agg: str) -> Any:
     return json_safe(getattr(present, agg)())
 
 
-def grouped(frame: pd.DataFrame, values: Any, keys: pd.Series, agg: str) -> pd.DataFrame:
+def grouped(
+    frame: pd.DataFrame, values: Any, keys: pd.Series, agg: str, *, used: pd.Series | None = None
+) -> pd.DataFrame:
     """Per key (missing keys form one group): the aggregated value and the number of rows.
-    ratio: each group's total of the numerator / its total of the denominator."""
+    ratio: each group's total of the numerator / its total of the denominator. used (from
+    used_rows) leaves the derived_blank rows out of each group's rows; a group whose rows are
+    all left out stays, with 0 rows."""
     if frame.empty:
         return pd.DataFrame({"key": [], "value": [], "rows": []})
+    counted = (used if used is not None else pd.Series(True, index=frame.index)).astype(int)
+    rows = counted.groupby(keys, dropna=False, sort=False).sum()
     if agg == "ratio":
         sums = values[["num", "den"]].groupby(keys, dropna=False, sort=False)
         totals = sums.sum(min_count=1)
@@ -235,13 +241,13 @@ def grouped(frame: pd.DataFrame, values: Any, keys: pd.Series, agg: str) -> pd.D
             for n, d in zip(totals["num"], totals["den"], strict=True)
         ]
         table = pd.DataFrame(
-            {"value": pd.Series(value, index=totals.index, dtype=object), "rows": sums.size()}
+            {"value": pd.Series(value, index=totals.index, dtype=object), "rows": rows}
         )
         return table.reset_index(names="key")
     groups = values.groupby(keys, dropna=False, sort=False)
-    table = pd.DataFrame(
-        {"value": groups.agg(_PANDAS_AGG[agg]), "rows": groups.size()}
-    ).reset_index(names="key")
+    table = pd.DataFrame({"value": groups.agg(_PANDAS_AGG[agg]), "rows": rows}).reset_index(
+        names="key"
+    )
     return table
 
 
@@ -273,26 +279,32 @@ def unit_of(column: DatasetColumn, agg: str) -> Any:
     return unit_for(effective_role(column), agg)
 
 
-def blank_derived(frame: pd.DataFrame, column: DatasetColumn, agg: str) -> list[ToolWarning]:
-    """derived_blank: rows of the scope a money column added by Enrich leaves out because its
-    value is empty (an empty input; for unit price also a zero quantity or opposite signs),
-    with the reasons by input. None for counts or a column that is not such a column."""
+def blank_mask(frame: pd.DataFrame, column: DatasetColumn, agg: str) -> pd.Series:
+    """The rows of frame a money column added by Enrich leaves out because its value is empty
+    (an empty input; for unit price also a zero quantity or opposite signs). All False for
+    counts, value bands and columns that are not such a column."""
     derivation = column.derivation if column.is_derived else None
     inputs = (derivation or {}).get("inputs")
     if agg in ("count", "count_distinct") or not isinstance(inputs, dict) or frame.empty:
-        return []
+        return pd.Series(False, index=frame.index)
     if "value" in inputs:  # value bands are not a measure
-        return []
+        return pd.Series(False, index=frame.index)
     spec = ratio_spec(derivation)
     if agg == "ratio" and spec is not None:
-        left_out = ~kept_rows(
+        return ~kept_rows(
             numbers(frame[spec.numerator]), numbers(frame[spec.denominator]), spec.rule
         )
-    else:
-        left_out = numbers(frame[column.column_name]).isna()
+    return numbers(frame[column.column_name]).isna()
+
+
+def blank_derived(frame: pd.DataFrame, column: DatasetColumn, agg: str) -> list[ToolWarning]:
+    """derived_blank: rows of the scope that blank_mask leaves out, with the reasons by input.
+    None when there are none."""
+    left_out = blank_mask(frame, column, agg)
     count = int(left_out.sum())
     if not count:
         return []
+    inputs: dict[str, Any] = (column.derivation or {})["inputs"]  # blank_mask checked it
     rows = frame[left_out]
     reasons = {
         name: int(rows[name].isna().sum())
@@ -310,12 +322,48 @@ def blank_derived(frame: pd.DataFrame, column: DatasetColumn, agg: str) -> list[
 
 
 @dataclass
+class UsedRows:
+    """The scope's rows that a metric actually uses: all but the derived_blank ones."""
+
+    mask: pd.Series  # True for the rows used
+    warnings: list[ToolWarning]
+
+    @property
+    def count(self) -> int:
+        return int(self.mask.sum())
+
+
+def used_rows(
+    frame: pd.DataFrame, column: DatasetColumn, agg: str, warnings: Sequence[ToolWarning] = ()
+) -> UsedRows:
+    """The rows of frame the metric uses, and the scope warnings followed by derived_blank.
+
+    Each row is counted once: an undated_rows warning that counts rows in (included) counts
+    only the undated rows that are used, so a row both undated and blank is in neither count
+    (owner decision 2026-12-24)."""
+    left_out = blank_mask(frame, column, agg)
+    settled: list[ToolWarning] = []
+    for warning in warnings:
+        if warning.code == "undated_rows" and warning.included and left_out.any():
+            assert warning.column is not None  # noqa: S101 - undated_rows names the date column
+            count = int(calendar_dates(frame.loc[~left_out, warning.column]).isna().sum())
+            if not count:
+                continue
+            warning = warning.model_copy(update={"count": count})
+        settled.append(warning)
+    return UsedRows(~left_out, [*settled, *blank_derived(frame, column, agg)])
+
+
+@dataclass
 class Outcome:
     """What a tool computed; build_result adds the contract's bookkeeping fields."""
 
     data: Any
     rows_used: int
     chart: ChartSpec
+    # The rows in scope, when some are not used (derived_blank): the status follows the scope,
+    # so a scope whose rows are all blank keeps its answer and caveat.
+    scope_rows: int | None = None
     metric: Metric | None = None
     filters: Sequence[Filter] = ()
     grouping: dict[str, Any] | None = None
@@ -351,7 +399,7 @@ def metric_fields(params: MetricParams, column: DatasetColumn) -> MetricFields:
 
 def build_result(tool_name: str, ctx: ToolContext, started: float, out: Outcome) -> ToolResult:
     return ToolResult(
-        status="ok" if out.rows_used else "empty",
+        status="ok" if (out.rows_used if out.scope_rows is None else out.scope_rows) else "empty",
         tool_name=tool_name,
         dataset_id=ctx.dataset_id,
         dataset_version_id=ctx.version_id,

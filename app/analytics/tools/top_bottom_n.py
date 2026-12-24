@@ -31,7 +31,6 @@ from app.analytics.params import (
 )
 from app.analytics.tools._common import (
     Outcome,
-    blank_derived,
     build_result,
     dimension_column,
     grouped,
@@ -41,6 +40,7 @@ from app.analytics.tools._common import (
     records,
     scope,
     sort_groups,
+    used_rows,
 )
 from app.analytics.value_bands import band_fields
 
@@ -69,7 +69,9 @@ def run(params: TopBottomNParams, ctx: ToolContext) -> ToolResult:
     rows = scope(ctx, params.filters, params.date_range, need_dates=calendar is not None)
     frame = rows.frame
     keys = frame[dimension.column_name]
-    table = grouped(frame, metric_values(frame, column, params.metric.agg), keys, params.metric.agg)
+    used = used_rows(frame, column, params.metric.agg, rows.warnings)
+    values = metric_values(frame, column, params.metric.agg)
+    table = grouped(frame, values, keys, params.metric.agg, used=used.mask)
     grouping: dict[str, Any] = {
         "dimension": params.dimension,
         "n": params.n,
@@ -98,11 +100,12 @@ def run(params: TopBottomNParams, ctx: ToolContext) -> ToolResult:
     ranked.insert(0, "rank", range(1, len(ranked) + 1))
     out = Outcome(
         data={"rows": records(ranked), "groups": len(table), **behind},
-        rows_used=len(frame),
+        rows_used=used.count,
+        scope_rows=len(frame),
         chart=choose_chart("categories", categories=len(ranked), x="key", y="value"),
         grouping=grouping,
         date_range=rows.date_range,
         **metric_fields(params, column),
-        warnings=[*rows.warnings, *blank_derived(frame, column, params.metric.agg)],
+        warnings=used.warnings,
     )
     return build_result(NAME, ctx, started, out)

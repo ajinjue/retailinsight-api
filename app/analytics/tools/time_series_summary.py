@@ -28,7 +28,6 @@ from app.analytics.params import (
 from app.analytics.tools._common import (
     ZERO_WHEN_EMPTY,
     Outcome,
-    blank_derived,
     build_result,
     grouped,
     metric_column,
@@ -36,6 +35,7 @@ from app.analytics.tools._common import (
     metric_values,
     records,
     scope,
+    used_rows,
 )
 
 NAME = "time_series_summary"
@@ -132,17 +132,20 @@ def run(params: TimeSeriesSummaryParams, ctx: ToolContext) -> ToolResult:
         )
     frame = rows.frame
     keys = period_starts(calendar_dates(frame[resolved.column]), grain)
-    table = grouped(frame, metric_values(frame, column, params.metric.agg), keys, params.metric.agg)
+    used = used_rows(frame, column, params.metric.agg, rows.warnings)
+    values = metric_values(frame, column, params.metric.agg)
+    table = grouped(frame, values, keys, params.metric.agg, used=used.mask)
     table = table.set_index("key").reindex(periods)
     table["rows"] = table["rows"].fillna(0).astype(int)
     if params.metric.agg in ZERO_WHEN_EMPTY:
         table["value"] = table["value"].fillna(0)
     table = table.rename_axis("period_start").reset_index()
-    warnings = [*rows.warnings, *blank_derived(frame, column, params.metric.agg)]
+    warnings = list(used.warnings)
     warnings.extend(_partial_periods(resolved.start, resolved.end, first, last, grain))
     out = Outcome(
         data={"rows": records(table), "summary": _summary(table, params.metric.agg)},
-        rows_used=len(frame),
+        rows_used=used.count,
+        scope_rows=len(frame),
         chart=choose_chart("time_series", x="period_start", y="value"),
         grouping={"grain": grain, "date_column": resolved.column},
         date_range=resolved,
