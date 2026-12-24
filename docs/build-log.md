@@ -2977,3 +2977,42 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
   The cap is now 19,500 (tests/ai/test_tool_schemas.py).
 - v10 cassettes are not recorded yet: the smoke replay test skips until the owner's
   `--record --filter S01,U02` run. No paid call made.
+
+## 2026-12-24 - feat/enrich-money: evaluation items, costs and the owner's checks
+
+- The eval's demo_enriched now also has net sales and gross margin on net sales (eval/world.py,
+  as Enrich makes them). E05 (gross margin by category, sum) is active; E08 (gross margin % by
+  category, agg ratio) is new. Keys from scripts/compute_answer_key.py (answer-key-verifier,
+  plain pandas, no app import): E05 Electronics 265,466.04 ... Books & Stationery 24,582.85;
+  E08 Beauty 55.000627 ... Electronics 32.149877 (32.1% rounded once). Both match the owner's
+  known answers. Enrichment items: 8; dry run 64 scored, 67 paid questions.
+- The owner's known answers were recomputed before use: Electronics margin is 32.14988%, so
+  32.1% (the 32.2% given first came from rounding twice; confirmed by the owner).
+- Prompt v10 size per question (CHARS_PER_TOKEN 3, eval/costs.py): routing system prompt +1,004
+  characters (about +335 tokens), tool definitions +238 (about +80), explanation system prompt
+  +335 (about +112): about +527 input tokens per question, the routing part cached after the
+  first call. The routing context of the money-enriched demo is 3,876 characters typical and
+  8,792 worst (cap 24,000).
+- Work was split into commits that each passed CI before the next (the development PC runs
+  single test files only): refactor (1885f0e), steps (99b3a1e), ratio and v10 (74c12db),
+  role staleness (a3cf537, with its test fix 13bfcad), evaluation (6b4fce4).
+- Owner's paid checks (none run by Claude Code):
+  1. Record the v10 smoke cassettes (the CI replay test skips until then):
+     `uv run python eval/run_eval.py --live --model claude-haiku-5-5 --effort medium --filter
+     S01,U02 --record --max-cost 0.02` (estimate US$0.0021, high US$0.0084).
+  2. The enrichment and margin items:
+     `uv run python eval/run_eval.py --live --model claude-haiku-5-5 --effort medium --filter
+     E01,E02,E03,E04,E05,E06,E07,E08 --max-cost 0.05` (estimate US$0.0107, high US$0.0408).
+- Security review of the branch (security-reviewer): 0 high, 2 medium, 2 low; all fixed with
+  tests:
+  - M1, staleness did not pass on: a column read from a stale column (a margin on stale net
+    sales, a band of a stale margin) is now stale too. A margin on stale net sales is refused
+    until net sales is rebuilt.
+  - M2, an Enrich step in the same request as Clean steps could read an earlier derived column
+    before Clean re-derived it: refused (422, "Apply the Clean steps first, then run Enrich").
+  - L1, a file column whose name contained the internal output mark could rewrite a stored
+    derivation: only the ratio numerator (exact match) and the formula text are resolved now.
+  - L2, equal-group band limits (values of the column) are no longer copied into
+    prep_steps_json; the derivation keeps them for re-deriving.
+  - Also: a rows-left-out caveat with no empty input now reads "N rows have no value in X"
+    instead of an empty list. Added guest, stored-steps and derived-role PATCH tests.
