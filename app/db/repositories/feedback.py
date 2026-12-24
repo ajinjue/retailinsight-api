@@ -95,15 +95,23 @@ def get_answered_run(
     )
 
 
+def lock_answered_run(conn: psycopg.Connection, *, user_id: UUID, run_id: UUID) -> bool:
+    """Take the run's dataset version, then its conversation, FOR KEY SHARE (the order a
+    dataset delete cascades); False when the run is not the user's or is detached. Writers of
+    rows that reference a run (ratings, saved insights) call it first in their transaction."""
+    keys = (run_id, user_id)
+    if conn.execute(_LOCK_VERSION_SQL, keys).fetchone() is None:
+        return False
+    return conn.execute(_LOCK_CONVERSATION_SQL, keys).fetchone() is not None
+
+
 def save_rating(
     conn: psycopg.Connection, *, user_id: UUID, run_id: UUID, rating: int, comment: str | None
 ) -> Rating | None:
     """Save or replace the user's rating of a qualifying run; None when it does not qualify.
     Call it in its own transaction: the locks it takes last until the commit."""
     keys = (run_id, user_id)
-    if conn.execute(_LOCK_VERSION_SQL, keys).fetchone() is None:
-        return None
-    if conn.execute(_LOCK_CONVERSATION_SQL, keys).fetchone() is None:
+    if not lock_answered_run(conn, user_id=user_id, run_id=run_id):
         return None
     row = conn.execute(_UPSERT_SQL, (rating, comment, *keys)).fetchone()
     return None if row is None else Rating(rating=int(row[0]), comment=row[1])
