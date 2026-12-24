@@ -646,6 +646,7 @@ def test_no_new_message_puts_a_plural_after_one() -> None:
         "quantity": "quantity",
         "source": "cost_amount",
         "role": "cost",
+        "basis": " (on revenue, not net sales)",
         "old": "1 / 2",
         "new": "1 / 3",
     }

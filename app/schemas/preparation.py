@@ -196,10 +196,11 @@ class AddNetSales(BaseModel):
 
 
 class AddGrossMargin(BaseModel):
-    """Add gross_margin = base − cost_column and margin_pct = gross_margin / base × 100, where
-    the base is the net sales column made from the revenue column (column) or the revenue
-    itself. Costs are read as line totals. For a group, margin % is total margin / total base,
-    never the average of the row percentages."""
+    """Add gross_profit = base − cost_column (an amount) and gross_margin_pct = gross_profit /
+    base × 100 (the gross margin, a percentage), where the base is the net sales column made
+    from the revenue column (column) or the revenue itself. Costs are read as line totals. For
+    a group, the gross margin is total gross profit / total base, never the average of the row
+    percentages."""
 
     operation: Literal["add_gross_margin"]
     column: ColumnName
@@ -479,8 +480,8 @@ class MoneyCounts(BaseModel):
     below_zero: list[InputCount] = Field(default_factory=list)
     zero_quantity: int = 0  # unit price left empty: quantity 0
     opposite_signs: int = 0  # unit price left empty: quantity and revenue of opposite signs
-    larger_than_base: int = 0  # discount above the revenue, or cost above the margin's base
-    negative_results: int = 0  # net sales or gross margins below zero
+    larger_than_base: int = 0  # discount above the revenue, or cost above the gross profit's base
+    negative_results: int = 0  # net sales or gross profits below zero
     empty_results: int = 0  # rows whose result stays empty
     notes: list[str] = Field(default_factory=list)  # each count above as a sentence
 

@@ -103,7 +103,7 @@ def run(params: OutlierCheckParams, ctx: ToolContext) -> ToolResult:
         raise ParameterError(
             "Invalid parameters: outlier_check does not support agg ratio (unusual values of a "
             "percentage or a price per period are not computed); ask for it by period with "
-            "time_series_summary, for example margin % by month."
+            "time_series_summary, for example gross margin by month."
         )
     if column.inferred_type in DATE_TYPES and params.metric.agg in ("min", "max"):
         raise ParameterError(

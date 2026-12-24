@@ -46,7 +46,7 @@
         "type": "object"
       },
       "AddGrossMargin": {
-        "description": "Add gross_margin = base − cost_column and margin_pct = gross_margin / base × 100, where\nthe base is the net sales column made from the revenue column (column) or the revenue\nitself. Costs are read as line totals. For a group, margin % is total margin / total base,\nnever the average of the row percentages.",
+        "description": "Add gross_profit = base − cost_column (an amount) and gross_margin_pct = gross_profit /\nbase × 100 (the gross margin, a percentage), where the base is the net sales column made\nfrom the revenue column (column) or the revenue itself. Costs are read as line totals. For\na group, the gross margin is total gross profit / total base, never the average of the row\npercentages.",
         "properties": {
           "basis": {
             "default": "net_sales",

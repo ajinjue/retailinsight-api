@@ -323,16 +323,17 @@ def validate_metric(
 
 
 def _check_ratio(metric: Metric, column: DatasetColumn, ctx: DatasetContext) -> None:
-    """ratio only on a ratio column added by Enrich (margin_pct, unit_price_calc), whose two
+    """ratio only on a ratio column added by Enrich (gross_margin_pct, unit_price_calc), whose two
     columns are present; on such a column, a sum or an average of the row values is refused
-    (owner decision 2026-12-23: margin % of a group is total margin / total base)."""
+    (owner decision 2026-12-23: the gross margin of a group is its total gross profit / its total
+    base)."""
     spec = ratio_spec(column.derivation if column.is_derived else None)
     name = quoted(column.column_name)
     if metric.agg == "ratio":
         if spec is None:
             raise ParameterError(
                 f"Invalid parameters: column {name} is not a ratio; agg ratio works only on a "
-                "ratio column added by Enrich (such as margin_pct or unit_price_calc)."
+                "ratio column added by Enrich (such as gross_margin_pct or unit_price_calc)."
             )
         for side in (spec.numerator, spec.denominator):
             ctx.column(side)  # 422 when it is gone (or stale)

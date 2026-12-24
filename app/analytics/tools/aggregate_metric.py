@@ -22,7 +22,7 @@ NAME = "aggregate_metric"
 DESCRIPTION = (
     "Compute one number: a metric (column and aggregation) over the rows that match the filters "
     "and the date range. Returns the value and the number of rows used. agg ratio (only "
-    "margin_pct, unit_price_calc) divides the totals."
+    "gross_margin_pct, unit_price_calc) divides the totals."
 )
 
 

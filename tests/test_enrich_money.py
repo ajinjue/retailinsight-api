@@ -86,9 +86,9 @@ def test_known_totals_and_the_trap_value() -> None:
 
     frame = demo_money().frame
     assert round(frame["net_sales"].sum(), 2) == 2_850_081.87
-    assert round(frame["gross_margin"].sum(), 2) == 1_149_009.75
+    assert round(frame["gross_profit"].sum(), 2) == 1_149_009.75
     pd.testing.assert_series_equal(
-        frame["gross_margin"], margin, check_names=False, check_index=False
+        frame["gross_profit"], margin, check_names=False, check_index=False
     )
     unit = raw["sales_amount"] / raw["quantity"]
     pd.testing.assert_series_equal(
@@ -132,12 +132,12 @@ def test_roles_types_and_derivations() -> None:
     assert {n: (c.inferred_type, c.confirmed_role) for n, c in derived.items()} == {
         "net_sales": ("decimal", "net_revenue"),
         "unit_price_calc": ("decimal", "unit_price"),
-        "gross_margin": ("decimal", "profit"),
-        "margin_pct": ("decimal", "margin"),
+        "gross_profit": ("decimal", "profit"),
+        "gross_margin_pct": ("decimal", "margin"),
     }
-    pct = derived["margin_pct"].derivation or {}
+    pct = derived["gross_margin_pct"].derivation or {}
     assert pct["ratio"] == {
-        "numerator": "gross_margin",
+        "numerator": "gross_profit",
         "denominator": "net_sales",
         "rule": "margin",
     }
@@ -161,12 +161,15 @@ def test_the_preview_states_the_formula_and_the_line_total_assumption() -> None:
         "discount_amount is read as a line total: the discount for the whole row, not per unit."
     )
     margin = _effect(demo_money(), "add_gross_margin").money  # type: ignore[attr-defined]
-    assert margin.formula_display.startswith("gross margin = net_sales − cost_amount; margin %")
+    assert margin.formula_display == (
+        "gross profit = net_sales − cost_amount; gross margin (%) = gross profit ÷ net_sales × "
+        "100 (for a group: total gross profit ÷ total net_sales)"
+    )
     assert "line total" in (margin.assumption or "")
     raw = pd.read_csv(DEMO_CSV)
     negative = int(((raw["sales_amount"] - raw["discount_amount"]) < raw["cost_amount"]).sum())
     assert margin.negative_results == negative == 74
-    assert "74 rows have a gross margin below zero." in margin.notes
+    assert "74 rows have a gross profit below zero." in margin.notes
 
 
 def test_french_wording() -> None:
@@ -217,8 +220,8 @@ def test_margin_on_revenue_uses_the_revenue_as_its_base() -> None:
     v2 = applied(demo_v1(), [MARGIN_ON_REVENUE])
     raw = pd.read_csv(DEMO_CSV)
     margin = raw["sales_amount"] - raw["cost_amount"]
-    assert round(v2.frame["gross_margin"].sum(), 2) == round(margin.sum(), 2)
-    pct = next(c for c in v2.columns if c.column_name == "margin_pct").derivation or {}
+    assert round(v2.frame["gross_profit"].sum(), 2) == round(margin.sum(), 2)
+    pct = next(c for c in v2.columns if c.column_name == "gross_margin_pct").derivation or {}
     assert pct["ratio"]["denominator"] == "sales_amount"
 
 
@@ -248,7 +251,7 @@ def test_blank_inputs_leave_the_result_empty_and_are_counted() -> None:
         False,
         True,
     ]
-    assert frame["gross_margin"].isna().tolist() == [
+    assert frame["gross_profit"].isna().tolist() == [
         False, True, False, False, False, False, True, True,
     ]  # fmt: skip
     net = _effect(v2, "add_net_sales").money  # type: ignore[attr-defined]
@@ -272,9 +275,9 @@ def test_unit_price_leaves_out_zero_quantities_and_opposite_signs_but_keeps_retu
 
 def test_margin_pct_is_empty_where_the_base_is_not_above_zero() -> None:
     frame = applied(edge_v1(), [MARGIN_ON_REVENUE]).frame
-    assert frame["gross_margin"].tolist()[4] == -9.0  # a return lowers the margin total
-    assert pd.isna(frame["margin_pct"].tolist()[4])
-    assert pd.isna(frame["margin_pct"].tolist()[2])  # base 0
+    assert frame["gross_profit"].tolist()[4] == -9.0  # a return lowers the total gross profit
+    assert pd.isna(frame["gross_margin_pct"].tolist()[4])
+    assert pd.isna(frame["gross_margin_pct"].tolist()[2])  # base 0
 
 
 @settings(max_examples=40, deadline=None)
@@ -291,7 +294,7 @@ def test_margin_pct_is_empty_where_the_base_is_not_above_zero() -> None:
 def test_margin_totals_add_up_on_rows_with_both(pairs: list[tuple[int | None, int | None]]) -> None:
     base = pd.Series([p[0] for p in pairs], dtype="Float64")
     cost = pd.Series([p[1] for p in pairs], dtype="Float64")
-    margin, pct = money.gross_margin(base, cost)
+    margin, pct = money.gross_profit(base, cost)
     both = base.notna() & cost.notna()
     assert margin.notna().tolist() == both.tolist()
     assert margin.sum() == pytest.approx(float(base[both].sum() - cost[both].sum()))
@@ -316,10 +319,10 @@ def test_a_removed_input_removes_the_columns_read_from_it() -> None:
     columns = [c for c in v2.columns if c.column_name != "discount_amount"]
     refreshed = registry.refresh(frame, columns, frozenset(), "en-CA")
     assert refreshed.report is not None
-    assert set(refreshed.report.removed) == {"net_sales", "gross_margin", "margin_pct"}
+    assert set(refreshed.report.removed) == {"net_sales", "gross_profit", "gross_margin_pct"}
     assert refreshed.report.notes == [
-        "net_sales, gross_margin, margin_pct removed: a column they were read from is gone or "
-        "no longer holds numbers."
+        "net_sales, gross_profit, gross_margin_pct removed: a column they were read from is gone "
+        "or no longer holds numbers."
     ]
 
 
@@ -332,8 +335,8 @@ def test_a_role_change_makes_the_columns_stale_and_suggested_again() -> None:
         for c in v2.columns
     ]
     stale = registry.stale_columns(changed, settings_for().resolution)
-    assert set(stale) == {"gross_margin", "margin_pct"}
-    assert (stale["gross_margin"].kind, stale["gross_margin"].source) == ("source", "cost_amount")
+    assert set(stale) == {"gross_profit", "gross_margin_pct"}
+    assert (stale["gross_profit"].kind, stale["gross_profit"].source) == ("source", "cost_amount")
     assert registry.stale_columns(v2.columns, settings_for().resolution) == {}
     again = [s.step.operation for s in _enrich_suggestions(Version(v2.profiled, v2.frame, changed))]
     assert "add_gross_margin" in again and "add_net_sales" not in again
@@ -376,7 +379,7 @@ def test_suggestions_offer_the_choices_and_the_margin_lock() -> None:
 
 
 def test_columns_read_from_a_stale_column_are_stale_too() -> None:
-    bands = AddValueBands(operation="add_value_bands", column="gross_margin")
+    bands = AddValueBands(operation="add_value_bands", column="gross_profit")
     v2 = applied(demo_v1(), [NET, MARGIN])
     v3 = applied(v2, [bands])
     changed = [
@@ -386,9 +389,9 @@ def test_columns_read_from_a_stale_column_are_stale_too() -> None:
         for c in v3.columns
     ]
     stale = registry.stale_columns(changed, settings_for().resolution)
-    assert set(stale) == {"net_sales", "gross_margin", "margin_pct", "gross_margin_band"}
+    assert set(stale) == {"net_sales", "gross_profit", "gross_margin_pct", "gross_profit_band"}
     assert (stale["net_sales"].source, stale["net_sales"].role) == ("discount_amount", "discount")
-    assert (stale["gross_margin"].source, stale["gross_margin"].role) == ("net_sales", None)
+    assert (stale["gross_profit"].source, stale["gross_profit"].role) == ("net_sales", None)
     with pytest.raises(registry.EnrichRefusedError, match="Tick net sales"):
         validate_steps([MARGIN], changed, v3.frame, settings_for())
 
@@ -404,27 +407,27 @@ def test_enrich_never_reads_a_derived_column_that_a_clean_of_the_same_request_up
     frame = v4.frame
     both = frame["net_sales"].notna() & frame["cost_amount"].notna()
     assert (
-        frame.loc[both, "gross_margin"]
+        frame.loc[both, "gross_profit"]
         == frame.loc[both, "net_sales"] - frame.loc[both, "cost_amount"]
     ).all()
 
 
 def test_a_column_name_with_the_output_mark_is_never_rewritten() -> None:
-    data = EDGE_CSV.replace(b",cost_amount\n", b",@output:gross_margin\n", 1)
+    data = EDGE_CSV.replace(b",cost_amount\n", b",@output:gross_profit\n", 1)
     v1 = uploaded(data)
     columns = [
         c.model_copy(update={"confirmed_role": "cost"})
-        if c.column_name == "@output:gross_margin"
+        if c.column_name == "@output:gross_profit"
         else c
         for c in v1.columns
     ]
-    step = MARGIN_ON_REVENUE.model_copy(update={"cost_column": "@output:gross_margin"})
+    step = MARGIN_ON_REVENUE.model_copy(update={"cost_column": "@output:gross_profit"})
     v2 = applied(Version(v1.profiled, v1.frame, columns), [step])
-    derivation = next(c for c in v2.columns if c.column_name == "gross_margin").derivation or {}
-    assert derivation["inputs"] == {"base": "sales_amount", "cost": "@output:gross_margin"}
+    derivation = next(c for c in v2.columns if c.column_name == "gross_profit").derivation or {}
+    assert derivation["inputs"] == {"base": "sales_amount", "cost": "@output:gross_profit"}
     fill = FillMissing(operation="fill_missing", column="discount_amount", method="zero")
     v3 = applied(v2, [fill])
-    again = next(c for c in v3.columns if c.column_name == "gross_margin").derivation or {}
-    assert again["inputs"]["cost"] == "@output:gross_margin"
-    pct = next(c for c in v3.columns if c.column_name == "margin_pct").derivation or {}
-    assert pct["ratio"]["numerator"] == "gross_margin"
+    again = next(c for c in v3.columns if c.column_name == "gross_profit").derivation or {}
+    assert again["inputs"]["cost"] == "@output:gross_profit"
+    pct = next(c for c in v3.columns if c.column_name == "gross_margin_pct").derivation or {}
+    assert pct["ratio"]["numerator"] == "gross_profit"

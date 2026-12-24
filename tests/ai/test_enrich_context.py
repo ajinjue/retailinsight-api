@@ -64,7 +64,7 @@ def test_the_enriched_demo_fits_the_routing_cap_with_every_sample() -> None:
     found = sizes()
     assert found["enriched_typical"] > found["v1_typical"]
     assert found["enriched_worst"] <= MAX_CONTEXT_CHARS
-    # With net sales and the margin too (the eval's demo_enriched, owner decisions 2026-12-23).
+    # With net sales, gross profit and gross margin too (the eval's demo_enriched).
     assert found["eval_enriched_worst"] <= MAX_CONTEXT_CHARS
     for version in (demo_enriched(), demo_eval_enriched()):
         for case in ("typical", "worst"):

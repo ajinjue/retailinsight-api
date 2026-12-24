@@ -66,21 +66,22 @@ _TEXT: dict[str, dict[str, str]] = {
         "derived_step.one": "{columns} is added by Enrich: change it by running Enrich again.",
         "no_revenue_column": (
             "Confirm your revenue column (the role revenue) in Columns first: net sales, "
-            "margins, unit prices and bands are read from it."
+            "gross profit, unit prices and bands are read from it."
         ),
         "no_discount_column": (
             "Confirm your discount column (the role discount) in Columns to subtract "
             "discounts, or choose that the revenue is already net."
         ),
         "no_cost_column": (
-            "Confirm your cost column (the role cost) in Columns first: the margin is read from it."
+            "Confirm your cost column (the role cost) in Columns first: gross profit is read "
+            "from it."
         ),
         "no_quantity_column": (
             "Confirm your quantity column (the role quantity) in Columns first: the unit price "
             "is read from it."
         ),
         "no_net_sales": (
-            "Tick net sales and choose how it is computed, or base the margin on revenue."
+            "Tick net sales and choose how it is computed, or base gross profit on revenue."
         ),
         "too_few_values": (
             "{column} has too few different values for three equal groups; set your own limits."
@@ -103,8 +104,8 @@ _TEXT: dict[str, dict[str, str]] = {
         "formula.subtract_discount": "net sales = {revenue} − {discount}",
         "formula.already_net": "net sales = {revenue} (already net of discounts)",
         "formula.margin": (
-            "gross margin = {base} − {cost}; margin % = gross margin ÷ {base} × 100 (for a "
-            "group: total gross margin ÷ total {base})"
+            "gross profit = {base} − {cost}{basis}; gross margin (%) = gross profit ÷ {base} × "
+            "100 (for a group: total gross profit ÷ total {base})"
         ),
         "formula.unit_price": (
             "unit price = {revenue} ÷ {quantity} (empty when {quantity} is 0 or the two have "
@@ -130,8 +131,9 @@ _TEXT: dict[str, dict[str, str]] = {
         "count.larger_cost.one": "1 row has a cost larger than {base}.",
         "count.negative_net": "{n} rows have net sales below zero.",
         "count.negative_net.one": "1 row has net sales below zero.",
-        "count.negative_margin": "{n} rows have a gross margin below zero.",
-        "count.negative_margin.one": "1 row has a gross margin below zero.",
+        "count.negative_margin": "{n} rows have a gross profit below zero.",
+        "count.negative_margin.one": "1 row has a gross profit below zero.",
+        "basis.revenue": " (on revenue, not net sales)",
         "fill_hint": ("If an empty {column} means zero, fill it with zero in Clean first."),
         "bands.equal": (
             "Three equal-sized groups by {column}: rows with the same value stay in one band, "
@@ -217,23 +219,23 @@ _TEXT: dict[str, dict[str, str]] = {
         ),
         "no_revenue_column": (
             "Confirmez d'abord votre colonne de revenus (le rôle revenue) dans Colonnes : "
-            "ventes nettes, marges, prix unitaires et tranches en sont tirés."
+            "ventes nettes, bénéfice brut, prix unitaires et tranches en sont tirés."
         ),
         "no_discount_column": (
             "Confirmez votre colonne de remises (le rôle discount) dans Colonnes pour "
             "soustraire les remises, ou indiquez que les revenus sont déjà nets."
         ),
         "no_cost_column": (
-            "Confirmez d'abord votre colonne de coûts (le rôle cost) dans Colonnes : la marge "
-            "en est tirée."
+            "Confirmez d'abord votre colonne de coûts (le rôle cost) dans Colonnes : le "
+            "bénéfice brut en est tiré."
         ),
         "no_quantity_column": (
             "Confirmez d'abord votre colonne de quantités (le rôle quantity) dans Colonnes : "
             "le prix unitaire en est tiré."
         ),
         "no_net_sales": (
-            "Cochez les ventes nettes et choisissez leur calcul, ou calculez la marge sur les "
-            "revenus."
+            "Cochez les ventes nettes et choisissez leur calcul, ou calculez le bénéfice brut "
+            "sur les revenus."
         ),
         "too_few_values": (
             "{column} a trop peu de valeurs différentes pour trois groupes égaux; indiquez vos "
@@ -256,8 +258,8 @@ _TEXT: dict[str, dict[str, str]] = {
         "formula.subtract_discount": "ventes nettes = {revenue} − {discount}",
         "formula.already_net": "ventes nettes = {revenue} (déjà nettes de remises)",
         "formula.margin": (
-            "marge brute = {base} − {cost}; % de marge = marge brute ÷ {base} × 100 (pour un "
-            "groupe : marge brute totale ÷ total de {base})"
+            "bénéfice brut = {base} − {cost}{basis}; marge brute (%) = bénéfice brut ÷ {base} × "
+            "100 (pour un groupe : bénéfice brut total ÷ total de {base})"
         ),
         "formula.unit_price": (
             "prix unitaire = {revenue} ÷ {quantity} (vide quand {quantity} vaut 0 ou que les "
@@ -283,8 +285,9 @@ _TEXT: dict[str, dict[str, str]] = {
         "count.larger_cost.one": "1 ligne a un coût supérieur à {base}.",
         "count.negative_net": "{n} lignes ont des ventes nettes sous zéro.",
         "count.negative_net.one": "1 ligne a des ventes nettes sous zéro.",
-        "count.negative_margin": "{n} lignes ont une marge brute sous zéro.",
-        "count.negative_margin.one": "1 ligne a une marge brute sous zéro.",
+        "count.negative_margin": "{n} lignes ont un bénéfice brut sous zéro.",
+        "count.negative_margin.one": "1 ligne a un bénéfice brut sous zéro.",
+        "basis.revenue": " (sur les revenus et non sur les ventes nettes)",
         "fill_hint": (
             "Si {column} vide veut dire zéro, remplissez-la par zéro dans Nettoyer d'abord."
         ),

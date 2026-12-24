@@ -1,7 +1,7 @@
-"""Answers about margins and prices added by Enrich (owner decisions 2026-12-23): a margin %
-shows as a percentage rounded once, its change in percentage points, and the rows an empty
-input leaves out get one app-written caveat (English and French), also under "How this was
-calculated"."""
+"""Answers about gross profit, gross margin and prices added by Enrich (owner decisions
+2026-12-23): a gross margin shows as a percentage rounded once, its change in percentage
+points, and the rows an empty input leaves out get one app-written caveat (English and
+French), also under "How this was calculated"."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ MARGIN = AddGrossMargin(
     operation="add_gross_margin", column="sales_amount", cost_column="cost_amount"
 )
 PRICE = AddUnitPrice(operation="add_unit_price", column="sales_amount", quantity_column="quantity")
-PCT = {"column": "margin_pct", "agg": "ratio"}
+PCT = {"column": "gross_margin_pct", "agg": "ratio"}
 EDGE = b"""transaction_date,product_id,quantity,discount_amount,sales_amount,cost_amount
 2026-01-05,P1,2,1.00,20.00,8.00
 2026-01-05,P2,1,,10.00,4.00
@@ -82,7 +82,9 @@ def test_a_change_of_margin_pct_is_in_percentage_points() -> None:
 
 def test_rows_left_out_get_one_caveat_and_a_note() -> None:
     shown = _shown(edge(), "aggregate_metric", metric=PCT)
-    expected = "2 rows are not included in margin_pct: 1 has no net_sales, 1 has no cost_amount."
+    expected = (
+        "2 rows are not included in gross_margin_pct: 1 has no net_sales, 1 has no cost_amount."
+    )
     assert shown.display.derived_notes[-1] == expected
     answer = templated_answer(shown)
     assert answer.caveats[0] == expected
@@ -143,12 +145,12 @@ def test_the_stale_source_refusal_in_french() -> None:
     from app.presentation.calendar_notes import stale_text
 
     stale = StaleColumn(
-        "margin_pct", ("", None), None, kind="source", source="cost_amount", role="cost"
+        "gross_margin_pct", ("", None), None, kind="source", source="cost_amount", role="cost"
     )
     reason, alternative = stale_text(stale, "fr-CA")
     assert reason == (
-        "margin_pct a été tirée de cost_amount comme colonne de coûts, et les rôles des colonnes "
-        "ont changé depuis."
+        "gross_margin_pct a été tirée de cost_amount comme colonne de coûts, et les rôles des "
+        "colonnes ont changé depuis."
     )
     assert alternative.startswith("Relancez Enrichir dans Préparer les données")
 
@@ -158,10 +160,28 @@ def test_a_caveat_without_reasons_never_lists_nothing() -> None:
     from app.presentation.derived import blank_caveat
     from app.presentation.format import format_count
 
-    warning = ToolWarning(code="derived_blank", column="gross_margin", count=3, reasons={})
+    warning = ToolWarning(code="derived_blank", column="gross_profit", count=3, reasons={})
     assert blank_caveat(warning, "en-CA", format_count) == (
-        "3 rows have no value in gross_margin and are not included."
+        "3 rows have no value in gross_profit and are not included."
     )
     assert blank_caveat(warning, "fr-CA", format_count) == (
-        "3 lignes sans valeur dans gross_margin ne sont pas incluses."
+        "3 lignes sans valeur dans gross_profit ne sont pas incluses."
     )
+
+
+def test_gross_profit_on_revenue_says_so_in_the_preview_and_the_notes() -> None:
+    on_revenue = MARGIN.model_copy(update={"basis": "revenue"})
+    version = applied(demo_v1(), [on_revenue])
+    assert version.prepared is not None
+    money = version.prepared.effects[0].money
+    assert money is not None and money.formula_display.startswith(
+        "gross profit = sales_amount − cost_amount (on revenue, not net sales); gross margin (%)"
+    )
+    shown = _shown(version, "aggregate_metric", metric={"column": "gross_profit", "agg": "sum"})
+    assert shown.display.derived_notes == [
+        "gross_profit: gross profit, sales_amount − cost_amount on each row, on revenue, not net "
+        "sales (costs read as line totals)."
+    ]
+    pct = _shown(version, "aggregate_metric", "fr-CA", metric=PCT)
+    assert "sur les revenus et non sur les ventes nettes" in pct.display.derived_notes[0]
+    assert pct.display.derived_notes[0].startswith("gross_margin_pct : marge brute (%)")

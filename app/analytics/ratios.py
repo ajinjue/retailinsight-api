@@ -1,7 +1,7 @@
 """Ratio columns added by Enrich (PRD 10.8; owner decisions 2026-12-23).
 
-margin_pct and unit_price_calc are ratios: for a group or a period the value is the total of
-the numerator divided by the total of the denominator (Σ gross_margin / Σ net_sales, Σ revenue /
+gross_margin_pct and unit_price_calc are ratios: for a group or a period the value is the total of
+the numerator divided by the total of the denominator (Σ gross_profit / Σ net_sales, Σ revenue /
 Σ quantity), never the average of the row values. The ratio aggregation reads the two columns
 the derivation names; this module says which rows each side may use, so Enrich (the row values)
 and the tools (the totals) apply the same rule:

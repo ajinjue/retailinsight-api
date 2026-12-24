@@ -1,6 +1,7 @@
-"""The ratio aggregation (owner decisions 2026-12-23): margin % and average price of a group or
-a period are the total of the numerator / the total of the denominator, never the average of
-the row values. Known answers come from plain pandas on the clean demo, outside the app."""
+"""The ratio aggregation (owner decisions 2026-12-23): gross margin (%) and average price of a
+group or a period are the total of the numerator / the total of the denominator, never the
+average of the row values. Known answers come from plain pandas on the clean demo, outside
+the app."""
 
 from __future__ import annotations
 
@@ -28,7 +29,7 @@ MARGIN = AddGrossMargin(
     operation="add_gross_margin", column="sales_amount", cost_column="cost_amount"
 )
 PRICE = AddUnitPrice(operation="add_unit_price", column="sales_amount", quantity_column="quantity")
-PCT = {"column": "margin_pct", "agg": "ratio"}
+PCT = {"column": "gross_margin_pct", "agg": "ratio"}
 
 
 @cache
@@ -80,7 +81,7 @@ def test_margin_pct_by_category_known_answers() -> None:
     amounts = call(
         "group_by_dimension",
         _ctx(),  # type: ignore[arg-type]
-        metric={"column": "gross_margin", "agg": "sum"},
+        metric={"column": "gross_profit", "agg": "sum"},
         dimension="category",
     )
     assert {r["key"]: round(r["value"], 2) for r in amounts.data["rows"]}["Electronics"] == (
@@ -103,7 +104,7 @@ def test_average_unit_price_is_total_sales_over_total_quantity() -> None:
 @pytest.mark.parametrize("agg", ["sum", "mean"])
 def test_a_sum_or_an_average_of_row_percentages_is_refused(agg: str) -> None:
     with pytest.raises(ParameterError, match="use agg ratio"):
-        call("aggregate_metric", _ctx(), metric={"column": "margin_pct", "agg": agg})  # type: ignore[arg-type]
+        call("aggregate_metric", _ctx(), metric={"column": "gross_margin_pct", "agg": agg})  # type: ignore[arg-type]
 
 
 def test_ratio_on_a_column_that_is_not_a_ratio_is_refused() -> None:
@@ -189,9 +190,9 @@ def test_rows_left_out_of_a_margin_are_counted_with_their_reasons() -> None:
     blank = next(w for w in result.warnings if w.code == "derived_blank")
     assert blank.count == 2 and blank.reasons == {"net_sales": 1, "cost_amount": 1}
     frame = edge().frame
-    kept = frame["gross_margin"].notna()
+    kept = frame["gross_profit"].notna()
     assert result.data["value"] == pytest.approx(
-        frame.loc[kept, "gross_margin"].sum() / frame.loc[kept, "net_sales"].sum() * 100
+        frame.loc[kept, "gross_profit"].sum() / frame.loc[kept, "net_sales"].sum() * 100
     )
 
 

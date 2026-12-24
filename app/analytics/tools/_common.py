@@ -269,7 +269,7 @@ def records(table: pd.DataFrame) -> list[dict[str, Any]]:
 def unit_of(column: DatasetColumn, agg: str) -> Any:
     spec = ratio_spec(column.derivation if column.is_derived else None)
     if spec is not None and spec.rule == "margin" and agg not in ("count", "count_distinct"):
-        return "percent"  # margin_pct holds percentages, and so does its ratio
+        return "percent"  # gross_margin_pct holds percentages, and so does its ratio
     return unit_for(effective_role(column), agg)
 
 

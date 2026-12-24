@@ -3016,3 +3016,20 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
     prep_steps_json; the derivation keeps them for re-deriving.
   - Also: a rows-left-out caveat with no empty input now reads "N rows have no value in X"
     instead of an empty list. Added guest, stored-steps and derived-role PATCH tests.
+
+## 2026-12-24 - feat/enrich-money: standard accounting names (owner decision)
+
+- Before the paid checks the derived columns take standard names; calculations unchanged:
+  gross_margin -> gross_profit (net sales - cost, an amount; French "bénéfice brut") and
+  margin_pct -> gross_margin_pct (gross profit / net sales, a percentage; French "marge
+  brute (%)"). The operation stays add_gross_margin; the roles stay profit and margin.
+- Routing (v10): "gross profit", "profit" and "gross margin in dollars" are gross_profit with
+  sum; "gross margin", "gross profit margin", "margin %", "margin rate" and "average margin" are
+  gross_margin_pct with ratio. Previews, notes, caveats and messages use the same terms; a base
+  of revenue is said in the preview formula and in "How this was calculated".
+- Eval: E05 is "What is our gross profit by category?" and E08 "What is our gross margin by
+  category?" (percentages). E01 asks the same as E08 on the plain demo and still expects
+  report_unsupported. The answer key's numbers are unchanged (only column names, the
+  formula label and the two questions changed).
+- v10 kept: it is not on main and has no cassettes or eval results, so its recorded hashes
+  were rewritten rather than a v11 added (no run can be confused with another text).

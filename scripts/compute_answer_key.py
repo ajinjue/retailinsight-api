@@ -5,8 +5,8 @@ anything from app/. It re-implements the PRD 10.2-10.5 semantics with plain pand
 
 The enrichment items (E02 to E05, E08) run on the demo enriched as Enrich makes it for Canada,
 Ontario: the derived columns are computed here with plain pandas and the holidays package.
-Money columns: net_sales = sales_amount - discount_amount, gross_margin = net_sales -
-cost_amount, margin_pct = gross_margin / net_sales * 100 per row. A ratio column aggregates
+Money columns: net_sales = sales_amount - discount_amount, gross_profit = net_sales -
+cost_amount, gross_margin_pct = gross_profit / net_sales * 100 per row. A ratio column aggregates
 with agg "ratio" as sum(numerator) / sum(denominator) * 100 per group, never as the mean of
 row percentages.
 
@@ -298,19 +298,19 @@ ENRICHED_QUESTIONS: list[tuple[str, str, str, Json]] = [
     ),
     (
         "E05",
-        "What is our gross margin by category after adding margin?",
+        "What is our gross profit by category?",
         "group_by_dimension",
-        {"dimension": "category", "metric": {"agg": "sum", "column": "gross_margin"}},
+        {"dimension": "category", "metric": {"agg": "sum", "column": "gross_profit"}},
     ),
     (
         "E08",
-        "What is our gross margin % by category?",
+        "What is our gross margin by category?",
         "group_by_dimension",
-        {"dimension": "category", "metric": {"agg": "ratio", "column": "margin_pct"}},
+        {"dimension": "category", "metric": {"agg": "ratio", "column": "gross_margin_pct"}},
     ),
 ]
 # Ratio columns: (numerator, denominator). agg "ratio" = sum(numerator) / sum(denominator) * 100.
-RATIO_INPUTS = {"margin_pct": ("gross_margin", "net_sales")}
+RATIO_INPUTS = {"gross_margin_pct": ("gross_profit", "net_sales")}
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
@@ -332,15 +332,15 @@ def enriched_frame(df: pd.DataFrame) -> pd.DataFrame:
         "CA", subdiv="ON", years=sorted(days.dt.year.unique()), categories=("public",)
     )
     net_sales = df["sales_amount"] - df["discount_amount"]
-    gross_margin = net_sales - df["cost_amount"]
-    margin_pct = (gross_margin / net_sales.where(net_sales != 0)) * 100
+    gross_profit = net_sales - df["cost_amount"]
+    gross_margin_pct = (gross_profit / net_sales.where(net_sales != 0)) * 100
     return df.assign(
         day_of_week=days.dt.day_name(),
         is_weekend=days.dt.day_of_week >= 5,
         is_public_holiday=days.dt.date.map(lambda d: d in ontario),
         net_sales=net_sales,
-        gross_margin=gross_margin,
-        margin_pct=margin_pct,
+        gross_profit=gross_profit,
+        gross_margin_pct=gross_margin_pct,
     )
 
 

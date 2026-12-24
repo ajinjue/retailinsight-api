@@ -1,6 +1,7 @@
-"""Net sales, gross margin, unit price and value bands through the preparation routes (PRD
-10.8, 11.6; owner decisions 2026-12-23): the user's choices arrive as ready steps, the margin on
-net sales names the step it needs, and the server refuses what the website must not send.
+"""Net sales, gross profit and gross margin, unit price and value bands through the preparation
+routes (PRD 10.8, 11.6; owner decisions 2026-12-23): the user's choices arrive as ready steps,
+gross profit on net sales names the step it needs, and the server refuses what the website must
+not send.
 Only Supabase Storage and PostgreSQL are faked (tests/fakes.py)."""
 
 from __future__ import annotations
@@ -65,9 +66,9 @@ def test_apply_net_sales_and_margin_together(api: Api) -> None:
     assert applied.status_code == 201, applied.text
     columns = {c["column_name"]: c for c in applied.json()["columns"]}
     assert columns["net_sales"]["confirmed_role"] == "net_revenue"
-    assert columns["gross_margin"]["confirmed_role"] == "profit"
-    assert columns["margin_pct"]["confirmed_role"] == "margin"
-    assert columns["margin_pct"]["derivation"]["ratio"]["denominator"] == "net_sales"
+    assert columns["gross_profit"]["confirmed_role"] == "profit"
+    assert columns["gross_margin_pct"]["confirmed_role"] == "margin"
+    assert columns["gross_margin_pct"]["derivation"]["ratio"]["denominator"] == "net_sales"
 
 
 def test_what_the_website_must_not_send_is_refused_and_nothing_is_stored(api: Api) -> None:
@@ -93,7 +94,7 @@ def test_a_role_change_makes_the_margin_stale_for_new_analyses(api: Api) -> None
     assert post(api, dataset_id, "apply", body).status_code == 201
     by_product = {
         "tool": "aggregate_metric",
-        "params": {"metric": {"agg": "ratio", "column": "margin_pct"}},
+        "params": {"metric": {"agg": "ratio", "column": "gross_margin_pct"}},
     }
     response = analyze(api, dataset_id, by_product)
     assert response.status_code == 200, response.text
@@ -108,7 +109,7 @@ def test_a_role_change_makes_the_margin_stale_for_new_analyses(api: Api) -> None
     response = analyze(api, dataset_id, by_product)
     assert_error_shape(response, 422, "invalid_parameters")
     assert response.json()["error"]["message"] == (
-        "margin_pct was read from cost_amount as the cost column, and the column roles have "
+        "gross_margin_pct was read from cost_amount as the cost column, and the column roles have "
         "changed since. Run Enrich again in Prepare data to rebuild it from the current roles, "
         "then ask again."
     )

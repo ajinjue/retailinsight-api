@@ -121,7 +121,7 @@ def demo_enriched() -> Version:
 @cache
 def demo_eval_enriched() -> Version:
     """The demo_enriched evaluation dataset as eval/world.py makes it: date parts, calendar
-    features, net sales (sales_amount - discount_amount) and gross margin on net sales."""
+    features, net sales (sales_amount - discount_amount) and gross profit on net sales."""
     money: list[PrepStep] = [
         AddNetSales(
             operation="add_net_sales",

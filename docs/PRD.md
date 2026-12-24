@@ -869,8 +869,8 @@ report_unsupported.
 | Are discount and sales related? | correlation_check(x = discount, y = revenue) |
 | Do public holidays boost sales? (after calendar enrichment) | group_by_dimension(dimension = is_public_holiday, normalise = per_day) |
 | Which day of the week sells best? (after date-part enrichment) | group_by_dimension(dimension = day_of_week, normalise = per_day) |
-| What is our gross margin by category? (after margin enrichment with confirmed cost) | group_by_dimension(metric = sum of gross_margin, dimension = category) |
-| What is our gross margin % by category? (after margin enrichment) | group_by_dimension(metric = ratio of margin_pct: total gross margin ÷ total net sales per category, never the average of row percentages) |
+| What is our gross profit by category? (after enrichment with confirmed cost) | group_by_dimension(metric = sum of gross_profit, dimension = category) |
+| What is our gross margin by category? (after enrichment; a percentage) | group_by_dimension(metric = ratio of gross_margin_pct: total gross profit ÷ total net sales per category, never the average of row percentages) |
 | A question needing a derived column that does not exist yet | report_unsupported with suggested_alternative = the enrichment step to add (for example "Add day of week in Prepare data → Enrich") |
 | What data-quality problems should I address? | dataset_overview + missingness_report (two tools max per question) |
 | What is our profit margin? (no cost/profit columns) | report_unsupported(missing_fields = cost or profit) |
@@ -882,7 +882,7 @@ report_unsupported.
 - **Metric:** {column, agg} where agg ∈ sum, mean, median, count,
   count_distinct, min, max, ratio. The column must exist and have a compatible
   type and confirmed role where relevant. ratio applies only to a ratio
-  column added by Enrich (margin_pct, unit_price_calc): the total of its
+  column added by Enrich (gross_margin_pct, unit_price_calc): the total of its
   numerator divided by the total of its denominator (10.8); sum and mean of
   such a column are refused.
 
@@ -1064,7 +1064,7 @@ values (JSON rejects them): they become null and display as a dash.
 | **Operation** | **New column(s)** | **Requires** |
 |----|----|----|
 | add_net_sales | net_sales = revenue − discount (or revenue, if the user confirms revenue is already net) | Confirmed revenue and discount roles plus the user's choice of definition |
-| add_gross_margin | gross_margin = net (or gross) revenue − cost; margin_pct = gross_margin / the same base × 100 | Confirmed revenue and cost roles; definition chosen by the user |
+| add_gross_margin | gross_profit = net (or gross) revenue − cost; gross_margin_pct = gross_profit / the same base × 100 | Confirmed revenue and cost roles; definition chosen by the user |
 | add_unit_price | unit_price_calc = revenue / quantity (empty when quantity is 0) | Confirmed revenue and quantity roles |
 | add_date_parts | year, quarter, month, week (ISO), day_of_week, is_weekend | Confirmed date role |
 | add_value_bands | A band column (for example order_size_band) using quantiles or user-defined edges | A numeric column |
@@ -1075,7 +1075,7 @@ business country and region, so no external service, key or cost is
 involved. Seasons follow the hemisphere of the country. Derived columns
 are marked is_derived with their formula stored in derivation_json, so
 the assistant can explain how they were built, and they receive roles
-automatically (net_sales: net_revenue; gross_margin: profit; margin_pct:
+automatically (net_sales: net_revenue; gross_profit: profit; gross_margin_pct:
 margin; unit_price_calc: unit_price; everything else: attribute).
 
 Each operation shows a preview (rows affected, new columns, before/after
@@ -1178,17 +1178,22 @@ as entries of the same registry, value bands last).
   temperate seasons only. The column and cell caps of an upload apply
   before anything is applied.
 
-Enrichment: net sales, gross margin, unit price and value bands (Phase 6,
-owner decisions 2026-12-23) use the same routes, after the date steps (net
-sales, unit price, gross margin, value bands).
+Enrichment: net sales, gross profit and gross margin, unit price and value
+bands (Phase 6, owner decisions 2026-12-23 and 2026-12-24) use the same
+routes, after the date steps (net sales, unit price, gross profit and gross
+margin, value bands). Standard accounting names: gross profit is the amount
+(gross_profit, "bénéfice brut"), gross margin is the percentage
+(gross_margin_pct, "marge brute (%)"); the operation stays add_gross_margin.
 - Net sales is revenue − discount, or revenue when the user says it is
   already net. The user must choose: a suggestion has no definition and two
   ready choices, and a step without one is refused (422).
-- Gross margin is the base − cost, the base being net sales (default) or
-  revenue; margin_pct is gross_margin / base × 100 on each row and is empty
-  where the base is not above zero. A margin on net sales needs the net sales
-  step (earlier, or ticked in the same request with a definition): the
-  suggestion names it in "requires" and the server refuses it otherwise.
+- Gross profit is the base − cost, the base being net sales (default) or
+  revenue; gross_margin_pct is gross_profit / base × 100 on each row and is
+  empty where the base is not above zero. A base of revenue is said in the
+  preview formula and in "How this was calculated" ("on revenue, not net
+  sales"). Gross profit on net sales needs the net sales step (earlier, or
+  ticked in the same request with a definition): the suggestion names it in
+  "requires" and the server refuses it otherwise.
 - Unit price is revenue / quantity, empty when quantity is 0 or when quantity
   and revenue have opposite signs (data errors); true returns (both negative)
   keep a price.
@@ -1206,7 +1211,7 @@ sales, unit price, gross margin, value bands).
   changes, and the note says so. Results grouped by a band list Low, Medium,
   High with a rank, and every label shows its limits ("Low (up to $51.49)"),
   so the website's value-sorted bar chart stays readable.
-- Margin % and average price for a group or a period are the total of the
+- Gross margin and average price for a group or a period are the total of the
   numerator divided by the total of the denominator (agg "ratio"), never the
   average of the row values: on the clean demo 40.3%, not the 42.4% average
   of row percentages. Sum and mean of a ratio column are refused. Rows a

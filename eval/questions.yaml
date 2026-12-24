@@ -443,17 +443,17 @@
   category: enrichment
   dataset: demo_enriched
   answer_key: E05
-  question: "What is our gross margin by category after adding margin?"
+  question: "What is our gross profit by category?"
   expected_tool: group_by_dimension
-  expected_params: {"dimension": "category", "metric": {"agg": "sum", "column": "gross_margin"}}
+  expected_params: {"dimension": "category", "metric": {"agg": "sum", "column": "gross_profit"}}
 
 - id: E08
   category: enrichment
   dataset: demo_enriched
   answer_key: E08
-  question: "What is our gross margin % by category?"
+  question: "What is our gross margin by category?"
   expected_tool: group_by_dimension
-  expected_params: {"dimension": "category", "metric": {"agg": "ratio", "column": "margin_pct"}}
+  expected_params: {"dimension": "category", "metric": {"agg": "ratio", "column": "gross_margin_pct"}}
 
 - id: S01-FR
   category: supported

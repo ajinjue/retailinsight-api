@@ -6,10 +6,10 @@ A derivation of these steps holds, besides operation, output and formula:
 - inputs: input name -> column (revenue, discount, base, cost, quantity, value), so a refresh
   re-reads the same columns and an answer can say why a row has no value;
 - roles: column -> the role it was read for (a later role change makes the column stale);
-- definition (net sales), basis (margin), method and limits (bands), ratio (margin_pct and
+- definition (net sales), basis (margin), method and limits (bands), ratio (gross_margin_pct and
   unit_price_calc, see app/analytics/ratios.py).
-A margin_pct numerator names the margin's stored column, known only once the column names are
-chosen: it is written as OUTPUT_MARK + output and resolved by the registry.
+A gross_margin_pct numerator names the gross profit's stored column, known only once the
+column names are chosen: it is written as OUTPUT_MARK + output and resolved by the registry.
 """
 
 from __future__ import annotations
@@ -244,20 +244,20 @@ def derive_net_sales(frame: pd.DataFrame, recorded: Mapping[str, Any]) -> Values
 
 def derive_gross_margin(frame: pd.DataFrame, recorded: Mapping[str, Any]) -> Values:
     base, cost = recorded["inputs"]["base"], recorded["inputs"]["cost"]
-    margin, pct = money.gross_margin(frame[base], frame[cost])
-    numerator = OUTPUT_MARK + money.GROSS_MARGIN
+    margin, pct = money.gross_profit(frame[base], frame[cost])
+    numerator = OUTPUT_MARK + money.GROSS_PROFIT
     return Values(
-        {money.GROSS_MARGIN: margin, money.MARGIN_PCT: pct},
+        {money.GROSS_PROFIT: margin, money.GROSS_MARGIN_PCT: pct},
         {
-            money.GROSS_MARGIN: _derivation(
+            money.GROSS_PROFIT: _derivation(
                 "add_gross_margin",
-                money.GROSS_MARGIN,
+                money.GROSS_PROFIT,
                 recorded,
                 f"{base} - {cost} (cost as a line total)",
             ),
-            money.MARGIN_PCT: _derivation(
+            money.GROSS_MARGIN_PCT: _derivation(
                 "add_gross_margin",
-                money.MARGIN_PCT,
+                money.GROSS_MARGIN_PCT,
                 recorded,
                 f"{numerator} / {base} x 100 on each row; for a group, the total of {numerator} "
                 f"/ the total of {base} x 100, never an average of row percentages",
@@ -386,9 +386,11 @@ def money_counts(
             assumption = text("assumption.discount", locale, column=discount)
         found = money.input_counts(by_column, first, compare=compare)
     elif isinstance(step, AddGrossMargin):
-        output = money.GROSS_MARGIN
+        output = money.GROSS_PROFIT
         base, cost = inputs["base"], inputs["cost"]
-        formula = text("formula.margin", locale, base=base, cost=cost)
+        on_revenue = recorded.get("basis") == "revenue"
+        basis = text("basis.revenue", locale) if on_revenue else ""
+        formula = text("formula.margin", locale, base=base, cost=cost, basis=basis)
         assumption = text("assumption.cost", locale, column=cost)
         found = money.input_counts(by_column, first, compare=(cost, base))
     else:

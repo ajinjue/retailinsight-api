@@ -1915,7 +1915,7 @@
       "interpretation": {
         "aggregation": "sum",
         "anchor_date": "2026-11-30",
-        "column": "gross_margin",
+        "column": "gross_profit",
         "date_range": {
           "end": "2026-11-30",
           "spec": {
@@ -1930,10 +1930,10 @@
         "dimension": "category",
         "metric": {
           "agg": "sum",
-          "column": "gross_margin"
+          "column": "gross_profit"
         }
       },
-      "question": "What is our gross margin by category after adding margin?",
+      "question": "What is our gross profit by category?",
       "status": "ok",
       "tool": "group_by_dimension"
     },
@@ -1987,7 +1987,7 @@
       "interpretation": {
         "aggregation": "ratio",
         "anchor_date": "2026-11-30",
-        "column": "margin_pct",
+        "column": "gross_margin_pct",
         "date_range": {
           "end": "2026-11-30",
           "spec": {
@@ -1996,17 +1996,17 @@
           "start": "2025-06-01"
         },
         "filters": [],
-        "formula": "sum(gross_margin) / sum(net_sales) * 100 per group",
+        "formula": "sum(gross_profit) / sum(net_sales) * 100 per group",
         "grouping": "category"
       },
       "params": {
         "dimension": "category",
         "metric": {
           "agg": "ratio",
-          "column": "margin_pct"
+          "column": "gross_margin_pct"
         }
       },
-      "question": "What is our gross margin % by category?",
+      "question": "What is our gross margin by category?",
       "status": "ok",
       "tool": "group_by_dimension"
     }

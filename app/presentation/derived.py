@@ -30,9 +30,11 @@ _NOTES: Mapping[str, Mapping[str, str]] = {
         "south": "southern hemisphere, winter is June to August",
         "net_sales": "{name}: {formula}, on each row.",
         "net_sales.already_net": "{name}: {revenue}, which is already net of discounts.",
-        "gross_margin": "{name}: {base} − {cost} on each row (costs read as line totals).",
-        "margin_pct": "{name}: for each group or period, the total of {margin} ÷ the total of "
-        "{base} × 100, never an average of row percentages.",
+        "gross_profit": "{name}: gross profit, {base} − {cost} on each row{basis} (costs read "
+        "as line totals).",
+        "gross_margin_pct": "{name}: gross margin (%), for each group or period the total of "
+        "{margin} ÷ the total of {base} × 100{basis}, never an average of row percentages.",
+        "basis.revenue": ", on revenue, not net sales",
         "unit_price_calc": "{name}: for each group or period, the total of {revenue} ÷ the "
         "total of {quantity}; rows with a quantity of 0 or with quantity and sales of opposite "
         "signs are left out.",
@@ -59,10 +61,12 @@ _NOTES: Mapping[str, Mapping[str, str]] = {
         "south": "hémisphère Sud, l'hiver va de juin à août",
         "net_sales": "{name} : {formula}, sur chaque ligne.",
         "net_sales.already_net": "{name} : {revenue}, déjà nettes de remises.",
-        "gross_margin": "{name} : {base} − {cost} sur chaque ligne (coûts lus comme totaux de "
-        "ligne).",
-        "margin_pct": "{name} : pour chaque groupe ou période, le total de {margin} ÷ le total "
-        "de {base} × 100, jamais une moyenne des pourcentages des lignes.",
+        "gross_profit": "{name} : bénéfice brut, {base} − {cost} sur chaque ligne{basis} (coûts "
+        "lus comme totaux de ligne).",
+        "gross_margin_pct": "{name} : marge brute (%), pour chaque groupe ou période le total de "
+        "{margin} ÷ le total de {base} × 100{basis}, jamais une moyenne des pourcentages des "
+        "lignes.",
+        "basis.revenue": ", sur les revenus et non sur les ventes nettes",
         "unit_price_calc": "{name} : pour chaque groupe ou période, le total de {revenue} ÷ le "
         "total de {quantity}; les lignes avec une quantité de 0 ou avec une quantité et des "
         "ventes de signes opposés sont exclues.",
@@ -142,7 +146,7 @@ CountText = Callable[[int, str], str]  # (count, locale) -> the formatted count
 
 def blank_caveat(warning: ToolWarning, locale: str, format_count: CountText) -> str | None:
     """The derived_blank caveat: "592 rows have no cost_amount and are not included in
-    gross_margin."; with several reasons, one sentence that lists them."""
+    gross_profit."; with several reasons, one sentence that lists them."""
     if warning.code != "derived_blank" or not warning.count:
         return None
     table = _BLANK[_lang(locale)]
@@ -232,6 +236,7 @@ def _fields(
         "a": shown[0] if len(shown) == 2 else "",
         "b": shown[1] if len(shown) == 2 else "",
         "how": how,
+        "basis": table["basis.revenue"] if derivation.get("basis") == "revenue" else "",
     }
     fields["formula"] = f"{fields['revenue']} − {fields['discount']}"
     return fields

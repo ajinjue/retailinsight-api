@@ -59,7 +59,7 @@ NAME = "compare_periods"
 DESCRIPTION = (
     "Compare a metric between period_a (the period of interest) and period_b (the base): both "
     "values, the absolute change (a - b) and the percentage change relative to b (null when b "
-    "is 0). Optionally per value of a category column (dimension). With agg ratio a margin % "
+    "is 0). Optionally per value of a category column (dimension). With agg ratio a gross margin "
     "changes in percentage points."
 )
 
@@ -109,7 +109,7 @@ def _period(resolved: ResolvedDateRange, value: Any, rows: int) -> dict[str, Any
 def _by_dimension(
     a: pd.DataFrame, b: pd.DataFrame, column: Any, dimension: str, agg: str, *, unit: str
 ) -> pd.DataFrame:
-    """unit: "days" (min or max of dates), "points" (a margin %: no percentage change) or
+    """unit: "days" (min or max of dates), "points" (a gross margin: no percentage change) or
     "value"."""
     dates, points = unit == "days", unit == "points"
     side_a = grouped(a, metric_values(a, column, agg), a[dimension], agg)
@@ -151,7 +151,7 @@ def run(params: ComparePeriodsParams, ctx: ToolContext) -> ToolResult:
         aggregate(metric_values(rows_b, column, agg), agg),
     )
     difference, pct = change(value_a, value_b, dates=dates)
-    # A margin % changes in percentage points: a percentage of a percentage is not given.
+    # A gross margin (%) changes in percentage points: a percentage of a percentage is not given.
     points = agg == "ratio" and unit_of(column, agg) == "percent"
     if points:
         pct = None

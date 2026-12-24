@@ -255,8 +255,8 @@ OPERATIONS: dict[str, OperationSpec] = {
             4,
             NUMBER_TYPES,
             _measure("add_gross_margin"),
-            {money.GROSS_MARGIN: "decimal", money.MARGIN_PCT: "decimal"},
-            roles={money.GROSS_MARGIN: "profit", money.MARGIN_PCT: "margin"},
+            {money.GROSS_PROFIT: "decimal", money.GROSS_MARGIN_PCT: "decimal"},
+            roles={money.GROSS_PROFIT: "profit", money.GROSS_MARGIN_PCT: "margin"},
         ),
         OperationSpec(
             "add_value_bands",

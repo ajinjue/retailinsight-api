@@ -2,9 +2,10 @@
 
 - Net sales: revenue − discount, or revenue when the user says it is already net. The user
   chooses; it is never guessed.
-- Gross margin: the base (net sales by default, or revenue) − cost; margin_pct is gross_margin
-  / base × 100 on each row. For a group the analysis tools divide the totals
-  (app/analytics/ratios.py), never average the row percentages.
+- Gross profit: the base (net sales by default, or revenue) − cost. gross_margin_pct (the
+  gross margin, a percentage) is gross_profit / base × 100 on each row; for a group the
+  analysis tools divide the totals (app/analytics/ratios.py), never average the row
+  percentages.
 - Unit price: revenue / quantity, empty when quantity is 0 or when the two have opposite signs.
 
 Discount and cost are read as line totals (the amount for the whole row, as in the demo data),
@@ -21,11 +22,11 @@ import pandas as pd
 from app.analytics.ratios import numbers, unit_price_excluded
 
 NET_SALES = "net_sales"
-GROSS_MARGIN = "gross_margin"
-MARGIN_PCT = "margin_pct"
+GROSS_PROFIT = "gross_profit"
+GROSS_MARGIN_PCT = "gross_margin_pct"
 UNIT_PRICE = "unit_price_calc"
 NET_OUTPUTS = (NET_SALES,)
-MARGIN_OUTPUTS = (GROSS_MARGIN, MARGIN_PCT)
+MARGIN_OUTPUTS = (GROSS_PROFIT, GROSS_MARGIN_PCT)
 PRICE_OUTPUTS = (UNIT_PRICE,)
 
 
@@ -49,8 +50,9 @@ def net_sales(revenue: pd.Series, discount: pd.Series | None) -> pd.Series:
     return sales - numbers(discount)
 
 
-def gross_margin(base: pd.Series, cost: pd.Series) -> tuple[pd.Series, pd.Series]:
-    """(gross_margin, margin_pct); margin_pct is empty where the base is not above zero."""
+def gross_profit(base: pd.Series, cost: pd.Series) -> tuple[pd.Series, pd.Series]:
+    """(gross_profit, gross_margin_pct); the percentage is empty where the base is not above
+    zero."""
     amount = numbers(base)
     margin = amount - numbers(cost)
     pct = (margin * 100 / amount).where(amount > 0)

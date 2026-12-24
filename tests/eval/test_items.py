@@ -44,9 +44,10 @@ def test_enrichment_items_run_on_the_enriched_demo() -> None:
         assert enrichment[item_id].scored
     # Months keep each year apart: time_series_summary, never the month column.
     assert {enrichment[i].expected_tool for i in ("E06", "E07")} == {"time_series_summary"}
-    # The margin amount is a sum; the margin % divides the totals (owner decision 2026-12-23).
-    assert enrichment["E05"].expected_params["metric"] == {"agg": "sum", "column": "gross_margin"}
-    assert enrichment["E08"].expected_params["metric"] == {"agg": "ratio", "column": "margin_pct"}
+    # Gross profit is a sum; the gross margin divides the totals (owner decisions 2026-12-23).
+    profit, margin = (enrichment[i].expected_params["metric"] for i in ("E05", "E08"))
+    assert profit == {"agg": "sum", "column": "gross_profit"}
+    assert margin == {"agg": "ratio", "column": "gross_margin_pct"}
 
 
 def test_every_routed_item_names_its_tool_and_parameters() -> None:
