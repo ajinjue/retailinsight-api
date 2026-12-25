@@ -102,6 +102,12 @@ jobs:
       - name: Answer key is reproducible
         run: uv run python scripts/compute_answer_key.py --check
 
+      # TD-060: fixed grounding inputs and their expected verdicts (tests/grounding_corpus/).
+      # Re-recorded only for an intended grounding change, in its own pull request.
+      - name: Grounding verdicts are reproducible
+        timeout-minutes: 2
+        run: uv run python scripts/grounding_corpus.py --check
+
       # Also runs inside pytest above; this step makes a failure visible on its own line.
       - name: Prompt versions match prompts and tool schemas
         run: uv run pytest -q tests/test_prompt_version.py

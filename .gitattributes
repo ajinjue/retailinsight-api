@@ -9,6 +9,7 @@
 *.jpg binary
 *.docx binary
 *.pdf binary
+*.gz binary
 # Generated data and fixtures are exact bytes (CRLF, BOM, Windows-1252 variants): never convert.
 sample-data/** -text
 tests/fixtures/** -text

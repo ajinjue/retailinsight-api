@@ -3208,3 +3208,32 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
   just before 010, before the next release. No paid calls.
 - mypy could not run on this PC (Windows Application Control blocked its compiled module);
   ruff and the fast suite passed (4695 passed, 183 skipped); CI runs mypy.
+
+## 2026-12-25 - PR #57 merged; TD-060 grounding fingerprint (branch test/grounding-fingerprint)
+- PR #57 (TD-047 contract step, migration 010) is merged into main (10d7df3). The owner's db
+  tests for migration 010 passed: 127 passed, 1 skipped (2026-12-25).
+- Phase 6 refactoring checkpoint, in two pull requests (owner): CI runs scripts/fingerprints.py
+  --base origin/main on refactor/ branches and any new path counts as changed, so the new
+  grounding fingerprint lands on main first (PR A, this branch; no change under app/). PR B
+  (refactor/phase-6: TD-061, TD-088, TD-084) starts from main after PR A is merged, with every
+  fingerprint unchanged. TD-056 stays open and is no longer a Phase 6 candidate (low benefit
+  for a wide change).
+- TD-060: scripts/grounding_corpus.py records fixed inputs to check_grounding and their
+  expected verdicts (ok and the problems in order) in tests/grounding_corpus/.
+  - Recorded once from main: the fast tests ran with a recorder around the grounding
+    module's _allowed and _check_texts (4695 passed): 8,115 unique calls, none from Hypothesis
+    tests. The tracked eval runs (24 files) added 529 unique answer and draft texts, against
+    the presented result rebuilt from the saved tool and parameters as eval/rescore.py does
+    (no API call). Total 8,644 cases over 2,169 presented results; 5,228 are not grounded.
+    Every stored result gave the same verdict as the live object.
+  - inputs.json.gz (1.1 MB; 11.7 MB as JSON) is written with mtime 0 and no file name, so
+    the bytes are the same on every run and OS; expected.json records the inputs' SHA-256.
+  - --check takes about 10 s locally; CI runs it after the answer key check on every push and
+    pull request, and scripts/fingerprints.py lists it as "Grounding check".
+  - Mutation check (not committed): removing _ranks(...) from _check_texts changed 4
+    verdicts, removing _counts(...) changed 94; --check failed both times.
+  - Rule: inputs and expected results are re-recorded only for an intended change to the
+    grounding check, in a pull request of its own that lists the changed verdicts (--check
+    prints case, expected and now). Never re-record inside a refactor.
+- mypy is still blocked on this PC by Windows Application Control; ruff and the completeness
+  check passed locally, CI runs mypy. No paid calls.
