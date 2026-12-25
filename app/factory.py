@@ -20,6 +20,7 @@ from app.api import (
     conversations,
     datasets,
     health,
+    insights,
     me,
     prepare,
     runs,
@@ -28,6 +29,7 @@ from app.api.analyze import ANALYZE_PATH, MAX_JSON_BODY
 from app.api.conversations import CONVERSATIONS_PATH
 from app.api.conversations import MAX_JSON_BODY as MAX_QUESTION_BODY
 from app.api.datasets import COLUMNS_PATH, MAX_COLUMNS_BODY
+from app.api.insights import INSIGHTS_PATH, MAX_INSIGHT_BODY
 from app.api.prepare import MAX_PREPARE_BODY, PREPARE_PATH
 from app.api.runs import (
     FEEDBACK_PATH,
@@ -136,6 +138,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         message=REQUEST_TOO_LARGE_MESSAGE,
         methods=frozenset({"PUT"}),
     )
+    app.add_middleware(
+        UploadSizeLimitMiddleware,
+        path=INSIGHTS_PATH,
+        max_bytes=MAX_INSIGHT_BODY,
+        message=REQUEST_TOO_LARGE_MESSAGE,
+        methods=frozenset({"POST", "PATCH"}),  # save; title, note and pinned
+    )
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         CORSMiddleware,
@@ -163,5 +172,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(analyze.router)
     api.include_router(conversations.router)
     api.include_router(runs.router)
+    api.include_router(insights.router)
     app.include_router(api)
     return app

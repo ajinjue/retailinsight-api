@@ -3109,3 +3109,61 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
   PROMPT_VERSION, no paid run), openapi.json, eval/answer_key.json (the eval data has no empty
   cells; scripts/compute_answer_key.py follows the same rule with plain pandas and --check
   passes unchanged).
+
+## 2026-12-24 - Step 6.2: saved insights and CSV export (branch feat/insights-export)
+
+- Demo decision (owner): the owner-run demo enrichment is cancelled. Build guide step 7.1
+  (seed_demo.py) creates demo versions 1 and 2 together, without gross margin (PRD Appendix
+  A). No feat/enrich-demo branch existed, locally or on origin, so nothing was removed.
+- Owner decisions this session:
+  - TD-047 stays as migrations 007 to 009 left it: a conversation delete keeps its insights
+    (own copy, empty run link), deletes the ratings and keeps the runs as cleared cost
+    records. The website warns before the delete with the number of insights, counted
+    through RLS (Lovable prompt), so no API change.
+  - Routes stay under /api/runs (the website already uses them); the PRD 11.6 table now
+    matches the code (it still said /api/analysis-runs and POST for ratings).
+  - A single-number answer exports a one-row CSV; saving the same answer twice returns the
+    saved insight unchanged with 200 (the first save is 201).
+- Insights API (FR-21): POST /api/insights, PATCH and DELETE /api/insights/{id}; owner only,
+  guests included; another user's item, a clarification or "unsupported" reply, an /analyze
+  run and a detached run are 404. The writer meets the TD-047 rules (security review of 007,
+  L1 and L3): dataset_id from the run's version, answer_json copied from the saved answer,
+  detached runs refused. It takes the run's version, then its conversation, FOR KEY SHARE
+  (feedback.lock_answered_run, extracted from save_rating in its own refactor commit with
+  unchanged fingerprints), the order a dataset delete cascades. Titles are cleaned to one
+  line, notes like rating comments; bodies capped at 16 KiB before parsing (TD-048 lesson).
+  There is no GET: the website reads saved_insights through RLS.
+- CSV export (FR-23): already built in step 6.1. Added provenance lines (dataset and version,
+  measure, grouping, period, filters, rows used, calculation time in UTC), the app's notes and
+  caveats (display.derived_notes, then templates.app_caveats, each line once in order; the
+  undated panel note is left out because the undated caveat says the same), and a note when
+  the tool's 1,000-row limit cut the table. Each line is one cell, protected like any other
+  cell. KPI answers export one row of raw values (format.raw_kpi). A clarification, an
+  "unsupported" reply and an empty result stay 404 "This answer has no table to export."
+- FR-26 check (dataset delete): versions and column metadata, conversations and messages,
+  ratings and insights go; stored files are removed after the commit. Gaps: runs stay as
+  cleared cost records (decided 2026-12-19; FR-26 text corrected); a failed Storage delete
+  leaves orphaned files (TD-021, Phase 7); an insight with a null dataset_id would survive
+  detached (none exist; the writer always sets it; the TD-047 contract step closes it).
+- No migration. The TD-047 contract step (saved_insights.answer_json and dataset_id NOT NULL)
+  stays open and can follow once dev and demo hold no null rows.
+- openapi.json regenerated (insights routes and schemas, export description). Lovable prompt:
+  docs/lovable/step-6-2-insights-export.md. No paid calls.
+- Security review (security-reviewer): 0 high, 0 medium, 1 low.
+  - L1: an insight save and a dataset delete could deadlock. The save locked the version,
+    then the insert's dataset_id foreign key needed the dataset row, which delete_dataset
+    holds FOR UPDATE before its cascade reaches the version. Fixed: save_insight takes the
+    run's dataset row FOR KEY SHARE first (_LOCK_DATASET_SQL), the delete's own order; db
+    test with the dataset row locked before the save starts (no deadlock, nothing saved).
+    Ratings are unaffected (answer_feedback has no dataset foreign key).
+  - Test gaps closed: client-sent dataset_id, answer_json and user_id refused on save and
+    edit; negative numbers in a one-row export stay unquoted.
+  - Not caused by this branch: a guest purge during a save has the same lock pattern through
+    user_id, as for ratings and questions (503, nothing half-written); noted under TD-050.
+
+- 2026-12-25 (owner review): the owner's db run passed (175 passed, 1 skipped). An agg ratio
+  measure in the export was "Ratio of Gross margin pct"; the provenance line and the one-row
+  export now use the website's names, "Gross margin %" (gross_margin_pct) and "Average unit
+  price" (unit_price_calc), with "<column> (totals divided)" for any other ratio column
+  (tests/test_export_provenance.py). The owner pasted an adjusted Lovable prompt, with the
+  dashboard as a separate prompt (noted in docs/lovable/step-6-2-insights-export.md).

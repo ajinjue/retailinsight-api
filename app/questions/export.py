@@ -13,6 +13,12 @@ without Claude, on the version the answer was given from:
   row count table_rows_total;
   otherwise the tool, the column types or the profile's time zone changed, and the export is
   refused (ExportChangedError, 409) rather than a different table.
+The file starts with provenance lines (table_export.provenance_lines: dataset and version,
+measure, period, filters, rows used, when it was calculated, the app's notes and caveats,
+and a note when the tool's 1,000-row limit cut the table), then an empty line and the table.
+A single-number answer (KPI card) exports a one-row table (table_export.kpi_table, owner
+decision, step 6.2). A clarification, an "unsupported" reply, an empty result and an answer
+with neither table nor KPI answer 404 NO_TABLE_MESSAGE.
 A re-run counts no daily question and writes nothing. At most RERUN_SLOTS run at once per
 server instance; another gets 503 with Retry-After, like a full question server.
 """
@@ -30,12 +36,21 @@ from app.analytics.contract import ToolContext
 from app.analytics.params import DatasetContext, ParameterError
 from app.analytics.registry import validate_arguments
 from app.db import Database
+from app.db.repositories.datasets import get_readable_version
 from app.db.repositories.feedback import AnsweredRun, get_answered_run
 from app.errors import ExportChangedError, NotFoundError, ServiceUnavailableError
 from app.frames import FrameCache, load_version
 from app.presentation.derived import derivations_of
 from app.presentation.format import present
-from app.presentation.table_export import HeadedTable, shown_table, to_csv, uses_display_table
+from app.presentation.table_export import (
+    HeadedTable,
+    kpi_table,
+    provenance_lines,
+    shown_table,
+    to_csv,
+    uses_display_table,
+)
+from app.presentation.templates import app_caveats
 from app.questions.slots import SlotPool
 from app.schemas.analysis import PresentedResult
 from app.schemas.conversations import QuestionResponse
@@ -71,16 +86,35 @@ def build_export(sources: ExportSources, *, user_id: UUID, run_id: UUID) -> CsvE
     answer has no table, ExportChangedError when a capped table cannot be rebuilt as shown."""
     with sources.database.connection() as conn:
         run = get_answered_run(conn, user_id=user_id, run_id=run_id)
-    if run is None:
+        version = (
+            get_readable_version(conn, user_id=user_id, version_id=run.version_id)
+            if run is not None
+            else None
+        )
+    if run is None or version is None:
         raise NotFoundError
     try:
         answer = QuestionResponse.model_validate(run.answer_json)
     except ValidationError:
         raise NotFoundError(ANSWER_GONE_MESSAGE) from None
     result = answer.result
-    shown = shown_table(result) if result is not None else None
-    if result is None or shown is None:
+    if result is None:
         raise NotFoundError(NO_TABLE_MESSAGE)
+    preface = provenance_lines(
+        result,
+        dataset_name=version.name,
+        version_no=version.version_no,
+        notes=[*result.display.derived_notes, *app_caveats(result)],
+    )
+    filename = _filename(result.tool_name, result.executed_at)
+    shown = shown_table(result)
+    if shown is None:
+        kpi = kpi_table(result)  # a single-number answer: one row (owner decision, step 6.2)
+        if kpi is None:
+            raise NotFoundError(NO_TABLE_MESSAGE)
+        return CsvExport(
+            content=to_csv(kpi, preface), filename=filename, rows_shown=1, rows_total=1
+        )
     rows_shown = len(shown.rows)
     saved = result.display.table
     total = answer.table_rows_total
@@ -98,8 +132,8 @@ def build_export(sources: ExportSources, *, user_id: UUID, run_id: UUID) -> CsvE
     if table is None:  # pragma: no cover - the shown table above is there
         raise NotFoundError(NO_TABLE_MESSAGE)
     return CsvExport(
-        content=to_csv(table),
-        filename=_filename(result.tool_name, result.executed_at),
+        content=to_csv(table, preface),
+        filename=filename,
         rows_shown=rows_shown,
         rows_total=len(table.rows),
     )

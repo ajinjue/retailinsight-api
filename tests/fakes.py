@@ -29,6 +29,7 @@ from app.db.repositories import business_profiles as profiles_repo
 from app.db.repositories import conversations as conversations_repo
 from app.db.repositories import datasets as repo
 from app.db.repositories import feedback as feedback_repo
+from app.db.repositories import insights as insights_repo
 from app.db.repositories import messages as messages_repo
 from app.db.repositories import usage as usage_repo
 
@@ -132,6 +133,8 @@ class DbState:
     messages: list[dict[str, Any]] = field(default_factory=list)
     # (run id, user id) -> {rating, comment}: public.answer_feedback
     feedback: dict[tuple[uuid.UUID, uuid.UUID], dict[str, Any]] = field(default_factory=dict)
+    # insight id -> row: public.saved_insights
+    insights: dict[uuid.UUID, dict[str, Any]] = field(default_factory=dict)
     # user id -> the whole business profile row, for the routing context
     profile_text: dict[uuid.UUID, tuple[Any, ...]] = field(default_factory=dict)
 
@@ -385,6 +388,100 @@ class FakeDatasetConnection:
         removed = self.state.feedback.pop((rid, uid), None)
         return _Result(rowcount=0 if removed is None else 1)
 
+    # ----- saved_insights (app/db/repositories/insights.py) -----
+
+    def insert_insight(
+        self, title: str, note: str | None, rid: uuid.UUID, uid: uuid.UUID
+    ) -> _Result:
+        r = self._qualifying_run(rid, uid)
+        a = self._answer_of(rid, uid) if r is not None else None
+        v = self.state.versions.get(r["dataset_version_id"]) if r is not None else None
+        answer = a["answer_json"] if a is not None else None
+        if v is None or not isinstance(answer, dict) or answer.get("kind") != "answer":
+            return _Result()
+        if any(
+            i["analysis_run_id"] == rid and i["user_id"] == uid
+            for i in self.state.insights.values()
+        ):
+            return _Result()  # on conflict do nothing
+        if uid in self.db.deleted_users:
+            raise pg_errors.ForeignKeyViolation("saved_insights_user_id_fkey")
+        assert 1 <= len(title) <= 120 and (note is None or len(note) <= 1000)  # table checks
+        iid = uuid.uuid4()
+        self.state.insights[iid] = {
+            "id": iid,
+            "user_id": uid,
+            "analysis_run_id": rid,
+            "dataset_id": v["dataset_id"],
+            "answer_json": copy.deepcopy(answer),
+            "title": title,
+            "note": note,
+            "pinned": False,
+            "created_at": self._now(),
+        }
+        return _Result([(iid,)])
+
+    def lock_run_dataset(self, rid: uuid.UUID, uid: uuid.UUID) -> _Result:
+        r = self._qualifying_run(rid, uid)
+        v = self.state.versions.get(r["dataset_version_id"]) if r is not None else None
+        ok = v is not None and v["dataset_id"] in self.state.datasets
+        return _Result([(v["dataset_id"],)] if ok and v is not None else [])
+
+    def insight_id_by_run(self, rid: uuid.UUID, uid: uuid.UUID) -> _Result:
+        found = [
+            i["id"]
+            for i in self.state.insights.values()
+            if i["analysis_run_id"] == rid and i["user_id"] == uid
+        ]
+        return _Result([(found[0],)] if found else [])
+
+    def insight_row(self, iid: uuid.UUID, uid: uuid.UUID) -> _Result:
+        i = self.state.insights.get(iid)
+        if i is None or i["user_id"] != uid:
+            return _Result()
+        run = next(
+            (r for r in self.state.runs if r["id"] == i["analysis_run_id"] and r["user_id"] == uid),
+            None,
+        )
+        conversation = run["conversation_id"] if run is not None else None
+        return _Result(
+            [
+                (
+                    i["id"],
+                    i["analysis_run_id"],
+                    conversation,
+                    i["dataset_id"],
+                    i["title"],
+                    i["note"],
+                    i["pinned"],
+                    i["created_at"],
+                )
+            ]
+        )
+
+    def update_insight(self, *p: Any) -> _Result:
+        set_title, title, set_note, note, set_pinned, pinned, iid, uid = p
+        i = self.state.insights.get(iid)
+        if i is None or i["user_id"] != uid:
+            return _Result()
+        if set_title:
+            assert title is not None and 1 <= len(title) <= 120
+            i["title"] = title
+        if set_note:
+            assert note is None or len(note) <= 1000
+            i["note"] = note
+        if set_pinned:
+            assert isinstance(pinned, bool)
+            i["pinned"] = pinned
+        return _Result([(iid,)])
+
+    def delete_insight(self, iid: uuid.UUID, uid: uuid.UUID) -> _Result:
+        i = self.state.insights.get(iid)
+        if i is None or i["user_id"] != uid:
+            return _Result()
+        del self.state.insights[iid]
+        return _Result([(iid,)])
+
     def owned(self, did: uuid.UUID, uid: uuid.UUID) -> _Result:
         return self._ref(did, lambda d: d["user_id"] == uid and not d["is_demo"])
 
@@ -459,6 +556,10 @@ class FakeDatasetConnection:
         for vid in gone:
             del self.state.versions[vid]
         self.state.columns = [c for c in self.state.columns if c["dataset_version_id"] not in gone]
+        # Migration 007: saved_insights.dataset_id cascades.
+        self.state.insights = {
+            k: i for k, i in self.state.insights.items() if i["dataset_id"] != did
+        }
         return _Result([(did,)])
 
     # ----- prepared versions (create_prepared_version) -----
@@ -648,6 +749,9 @@ class FakeDatasetConnection:
         self.state.feedback = {  # migration 007: the conversation's ratings are deleted
             k: v for k, v in self.state.feedback.items() if k[0] not in detached
         }
+        for i in self.state.insights.values():  # migration 007: insights stay, unlinked
+            if i["analysis_run_id"] in detached and i["user_id"] == uid:
+                i["analysis_run_id"] = None
         # Migration 007 (TD-047): runs stay as cost records, without the link or the text.
         for r in self.state.runs:
             if r["conversation_id"] == cid and r["user_id"] == uid:
@@ -857,6 +961,12 @@ class FakeDatasetDb:
         feedback_repo._UPSERT_SQL: FakeDatasetConnection.upsert_feedback,
         feedback_repo._HAS_ANSWER_SQL: FakeDatasetConnection.has_answer,
         feedback_repo._DELETE_SQL: FakeDatasetConnection.delete_feedback,
+        insights_repo._LOCK_DATASET_SQL: FakeDatasetConnection.lock_run_dataset,
+        insights_repo._INSERT_SQL: FakeDatasetConnection.insert_insight,
+        insights_repo._ID_BY_RUN_SQL: FakeDatasetConnection.insight_id_by_run,
+        insights_repo._ROW_SQL: FakeDatasetConnection.insight_row,
+        insights_repo._UPDATE_SQL: FakeDatasetConnection.update_insight,
+        insights_repo._DELETE_SQL: FakeDatasetConnection.delete_insight,
         repo._OWNED_SQL: FakeDatasetConnection.owned,
         repo._COLUMNS_SQL: FakeDatasetConnection.list_columns,
         repo._UPDATE_COLUMN_SQL: FakeDatasetConnection.update_column,

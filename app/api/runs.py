@@ -3,7 +3,8 @@
 PUT    /api/runs/{run_id}/feedback    rate the answer (1 or -1) with an optional comment; the
                                       latest rating replaces the earlier one
 DELETE /api/runs/{run_id}/feedback    remove the rating (none to remove is fine)
-GET    /api/runs/{run_id}/export.csv  the table the answer shows, as a CSV file with raw values
+GET    /api/runs/{run_id}/export.csv  the table the answer shows (one row for a single number),
+                                      after provenance lines, as a CSV file with raw values
 
 Only the user's own answers qualify, guests included: the run has a saved answer and its
 conversation and dataset version links are set (TD-047). Another user's run, a run from POST
@@ -83,11 +84,16 @@ def unrate(user: CurrentUser, request: Request, run_id: UUID) -> Response:
         200: {
             "content": {"text/csv": {"schema": {"type": "string"}}},
             "description": (
-                "The table the answer shows: its rows, columns and headings (with each"
-                ' numeric column\'s unit, such as "Value (CAD)" or "Change (%)"), raw'
+                "Provenance lines first (one cell each: dataset and version, measure,"
+                " grouping, period, filters, rows used, calculation time, the app's notes"
+                " and caveats, and a note when the 1,000-row limit cut the table), an empty"
+                " line, then the table the answer shows: its rows, columns and headings (with"
+                ' each numeric column\'s unit, such as "Value (CAD)" or "Change (%)"), raw'
                 " numbers (dot decimal, no grouping or currency sign, percentages in percent"
-                " units), ISO dates; UTF-8 with a BOM. X-Rows-Shown: rows on screen;"
-                " X-Rows-Total: rows in the file (more when the answer showed the first rows)."
+                " units), ISO dates. A single-number answer is one row (Measure, then the"
+                " value, or both periods and the change). UTF-8 with a BOM. X-Rows-Shown:"
+                " rows on screen; X-Rows-Total: rows in the file (more when the answer showed"
+                " the first rows)."
             ),
         },
         **_NOT_FOUND,

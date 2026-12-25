@@ -16,6 +16,12 @@ dates ISO, text labels as shown. Every cell is quoted; a cell starting with =, +
 tab or carriage return gets a leading single quote so a spreadsheet never runs it as a
 formula, unless it is a plain raw number ("-2.3"). The file is UTF-8 with a BOM (Excel
 shows French accents) and CRLF line ends.
+
+Step 6.2: the file starts with provenance lines (provenance_lines: dataset and version,
+measure, grouping, period, filters, rows used, calculation time, the app's notes and caveats
+once each, and a note when the tool's 1,000-row limit cut the table), one cell per line and
+protected like any cell, then an empty line. A single-number answer (KPI card) exports one
+row (kpi_table, with raw values from format.raw_kpi).
 """
 
 from __future__ import annotations
@@ -23,14 +29,15 @@ from __future__ import annotations
 import csv
 import io
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 from typing import Any, Literal, TypeGuard
 
 from babel import dates as babel_dates
 
-from app.presentation.format import raw_display
+from app.analytics.contract import MAX_RESULT_ROWS
+from app.presentation.format import raw_display, raw_kpi, raw_number
 from app.schemas.analysis import PresentedResult
 
 Unusual = Literal["high", "low", "yes"]
@@ -55,6 +62,8 @@ _AGGREGATIONS = {
     "min": "Minimum",
     "max": "Maximum",
 }
+# agg ratio (totals divided) on the ratio columns Enrich adds, named as the website names them
+_RATIO_MEASURES = {"gross_margin_pct": "Gross margin %", "unit_price_calc": "Average unit price"}
 _GRAINS = frozenset({"day", "week", "month", "quarter"})
 _UNUSUAL_COLUMNS = ("direction", "outlier", "side", "unusual", "flag")
 _ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -505,6 +514,148 @@ def _shown(result: PresentedResult, *, raw: bool) -> HeadedTable | None:
     )
 
 
+_KPI_HEADINGS = {
+    "value": "Value",
+    "period_a": "Current period",
+    "period_a.value": "Current",
+    "period_b": "Previous period",
+    "period_b.value": "Previous",
+    "change": "Change",
+    "pct_change": "Change",
+    "duplicate_rows": "Duplicate rows",
+    "duplicate_pct": "Duplicate rows",
+}
+
+
+def measure_label(result: PresentedResult) -> str | None:
+    """ "Total of Sales amount", "Average of Unit price", "Gross margin %" (agg ratio); None
+    without a metric."""
+    metric = result.metric
+    if metric is None:
+        return None
+    if metric.agg == "ratio":  # a ratio column added by Enrich: the website's name for it
+        return (
+            _RATIO_MEASURES.get(metric.column)
+            or f"{column_heading(metric.column)} (totals divided)"
+        )
+    agg = _AGGREGATIONS.get(metric.agg) or readable_key(metric.agg)
+    return f"{agg} of {column_heading(metric.column)}"
+
+
+def kpi_table(result: PresentedResult) -> HeadedTable | None:
+    """A single-number answer (KPI card) as a one-row table of raw values (owner decision,
+    step 6.2): Measure, then the value, or each period with its value, the change and the %
+    change; the unit in each numeric heading. None for any other result."""
+    if result.status != "ok":
+        return None
+    cells = raw_kpi(result)
+    if not cells:
+        return None
+    measure = measure_label(result)
+    headings = [
+        f"{_KPI_HEADINGS.get(c.key, readable_key(c.key))}" + (f" ({c.unit})" if c.unit else "")
+        for c in cells
+    ]
+    row = [c.text for c in cells]
+    keys = [c.key for c in cells]
+    if measure is not None:
+        headings, row, keys = ["Measure", *headings], [measure, *row], ["", *keys]
+    return HeadedTable(headings=headings, rows=[row], keys=keys)
+
+
+# ----- provenance: the lines before the table -----
+
+_OPS = {
+    "eq": "=",
+    "neq": "is not",
+    "in": "is one of",
+    "not_in": "is not one of",
+    "gt": ">",
+    "gte": ">=",
+    "lt": "<",
+    "lte": "<=",
+    "between": "between",
+    "contains": "contains",
+}
+
+
+def _filter_value(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if _numeric(value):
+        return raw_number(value, "number")
+    return str(value)
+
+
+def _filter_text(result: PresentedResult) -> str:
+    parts = []
+    for item in result.filters:
+        values = item.value if isinstance(item.value, list) else [item.value]
+        joiner = " and " if item.op == "between" else ", "
+        shown = joiner.join(_filter_value(v) for v in values)
+        parts.append(f"{column_heading(item.column)} {_OPS.get(item.op, item.op)} {shown}")
+    return "; ".join(parts) if parts else "None"
+
+
+def _period_text(result: PresentedResult) -> str:
+    data = _record(result.data) or {}
+    a, b = _record(data.get("period_a")), _record(data.get("period_b"))
+    if a is not None and b is not None:
+        return f"Periods: {_span(a)} compared with {_span(b)}"
+    if result.date_range is not None:
+        start, end = result.date_range.start.isoformat(), result.date_range.end.isoformat()
+        return f"Period: {start} to {end}"
+    return "Period: All dates"
+
+
+def _span(period: dict[str, Any]) -> str:
+    start, end = period.get("start"), period.get("end")
+    return f"{start} to {end}" if start != end else f"{start}"
+
+
+def _grouping_text(result: PresentedResult) -> str | None:
+    dimension = grouping_dimension(result)
+    if dimension:
+        return f"Grouped by: {column_heading(dimension)}"
+    grain = (_record(result.grouping) or {}).get("grain")
+    return f"Grouped by: {readable_key(grain)}" if grain in _GRAINS else None
+
+
+def provenance_lines(
+    result: PresentedResult,
+    *,
+    dataset_name: str,
+    version_no: int,
+    notes: list[str],
+) -> list[str]:
+    """Where the numbers come from, one line each, before the table (FR-23): the dataset and
+    version, the measure and grouping, the period, the filters, the rows used, when it was
+    calculated, then the app's notes and caveats (each once, in order) and, when the tool's
+    1,000-row limit cut the table, a note saying so. Values are raw (ISO dates, plain
+    numbers)."""
+    measure = measure_label(result)
+    grouping = _grouping_text(result)
+    executed = result.executed_at.astimezone(UTC).replace(microsecond=0)
+    lines = [
+        "RetailInsight AI export",
+        f"Dataset: {dataset_name} (version {version_no})",
+        *([f"Measure: {measure}"] if measure else []),
+        *([grouping] if grouping else []),
+        _period_text(result),
+        f"Filters: {_filter_text(result)}",
+        f"Rows used: {raw_number(result.row_count_used, 'count')}",
+        f"Calculated at: {executed.isoformat().replace('+00:00', 'Z')}",
+    ]
+    lines.extend(dict.fromkeys(n for n in notes if n))  # each note once, first place kept
+    cut = next((w.count for w in result.warnings if w.code == "truncated" and w.count), None)
+    if cut:
+        lines.append(
+            f"Note: the answer has {raw_number(cut, 'count')} rows; this file holds the first"
+            f" {raw_number(MAX_RESULT_ROWS, 'count')}."
+        )
+    return lines
+
+
 def uses_display_table(result: PresentedResult) -> bool:
     """Whether shown_table() is built from display.table (so its row cap applies)."""
     view = _outlier_view(result)
@@ -532,10 +683,15 @@ def protect_cell(cell: str) -> str:
     return cell
 
 
-def to_csv(table: HeadedTable) -> bytes:
-    """UTF-8 with a BOM, CRLF line ends, every cell quoted and protected."""
+def to_csv(table: HeadedTable, preface: Sequence[str] = ()) -> bytes:
+    """UTF-8 with a BOM, CRLF line ends, every cell quoted and protected. Preface lines (the
+    provenance) come first, one cell each, then an empty line, then the headings and rows."""
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\r\n", quoting=csv.QUOTE_ALL)
+    for line in preface:
+        writer.writerow([protect_cell(line)])
+    if preface:
+        writer.writerow([])
     for row in [table.headings, *table.rows]:
         writer.writerow([protect_cell(c) for c in row])
     return ("\ufeff" + out.getvalue()).encode("utf-8")
