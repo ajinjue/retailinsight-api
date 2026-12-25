@@ -66,6 +66,7 @@ from app.ai.literal_days import (
     read_continuation,
     retry_message,
 )
+from app.ai.routing_messages import assistant_turn, has_content, nudge, tool_errors
 from app.ai.tools import CONTROL_TOOLS, parse_tool_call, tool_definitions, wire_tools
 from app.analytics.contract import ToolContext, ToolResult
 from app.analytics.params import (
@@ -130,7 +131,6 @@ logger = logging.getLogger(__name__)
 
 MAX_CALLS = 4
 ROUTING_SYSTEM = "routing_system.md"
-ROUTING_RETRY = "routing_retry.md"
 CONTROL_TEXT = 300
 LABEL_TEXT = 120
 LAST_RESULT_FIELDS = ("tool_name", "kind", "headline", "period")
@@ -285,8 +285,8 @@ class _Question:
                 self.tally.validation_retries = 1
                 # A reply with no text or tool call is not sent back: the API rejects an
                 # empty assistant turn, so the nudge follows the question directly.
-                turn = _assistant(reply)
-                messages += [*([turn] if _has_content(reply) else []), _nudge()]
+                turn = assistant_turn(reply)
+                messages += [*([turn] if has_content(reply) else []), nudge()]
                 continue
             first = calls[0]
             if first.name in wire_tools():
@@ -297,7 +297,7 @@ class _Question:
                 if not retry:
                     return self._unusable(exc, first.name)
                 self.tally.validation_retries = 1
-                messages += [_assistant(reply), _tool_errors(calls, exc.message)]
+                messages += [assistant_turn(reply), tool_errors(calls, exc.message)]
 
     def _new_attempt(self) -> None:
         """Forget the previous routing attempt, so a run never mixes two tool calls."""
@@ -805,48 +805,6 @@ def _billed(calls: Sequence[LlmUsage]) -> bool:
         or (c.est_cost_usd or 0) > 0
         for c in calls
     )
-
-
-def _assistant(reply: LlmReply) -> BetaMessageParam:
-    """The reply as an assistant turn (thinking blocks with their signatures, text, tools)."""
-    content: list[Any] = []
-    for block in reply.message.content:
-        if block.type == "thinking":
-            content.append(
-                {"type": "thinking", "thinking": block.thinking, "signature": block.signature}
-            )
-        elif block.type == "redacted_thinking":
-            content.append({"type": "redacted_thinking", "data": block.data})
-        elif block.type == "text" and block.text.strip():  # the API rejects empty text
-            content.append({"type": "text", "text": block.text})
-        elif block.type == "tool_use":
-            content.append(
-                {"type": "tool_use", "id": block.id, "name": block.name, "input": block.input}
-            )
-    return {"role": "assistant", "content": content}
-
-
-def _has_content(reply: LlmReply) -> bool:
-    """Whether a reply has non-empty text or a tool call (thinking alone may be dropped)."""
-    return any(
-        block.type == "tool_use" or (block.type == "text" and block.text.strip())
-        for block in reply.message.content
-    )
-
-
-def _nudge() -> BetaMessageParam:
-    return {"role": "user", "content": load_prompt(ROUTING_RETRY)}
-
-
-def _tool_errors(calls: list[BetaToolUseBlock], message: str) -> BetaMessageParam:
-    """One error result per tool call: the first names the problem (paths only)."""
-    results: list[Any] = []
-    for i, call in enumerate(calls):
-        text = message if i == 0 else "Not run: call exactly one tool."
-        results.append(
-            {"type": "tool_result", "tool_use_id": call.id, "content": text, "is_error": True}
-        )
-    return {"role": "user", "content": results}
 
 
 def _coverage(loaded: LoadedDataset) -> tuple[date, date] | None:
