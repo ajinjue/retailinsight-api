@@ -3167,3 +3167,44 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
   price" (unit_price_calc), with "<column> (totals divided)" for any other ratio column
   (tests/test_export_provenance.py). The owner pasted an adjusted Lovable prompt, with the
   dashboard as a separate prompt (noted in docs/lovable/step-6-2-insights-export.md).
+
+## 2026-12-25 - TD-047 contract step: migration 010 (branch fix/td-047-contract-step)
+- Null check on dev before writing the migration (supabase-dev, read-only): 2 saved insights,
+  0 with a null answer_json, 0 with a null dataset_id, 0 with a non-object answer_json.
+- Migration 010_insights_contract_not_null: saved_insights.answer_json and dataset_id become
+  NOT NULL; saved_insights_answer_json_object_check keeps its name and becomes
+  jsonb_typeof(answer_json) = 'object' (its "is null or" branch was redundant). Nothing else
+  changes (owner): the "i.dataset_id is null" branch in the 009 trigger functions can no
+  longer match and stays. A null row would make the migration fail and roll back; no row is
+  deleted or filled.
+- Deletes checked against 007 to 009 and the foreign keys: a conversation delete sets only
+  the insight's analysis_run_id to null; a dataset delete removes its insights through
+  saved_insights_dataset_id_fkey (cascade); a user delete (and the guest purge) removes them
+  through user_id. No foreign key action or trigger sets either column to null.
+- Applied on dev through Lovable (owner); verified with supabase-dev: both columns NOT NULL,
+  the check as written, 010 recorded in ops.applied_migrations, no new security advisor
+  warnings. scripts/check_migrations.py reports only 002 and 003 missing (expected, step 7.2).
+- Security review (security-reviewer): 0 high, 1 medium, 2 low.
+  - M1: six db-test inserts omitted one or both columns (the test_db_security world fixture,
+    the owner-key and one-insight-per-run checks, the conversations and guest-purge tests,
+    and a "legacy" insight in the dataset-delete test). Fixed: each insert sets both
+    columns, so every test still proves its own violation; the legacy insight is removed
+    (it can no longer exist).
+  - L1: the guest-purge test skips on dev (002 not applied). Fixed: a new test deletes a
+    registered user and a guest with insights on the demo (one already detached by a
+    conversation delete) straight from auth.users, the purge's cascade.
+  - L2: the check passes a NULL (jsonb_typeof is strict), so only NOT NULL refuses a missing
+    answer. Kept as written (owner); the new test checks the refusal.
+- New db tests (tests/test_db_insights.py): a null in either column refused on insert and
+  update, non-object answers refused, both columns NOT NULL in the catalog; a conversation
+  delete keeps a complete insight (own dataset and guest on the demo); a dataset delete in
+  each cascade order removes only its insights; a user delete removes theirs and leaves the
+  demo. The owner runs only the changed db test files now; the full db suite runs at the
+  Phase 6 check.
+- No API change (owner): InsightResponse.dataset_id stays optional; TD-091 tightens it with
+  the next API change. openapi.json unchanged.
+- PRD 9.1 (Word PRD, owner): saved_insights.answer_json and dataset_id are required.
+- Demo project: apply 006 to 009, then the null check in docs/lovable/td-047-contract-step.md
+  just before 010, before the next release. No paid calls.
+- mypy could not run on this PC (Windows Application Control blocked its compiled module);
+  ruff and the fast suite passed (4695 passed, 183 skipped); CI runs mypy.

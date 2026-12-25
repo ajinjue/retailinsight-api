@@ -108,8 +108,8 @@ class InsightResponse(BaseModel):
     id: UUID
     analysis_run_id: UUID | None
     conversation_id: UUID | None
-    # Set on every insight the API writes; null only on a row older than migration 007's
-    # backfill (none exist), until the contract step makes it NOT NULL (TD-047).
+    # Never null: migration 010 (TD-047 contract step) made the column NOT NULL. The API type
+    # stays optional until the next API change tightens it (TD-091).
     dataset_id: UUID | None
     title: str
     note: str | None

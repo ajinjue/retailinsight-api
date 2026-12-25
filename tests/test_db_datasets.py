@@ -539,21 +539,10 @@ def test_a_dataset_delete_removes_its_insights_and_keeps_cleared_runs(
     g, k = _history(conn, owner, gone), _history(conn, owner, kept)
     before = {r: _one(conn, _RUN_COLUMNS, r) for r in (g["asked"], g["analyzed"])}
     kept_runs = {r: _one(conn, _RUN_COLUMNS, r) for r in (k["asked"], k["analyzed"])}
-    # A legacy insight without dataset_id (written before 007's backfill) is not cascaded: it
-    # survives with its run link cleared (migration 009 still updates it).
-    legacy = _one(
-        conn,
-        "insert into public.saved_insights (user_id, analysis_run_id, title) values (%s, %s,"
-        " 'Legacy') returning id",
-        owner,
-        g["analyzed"],
-    )[0]
+    # Migration 010: an insight without dataset_id can no longer exist (NOT NULL), so every
+    # insight of the deleted dataset goes with it (tests/test_db_insights.py checks the refusal).
 
     assert delete_dataset(conn, user_id=owner, dataset_id=gone.dataset_id) is not None
-
-    assert _one(
-        conn, "select analysis_run_id from public.saved_insights where id = %s", legacy
-    ) == (None,)
 
     for run_id, old in before.items():
         conv, version, params, result, chart, *telemetry = _one(conn, _RUN_COLUMNS, run_id)
@@ -700,8 +689,8 @@ def test_the_guest_purge_removes_a_guest_with_history(conn: psycopg.Connection) 
     run_id = insert_analysis_run(conn, user_id=guest, run=run_for(demo.version_id, cid))
     assert run_id is not None
     conn.execute(
-        "insert into public.saved_insights (user_id, analysis_run_id, title, dataset_id)"
-        " values (%s, %s, 'Guest', %s)",
+        "insert into public.saved_insights (user_id, analysis_run_id, title, answer_json,"
+        " dataset_id) values (%s, %s, 'Guest', '{}', %s)",
         (guest, run_id, demo.dataset_id),
     )
     conn.execute(
