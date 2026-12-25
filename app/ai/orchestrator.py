@@ -18,7 +18,6 @@ tool_name "no_tool". Nothing here logs question text, answers, data or keys.
 
 from __future__ import annotations
 
-import json
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -41,9 +40,7 @@ from app.ai.answers import (
 )
 from app.ai.client import ClaudeClient, LlmReply, LlmUsage
 from app.ai.context import (
-    BusinessProfile,
     RoutingInput,
-    Turn,
     load_prompt,
     routing_context,
 )
@@ -67,13 +64,11 @@ from app.ai.literal_days import (
     Continuation,
     LiteralPeriodError,
     LiteralPeriods,
-    calendar_days,
-    days_from,
-    find,
     judge,
     read_continuation,
     retry_message,
 )
+from app.ai.routing_input import build_routing_input, data_coverage, literal_periods
 from app.ai.routing_messages import assistant_turn, has_content, nudge, tool_errors
 from app.ai.tools import CONTROL_TOOLS, parse_tool_call, tool_definitions, wire_tools
 from app.analytics.contract import ToolContext, ToolResult
@@ -85,11 +80,8 @@ from app.analytics.params import (
     PeriodOutsideDataError,
     StaleColumn,
     StaleColumnError,
-    calendar_dates,
-    date_column,
     resolve_date_range,
 )
-from app.analytics.periods import comparison_periods
 from app.analytics.registry import TOOLS
 from app.config import Settings
 from app.db import Database
@@ -137,7 +129,6 @@ MAX_CALLS = 4
 ROUTING_SYSTEM = "routing_system.md"
 CONTROL_TEXT = 300
 LABEL_TEXT = 120
-LAST_RESULT_FIELDS = ("tool_name", "kind", "headline", "period")
 
 Progress = Callable[[Stage], None]
 
@@ -489,7 +480,7 @@ class _Question:
 
     def _control_facts(self) -> ControlFacts:
         assert self.routing is not None  # noqa: S101 - control text follows routing
-        return routing_facts(self.routing, _coverage(self._loaded))
+        return routing_facts(self.routing, data_coverage(self._loaded))
 
     def _checked_clarification(self, question: str, options: list[str], tool: str) -> Answer:
         """The model's clarification, its numbers grounded in what routing was shown.
@@ -685,47 +676,10 @@ class _Question:
     def _routing_input(
         self, loaded: LoadedDataset, turns: list[SavedTurn], profile: ProfileText | None
     ) -> RoutingInput:
-        business = loaded.business
         if self.continuation is None:
-            self.literal = _literal_periods(self.req.content, loaded, self.deps.clock())
-        return RoutingInput(
-            question=self._question,
-            business=(
-                BusinessProfile(
-                    business_name=profile.business_name,
-                    business_type=profile.business_type,
-                    industry=profile.industry,
-                    sales_channels=profile.sales_channels,
-                    country=profile.country,
-                    region=profile.region,
-                    currency=business.currency,
-                    locale=business.locale,
-                    time_zone=business.time_zone,
-                    product_categories=profile.product_categories,
-                    goals=profile.goals,
-                )
-                if profile is not None
-                else BusinessProfile(
-                    currency=business.currency,
-                    locale=business.locale,
-                    time_zone=business.time_zone,
-                )
-            ),
-            dataset_name=loaded.version.name,
-            row_count=loaded.version.row_count or len(loaded.frame),
-            columns=loaded.columns,
-            anchor_date=_anchor(loaded),
-            samples=_samples(loaded.version.profile_json),
-            turns=[Turn(role=t.role, text=t.content) for t in turns],
-            last_result=_last_result(turns),
-            # The same resolver, date column and anchor setting as the tools (ToolContext's
-            # default anchor, "data").
-            periods=comparison_periods(
-                DatasetContext(columns=loaded.columns, frame=loaded.frame),
-                time_zone=business.time_zone,
-            ),
-            calendar_days=self.literal.context() if self.literal else None,
-            chosen_period=self.continuation.routing() if self.continuation else None,
+            self.literal = literal_periods(self.req.content, loaded, self.deps.clock())
+        return build_routing_input(
+            self._question, loaded, turns, profile, self.literal, self.continuation
         )
 
 
@@ -760,39 +714,6 @@ def _billed(calls: Sequence[LlmUsage]) -> bool:
     )
 
 
-def _coverage(loaded: LoadedDataset) -> tuple[date, date] | None:
-    """The first and last dates in the data's date column; None without dates."""
-    try:
-        column = date_column(DatasetContext(columns=loaded.columns, frame=loaded.frame))
-    except ParameterError:
-        return None
-    days = calendar_dates(loaded.frame[column.column_name]).dropna()
-    if days.empty:
-        return None
-    return days.min().date(), days.max().date()
-
-
-def _anchor(loaded: LoadedDataset) -> date | None:
-    coverage = _coverage(loaded)
-    return coverage[1] if coverage else None
-
-
-def _literal_periods(question: str, loaded: LoadedDataset, now: datetime) -> LiteralPeriods | None:
-    """The question's literal words with their real dates (business time zone), or None."""
-    found = find(question)
-    coverage = _coverage(loaded) if found else None
-    if found is None or coverage is None:
-        return None
-    first, last = coverage
-    return LiteralPeriods(
-        found=found,
-        real=calendar_days(now, loaded.business.time_zone),
-        anchor=days_from(last),  # anchor="data": relative periods count from the last date
-        data_start=first,
-        data_end=last,
-    )
-
-
 def _date_ranges(params: BaseModel) -> list[DateRange | None]:
     """The routed periods: period_a and period_b of a comparison, else the date range (None
     when it was left out); [] for a tool that takes no period."""
@@ -816,35 +737,6 @@ def _calendar_period(
 
 def _values(value: Any) -> list[Any]:
     return list(value) if isinstance(value, list) else [value]
-
-
-def _samples(profile_json: dict[str, Any] | None) -> dict[str, list[Any]]:
-    columns = (profile_json or {}).get("columns")
-    if not isinstance(columns, list):
-        return {}
-    samples: dict[str, list[Any]] = {}
-    for column in columns:
-        if isinstance(column, dict) and isinstance(column.get("name"), str):
-            values = column.get("sample_values")
-            samples[column["name"]] = list(values) if isinstance(values, list) else []
-    return samples
-
-
-def _last_result(turns: list[SavedTurn]) -> str | None:
-    """A short summary of the previous answer (tool, kind, headline, period)."""
-    for turn in reversed(turns):
-        saved = turn.answer_json
-        if turn.role != "assistant" or not saved:
-            continue
-        result = saved.get("result") or {}
-        summary = {
-            "tool_name": result.get("tool_name"),
-            "kind": saved.get("kind"),
-            "headline": (saved.get("answer") or {}).get("headline"),
-            "period": (result.get("display") or {}).get("date_range"),
-        }
-        return json.dumps({k: summary[k] for k in LAST_RESULT_FIELDS if summary[k]})
-    return None
 
 
 __all__ = ["Deps", "LlmBusyError", "Outcome", "QuestionJob", "answer_question"]
