@@ -31,6 +31,14 @@ from uuid import UUID
 from anthropic.types.beta import BetaMessageParam, BetaToolUseBlock
 from pydantic import BaseModel
 
+from app.ai.answers import (
+    Answer,
+    capped_data,
+    capped_table,
+    clarify,
+    declined,
+    plain_text,
+)
 from app.ai.client import ClaudeClient, LlmReply, LlmUsage
 from app.ai.context import (
     BusinessProfile,
@@ -105,7 +113,6 @@ from app.errors import (
 from app.frames import FrameCache, LoadedDataset, load_dataset
 from app.preparation.enrich.place import resolve
 from app.preparation.enrich.registry import stale_columns
-from app.presentation.answer import StructuredAnswer
 from app.presentation.calendar_notes import stale_text
 from app.presentation.derived import derivations_of
 from app.presentation.format import present
@@ -117,10 +124,7 @@ from app.presentation.templates import (
     outside_data_text,
 )
 from app.questions.store import DbQuestionStore, QuestionRequest, refundable
-from app.schemas.analysis import PresentedResult
 from app.schemas.conversations import (
-    TABLE_ROWS,
-    Clarification,
     QuestionResponse,
     Stage,
     Unsupported,
@@ -201,19 +205,6 @@ class _Routed:
     outside: PeriodOutsideDataError | None = None
     literal: str | None = None  # kind "literal": the word whose real dates have no data
     stale: StaleColumn | None = None  # kind "stale": the holiday column built for another place
-
-
-@dataclass(frozen=True)
-class _Answer:
-    """What the question produced, before it is saved."""
-
-    kind: Literal["answer", "clarification", "unsupported"]
-    status: RunStatus
-    answer: StructuredAnswer | None = None
-    clarification: Clarification | None = None
-    unsupported: Unsupported | None = None
-    result: PresentedResult | None = None
-    stored_result: dict[str, Any] | None = None
 
 
 def answer_question(job: QuestionJob, deps: Deps, progress: Progress) -> Outcome:
@@ -418,21 +409,14 @@ class _Question:
 
     # ----- the answer -----
 
-    def _answer(self, routed: _Routed) -> _Answer:
+    def _answer(self, routed: _Routed) -> Answer:
         locale = self._loaded.business.locale
         if routed.kind == "refusal":
-            return _Answer(
-                "unsupported",
-                "unsupported",
-                unsupported=Unsupported(
-                    reason=fallback_text("decline", locale),
-                    suggested_alternative=fallback_text("decline.alternative", locale),
-                ),
-            )
+            return declined(locale)
         if routed.kind in ("outside", "literal", "blank", "stale"):
             return self._no_data(routed)
         if routed.kind == "invalid":
-            return _clarify(fallback_text("rephrase", locale))
+            return clarify(fallback_text("rephrase", locale))
         if routed.kind == "text":
             return self._checked_clarification(
                 sanitize_text(routed.text, max_chars=CONTROL_TEXT), [], NO_TOOL
@@ -442,7 +426,7 @@ class _Question:
         assert routed.result is not None  # noqa: S101 - kind "result" always has one
         return self._explained(routed.result)
 
-    def _no_data(self, routed: _Routed) -> _Answer:
+    def _no_data(self, routed: _Routed) -> Answer:
         """The app's own reply, with no figure: a period wholly outside the data (TD-057),
         a literal word whose real dates have no data (buttons, literal_days), a filter on
         the blank group's label, which no row could match (TD-078), or a holiday column
@@ -451,14 +435,14 @@ class _Question:
         if routed.kind == "stale":
             assert routed.stale is not None  # noqa: S101 - kind "stale" always has one
             reason, alternative = stale_text(routed.stale, locale)
-            return _Answer(
+            return Answer(
                 "unsupported",
                 "unsupported",
                 unsupported=Unsupported(reason=reason, suggested_alternative=alternative),
             )
         if routed.kind == "blank":
             reason, alternative = blank_filter_text(routed.text, locale)
-            return _Answer(
+            return Answer(
                 "unsupported",
                 "unsupported",
                 unsupported=Unsupported(reason=reason, suggested_alternative=alternative),
@@ -470,19 +454,19 @@ class _Question:
             question, options = literal_day_text(
                 kind, literal.real[kind], literal.data_start, literal.data_end, locale
             )
-            return _clarify(question, locale, options)
+            return clarify(question, locale, options)
         assert routed.outside is not None  # noqa: S101 - kind "outside" always has one
         error = routed.outside
         reason, alternative = outside_data_text(
             error.periods, error.data_start, error.data_end, locale
         )
-        return _Answer(
+        return Answer(
             "unsupported",
             "unsupported",
             unsupported=Unsupported(reason=reason, suggested_alternative=alternative),
         )
 
-    def _control(self, routed: _Routed) -> _Answer:
+    def _control(self, routed: _Routed) -> Answer:
         if routed.name == ASK_CLARIFICATION:
             assert isinstance(routed.params, AskClarificationParams)  # noqa: S101
             options = sanitize_list(
@@ -507,7 +491,7 @@ class _Question:
         assert self.routing is not None  # noqa: S101 - control text follows routing
         return routing_facts(self.routing, _coverage(self._loaded))
 
-    def _checked_clarification(self, question: str, options: list[str], tool: str) -> _Answer:
+    def _checked_clarification(self, question: str, options: list[str], tool: str) -> Answer:
         """The model's clarification, its numbers grounded in what routing was shown.
 
         An option that fails is dropped; the question and the remaining options are kept
@@ -519,28 +503,19 @@ class _Question:
             checked = check_clarification(question, options, self._control_facts())
         except Exception:
             logger.exception("control text check failed", extra={"fields": {"tool": tool}})
-            return _clarify("", locale)
+            return clarify("", locale)
         if not checked.problems:
-            return _clarify(question, locale, options)
+            return clarify(question, locale, options)
         _log_control(tool, checked.problems, checked.dropped, checked.templated)
-        return (
-            _clarify("", locale) if checked.templated else _clarify(question, locale, checked.kept)
-        )
+        return clarify("", locale) if checked.templated else clarify(question, locale, checked.kept)
 
     def _checked_refusal(
         self, reason: str, missing: list[str], suggestion: str, tool: str
-    ) -> _Answer:
+    ) -> Answer:
         """The model's refusal, checked as one: any ungrounded number gives the app's own
         decline text, with no missing fields."""
         locale = self._loaded.business.locale
-        template = _Answer(
-            "unsupported",
-            "unsupported",
-            unsupported=Unsupported(
-                reason=fallback_text("decline", locale),
-                suggested_alternative=fallback_text("decline.alternative", locale),
-            ),
-        )
+        template = declined(locale)
         try:
             problems = refusal_problems(reason, missing, suggestion, self._control_facts())
         except Exception:
@@ -549,7 +524,7 @@ class _Question:
         if problems:
             _log_control(tool, problems, 0, True)
             return template
-        return _Answer(
+        return Answer(
             "unsupported",
             "unsupported",
             unsupported=Unsupported(
@@ -559,7 +534,7 @@ class _Question:
             ),
         )
 
-    def _explained(self, result: ToolResult) -> _Answer:
+    def _explained(self, result: ToolResult) -> Answer:
         loaded = self._loaded
         types = {c.column_name: c.inferred_type for c in loaded.columns}
         presented = present(
@@ -584,7 +559,7 @@ class _Question:
         self.tally.explanation_source = source
         grounding_failed = any(f.startswith("grounding") for f in explained.failures)
         self.tally.grounding_passed = source == "ai" or (False if grounding_failed else None)
-        return _Answer(
+        return Answer(
             "answer",
             "success",
             answer=explained.answer,
@@ -594,7 +569,7 @@ class _Question:
 
     # ----- saving -----
 
-    def _save(self, answer: _Answer) -> Outcome:
+    def _save(self, answer: Answer) -> Outcome:
         store = self.deps.store
         run = self._run(answer.status, answer)
         try:
@@ -622,10 +597,10 @@ class _Question:
         return Outcome(response=response, error=error, explanation=self.explanation)
 
     def _response(
-        self, answer: _Answer, run_id: UUID, answer_id: UUID
+        self, answer: Answer, run_id: UUID, answer_id: UUID
     ) -> tuple[str, dict[str, Any]]:
-        result, total = _capped_table(answer.result)
-        result, truncated = _capped_data(result)
+        result, total = capped_table(answer.result)
+        result, truncated = capped_data(result)
         response = QuestionResponse(
             kind=answer.kind,
             conversation_id=self.req.conversation_id,
@@ -640,9 +615,9 @@ class _Question:
             data_lists_truncated=truncated,
             explanation_source=answer.answer.explanation_source if answer.answer else None,
         )
-        return _plain_text(answer), response.model_dump(mode="json")
+        return plain_text(answer), response.model_dump(mode="json")
 
-    def _run(self, status: RunStatus, answer: _Answer | None = None) -> NewAnalysisRun:
+    def _run(self, status: RunStatus, answer: Answer | None = None) -> NewAnalysisRun:
         t = self.tally
         tool = t.tool_name
         if answer is not None and answer.kind == "clarification" and tool not in wire_tools():
@@ -772,28 +747,6 @@ def _log_control(tool: str, problems: Sequence[Problem], dropped: int, templated
     )
 
 
-def _clarify(question: str, locale: str = "en-CA", options: list[str] | None = None) -> _Answer:
-    if not question:
-        question = fallback_text("rephrase", locale)
-    return _Answer(
-        "clarification",
-        "clarification",
-        clarification=Clarification(question=question, options=[o for o in options or [] if o]),
-    )
-
-
-def _plain_text(answer: _Answer) -> str:
-    if answer.answer is not None:
-        return answer.answer.plain_text()
-    if answer.clarification is not None:
-        return "\n".join([answer.clarification.question, *answer.clarification.options])
-    assert answer.unsupported is not None  # noqa: S101 - one of the three is always set
-    u = answer.unsupported
-    return "\n".join(
-        p for p in (u.reason, ", ".join(u.missing_fields), u.suggested_alternative) if p
-    )
-
-
 def _billed(calls: Sequence[LlmUsage]) -> bool:
     """Whether any Claude call of this question was billed (TD-066). Only calls that returned
     are in the tally: a busy, overloaded or timed-out call adds nothing."""
@@ -892,58 +845,6 @@ def _last_result(turns: list[SavedTurn]) -> str | None:
         }
         return json.dumps({k: summary[k] for k in LAST_RESULT_FIELDS if summary[k]})
     return None
-
-
-def _capped_table(result: PresentedResult | None) -> tuple[PresentedResult | None, int | None]:
-    """The result with at most TABLE_ROWS display-table rows, and the full row count."""
-    if result is None or result.display.table is None:
-        return result, None
-    table = result.display.table
-    total = len(table.rows)
-    if total <= TABLE_ROWS:
-        return result, total
-    display = result.display.model_copy(
-        update={"table": table.model_copy(update={"rows": table.rows[:TABLE_ROWS]})}
-    )
-    return result.model_copy(update={"display": display}), total
-
-
-def _chart_lists(result: PresentedResult) -> set[str]:
-    """The data lists a chart is drawn from: rows holding its x and y keys, or scatter points."""
-    chart = result.chart_spec
-    data = result.data
-    if chart.type in ("kpi", "table") or not isinstance(data, dict):
-        return set()
-    if chart.type == "scatter":
-        return {"points"}
-    keys = {k for k in (chart.x, chart.y) if k is not None}
-    if not keys:  # nothing names the chart's rows: no list is exempt (security review L3)
-        return set()
-    return {
-        name
-        for name, value in data.items()
-        if isinstance(value, list)
-        and any(isinstance(item, dict) and keys <= item.keys() for item in value)
-    }
-
-
-def _capped_data(result: PresentedResult | None) -> tuple[PresentedResult | None, list[str]]:
-    """The result with its long data lists cut to TABLE_ROWS items, as stored runs keep them.
-
-    The lists a chart is drawn from stay whole. Returns the names of the shortened lists.
-    """
-    if result is None or not isinstance(result.data, dict):
-        return result, []
-    whole = _chart_lists(result)
-    long = sorted(
-        name
-        for name, value in result.data.items()
-        if isinstance(value, list) and len(value) > TABLE_ROWS and name not in whole
-    )
-    if not long:
-        return result, []
-    data = {k: v[:TABLE_ROWS] if k in long else v for k, v in result.data.items()}
-    return result.model_copy(update={"data": data}), long
 
 
 __all__ = ["Deps", "LlmBusyError", "Outcome", "QuestionJob", "answer_question"]
