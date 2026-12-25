@@ -33,6 +33,12 @@ CHECKS = [
         ["uv", "run", "python", "scripts/compute_answer_key.py", "--check"],
         "scripts/compute_answer_key.py",
     ),
+    (
+        "Grounding check",
+        ["tests/grounding_corpus"],
+        ["uv", "run", "python", "scripts/grounding_corpus.py", "--check"],
+        "scripts/grounding_corpus.py",
+    ),
     ("Profiling and test fixtures", ["tests/fixtures"], None, None),
     ("Database schema", ["db/migrations"], None, None),
 ]
