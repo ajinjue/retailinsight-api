@@ -62,6 +62,8 @@ _AGGREGATIONS = {
     "min": "Minimum",
     "max": "Maximum",
 }
+# agg ratio (totals divided) on the ratio columns Enrich adds, named as the website names them
+_RATIO_MEASURES = {"gross_margin_pct": "Gross margin %", "unit_price_calc": "Average unit price"}
 _GRAINS = frozenset({"day", "week", "month", "quarter"})
 _UNUSUAL_COLUMNS = ("direction", "outlier", "side", "unusual", "flag")
 _ISO = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -526,10 +528,16 @@ _KPI_HEADINGS = {
 
 
 def measure_label(result: PresentedResult) -> str | None:
-    """ "Total of Sales amount", "Average of Unit price"; None without a metric."""
+    """ "Total of Sales amount", "Average of Unit price", "Gross margin %" (agg ratio); None
+    without a metric."""
     metric = result.metric
     if metric is None:
         return None
+    if metric.agg == "ratio":  # a ratio column added by Enrich: the website's name for it
+        return (
+            _RATIO_MEASURES.get(metric.column)
+            or f"{column_heading(metric.column)} (totals divided)"
+        )
     agg = _AGGREGATIONS.get(metric.agg) or readable_key(metric.agg)
     return f"{agg} of {column_heading(metric.column)}"
 

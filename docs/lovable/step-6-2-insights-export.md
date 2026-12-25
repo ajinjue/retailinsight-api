@@ -4,6 +4,10 @@ Paste the prompt below into Lovable (retailinsight-web) after the backend branch
 feat/insights-export is deployed. First replace src/lib/api/types.ts with the generated
 build/types.ts (see "Types" at the end).
 
+Note (2026-12-25): the owner pasted an adjusted version of this prompt, with the dashboard's
+"Recent insights" as a separate prompt; it is applied in Lovable after the backend merge. The
+text below is the original, so Lovable's wording differs from it.
+
 ---
 
 Build saved insights and update CSV export. The backend is the only writer: never insert,

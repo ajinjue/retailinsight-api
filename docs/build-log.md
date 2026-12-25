@@ -3160,3 +3160,10 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
     edit; negative numbers in a one-row export stay unquoted.
   - Not caused by this branch: a guest purge during a save has the same lock pattern through
     user_id, as for ratings and questions (503, nothing half-written); noted under TD-050.
+
+- 2026-12-25 (owner review): the owner's db run passed (175 passed, 1 skipped). An agg ratio
+  measure in the export was "Ratio of Gross margin pct"; the provenance line and the one-row
+  export now use the website's names, "Gross margin %" (gross_margin_pct) and "Average unit
+  price" (unit_price_calc), with "<column> (totals divided)" for any other ratio column
+  (tests/test_export_provenance.py). The owner pasted an adjusted Lovable prompt, with the
+  dashboard as a separate prompt (noted in docs/lovable/step-6-2-insights-export.md).

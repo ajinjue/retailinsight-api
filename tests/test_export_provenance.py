@@ -20,6 +20,7 @@ from app.presentation.table_export import (
 )
 from app.presentation.templates import app_caveats
 from app.schemas.analysis import PresentedResult
+from tests import test_money_answers as money
 from tests import test_rows_used_blank as enrich
 from tests import test_rows_used_blank_measures as measures
 from tests.test_table_export import NOVEMBER, OCTOBER, SALES, presented
@@ -216,3 +217,22 @@ def test_negative_numbers_in_a_one_row_export_stay_numbers() -> None:
     [headings, row] = list(csv.reader(io.StringIO(text, newline="")))
     assert row[headings.index("Change (CAD)")] == "-4232.86"  # no leading quote
     assert row[headings.index("Change (%)")] == "-2.3"
+
+
+# ----- ratio measures added by Enrich: the website's names, never "Ratio of ..." -----
+
+
+def test_a_gross_margin_ratio_is_named_gross_margin_percent() -> None:
+    shown = money._shown(money.demo(), "aggregate_metric", metric=money.PCT)
+    assert "Measure: Gross margin %" in lines(shown)
+    table = kpi_table(shown)
+    assert table is not None and table.rows[0][0] == "Gross margin %"
+    assert not any("Ratio of" in line for line in lines(shown))
+
+
+def test_a_unit_price_ratio_is_named_average_unit_price() -> None:
+    metric = {"column": "unit_price_calc", "agg": "ratio"}
+    shown = money._shown(money.edge(), "aggregate_metric", metric=metric)
+    assert "Measure: Average unit price" in lines(shown)
+    table = kpi_table(shown)
+    assert table is not None and table.rows[0][0] == "Average unit price"
