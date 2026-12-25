@@ -19,7 +19,7 @@ from typing import Any, Literal
 
 import pandas as pd
 
-from app.analytics.params import calendar_dates
+from app.analytics.params import DatasetContext, calendar_dates, date_column
 from app.schemas.datasets import DatasetColumn
 
 NormaliseReason = Literal["pooled_years", "unequal_days"]
@@ -184,3 +184,18 @@ def day_counts(
             missing = _holiday_dates(dimension, first, last) - with_sales
             counts["holidays_without_sales"] = len(missing)
     return counts
+
+
+def per_day(
+    table: pd.DataFrame, frame: pd.DataFrame, keys: pd.Series, data: DatasetContext
+) -> None:
+    """Divide each group's value by its distinct days with rows, in place (adds "days").
+
+    Used by group_by_dimension (normalise "per_day" on any dimension, calendar or not, and
+    calendar groups switched to per day) and by top_bottom_n (calendar groups switched to per
+    day). A group with no dated row gets no value rather than a division by zero.
+    """
+    days_column = date_column(data).column_name
+    days = calendar_dates(frame[days_column]).groupby(keys, dropna=False, sort=False).nunique()
+    table["days"] = days.to_numpy()
+    table["value"] = table["value"].astype(float) / table["days"].where(table["days"] > 0)

@@ -26,6 +26,7 @@ from app.analytics.calendar_groups import (
     day_counts,
     grouping_fields,
     normalise_reason,
+    per_day,
     pooled,
 )
 from app.analytics.charts import choose_chart
@@ -36,8 +37,6 @@ from app.analytics.params import (
     Metric,
     ParameterError,
     StrictParams,
-    calendar_dates,
-    date_column,
     quoted,
 )
 from app.analytics.tools._common import (
@@ -136,10 +135,7 @@ def grouped_by(
     used = ~blank_mask(frame, column, agg)
     table = grouped(frame, metric_values(frame, column, agg), keys, agg, used=used)
     if grouping.per_day and not table.empty:
-        days_column = date_column(ctx.data).column_name
-        days = calendar_dates(frame[days_column]).groupby(keys, dropna=False, sort=False).nunique()
-        table["days"] = days.to_numpy()
-        table["value"] = table["value"].astype(float) / table["days"].where(table["days"] > 0)
+        per_day(table, frame, keys, ctx.data)
     return table, rows, grouping
 
 

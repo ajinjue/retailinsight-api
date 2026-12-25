@@ -17,6 +17,7 @@ from app.analytics.calendar_groups import (
     day_counts,
     grouping_fields,
     normalise_reason,
+    per_day,
     pooled,
 )
 from app.analytics.charts import choose_chart
@@ -26,8 +27,6 @@ from app.analytics.params import (
     Filters,
     Metric,
     StrictParams,
-    calendar_dates,
-    date_column,
 )
 from app.analytics.tools._common import (
     Outcome,
@@ -81,10 +80,7 @@ def run(params: TopBottomNParams, ctx: ToolContext) -> ToolResult:
     if calendar is not None and params.metric.agg in ADDITIVE:
         reason = normalise_reason(calendar, frame, keys)
     if reason is not None and not table.empty:
-        days_column = date_column(ctx.data).column_name
-        days = calendar_dates(frame[days_column]).groupby(keys, dropna=False, sort=False).nunique()
-        table["days"] = days.to_numpy()
-        table["value"] = table["value"].astype(float) / table["days"].where(table["days"] > 0)
+        per_day(table, frame, keys, ctx.data)
         grouping |= {"normalise": "per_day", "normalise_reason": reason}
         if reason == "pooled_years" and calendar is not None:
             grouping |= pooled(calendar, frame, keys)
