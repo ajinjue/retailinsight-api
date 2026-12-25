@@ -255,8 +255,8 @@ def test_deleting_one_conversation_leaves_the_other_and_other_users_alone(
         ).fetchone()
         assert their_run is not None
         c.execute(
-            "insert into public.saved_insights (user_id, analysis_run_id, title, dataset_id)"
-            " values (%s, %s, 'Theirs', %s)",
+            "insert into public.saved_insights (user_id, analysis_run_id, title, answer_json,"
+            " dataset_id) values (%s, %s, 'Theirs', '{}', %s)",
             (stranger, their_run[0], their_new.dataset_id),
         )
         c.execute(

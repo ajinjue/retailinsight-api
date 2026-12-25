@@ -199,9 +199,9 @@ def seed_account(
         (answer_id, conversation_id, user_id, run_id),
     )
     conn.execute(
-        "insert into public.saved_insights (id, user_id, analysis_run_id, title)"
-        " values (%s, %s, %s, 'Sales')",
-        (insight_id, user_id, run_id),
+        "insert into public.saved_insights (id, user_id, analysis_run_id, title, answer_json,"
+        " dataset_id) values (%s, %s, %s, 'Sales', '{\"kind\": \"answer\"}', %s)",
+        (insight_id, user_id, run_id, dataset_id),
     )
     conn.execute(
         "insert into public.answer_feedback (id, analysis_run_id, user_id, rating)"
@@ -550,9 +550,10 @@ def test_owner_matching_foreign_keys_reject_another_users_parent(
             (owner.conversation_id, stranger.user_id, stranger.version_id),
         ),
         (
-            "insert into public.saved_insights (user_id, analysis_run_id, title)"
-            " values (%s, %s, 'x')",
-            (stranger.user_id, owner.run_id),
+            # Both required columns set (migration 010), so only the run's owner key fails.
+            "insert into public.saved_insights (user_id, analysis_run_id, title, answer_json,"
+            " dataset_id) values (%s, %s, 'x', '{}', %s)",
+            (stranger.user_id, owner.run_id, stranger.dataset_id),
         ),
         (
             "insert into public.answer_feedback (analysis_run_id, user_id, rating)"
@@ -653,9 +654,9 @@ def test_repeated_client_message_id_is_rejected(conn: psycopg.Connection, world:
 def test_one_saved_insight_per_run(conn: psycopg.Connection, world: World) -> None:
     with savepoint(conn), pytest.raises(pg_errors.UniqueViolation):
         conn.execute(
-            "insert into public.saved_insights (user_id, analysis_run_id, title)"
-            " values (%s, %s, 'Sales again')",
-            (world.owner.user_id, world.owner.run_id),
+            "insert into public.saved_insights (user_id, analysis_run_id, title, answer_json,"
+            " dataset_id) values (%s, %s, 'Sales again', '{}', %s)",
+            (world.owner.user_id, world.owner.run_id, world.owner.dataset_id),
         )
 
 

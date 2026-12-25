@@ -15,9 +15,11 @@ from typing import Any
 
 import psycopg
 import pytest
+from psycopg import sql
+from psycopg.types.json import Jsonb
 
 from app.db.repositories.analysis_runs import insert_analysis_run
-from app.db.repositories.conversations import delete_conversation
+from app.db.repositories.conversations import create_conversation, delete_conversation
 from app.db.repositories.datasets import delete_dataset
 from app.db.repositories.insights import (
     InsightUpdate,
@@ -166,6 +168,144 @@ def test_the_table_checks_still_hold(conn: psycopg.Connection) -> None:
     for title, note in (("", None), ("x" * 121, None), ("t", "x" * 1001)):
         with savepoint(conn), pytest.raises(psycopg.errors.CheckViolation):
             save_insight(conn, user_id=user, run_id=run_id, title=title, note=note)
+
+
+# ----- migration 010 (TD-047 contract): both columns required; the three deletes -----
+
+_RAW_INSERT = (
+    "insert into public.saved_insights (user_id, analysis_run_id, title, answer_json, dataset_id)"
+    " values (%s, %s, 'Raw', %s, %s)"
+)
+
+
+def _insights_of(conn: psycopg.Connection, user: uuid.UUID) -> int:
+    row = conn.execute(
+        "select count(*) from public.saved_insights where user_id = %s", (user,)
+    ).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def test_a_null_answer_or_dataset_is_refused(conn: psycopg.Connection) -> None:
+    from tests.test_db_datasets import savepoint
+
+    user, run_id, (new, _) = answered(conn)
+    required = conn.execute(
+        "select attname, attnotnull from pg_attribute"
+        " where attrelid = 'public.saved_insights'::regclass"
+        " and attname in ('answer_json', 'dataset_id') order by attname"
+    ).fetchall()
+    assert required == [("answer_json", True), ("dataset_id", True)]
+    for answer, dataset in ((None, new.dataset_id), (Jsonb({"kind": "answer"}), None)):
+        with savepoint(conn), pytest.raises(psycopg.errors.NotNullViolation):
+            conn.execute(_RAW_INSERT, (user, run_id, answer, dataset))
+    for not_an_object in ([], 1, "text"):  # the check still holds (same name as in 007)
+        with savepoint(conn), pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute(_RAW_INSERT, (user, run_id, Jsonb(not_an_object), new.dataset_id))
+
+    saved = save_insight(conn, user_id=user, run_id=run_id, title="Stores", note=None)
+    assert saved is not None
+    iid = saved[0].id
+    for column in ("answer_json", "dataset_id"):
+        with savepoint(conn), pytest.raises(psycopg.errors.NotNullViolation):
+            conn.execute(
+                sql.SQL("update public.saved_insights set {} = null where id = %s").format(
+                    sql.Identifier(column)
+                ),
+                (iid,),
+            )
+    assert stored(conn, iid) == (user, run_id, new.dataset_id, answer_of(conn, run_id))
+
+
+@pytest.mark.parametrize("demo", [False, True], ids=["own_dataset", "guest_on_demo"])
+def test_after_010_a_conversation_delete_keeps_a_complete_insight(
+    conn: psycopg.Connection, demo: bool
+) -> None:
+    user, run_id, (new, cid) = answered(conn, demo=demo)
+    copy = answer_of(conn, run_id)
+    saved = save_insight(conn, user_id=user, run_id=run_id, title="Stores", note=None)
+    assert saved is not None
+    assert delete_conversation(conn, user_id=user, conversation_id=cid)
+    assert stored(conn, saved[0].id) == (user, None, new.dataset_id, copy)
+
+
+@pytest.mark.parametrize(
+    "first",
+    [None, "versions", "conversations"],
+    ids=["as_installed", "versions_first", "conversations_first"],
+)
+def test_after_010_a_dataset_delete_removes_only_its_insights(
+    conn: psycopg.Connection, first: str | None
+) -> None:
+    from tests.test_db_datasets import _cascade_order, _run_last
+
+    if first is not None:
+        _run_last(conn, "conversations" if first == "versions" else "versions")
+        if _cascade_order(conn)[0] != first:
+            pytest.skip("trigger oids crossed a digit boundary; name order not controllable")
+    user, run_id, (new, _) = answered(conn)
+    other_user, other_run, (other_new, _) = answered(conn)
+    gone = save_insight(conn, user_id=user, run_id=run_id, title="Gone", note=None)
+    kept = save_insight(conn, user_id=other_user, run_id=other_run, title="Kept", note=None)
+    assert gone is not None and kept is not None
+
+    assert delete_dataset(conn, user_id=user, dataset_id=new.dataset_id) is not None
+
+    assert stored(conn, gone[0].id) is None  # FR-26
+    assert stored(conn, kept[0].id) == (
+        other_user,
+        other_run,
+        other_new.dataset_id,
+        answer_of(conn, other_run),
+    )
+
+
+def test_after_010_a_user_delete_removes_their_insights(conn: psycopg.Connection) -> None:
+    """Security review of 010, L1: the guest's insight on the demo goes through the same
+    cascade as the 48-hour purge (a direct auth.users delete, so migration 002 is not needed),
+    including an insight already detached by a conversation delete."""
+    user, run_id, _ = answered(conn)
+    guest, guest_run, (demo, _) = answered(conn, demo=True)
+    detached_run, detached_cid = answered_again(conn, guest, demo)
+    for who, rid in ((user, run_id), (guest, guest_run), (guest, detached_run)):
+        assert save_insight(conn, user_id=who, run_id=rid, title="T", note=None) is not None
+    assert delete_conversation(conn, user_id=guest, conversation_id=detached_cid)
+    demo_owner = conn.execute(
+        "select user_id from public.datasets where id = %s", (demo.dataset_id,)
+    ).fetchone()
+    assert demo_owner is not None
+    survivor, survivor_run, _ = answered(conn)
+    kept = save_insight(conn, user_id=survivor, run_id=survivor_run, title="K", note=None)
+    assert kept is not None
+
+    conn.execute("delete from auth.users where id = any(%s)", ([user, guest],))
+
+    assert (_insights_of(conn, user), _insights_of(conn, guest)) == (0, 0)
+    still_demo = conn.execute(
+        "select is_demo, user_id from public.datasets where id = %s", (demo.dataset_id,)
+    ).fetchone()
+    assert still_demo == (True, demo_owner[0])
+    assert stored(conn, kept[0].id) is not None
+
+
+def answered_again(
+    conn: psycopg.Connection, guest: uuid.UUID, demo: Any
+) -> tuple[uuid.UUID, uuid.UUID]:
+    """A second answered question by the guest on the demo, in a new conversation:
+    (run id, conversation id)."""
+    cid = create_conversation(conn, user_id=guest, dataset_id=demo.dataset_id, is_guest=True)
+    assert cid is not None
+    user, new = guest, demo
+    claim = insert_question(
+        conn, user_id=user, conversation_id=cid, client_message_id=uuid.uuid4(), content="q?"
+    )
+    assert claim is not None
+    run_id = insert_analysis_run(conn, user_id=user, run=run(new, cid))
+    assert run_id is not None
+    assert complete_question(conn, user_id=user, claim=claim, analysis_run_id=run_id)
+    answer = NewAnswer(uuid.uuid4(), cid, run_id, "a", {"schema_version": 1, "kind": "answer"})
+    assert insert_answer(conn, user_id=user, claim=claim, answer=answer) is not None
+    return run_id, cid
 
 
 # ----- a save against a dataset delete, on two connections -----
