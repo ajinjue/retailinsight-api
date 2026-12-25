@@ -3237,3 +3237,28 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
     prints case, expected and now). Never re-record inside a refactor.
 - mypy is still blocked on this PC by Windows Application Control; ruff and the completeness
   check passed locally, CI runs mypy. No paid calls.
+
+## 2026-12-25 - Phase 6 refactoring checkpoint, PR B (branch refactor/phase-6)
+- PR #58 (TD-060, grounding fingerprint) merged; main CI green. refactor/phase-6 started from
+  the updated main (9b10d0e) with every fingerprint unchanged. One green commit per step; no
+  test was edited; no paid calls.
+- TD-061 in three commits: app/ai/routing_messages.py (assistant_turn, has_content, nudge with
+  ROUTING_RETRY, tool_errors), app/ai/answers.py (Answer, clarify, declined, plain_text,
+  capped_table, chart_lists, capped_data; declined replaces two identical decline builders)
+  and app/ai/routing_input.py (build_routing_input and data_coverage, data_anchor,
+  literal_periods, column_samples, last_result, LAST_RESULT_FIELDS). Kept in the orchestrator:
+  the _Question methods, _billed, the period checks and _log_control (so the control-text
+  WARNING keeps the app.ai.orchestrator logger name); check_clarification and refusal_problems
+  stay imported there because tests/ai/test_orchestrator.py patches them on that module.
+  Helper names differ from the TD text where a public coverage() would have shadowed local
+  coverage variables. orchestrator.py 991 to 742 lines (the plan's estimate was about 600).
+- TD-088: suggestions and its helpers moved unchanged to app/preparation/enrich/suggest.py,
+  which imports the registry; runner.py calls suggest.suggestions. registry.py 1,118 to 918.
+- TD-084: calendar_groups.per_day holds the per-day division both tools repeated (in place,
+  as before); its docstring says it also serves non-calendar dimensions.
+- Complexity: no warning at the configured mccabe 10 before or after; at mccabe 6 the same
+  five functions in the touched files, with the same scores.
+- Checks per step: the area's tests (orchestrator and AI tests 2469 passed; Enrich and
+  Prepare 269; analytics 451), grounding_corpus.py --check (0 of 8,644 verdicts differ),
+  the prompt-version test, compute_answer_key.py --check. fingerprints.py --base main: all
+  unchanged. mypy is still blocked on this PC by Windows Application Control; CI runs it.
