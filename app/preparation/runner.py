@@ -33,7 +33,7 @@ from app.ingestion.table import RawTable, SourceInfo
 from app.preparation import missing
 from app.preparation import steps as ops
 from app.preparation import suggest_missing as more
-from app.preparation.enrich import measures
+from app.preparation.enrich import measures, suggest
 from app.preparation.enrich import registry as enrich
 from app.preparation.enrich.texts import counted, text
 from app.preparation.numbers import CurrencyRule, Outcome, convert_value
@@ -620,7 +620,7 @@ def suggest_steps(
     clean = [c for c in columns if not enrich.is_derived(c)]
     found = _clean_suggestions(frame, profile, clean, rule)
     if settings is not None and columns:
-        found += enrich.suggestions(frame, columns, settings)
+        found += suggest.suggestions(frame, columns, settings)
     return found
 
 
