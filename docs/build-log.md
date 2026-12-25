@@ -3262,3 +3262,56 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
   Prepare 269; analytics 451), grounding_corpus.py --check (0 of 8,644 verdicts differ),
   the prompt-version test, compute_answer_key.py --check. fingerprints.py --base main: all
   unchanged. mypy is still blocked on this PC by Windows Application Control; CI runs it.
+
+## 2026-12-25 - Dependency updates (branch chore/dependency-updates)
+- PR #59 (Phase 6 PR B) merged (main cc6525a). This branch combines Dependabot #49 (11 Python
+  packages, uv.lock only; the lock is identical to Dependabot's) and #20 (astral-sh/setup-uv
+  v10.4.1 to v10.4.2 in ci.yml and mutation.yml). Both stay open until this PR is merged.
+- Versions: anthropic 2.14.0 to 2.23.0, fastapi 0.165.0 to 0.168.3, holidays 0.109 to 0.111,
+  pydantic-settings 2.16.3 to 2.16.4, python-multipart 0.0.34 to 0.0.37, uvicorn 0.55.0 to
+  0.58.0, hypothesis 6.170.27 to 6.177.1, mypy 2.4.1 to 2.5.0, ruff 0.17.6 to 0.17.8,
+  xlsxwriter 3.3.5 to 3.3.6, mutmut 3.9.0 to 3.10.0. pyproject lower bounds unchanged.
+- openapi.json: one line. FastAPI 0.165.1 (Swagger UI upload picker fix) adds
+  "format": "binary" to the upload body's file property. The generated TypeScript type stays
+  file: string; only its doc comment gains "Format: binary". frontend-contract compares the
+  text exactly, so after merge it fails until build/types.ts is pasted into Lovable.
+- Fingerprints against main: prompts and tool schemas, answer key, grounding corpus (8,644
+  verdicts), fixtures and migrations unchanged. Nothing re-recorded.
+- holidays: every supported country and subdivision dumped with 0.109 and 0.111 (public
+  category, default language and French; CA, US, FR 1901-2099, others 1990-2060). No country
+  or subdivision removed; Canada unchanged. Two US/FR changes, both release-note corrections,
+  accepted by the owner: FR subdiv MF (Saint-Martin) "Abolition de l'esclavage" 28 May to 27
+  May for 2012-2017 (v0.111 #4363); US subdiv MP (Northern Mariana Islands) adds "Election Day"
+  2022-11-25 (v0.110 #4321, 2022 runoff). Other countries (owner: continue, list them):
+  - Corrections or additions named in the notes: Chinese and Balinese Saka calendar fixes
+    (CN, HK, MO, VN, MY, SG, ID), Indonesia 2003-2006, Ecuador observed rules, Ireland
+    mourning year, Singapore Diwali 2003/2009, Turkey "Genel tatil", confirmed Islamic dates
+    (IN, KW, BD, SS, NP), India 2027 Holi, Mauritius Sunday observance, new special or
+    election days (BW, BY, LS, LK 2027, MW, PG, PW, VU, WS, KW), new subdivisions AU
+    Brisbane and SK (school-holiday regions).
+  - Name language or wording changed by new localisation: Cameroon (869 names now French),
+    Comoros (805, French), Samoa (53), Brunei (313 observed labels), Thailand (46).
+  - Date changes with no matching note: Oman (39, e.g. mourning 12-14 Jan 2020), Tunisia
+    (78, Revolution Day 14 Jan to 17 Dec from 2021), Thailand (6), Cambodia (9), Comoros
+    (293), Morocco (410, under "Update Morocco holidays" #4370).
+  Datasets already enriched keep their stored is_public_holiday, holiday_name
+  and is_holiday_week values until enriched again; question-time lookups (holidays without
+  sales in calendar_groups, French labels in format.py) use the new package, so an MF dataset
+  covering 2012-2017 or an MP dataset covering November 2022 can differ from its stored column.
+- anthropic (fake replies in tests, so live behaviour is the owner's post-merge question):
+  we call beta.messages.create without streaming, with our own timeout and max_retries. The
+  only default changes in range are for streams (2.19: a silent stream ends after 5 minutes),
+  the session tool runner and the agent tools (2.16, 2.23), none of which we use; 2.17 stops
+  retrying a dropped body when x-should-retry is false. 2.23 removes old beta header values;
+  ours (server-side-fallback-2026-07-01) is not among them. 2.22 corrects the token usage
+  reported for server-side fallbacks (Opus only here, not the default Haiku). The Beta*Param
+  and BetaMessage types we import are unchanged.
+- Security-relevant fixes taken: python-multipart 0.0.35 to 0.0.37 (field limits for
+  multipart forms, quoted-pair parsing, CR/LF in boundaries, stricter RFC parsing; the Windows
+  filename fix needs UPLOAD_KEEP_FILENAME, which we don't use); pydantic-settings 2.16.4
+  (secrets_dir and CLI hardening; we use neither); anthropic 2.22 keeps the key out of header
+  errors. uvicorn 0.56-0.58 only add opt-in flags and auto-select zttp/zuvloop when
+  installed (they are not).
+- This PC: Windows Application Control blocks mypy 2.5.0's compiled module ("DLL load
+  failed"); not worked around, CI runs mypy. ruff, ruff format and the fast tests (4695
+  passed, 183 db tests skipped) ran locally. No paid calls.
