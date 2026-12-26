@@ -9,6 +9,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from app.analytics.params import Filter
 from app.preparation.enrich import bands, registry
 from app.preparation.runner import validate_steps
 from app.presentation.format import band_label
@@ -131,3 +132,86 @@ def test_existing_columns_and_rows_never_change() -> None:
     v1: Version = demo_v1()
     v2 = applied(v1, [BANDS])
     pd.testing.assert_frame_equal(v2.frame[list(v1.frame.columns)], v1.frame)
+
+
+# ----- long names (TD-094): at most 200 characters, unique, names of normal length unchanged
+
+
+def _band_names(source: str, existing: list[str]) -> tuple[str, bool]:
+    name, renamed, _ = registry.column_names(
+        [bands.OUTPUT], source, existing, {}, registry.OPERATIONS["add_value_bands"].name
+    )[bands.OUTPUT]
+    return name, renamed
+
+
+def test_names_of_normal_length_are_unchanged() -> None:
+    a100 = "a" * 100
+    assert _band_names("sales_amount", []) == ("sales_amount_band", False)
+    assert _band_names("sales_amount", ["sales_amount_band"]) == (
+        "sales_amount_band_from_sales_amount",
+        True,
+    )
+    assert _band_names(a100, []) == (a100 + "_band", False)
+
+
+def test_a_long_collision_name_is_cut_to_200_characters() -> None:
+    a100 = "a" * 99 + "z"
+    first = a100 + "_band_from_" + a100[:89]
+    assert len(a100 + "_band_from_") == 111 and len(first) == 200
+    assert _band_names(a100, [a100 + "_band"]) == (first, True)
+    second = a100 + "_band_from_" + a100[:87] + "_2"
+    assert len(second) == 200
+    assert _band_names(a100, [a100 + "_band", first]) == (second, True)
+
+
+def test_a_long_preferred_name_keeps_its_band_suffix() -> None:
+    source = "b" * 196
+    assert _band_names(source, []) == ("b" * 195 + "_band", False)
+
+
+def test_long_names_that_are_identical_after_the_cut_stay_different() -> None:
+    one, two = "c" * 195 + "1", "c" * 195 + "2"
+    first, renamed = _band_names(one, [])
+    assert (first, renamed) == ("c" * 195 + "_band", False)
+    second, renamed = _band_names(two, [one, two, first])
+    assert second == "c" * 195 + "_ba_2" and renamed
+    assert second != first and len(second) == 200
+
+
+def test_a_band_of_a_long_column_whose_name_is_taken_is_stored_and_usable() -> None:
+    a95 = "m" * 94 + "z"
+    header = f"transaction_date,{a95},{a95}_band\n".encode()
+    rows = b"".join(b"2026-01-0%d,%d.00,x\n" % (1 + i % 9, 10 + i) for i in range(30))
+    step = AddValueBands(operation="add_value_bands", column=a95, limits=[15.0, 30.0])
+    v2 = applied(uploaded(header + rows), [step])
+    expected = a95 + "_band_from_" + a95[:94]  # 201 characters before TD-094
+    assert len(expected) == 200
+    assert v2.prepared is not None
+    [added] = v2.prepared.effects[0].added_columns
+    assert (added.name, added.renamed) == (expected, True)
+    assert expected in v2.frame.columns and (v2.frame[f"{a95}_band"] == "x").all()
+    assert expected in {c.column_name for c in v2.columns}
+    Filter(column=expected, op="eq", value="Low")  # can be asked about and filtered on
+    # A later Clean re-derives it under the stored name.
+    fill = FillMissing(operation="fill_missing", column=a95, method="zero")
+    v3 = applied(v2, [fill])
+    assert expected in v3.frame.columns
+    assert [c for c in v3.frame.columns if c.startswith(a95 + "_band_from_")] == [expected]
+
+
+def test_a_long_name_stored_before_the_cap_is_kept_and_not_called_renamed() -> None:
+    source = "d" * 196
+    stored = source + "_band"  # 201 characters, made before TD-094
+    found = registry.column_names(
+        [bands.OUTPUT],
+        source,
+        [source, stored],
+        {bands.OUTPUT: stored},
+        registry.OPERATIONS["add_value_bands"].name,
+    )
+    assert found == {bands.OUTPUT: (stored, False, True)}
+
+
+def test_the_cut_never_splits_a_letter_from_its_accent() -> None:
+    source = "a" * 194 + "é" + "z"  # the cut would fall between e and U+0301
+    assert _band_names(source, []) == ("a" * 194 + "_band", False)

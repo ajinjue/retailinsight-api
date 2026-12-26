@@ -20,7 +20,6 @@ from app.presentation.undated import undated_warning
 from app.schemas.analysis import PresentedResult
 
 _S = r"\s+"  # Python's \s also matches no-break and narrow no-break spaces
-_NUMBER = rf"(?:\d[\d,.\s]*{_S})?"
 _PHRASES = re.compile(
     r"(?<!\w)(?:"
     # English: the file or dataset as a whole

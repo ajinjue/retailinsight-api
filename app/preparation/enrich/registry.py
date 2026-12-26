@@ -7,7 +7,8 @@ country and region codes, the holidays package version and the hemisphere. The r
 a derivation back into values, so a later Clean re-computes every derived column from its
 source (rows a drop removes take their derived values with them), and a refresh of calendar
 features replaces only the step's own columns. A column of the file is never overwritten: a
-name it already uses gets "_from_<date column>" (and "_2", "_3" when that is taken too).
+name it already uses gets "_from_<date column>" (and "_2", "_3" when that is taken too). A new
+name longer than 200 characters is cut at the end so it can still be asked about (TD-094).
 
 Each operation is an OperationSpec in OPERATIONS: the order it runs in, the types its source
 columns must keep, and how a derivation (or a step) turns back into values. Re-deriving follows
@@ -16,6 +17,7 @@ that order, so a column derived from another derived column sees its refreshed v
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -43,6 +45,7 @@ from app.preparation.enrich.place import region_name as place_region_name
 from app.preparation.enrich.texts import count, counted, text
 from app.presentation.format import format_date, format_limit
 from app.schemas.datasets import ColumnRole, DatasetColumn
+from app.schemas.preparation import MAX_NAME as MAX_COLUMN_NAME
 from app.schemas.preparation import (
     AddCalendarFeatures,
     AddDateParts,
@@ -194,6 +197,27 @@ def _band_name(output: str, source: str) -> str:
     return f"{source}_band"
 
 
+def _fit(base: str, suffix: str = "") -> str:
+    """base + suffix, with the end of base cut when the name would pass MAX_COLUMN_NAME (the
+    longest column a question can name, app/analytics/params.py; TD-094). Names that fit are
+    returned exactly as they are. The cut never leaves a letter without its combining marks."""
+    name = base + suffix
+    if len(name) <= MAX_COLUMN_NAME:
+        return name
+    cut = MAX_COLUMN_NAME - len(suffix)
+    while cut > 0 and unicodedata.combining(base[cut]):
+        cut -= 1  # base[cut] is dropped: drop the letter its marks belong to as well
+    return base[:cut].rstrip() + suffix
+
+
+def _fit_preferred(preferred: str, source: str) -> str:
+    """A preferred name within MAX_COLUMN_NAME: the source part is cut and the operation's
+    own ending kept ("<column>_band")."""
+    if preferred.startswith(source):
+        return _fit(source, preferred[len(source) :])
+    return _fit(preferred)
+
+
 @dataclass(frozen=True)
 class OperationSpec:
     """One enrichment operation: when it runs, what its source must stay, how it derives."""
@@ -309,20 +333,24 @@ def column_names(
     """output -> (stored name, renamed, replaces). own maps an output to the name of this
     operation's earlier derived column, which is replaced; any other column keeps its name and
     the new column gets "<name>_from_<source>" (then "_2", "_3", ...). preferred gives the
-    name an output is stored under when it is free (its own name; "<column>_band" for bands)."""
+    name an output is stored under when it is free (its own name; "<column>_band" for bands).
+    A new name longer than MAX_COLUMN_NAME is cut at the end (TD-094): a preferred name loses
+    the end of its column part and keeps "_band"; a "_from_" name loses its end and keeps
+    "_2", "_3". Stored names never change, and one stored before the cap is not "renamed"."""
     taken = set(existing) - set(own.values())
     names: dict[str, tuple[str, bool, bool]] = {}
     for output in outputs:
-        wanted = preferred(output, source)
+        uncut = preferred(output, source)
+        wanted = _fit_preferred(uncut, source)
         if output in own:
-            names[output] = (own[output], own[output] != wanted, True)
+            names[output] = (own[output], own[output] not in (wanted, uncut), True)
             continue
         name = wanted
         if name in taken:
-            name = f"{wanted}_from_{source}"
+            name = _fit(f"{wanted}_from_{source}")
             n = 2
             while name in taken:
-                name = f"{wanted}_from_{source}_{n}"
+                name = _fit(f"{wanted}_from_{source}", f"_{n}")
                 n += 1
         taken.add(name)
         names[output] = (name, name != wanted, False)

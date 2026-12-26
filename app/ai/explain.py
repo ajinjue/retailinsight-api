@@ -49,6 +49,7 @@ from app.ai.rank_check import RANKING, RANKING_DETAIL, ranking_problems
 from app.ai.verdict import verdict_problems
 from app.ai.whole_data import WHOLE_DATA, WHOLE_DATA_DETAIL, whole_data_problems
 from app.errors import LlmBusyError, LlmUnavailableError
+from app.observability import note_request
 from app.presentation.answer import (
     HEADLINE_CHARS,
     ITEM_CHARS,
@@ -192,6 +193,14 @@ def retry_content(content: str, reason: str, problems: tuple[Problem, ...]) -> s
     return "\n".join(parts)
 
 
+def _record_app_answer(result: PresentedResult) -> None:
+    """A field of the request's one INFO line (TD-097); its own INFO line only outside a
+    request (the evaluation) or once the request's line is written (a job whose client went
+    away)."""
+    if not note_request("app_answer", result.tool_name):
+        logger.info("app answer", extra={"fields": {"tool": result.tool_name}})
+
+
 def explain_result(
     client: ClaudeClient,
     question: str,
@@ -207,7 +216,7 @@ def explain_result(
     template answers at once (failure kind "deadline"), since the numbers already exist.
     """
     if app_answers(result):
-        logger.info("app answer", extra={"fields": {"tool": result.tool_name}})
+        _record_app_answer(result)
         return Explanation(templated_answer(result), [], [], [])
     system = load_prompt(SYSTEM_PROMPT)
     payload = chosen.payload(result.display.locale) if chosen is not None else None

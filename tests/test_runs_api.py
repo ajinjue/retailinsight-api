@@ -16,6 +16,7 @@ import psycopg
 import pytest
 
 from app.db.repositories import feedback as feedback_repo
+from app.frames import FrameCache
 from app.presentation.table_export import shown_table
 from app.questions.slots import SlotPool
 from app.schemas.analysis import PresentedResult
@@ -208,6 +209,28 @@ def test_a_rating_caught_in_a_deadlock_is_503(build_qa: QaFactory) -> None:
     assert qa.db.state.feedback == {}
 
 
+def test_a_rating_by_a_purged_account_is_401(build_qa: QaFactory) -> None:
+    qa, answer = answered(build_qa, BY_STORE)
+    qa.db.deleted_users.add(qa.api.owner)
+    response = rate(qa, answer["analysis_run_id"], {"rating": 1})
+    assert_error_shape(response, 401, "unauthorized")
+    assert qa.db.state.feedback == {}
+
+
+def test_a_rating_removal_with_the_database_down_is_503_and_keeps_it(
+    build_qa: QaFactory,
+) -> None:
+    qa, answer = answered(build_qa, BY_STORE)
+    run_id = answer["analysis_run_id"]
+    assert rate(qa, run_id, {"rating": 1}).status_code == 200
+    qa.db.fail_with_operational_error(feedback_repo._HAS_ANSWER_SQL)
+    response = qa.client.delete(f"/api/runs/{run_id}/feedback", headers=qa.api.auth(qa.api.owner))
+    assert_error_shape(response, 503, "service_unavailable")
+    assert qa.db.state.feedback == {
+        (uuid.UUID(run_id), qa.api.owner): {"rating": 1, "comment": None}
+    }
+
+
 # ----- export -----
 
 
@@ -392,6 +415,23 @@ def test_re_runs_are_limited(build_qa: QaFactory) -> None:
     busy = export(qa, capped["analysis_run_id"])
     assert_error_shape(busy, 503, "service_unavailable")
     assert busy.json()["error"]["retry_after"] == 5
+    assert busy.headers["retry-after"] == "5"  # like the other busy paths (TD-093)
+
+
+def test_a_storage_failure_during_a_re_run_is_503_and_frees_the_slot(
+    build_qa: QaFactory,
+) -> None:
+    qa, capped = answered(build_qa, BY_PRODUCT)
+    slots = SlotPool(1)
+    qa.client.app.state.export_slots = slots  # type: ignore[attr-defined]
+    qa.client.app.state.frame_cache = FrameCache()  # type: ignore[attr-defined]  # read Storage
+    qa.api.storage.fail_download = True
+    failed = export(qa, capped["analysis_run_id"])
+    assert_error_shape(failed, 503, "service_unavailable")
+    assert slots.try_acquire()  # the slot was given back
+    slots.release()
+    qa.api.storage.fail_download = False
+    assert export(qa, capped["analysis_run_id"]).status_code == 200
 
 
 def test_an_uncapped_export_needs_no_re_run_slot(build_qa: QaFactory) -> None:

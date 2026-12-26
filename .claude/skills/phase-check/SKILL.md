@@ -10,7 +10,8 @@ Phase check for phase $ARGUMENTS:
    manual, with evidence. CI covers tests, coverage and completeness: read its result
    instead of re-running them.
 3. List the manual checks I must do myself (for example clicking through the Lovable app)
-   and wait for my results.
+   and wait for my results. For a delete check, record the affected items by id and the
+   totals before the delete, then compare them afterwards, read-only.
 4. Ask the readiness-reviewer subagent to review this phase's commits; include its findings
    (advisory) in the phase result.
 5. Review docs/tech-debt.md: close fixed items and mark candidates for the refactoring

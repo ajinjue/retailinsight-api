@@ -279,6 +279,23 @@ def test_an_insight_is_deleted_once(build_qa: QaFactory) -> None:
     assert save(qa, body).status_code == 201
 
 
+def test_an_edit_with_the_database_down_is_503_and_changes_nothing(build_qa: QaFactory) -> None:
+    qa, _, insight = saved(build_qa)
+    qa.db.fail_with_operational_error(insights_repo._UPDATE_SQL)
+    assert_error_shape(edit(qa, insight["id"], {"pinned": True}), 503, "service_unavailable")
+    [row] = qa.db.state.insights.values()
+    assert (row["title"], row["note"], row["pinned"]) == ("Stores", None, False)
+
+
+def test_a_delete_with_the_database_down_is_503_and_keeps_the_insight(
+    build_qa: QaFactory,
+) -> None:
+    qa, _, insight = saved(build_qa)
+    qa.db.fail_with_operational_error(insights_repo._DELETE_SQL)
+    assert_error_shape(remove(qa, insight["id"]), 503, "service_unavailable")
+    assert list(qa.db.state.insights) == [uuid.UUID(insight["id"])]
+
+
 # ----- deletes of the conversation and the dataset (TD-047, FR-26) -----
 
 

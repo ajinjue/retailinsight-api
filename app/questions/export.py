@@ -154,7 +154,11 @@ def _rerun(
     total: int,
 ) -> HeadedTable:
     if not sources.slots.try_acquire():
-        raise ServiceUnavailableError(BUSY_MESSAGE, retry_after=RERUN_RETRY_AFTER_S)
+        raise ServiceUnavailableError(
+            BUSY_MESSAGE,
+            retry_after=RERUN_RETRY_AFTER_S,
+            headers={"Retry-After": str(RERUN_RETRY_AFTER_S)},
+        )
     try:
         presented = _present_again(sources, user_id=user_id, run=run, saved=saved)
     finally:
