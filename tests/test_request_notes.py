@@ -160,3 +160,10 @@ def test_a_note_never_reaches_another_requests_line(
 
 def test_a_note_outside_a_request_is_not_kept() -> None:
     assert note_request("app_answer", "outlier_check") is False
+
+
+def test_every_tool_name_is_a_valid_note() -> None:
+    from app.analytics.registry import TOOLS  # the allowlist: every name app_answers could see
+
+    for name in TOOLS:
+        assert note_request("app_answer", name) is False  # valid, and no request is open

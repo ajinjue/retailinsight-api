@@ -3402,5 +3402,13 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
   afterwards, read-only; STATUS corrected (dev records migrations 001 and 004 to 010, checked
   read-only); Phase 7 checklist item for the step 7.4 decision on pinning GitHub Actions by
   commit SHA.
+- Reviews: security-reviewer 0 high, 0 medium, 2 low; /code-review 1 pre-existing, 4 nits.
+  Fixed here: a band column stored under a name over 200 characters before the cap is no
+  longer reported as renamed when it is refreshed; the cut never splits a letter from its
+  combining marks; a test checks every registered tool name is a valid request note. Not
+  changed here (outside this PR's scope, for the owner): the question server's busy and
+  shutting-down 503s (app/questions/store.py:183/189, app/questions/runner.py:112) send
+  retry_after without a Retry-After header; JsonFormatter lets a record's fields replace
+  request_id, level, logger, message or ts (notes cannot, by NOTE_NAMES).
 - No db test needed: no SQL, repository or migration code changed. Prompts, tool schemas,
   answer key and grounding verdicts unchanged. No paid calls.

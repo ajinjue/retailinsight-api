@@ -197,3 +197,21 @@ def test_a_band_of_a_long_column_whose_name_is_taken_is_stored_and_usable() -> N
     v3 = applied(v2, [fill])
     assert expected in v3.frame.columns
     assert [c for c in v3.frame.columns if c.startswith(a95 + "_band_from_")] == [expected]
+
+
+def test_a_long_name_stored_before_the_cap_is_kept_and_not_called_renamed() -> None:
+    source = "d" * 196
+    stored = source + "_band"  # 201 characters, made before TD-094
+    found = registry.column_names(
+        [bands.OUTPUT],
+        source,
+        [source, stored],
+        {bands.OUTPUT: stored},
+        registry.OPERATIONS["add_value_bands"].name,
+    )
+    assert found == {bands.OUTPUT: (stored, False, True)}
+
+
+def test_the_cut_never_splits_a_letter_from_its_accent() -> None:
+    source = "a" * 194 + "é" + "z"  # the cut would fall between e and U+0301
+    assert _band_names(source, []) == ("a" * 194 + "_band", False)
