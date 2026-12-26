@@ -43,6 +43,7 @@ from app.preparation.enrich.place import region_name as place_region_name
 from app.preparation.enrich.texts import count, counted, text
 from app.presentation.format import format_date, format_limit
 from app.schemas.datasets import ColumnRole, DatasetColumn
+from app.schemas.preparation import MAX_NAME as MAX_COLUMN_NAME
 from app.schemas.preparation import (
     AddCalendarFeatures,
     AddDateParts,
@@ -191,7 +192,17 @@ def _same_name(output: str, source: str) -> str:
 
 
 def _band_name(output: str, source: str) -> str:
-    return f"{source}_band"
+    return _fit(source, "_band")
+
+
+def _fit(base: str, suffix: str = "") -> str:
+    """base + suffix, with the end of base cut when the name would pass MAX_COLUMN_NAME (the
+    longest column a question can name, app/analytics/params.py; TD-094). Names that fit are
+    returned exactly as they are."""
+    name = base + suffix
+    if len(name) <= MAX_COLUMN_NAME:
+        return name
+    return base[: MAX_COLUMN_NAME - len(suffix)].rstrip() + suffix
 
 
 @dataclass(frozen=True)
@@ -309,20 +320,22 @@ def column_names(
     """output -> (stored name, renamed, replaces). own maps an output to the name of this
     operation's earlier derived column, which is replaced; any other column keeps its name and
     the new column gets "<name>_from_<source>" (then "_2", "_3", ...). preferred gives the
-    name an output is stored under when it is free (its own name; "<column>_band" for bands)."""
+    name an output is stored under when it is free (its own name; "<column>_band" for bands).
+    A new name longer than MAX_COLUMN_NAME is cut at the end, keeping "_2", "_3" (TD-094);
+    stored names never change."""
     taken = set(existing) - set(own.values())
     names: dict[str, tuple[str, bool, bool]] = {}
     for output in outputs:
-        wanted = preferred(output, source)
+        wanted = _fit(preferred(output, source))
         if output in own:
             names[output] = (own[output], own[output] != wanted, True)
             continue
         name = wanted
         if name in taken:
-            name = f"{wanted}_from_{source}"
+            name = _fit(f"{wanted}_from_{source}")
             n = 2
             while name in taken:
-                name = f"{wanted}_from_{source}_{n}"
+                name = _fit(f"{wanted}_from_{source}", f"_{n}")
                 n += 1
         taken.add(name)
         names[output] = (name, name != wanted, False)
