@@ -392,6 +392,7 @@ def test_re_runs_are_limited(build_qa: QaFactory) -> None:
     busy = export(qa, capped["analysis_run_id"])
     assert_error_shape(busy, 503, "service_unavailable")
     assert busy.json()["error"]["retry_after"] == 5
+    assert busy.headers["retry-after"] == "5"  # like the other busy paths (TD-093)
 
 
 def test_an_uncapped_export_needs_no_re_run_slot(build_qa: QaFactory) -> None:
