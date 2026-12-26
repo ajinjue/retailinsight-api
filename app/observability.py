@@ -3,6 +3,8 @@
 Logs carry the request id, route template, status, duration and a hashed user id; never
 question text, comments, file contents, tokens or keys. Logged exceptions keep their type, SQLSTATE
 and traceback frames but never their message text, which can carry data values (TD-014).
+Code that runs for a request adds a fixed app value to that request's one INFO line with
+note_request (TD-097).
 """
 
 from __future__ import annotations
@@ -10,8 +12,10 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import secrets
 import sys
+import threading
 import time
 import traceback
 from contextvars import ContextVar
@@ -23,9 +27,25 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 REQUEST_ID_HEADER = "X-Request-ID"
 _request_id: ContextVar[str] = ContextVar("request_id", default="")
-# A mutable holder: sync dependencies run in a thread with a copied context, so a plain
-# ContextVar.set() there would not reach the middleware, but a mutation of this dict does.
-_request_user: ContextVar[dict[str, str] | None] = ContextVar("request_user", default=None)
+# Notes a request may add to its line (TD-097), each a fixed app value such as a tool name:
+# never question text, column names or data values, and never one of the line's own fields.
+NOTE_NAMES = frozenset({"app_answer"})
+_NOTE_VALUE = re.compile(r"[a-z][a-z0-9_]{0,63}")
+
+
+class _RequestState:
+    """A mutable holder: sync dependencies and question jobs run in threads with a copied
+    context, so a plain ContextVar.set() there would not reach the middleware, but a mutation
+    of this object does. Once the request's line is written, later notes are refused."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.user_hash: str | None = None
+        self.notes: dict[str, str] = {}
+        self.written = False
+
+
+_request_state: ContextVar[_RequestState | None] = ContextVar("request_state", default=None)
 
 logger = logging.getLogger("app.request")
 
@@ -40,9 +60,28 @@ def current_request_id() -> str:
 
 def set_user_id(user_id: str) -> None:
     """Record a short, one-way hash of the verified user id for this request's log line."""
-    holder = _request_user.get()
-    if holder is not None:
-        holder["hash"] = hashlib.sha256(user_id.encode("utf-8")).hexdigest()[:12]
+    state = _request_state.get()
+    if state is not None:
+        state.user_hash = hashlib.sha256(user_id.encode("utf-8")).hexdigest()[:12]
+
+
+def note_request(name: str, value: str) -> bool:
+    """Add a fixed app value to this request's log line. False when there is no request, or
+    its line is already written (a question job that outlived its request): the caller logs
+    the value itself. ValueError for a name outside NOTE_NAMES or a value that is not a short
+    lowercase identifier, so no user text or data value can reach the line."""
+    if name not in NOTE_NAMES:
+        raise ValueError(f"{name!r} is not a request note")
+    if not _NOTE_VALUE.fullmatch(value):
+        raise ValueError("the note is not a fixed app value")
+    state = _request_state.get()
+    if state is None:
+        return False
+    with state.lock:
+        if state.written:
+            return False
+        state.notes[name] = value
+        return True
 
 
 _CAUSE_SEPARATOR = "\n\nThe above exception was the direct cause of the following exception:\n\n"
@@ -237,8 +276,8 @@ class RequestContextMiddleware:
 
         request_id = new_request_id()
         rid_token = _request_id.set(request_id)
-        user_holder: dict[str, str] = {}
-        user_token = _request_user.set(user_holder)
+        state = _RequestState()
+        state_token = _request_state.set(state)
         started = time.perf_counter()
         status = 500
         response_started = False
@@ -261,8 +300,8 @@ class RequestContextMiddleware:
             logger.exception("unhandled error")
             await self._send_internal_error(send_wrapper)
         finally:
-            self._log_request(scope, status, started, user_holder.get("hash"))
-            _request_user.reset(user_token)
+            self._log_request(scope, status, started, state)
+            _request_state.reset(state_token)
             _request_id.reset(rid_token)
 
     @staticmethod
@@ -280,13 +319,17 @@ class RequestContextMiddleware:
         await send({"type": "http.response.body", "body": response.body})
 
     @staticmethod
-    def _log_request(scope: Scope, status: int, started: float, user_hash: str | None) -> None:
+    def _log_request(scope: Scope, status: int, started: float, state: _RequestState) -> None:
+        with state.lock:
+            state.written = True
+            notes = dict(state.notes)
         fields: dict[str, Any] = {
+            **notes,  # the line's own fields below always win (note names are checked too)
             "method": scope.get("method"),
             "route": route_template(scope),
             "status": status,
             "duration_ms": round((time.perf_counter() - started) * 1000, 1),
         }
-        if user_hash:
-            fields["user"] = user_hash
+        if state.user_hash:
+            fields["user"] = state.user_hash
         logger.info("request", extra={"fields": fields})
