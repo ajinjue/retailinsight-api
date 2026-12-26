@@ -3376,3 +3376,31 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
     commit SHA.
 - docs/tech-debt.md: TD-092 to TD-097 added; the stale TD-038 candidate line corrected; open
   items 34 -> 40.
+
+## 2026-12-26 Phase 6 readiness fixes (fix/phase-6-readiness, TD-092 to TD-097)
+- TD-092: unused _NUMBER deleted from app/ai/whole_data.py; the check is unchanged.
+- TD-093: a busy export re-run's 503 sends Retry-After: 5. The body is unchanged and
+  openapi.json did not change (scripts/export_openapi.py --check).
+- TD-094 (owner-approved rule): a new derived column name longer than 200 characters (the
+  column limit of app/analytics/params.py) is cut at the end, keeping "_band" and "_2", "_3",
+  and stays unique. Names of 200 or fewer characters are made exactly as before, and stored
+  names never change. Example: the band of a 100-character column A whose "<A>_band" is taken
+  was "<A>_band_from_<A>" (211 characters); it is now "<A>_band_from_" plus the first 89
+  characters of A (200).
+- TD-095: failure-path tests added (export re-run Storage failure, a purged account's rating,
+  database down on insight edit and delete and on rating removal).
+- TD-096: tests/CLAUDE.md allows patching our own module only to inject a fault that cannot be
+  caused from outside; the existing tests stay.
+- TD-097: app.observability.note_request adds a fixed app value to the request's one INFO line
+  (app_answer=<tool>). Owner rules: note names come from a fixed set and values are short
+  lowercase identifiers, so no question text, column names or data values reach the line; the
+  line's own fields (method, route, status, duration_ms, user, request_id) can never be
+  replaced; a note never reaches another request's line. The separate "app answer" INFO line
+  remains only outside a request (evaluation) or once the request's line is written (a job
+  whose client went away).
+- Also: /phase-check records items by id and totals before a delete check and compares them
+  afterwards, read-only; STATUS corrected (dev records migrations 001 and 004 to 010, checked
+  read-only); Phase 7 checklist item for the step 7.4 decision on pinning GitHub Actions by
+  commit SHA.
+- No db test needed: no SQL, repository or migration code changed. Prompts, tool schemas,
+  answer key and grounding verdicts unchanged. No paid calls.
