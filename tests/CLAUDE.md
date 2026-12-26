@@ -5,7 +5,8 @@
   written this way
   survive refactoring.
 - Mock only external services (Anthropic, Supabase Storage, the clock). Never mock our own
-  modules.
+  modules. One exception: a test may patch our own module only to inject a fault that cannot
+  be caused from outside, and must assert the resulting ERROR log or error response (TD-096).
 - Failure-path tests for every external dependency: database unavailable or slow, Storage
   error, JWKS endpoint
   unreachable, Anthropic timeout, 429 and 5xx. Each returns the Appendix C error shape and
