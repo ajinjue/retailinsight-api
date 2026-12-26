@@ -3315,3 +3315,64 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
 - This PC: Windows Application Control blocks mypy 2.5.0's compiled module ("DLL load
   failed"); not worked around, CI runs mypy. ruff, ruff format and the fast tests (4695
   passed, 183 db tests skipped) ran locally. No paid calls.
+
+## 2026-12-25 - Phase 6 check (branch docs/phase-6-check)
+- Start: PR #60 merged (main 699eb39); ci and frontend-contract green on main (runs 51859312754
+  and 51859312743); Dependabot #49 and #20 closed; Lovable has the new types. After the merge the
+  owner's live question (gross margin by category, demo_retail_messy v6) and a test upload
+  (retail_sales_dataset, 1,000 rows) worked.
+- Checklist (all passed):
+  1. Ratings: tests/test_db_feedback.py::test_a_rating_is_one_row_that_the_latest_replaces (+1,
+     then -1, one row); dev has unique (analysis_run_id, user_id), 1 rating, 0 duplicates. CSV:
+     tests/test_table_export.py::test_formula_protection ("=1") and
+     test_a_formula_after_a_separator_inside_a_cell_is_protected.
+  2. Refactoring checkpoint: PRs #58 and #59, every fingerprint unchanged, coverage and
+     completeness green in CI; docs/tech-debt.md reviewed (below).
+  3. Clean (supabase-dev): messy v2 merged 7 category spellings (1,371 rows) and removed 398
+     exact duplicates (20,281 to 19,883 rows); v1 still ready with 20,281 rows; original.csv and
+     v1.parquet never modified (updated_at = created_at). Tests:
+     test_prepare_api.py::test_apply_creates_version_2_and_leaves_version_1_and_the_original_unchanged,
+     test_db_prepare.py::test_a_prepared_version_becomes_current_and_version_1_is_unchanged.
+  4. Enrich: messy v4 added year, quarter, month, week, day_of_week, is_weekend,
+     is_public_holiday, holiday_name, is_holiday_week and season (PRD 10.8; Canada, Ontario, 12
+     holidays); tests/test_enrich.py flags Canada Day on 2025-07-01; the owner's weekday
+     question on v4 (2026-12-23, group_by_dimension per day, AI explanation, grounding passed)
+     gave Saturday $6,897.71 per day, the independent known answer.
+  5. Answered runs on messy v2 to v6; the owner's retail_sales_dataset question showed Version 2
+     in "How this was calculated".
+  6. retail_sales_dataset (owner): Enrich (date parts) made v2; "what is total sales by
+     category?" on v2 from 1,000 rows: Electronics $156,905.00, Clothing $155,580.00, Beauty
+     $143,515.00, equal to the owner's own totals from the original CSV; saved as an insight, it
+     appeared on the Dashboard; the exported CSV had the same 3 rows and values as the table.
+  7. Delete of retail_sales_dataset (owner in the app; supabase-dev before and after, by id):
+     the confirmation named 1 saved insight. Removed: 2 versions, 28 column rows, 3 stored files
+     (original.csv, v1.parquet, versions/e323de98....parquet), 1 conversation, 2 messages and 1
+     insight. The run (94db0841) is kept as a cleared cost record: conversation_id,
+     dataset_version_id, result_json and chart_spec_json null, parameters_json {}; it keeps
+     tool name, model, effort, prompt version, tokens, cost, timings, status, grounding and
+     explanation source, and no question text (messages are gone). Totals before -> after:
+     datasets 3 -> 2, versions 9 -> 7, conversations 18 -> 17, messages 40 -> 38, insights 3 -> 2,
+     runs 39 -> 39, ratings 1 -> 1, files 12 -> 9. demo_retail_clean (v1, 3 conversations) and
+     demo_retail_messy (v1 to v6, 14 conversations, 2 insights) unchanged, their files never
+     modified.
+  8. Security reviews, all 0 high, findings fixed or accepted: ratings and export (2026-12-20),
+     Clean (12-21), fill/drop/dates (12-22), Enrich calendar (12-22), Enrich money (12-24),
+     insights (12-24), migrations 007 to 010. /regenerate-api-types run with PR #60 and
+     frontend-contract green on 699eb39.
+- Owner's full db suite: 182 passed, 1 skipped (002, not on dev), in 23:05.
+- AI questions used: 1 (retail_sales_dataset, US$0.001947). No paid evaluation run.
+- Readiness review (readiness-reviewer, 4093885..699eb39, 86 commits): ready, 0 high, 0
+  medium, 7 low. Fast tests 4695 passed, 183 skipped; completeness ok.
+  - L1 unused _NUMBER in app/ai/whole_data.py (TD-092); L2 export busy 503 without a
+    Retry-After header (TD-093); L3 derived column names uncapped (TD-094); L4 missing
+    failure-path tests (TD-095); L5 tests patching our own modules for fault injection
+    (TD-096); L6 a second INFO line per request in app/ai/explain.py (TD-097); L7 RERUN_SLOTS
+    and RERUN_RETRY_AFTER_S added to TD-069. TD-071 now names the outlier_check app-answer path.
+  - Owner decision: fix TD-092 to TD-097 on fix/phase-6-readiness after this PR is merged and
+    before Phase 7, with the planned fixes in docs/tech-debt.md. No code change on this branch.
+  - Correction to the report: it said frontend-contract fails until build/types.ts is pasted
+    into Lovable; it was already green on 699eb39 (run 51859312743).
+  - Out of scope, for a later security review: the workflows pin actions by tag, not by
+    commit SHA.
+- docs/tech-debt.md: TD-092 to TD-097 added; the stale TD-038 candidate line corrected; open
+  items 34 -> 40.
