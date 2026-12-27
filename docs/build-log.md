@@ -3412,3 +3412,75 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
   request_id, level, logger, message or ts (notes cannot, by NOTE_NAMES).
 - No db test needed: no SQL, repository or migration code changed. Prompts, tool schemas,
   answer key and grounding verdicts unchanged. No paid calls.
+
+## 2026-12-27 Step 7.1, PR A: demo seed script (feat/seed-demo)
+- Owner's plan, approved with changes (2026-12-27): two pull requests, this one for the seed
+  script and PR B (feat/guest-rules) for the guest rules and the security test matrix, started
+  only after this one is merged. No migration and no openapi.json change in either.
+- Refactor first, as its own commit: the Enrich apply logic moved from private helpers in
+  app/api/prepare.py (they took a Request) to app/preparation/service.py, so the seed script
+  makes version 2 with exactly the code a user's apply runs. The route keeps its 403/404/409/422
+  checks, the upload count and its refund, the one-request-per-user rule and the
+  uncertain-commit handling. Fingerprints against origin/main: all six unchanged.
+- scripts/seed_demo.py (no AI calls; it does not import the AI client, tested):
+  - Target: the project ref is read from SUPABASE_URL and from DATABASE_URL (pooler user
+    postgres.<ref> or the direct db.<ref> host); if they differ, it stops. Without
+    --confirm-project <ref> it is a dry run: it shows the project, what it found and what a
+    real run would do, and checks an existing demo read-only (exit 2).
+  - Account (owner rule: never touch another account): the email is a constant
+    (retailinsight-demo@example.com, a reserved domain; no mail is sent). The account is
+    created through the admin API with email_confirm and app_metadata retailinsight_demo =
+    true; its random password is never shown or kept. An account with that email without the
+    mark, or a guest, stops the run. Demo datasets owned by any other account, or
+    conversations, runs or insights on the demo account, stop it too.
+  - Recovery: the only thing it deletes is a non-demo dataset of the marked account named
+    demo_retail_clean, from demo_retail_clean.csv, whose only version is the original version
+    1, which is what an interrupted run leaves. Anything else on the account is listed and nothing is deleted.
+  - Version 1 is uploaded as demo_retail_clean.csv through the upload pipeline. Version 2
+    (date parts, calendar features for Canada/Ontario, net sales = sales_amount -
+    discount_amount; no gross margin) is stored by the shared service. One transaction takes
+    an advisory lock, confirms the Appendix A roles and descriptions, inserts version 2,
+    renames the dataset to "Demo Retail Co." and sets is_demo. Guests therefore see the demo
+    only once it is complete.
+  - Uncertain commit (owner rule): version 2's file is removed only when the transaction
+    failed before its commit or a lookup proves the version does not exist. Otherwise the file
+    is kept and the run says so; the next run checks and reports.
+  - "Already seeded" means: dataset and version 2 ready; steps exactly the three; 19,883 rows;
+    the 24 expected columns with the confirmed roles and Enrich flags; profile Canada,
+    Ontario, CAD; and version 2's Parquet file downloaded from Storage with the same rows and
+    columns. A missing file is reported as an error, and a Storage outage is never reported
+    as seeded.
+  - It never prints a key, password or connection string. Invalid settings are reported by
+    field name only, because a validation error's text can echo values.
+- app/db/repositories/demo.py holds the seed's SQL. set_demo_flag is the only code that sets
+  is_demo, and only on the account's own ready dataset whose current version is the one just
+  made. No API route imports the module.
+- Tests: tests/test_seed_demo.py (fakes) covers a full seed, a second run, both commit
+  outcomes, recovery, every refusal and the dry run. tests/test_db_seed_demo.py (db) runs the
+  SQL and the final step on dev inside rolled-back transactions only; is_demo is never
+  committed, and the tests pass with or without the real demo.
+- TD-098 and TD-099 recorded (the two findings left from PR #62), both for before the step 7.4
+  security review.
+- Security review (security-reviewer): 0 high, 0 medium, 3 low, all fixed here. A leftover
+  must have exactly one version, the original (it no longer accepts a dataset without a
+  current version). The pooler branch of the project guard also requires a
+  *.pooler.supabase.com host. A dataset changed during the final step gives the recovery
+  message, and any other unexpected error prints a stop line naming only its type, then
+  raises (never swallowed). Tests added: main() end to end with no secret in the output, an
+  unreadable DATABASE_URL, leftover lookalikes, the changed dataset, and the unexpected error.
+
+### Demo seed: repairing a broken demo by hand
+The script never deletes or changes a finished demo, and prevent_demo_delete
+(db/migrations/005) blocks deleting a demo dataset or its ready versions. If the script reports
+"The demo is not complete", repair it by hand on the affected project:
+1. Run the dry run and note the dataset id and the demo account id it prints.
+2. Deleting the demo also deletes every guest conversation and saved insight on it
+   (migration 007); runs stay as cleared cost records. On the public demo project, do this
+   only after deciding that is acceptable.
+3. In the Supabase SQL editor of that project, in one transaction:
+   `begin; update public.datasets set is_demo = false where id = '<dataset id>' and is_demo;
+   delete from public.datasets where id = '<dataset id>'; commit;`
+   Un-flagging first lets the delete trigger pass; versions and columns cascade.
+4. In Storage, bucket datasets, delete the folder `<demo account id>/<dataset id>/`.
+5. Run the script again with --confirm-project. It seeds a new demo with a new id; update
+   DEMO_DATASET_ID wherever it was recorded.
