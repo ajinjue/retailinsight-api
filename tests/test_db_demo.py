@@ -279,20 +279,8 @@ def test_another_registered_user_cannot_change_the_demos_profile(
         assert update_profile(conn, demo_profile) == (0, ("Test shop",))
 
 
-def test_known_gap_td100_demo_account_can_change_the_demo_profile(
-    conn: psycopg.Connection, world: World
-) -> None:
-    """Documents TD-100 (open): bp_update lets the demo account, a registered user, edit its
-    own profile, which is the demo's profile every demo user's AI reads. This test pins
-    today's behaviour. When the TD-100 guard lands, invert it: the update raises the guard's
-    own SQLSTATE and message (a trigger refuses with an error, it does not change 0 rows), the
-    row is unchanged, and the control stays: a registered user's own profile update still
-    changes 1 row."""
-    *_, demo_profile = demo_ids(world)
-    with browser(conn, world, "demo_account"):
-        assert update_profile(conn, demo_profile) == (1, ("Changed by a browser",))
-    # The browser request was rolled back.
-    assert conn.execute(PROFILE_NAME, (demo_profile,)).fetchone() == ("Test shop",)
+# The demo account's own update of the demo profile (TD-100 gap 1) is refused by migration 011:
+# tests/test_db_demo_guard.py, test_td100_demo_account_cannot_change_the_demo_profile.
 
 
 # ----- Storage and RPC -----

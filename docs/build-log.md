@@ -3478,9 +3478,13 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
    (migration 007); runs stay as cleared cost records. On the public demo project, do this
    only after deciding that is acceptable.
 3. In the Supabase SQL editor of that project, in one transaction:
-   `begin; update public.datasets set is_demo = false where id = '<dataset id>' and is_demo;
+   `begin; select set_config('retailinsight.demo_maintenance', pg_current_xact_id()::text,
+   true); update public.datasets set is_demo = false where id = '<dataset id>' and is_demo;
    delete from public.datasets where id = '<dataset id>'; commit;`
-   Un-flagging first lets the delete trigger pass; versions and columns cascade.
+   Un-flagging first lets the delete trigger pass; versions and columns cascade. The
+   set_config line opens migration 011's maintenance hatch for this transaction only (without
+   it, 011 refuses any change to a demo row; without 011 it has no effect). Every other
+   change to a demo row (a description, the profile) needs the same first line.
 4. In Storage, bucket datasets, delete the folder `<demo account id>/<dataset id>/`.
 5. Run the script again with --confirm-project. It seeds a new demo with a new id; update
    DEMO_DATASET_ID wherever it was recorded.
@@ -3553,3 +3557,38 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
     waits for the question runner and asserts it holds nothing. L7: /health/db without a
     token is in tests/test_db.py; the storage insert's refusal source on dev is documented in
     the test.
+
+## 2026-12-27 Step 7.1: TD-100 demo guard, migration 011 (feat/demo-guard)
+- PR #64 (PR B) merged; the owner's full db suite with the demo on dev was 213 passed, 1 skipped
+  (002); a second seed run reported "already seeded" with the same id.
+- Owner decision: TD-100 options B + D in one migration (011); the owner bans the demo account
+  in the dashboard; E and C stay later options. Plan approved with these changes: the no-leak
+  tests never commit a session-level setting and never target the real demo; TRUNCATE runs in a
+  savepoint rolled back at once, after checking the trigger is there and enabled; only 011 is
+  applied now (002 and 003 stay in step 7.2); no --ban-demo-account flag.
+- New gap found while planning, fixed with the owner's approval: the API reads the demo profile
+  by owner, not through datasets.business_profile_id, so D was widened (owner's user_id, and
+  inserts). Details in docs/td-100-demo-guard.md, "Decision".
+- Checked read-only on dev before writing 011: the demo dataset links to its owner's profile;
+  public triggers trg_bp_updated, trg_conv_updated, trg_conv_zz_detach_runs,
+  trg_dv_no_demo_delete, trg_dv_zz_detach_runs, trg_ds_no_demo_delete, trg_ds_updated;
+  PostgreSQL 17.12; pg_cron 1.6.4; applied 001 and 004 to 010; auth.users.banned_until exists.
+- Code: app/db/repositories/demo.py gets demo_maintenance() (hatch on, block, hatch off; an
+  error leaves it to the rollback) and DemoAccount.banned (read from banned_until). In
+  scripts/seed_demo.py only set_demo_flag runs inside the hatch, and runs report the ban.
+  tests/fakes.py lets a handler answer a set_config statement.
+- Tests: make_demo, seed_account(demo=True) and the raw flags go through the hatch, so the db
+  tests pass with and without 011; the 005 tests run their setup in maintenance; the known-gap
+  test is inverted in tests/test_db_demo_guard.py (40 tests, skipped until 011 is applied).
+  Fast suite: fakes for the hatch order and the ban report.
+- The Lovable prompt, the read-only check, the undo migration and the owner's order of runs
+  are in docs/lovable/td-100-demo-guard.md; the repair steps above start with the hatch.
+- Security review (security-reviewer): 0 high, 0 medium, 4 low. L1: 011 sets
+  lock_timeout 5s (as 009). L2: demo_maintenance closes the hatch also when the block raises
+  and the transaction is still usable (an error caught in a savepoint); db test added. L3: a
+  demo-account API write racing the seed's flag; closed by the ban (owner action). L4: the
+  TRUNCATE and purge tests lock shared dev tables briefly (rolled back; a busy dev database
+  can fail the TRUNCATE test with 55P03). Missing tests added: a browser request through a
+  SECURITY DEFINER function (pins the role-setting check) and the demo account inserting a
+  new demo profile from a browser.
+

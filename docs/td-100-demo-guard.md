@@ -1,8 +1,8 @@
 # TD-100: a database guard against demo changes (proposal)
 
-Status: proposal for the owner's decision (step 7.1 PR B, 2026-12-27). No migration is part of
-this proposal's pull request. A chosen option goes through /schema-change and Lovable, onto the
-development project first and then the demo project before the next release.
+Status: decided (owner, 2026-12-27): B + D in one migration, db/migrations/011_demo_guard.sql
+(branch feat/demo-guard), with D widened (see "Decision" at the end). Applied to dev first, then
+the demo project before the next release: docs/lovable/td-100-demo-guard.md.
 
 ## What protects the demo today
 - Browser tokens (anon, guests, registered users, the demo account itself):
@@ -171,3 +171,28 @@ demo rows themselves:
   test_known_gap_td100_demo_account_can_change_the_demo_profile inverted (the guard's own
   SQLSTATE and message, the row unchanged, a registered user's own update still 1 row).
   Then the demo project, after 006 to 010 and before the next release.
+
+## Decision (owner, 2026-12-27)
+- **B + D in one migration (011)**, as recommended, with one change found while planning: the
+  API reads the demo's profile by owner (`business_profiles.user_id = datasets.user_id`,
+  app/db/repositories/business_profiles.py), not through `datasets.business_profile_id`. D as
+  written would have left two paths open to a service connection: clear (or never set) the link
+  and then edit the profile, or delete the profile and insert a new one. **Widened D:** the
+  profile guard also matches a demo dataset's owner (old or new user_id) and refuses inserting a
+  profile for that owner. test_business_settings_come_from_the_dataset_owners_profile was an
+  example of the first path (its profile update after flagging now runs in maintenance).
+- **Function and triggers:** one function, public.guard_demo_rows() (SECURITY INVOKER,
+  `search_path = ''`, no EXECUTE for browser roles, only pg_catalog calls so ordinary users'
+  profile writes need no new grant), and eight triggers named `trg_{ds,dv,dc,bp}_read_only_demo`
+  (row, before insert/update/delete) and `..._truncate` (statement, before truncate). They sort
+  after 005's `*_no_demo_delete` and before `*_updated` and `*_zz_detach_runs`.
+- **The hatch** is the transaction id in `retailinsight.demo_maintenance`. It is ignored when
+  `current_user` or the session's `role` setting is anon or authenticated; the role setting
+  covers foreign-key cascades, which run as the table owner. Refusal: P0001, message "the demo
+  is read-only", detail "demo is read-only".
+- **The seed script** opens the hatch only around set_demo_flag (app/db/repositories/demo.py,
+  demo_maintenance) and reports whether the demo account is banned. A missing ban is a warning.
+- **The ban** is an owner action in the dashboard, after 011 is applied.
+- **Order:** only 011 now. 002 and 003 stay in step 7.2 (TD-006 and TD-021 are still open, and
+  002 starts a nightly permanent delete); step 7.2 tests the purge with 011 in place.
+- **Later options:** E (file checksums) and C (least-privilege role).

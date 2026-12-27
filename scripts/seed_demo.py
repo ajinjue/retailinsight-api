@@ -22,6 +22,8 @@ What a real run does, through the same code as the API (no AI calls, no question
  6. Checks the result (rows, columns and steps in the database, and version 2's file in
     Storage) and prints DEMO_DATASET_ID.
 A second run finds the demo, checks it the same way and changes nothing.
+Every run also reports whether the demo account is banned in Supabase Auth (TD-100; the owner
+bans it in the dashboard). A missing ban is a warning, not a stop.
 
 It prints no key, password or connection string. Exit codes: 0 seeded or already seeded,
 1 stopped (the message says why and what was left), 2 dry run.
@@ -75,6 +77,7 @@ from app.db.repositories.demo import (  # noqa: E402
     OtherRows,
     account_datasets,
     demo_datasets,
+    demo_maintenance,
     find_account,
     lock_seed,
     other_rows,
@@ -110,6 +113,7 @@ CSV_PATH = ROOT / "sample-data" / UPLOAD_NAME
 MANIFEST_PATH = ROOT / "sample-data" / "manifest.json"
 SECRET_PREFIX = "sb_secret_"  # noqa: S105 - a key prefix, not a key
 REPAIR_HINT = "See docs/build-log.md, 'Demo seed: repairing a broken demo by hand'."
+BAN_DOC = "docs/lovable/td-100-demo-guard.md"
 
 PROFILE = DemoProfile(
     business_name="Demo Retail Co.",
@@ -536,13 +540,17 @@ def _final_step(
         created = create_prepared_version(conn, user_id=user_id, new=new)
         if created is None:
             return None
-        if not set_demo_flag(
-            conn,
-            user_id=user_id,
-            dataset_id=dataset_id,
-            version_id=new.version_id,
-            name=DATASET_NAME,
-        ):
+        # Flagging is_demo is the one change to a demo row (migration 011): only it runs with
+        # the maintenance hatch open.
+        with demo_maintenance(conn):
+            flagged = set_demo_flag(
+                conn,
+                user_id=user_id,
+                dataset_id=dataset_id,
+                version_id=new.version_id,
+                name=DATASET_NAME,
+            )
+        if not flagged:
             raise SeedError("The dataset could not be marked as the demo; nothing was saved.")
         return created
 
@@ -628,10 +636,22 @@ class Services:
     http: httpx.Client
 
 
+def ban_line(account: DemoAccount) -> str:
+    """Read-only report (TD-100): a missing ban is a warning, never a stop."""
+    if account.banned:
+        return "Ban: the demo account is banned in Supabase Auth."
+    return (
+        "Warning: the demo account is not banned in Supabase Auth, so a session for it could "
+        f"still be made. See {BAN_DOC}."
+    )
+
+
 def _dry_run(svc: Services, target: Target, found: Found, decision: Decision, out: Out) -> int:
     if decision.demo is not None and found.account is not None:
         problems = demo_problems(svc.database, svc.storage, found.account.user_id, decision.demo)
         out("Check: " + ("the demo is complete." if not problems else "; ".join(problems)))
+    if found.account is not None:
+        out(ban_line(found.account))
     out(f"Dry run: nothing was changed. To run it: --confirm-project {target.ref}")
     return 2
 
@@ -670,13 +690,16 @@ def run(svc: Services, target: Target, *, confirm: str | None, out: Out) -> int:
     else:
         dataset_id = seed(svc.settings, svc.database, svc.storage, user_id, out)
         state = "seeded"
-    after = decide(inspect(svc.database)).demo
+    found_after = inspect(svc.database)
+    after = decide(found_after).demo
     if after is None or after.dataset_id != dataset_id:
         raise SeedError("The demo could not be found after the run; " + REPAIR_HINT)
     problems = demo_problems(svc.database, svc.storage, user_id, after)
     if problems:
         raise SeedError("The demo is not complete: " + "; ".join(problems) + ". " + REPAIR_HINT)
     out(f"The demo is {state} and checked.")
+    if found_after.account is not None:
+        out(ban_line(found_after.account))
     out(f"DEMO_DATASET_ID={dataset_id}")
     return 0
 

@@ -38,6 +38,7 @@ from app.db.repositories.datasets import (
     list_columns,
     update_columns,
 )
+from app.db.repositories.demo import demo_maintenance
 from app.db.repositories.usage import get_usage_for_day
 from app.errors import UnauthorizedError
 from app.ingestion.csv_reader import read_csv
@@ -82,8 +83,18 @@ def new_user(conn: psycopg.Connection, *, anonymous: bool = False) -> uuid.UUID:
     return user_id
 
 
+def flag_demo(conn: psycopg.Connection, dataset_id: uuid.UUID) -> None:
+    """Flag a test dataset as the demo (never committed: the test's transaction is rolled back).
+
+    With migration 011 flagging is a change to a demo row, so it runs with the maintenance hatch
+    open; the hatch is closed again at once, so the rest of the test runs as the API would.
+    Without 011 the hatch has no effect."""
+    with demo_maintenance(conn):
+        conn.execute("update public.datasets set is_demo = true where id = %s", (dataset_id,))
+
+
 def make_demo(conn: psycopg.Connection, new: NewDataset) -> None:
-    conn.execute("update public.datasets set is_demo = true where id = %s", (new.dataset_id,))
+    flag_demo(conn, new.dataset_id)
 
 
 def run_for(version_id: uuid.UUID, conversation_id: uuid.UUID | None = None) -> NewAnalysisRun:
@@ -180,7 +191,7 @@ def test_reads_allow_the_owner_and_the_demo_only(conn: psycopg.Connection) -> No
     owner, stranger = new_user(conn), new_user(conn)
     own = register(conn, owner)
     demo = register(conn, stranger)
-    conn.execute("update public.datasets set is_demo = true where id = %s", (demo.dataset_id,))
+    make_demo(conn, demo)
 
     mine = get_readable_dataset(conn, user_id=owner, dataset_id=own.dataset_id)
     assert mine is not None and mine.version_id == own.version_id
@@ -249,7 +260,7 @@ def test_delete_is_owner_only_and_never_the_demo(conn: psycopg.Connection) -> No
     owner, stranger = new_user(conn), new_user(conn)
     own = register(conn, owner)
     demo = register(conn, owner)
-    conn.execute("update public.datasets set is_demo = true where id = %s", (demo.dataset_id,))
+    make_demo(conn, demo)
 
     assert delete_dataset(conn, user_id=stranger, dataset_id=own.dataset_id) is None
     assert delete_dataset(conn, user_id=owner, dataset_id=demo.dataset_id) is None
@@ -436,11 +447,14 @@ def test_business_settings_come_from_the_dataset_owners_profile(conn: psycopg.Co
     make_demo(conn, own)
     assert get_business_settings(conn, user_id=visitor, dataset_id=own.dataset_id) == expected
     # Country and region come with them (feat/enrich-calendar), from the owner's profile only.
-    conn.execute(
-        "update public.business_profiles set country = 'Canada', region = 'Ontario'"
-        " where user_id = %s",
-        (owner,),
-    )
+    # The profile is now the demo's (found by owner, not by business_profile_id, which is null
+    # here): with migration 011 changing it needs the maintenance hatch.
+    with demo_maintenance(conn):
+        conn.execute(
+            "update public.business_profiles set country = 'Canada', region = 'Ontario'"
+            " where user_id = %s",
+            (owner,),
+        )
     placed = BusinessSettings(
         time_zone="Europe/Paris", locale="fr-CA", currency="EUR", country="Canada", region="Ontario"
     )

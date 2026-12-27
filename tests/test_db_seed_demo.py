@@ -152,15 +152,28 @@ def test_find_account_reads_the_mark_and_the_guest_flag(conn: psycopg.Connection
     _, unmarked_email = new_user(conn, marked=None)
     _, false_email = new_user(conn, marked=False)
     guest, guest_email = new_user(conn, anonymous=True)
-    assert demo_repo.find_account(conn, email=marked_email.lower()) == demo_repo.DemoAccount(
-        marked, False, True
-    )
+    found = demo_repo.find_account(conn, email=marked_email.lower())
+    assert found == demo_repo.DemoAccount(marked, False, True, banned=False)
     assert demo_repo.find_account(conn, email=unmarked_email).marked is False  # type: ignore[union-attr]
     assert demo_repo.find_account(conn, email=false_email).marked is False  # type: ignore[union-attr]
     assert demo_repo.find_account(conn, email=guest_email) == demo_repo.DemoAccount(
         guest, True, True
     )
     assert demo_repo.find_account(conn, email=f"nobody-{uuid.uuid4().hex}@example.com") is None
+
+
+def test_find_account_reads_the_ban(conn: psycopg.Connection) -> None:
+    banned, banned_email = new_user(conn)
+    lapsed, lapsed_email = new_user(conn)
+    conn.execute(
+        "update auth.users set banned_until = now() + interval '876000 hours' where id = %s",
+        (banned,),
+    )
+    conn.execute(
+        "update auth.users set banned_until = now() - interval '1 hour' where id = %s", (lapsed,)
+    )
+    assert demo_repo.find_account(conn, email=banned_email).banned is True  # type: ignore[union-attr]
+    assert demo_repo.find_account(conn, email=lapsed_email).banned is False  # type: ignore[union-attr]
 
 
 def test_the_profile_is_written_once_per_account_and_updated(conn: psycopg.Connection) -> None:
@@ -229,7 +242,8 @@ def test_the_flag_is_set_only_on_the_accounts_own_current_version(
         conn, user_id=stranger, dataset_id=dataset_id, version_id=d.version_id, name="x"
     )
     assert not flag(conn, user_id=user_id, dataset_id=dataset_id, version_id=uuid.uuid4(), name="x")
-    assert flag(conn, user_id=user_id, dataset_id=dataset_id, version_id=d.version_id, name="x")
+    with demo_repo.demo_maintenance(conn):  # migration 011: flagging is a change to a demo row
+        assert flag(conn, user_id=user_id, dataset_id=dataset_id, version_id=d.version_id, name="x")
     assert not flag(conn, user_id=user_id, dataset_id=dataset_id, version_id=d.version_id, name="y")
 
 
@@ -237,8 +251,10 @@ def test_a_second_final_step_stops_when_the_account_already_has_its_demo(
     conn: psycopg.Connection,
 ) -> None:
     user_id, _ = new_user(conn)
-    final_step(conn, user_id, version_1(conn, user_id))
-    second = version_1(conn, user_id)
+    # Both version 1s first: once the first is the demo, the account's profile is the demo's,
+    # and a second profile write would need the maintenance hatch (migration 011).
+    first, second = version_1(conn, user_id), version_1(conn, user_id)
+    final_step(conn, user_id, first)
     conn.execute("savepoint second_run")
     with pytest.raises(seed_demo.SeedError, match="appeared while this run"):
         final_step(conn, user_id, second)
@@ -265,6 +281,18 @@ def test_a_leftover_can_be_deleted_but_the_finished_demo_cannot(conn: psycopg.Co
     with pytest.raises(pg_errors.RaiseException, match="demo datasets cannot be deleted"):
         conn.execute("delete from public.datasets where id = %s", (demo,))
     conn.execute("rollback to savepoint raw_delete")
+
+
+def test_the_hatch_closes_after_an_error_caught_in_a_savepoint(conn: psycopg.Connection) -> None:
+    """Security review of 011, L2: a caught error inside the block must not leave the
+    maintenance hatch open for the rest of the transaction (works with or without 011)."""
+    setting = "select current_setting('retailinsight.demo_maintenance', true)"
+    with pytest.raises(pg_errors.DivisionByZero), demo_repo.demo_maintenance(conn):
+        xid = conn.execute("select pg_current_xact_id()::text").fetchone()
+        assert conn.execute(setting).fetchone() == xid  # control: open inside the block
+        with conn.transaction():  # a savepoint
+            conn.execute("select 1 / 0")
+    assert conn.execute(setting).fetchone() == ("",)
 
 
 def test_the_seed_lock_can_be_taken_in_a_transaction(conn: psycopg.Connection) -> None:

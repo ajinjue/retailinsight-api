@@ -18,6 +18,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -147,6 +148,12 @@ def _json(value: Any) -> Any:
 class FakeDatasetConnection:
     def __init__(self, db: FakeDatasetDb) -> None:
         self.db = db
+        self.failed = False  # a statement raised: the real transaction would be aborted
+
+    @property
+    def info(self) -> Any:
+        status = psycopg.pq.TransactionStatus
+        return SimpleNamespace(transaction_status=status.INERROR if self.failed else status.INTRANS)
 
     @property
     def state(self) -> DbState:
@@ -161,13 +168,20 @@ class FakeDatasetConnection:
             self.execute(query, row)
 
     def execute(self, query: str, params: tuple[Any, ...] | dict[str, Any] = ()) -> _Result:
+        try:
+            return self._execute(query, params)
+        except Exception:
+            self.failed = True
+            raise
+
+    def _execute(self, query: str, params: tuple[Any, ...] | dict[str, Any] = ()) -> _Result:
         self.db.statements.append(query)
         if query in self.db.fail_on:
             raise self.db.fail_on[query]()
         if query in self.db.before:  # a one-shot change of state, as if made concurrently
             self.db.before.pop(query)(self.db.state)
-        if query.startswith("select set_config"):
-            return _Result([("",)])
+        if query.startswith("select set_config") and query not in self.db.handlers:
+            return _Result([("",)])  # a setting the fake does not model (statement timeouts)
         handler = self.db.handlers.get(query)
         if handler is None:
             raise AssertionError(f"unexpected SQL: {query[:80]}")
