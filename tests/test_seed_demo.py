@@ -9,6 +9,7 @@ The SQL itself is checked against the real database in tests/test_db_seed_demo.p
 from __future__ import annotations
 
 import copy
+import csv
 import importlib.util
 import json
 import pathlib
@@ -108,10 +109,23 @@ def _other_rows(conn: FakeDatasetConnection, uid: uuid.UUID, *_: Any) -> _Result
 
 
 def _upsert_profile(conn: FakeDatasetConnection, *p: Any) -> _Result:
-    uid, name, _type, _industry, _channels, country, region, currency, locale, tz, _cats = p
+    uid, name, kind, industry, channels, country, region, currency, locale, tz, cats = p
     assert name == "Demo Retail Co."
     conn.state.profiles.setdefault(uid, uuid.uuid4())
     conn.state.business[uid] = (tz, locale, currency, country, region)
+    conn.state.profile_text[uid] = (
+        name,
+        kind,
+        industry,
+        list(channels),
+        country,
+        region,
+        currency,
+        locale,
+        tz,
+        list(cats),
+        None,
+    )
     return _Result()
 
 
@@ -317,6 +331,38 @@ def test_the_roles_fit_the_csv_columns(seeded: Seeded) -> None:
     )
     names = [c["column_name"] for c in seeded.state.columns if c["dataset_version_id"] == v1]
     assert names == list(seed_demo.COLUMNS)  # the CSV's columns in order, all covered
+
+
+def test_the_profile_and_descriptions_match_the_csv() -> None:
+    """The profile and the column descriptions reach the AI: they must describe the data."""
+    with seed_demo.CSV_PATH.open(encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    channels = {r["sales_channel"] for r in rows}
+    categories = {r["category"] for r in rows}
+    stores = {r["store_location"] for r in rows}
+    profile = seed_demo.PROFILE
+    assert sorted(profile.sales_channels) == sorted(channels)
+    assert sorted(profile.product_categories) == sorted(categories)
+    assert all(r["store_location"] for r in rows)  # "filled for every channel"
+    channel_text = seed_demo.COLUMNS["sales_channel"][1].lower()
+    assert all(c.lower() in channel_text for c in channels)
+    descriptions = " ".join(text for _, text in seed_demo.COLUMNS.values())
+    assert not any(store in descriptions for store in stores)
+
+
+def test_a_wrong_profile_is_reported_and_left_alone(
+    seeded: Seeded, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = _from(seeded, monkeypatch)
+    uid = seeded.accounts.by_email[seed_demo.DEMO_EMAIL][0]
+    row = list(world.db.state.profile_text[uid])
+    row[3] = ["Online", "In-store"]  # sales channels
+    row[9] = []  # product categories
+    world.db.state.profile_text[uid] = tuple(row)
+    before = copy.deepcopy(world.db.state)
+    assert world.run() == 1
+    assert "differs in: sales_channels, product_categories" in world.text
+    assert "DEMO_DATASET_ID" not in world.text and world.db.state == before
 
 
 def test_the_account_is_created_marked_and_the_profile_is_canadian(seeded: Seeded) -> None:

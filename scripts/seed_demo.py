@@ -52,7 +52,10 @@ sys.path.insert(0, str(ROOT))
 
 from app.config import Settings  # noqa: E402
 from app.db import Database  # noqa: E402
-from app.db.repositories.business_profiles import get_business_settings  # noqa: E402
+from app.db.repositories.business_profiles import (  # noqa: E402
+    ProfileText,
+    get_business_profile,
+)
 from app.db.repositories.datasets import (  # noqa: E402
     NewPreparedVersion,
     PreparedVersion,
@@ -112,13 +115,22 @@ PROFILE = DemoProfile(
     business_name="Demo Retail Co.",
     business_type="Retail",
     industry="General merchandise",
-    sales_channels=["Online", "In-store"],
+    sales_channels=["Online", "In-store", "Marketplace"],
     country="Canada",
     region="Ontario",
     currency="CAD",
     locale="en-CA",
     timezone="America/Toronto",
-    product_categories=[],
+    product_categories=[
+        "Apparel",
+        "Beauty",
+        "Books & Stationery",
+        "Electronics",
+        "Grocery",
+        "Home & Kitchen",
+        "Sports & Outdoors",
+        "Toys & Games",
+    ],
 )
 
 # PRD Appendix A: every column's role and a short description, confirmed in the final step.
@@ -133,8 +145,8 @@ COLUMNS: dict[str, tuple[ColumnRole, str]] = {
     "discount_amount": ("discount", "Discount for the whole line, in CAD."),
     "sales_amount": ("revenue", "Gross sales for the line (quantity x unit price), in CAD."),
     "cost_amount": ("cost", "Cost of goods for the whole line, in CAD."),
-    "sales_channel": ("channel", "Online or in-store."),
-    "store_location": ("location", "Store or online region."),
+    "sales_channel": ("channel", "Online, in-store or marketplace."),
+    "store_location": ("location", "Store linked to the sale; filled for every channel."),
     "payment_method": ("other", "Payment category only; never card numbers."),
 }
 STEPS: list[PrepStep] = [
@@ -404,8 +416,8 @@ def _column_problems(database: Database, user_id: UUID, demo: AccountDataset) ->
     with database.connection() as conn:
         ref = get_readable_dataset(conn, user_id=user_id, dataset_id=demo.dataset_id)
         columns = list_columns(conn, user_id=user_id, version=ref) if ref is not None else []
-        business = get_business_settings(conn, user_id=user_id, dataset_id=demo.dataset_id)
-    problems = []
+        profile = get_business_profile(conn, user_id=user_id, dataset_id=demo.dataset_id)
+    problems = _profile_problems(profile)
     names = {c.column_name for c in columns}
     if names != EXPECTED_COLUMNS:
         problems.append(
@@ -422,9 +434,23 @@ def _column_problems(database: Database, user_id: UUID, demo: AccountDataset) ->
     not_derived = [c.column_name for c in columns if c.column_name in DERIVED and not c.is_derived]
     if not_derived:
         problems.append(f"columns not marked as added by Enrich: {not_derived}")
-    if (business.country, business.region, business.currency) != ("Canada", "Ontario", "CAD"):
-        problems.append("the business profile is not Canada, Ontario, CAD")
     return problems
+
+
+def _profile_problems(profile: ProfileText | None) -> list[str]:
+    """The profile the AI reads for the demo (the owner's, through the dataset) must be
+    PROFILE: its place, currency, sales channels and product categories."""
+    if profile is None:
+        return ["the demo has no business profile"]
+    expected = {
+        "country": PROFILE.country,
+        "region": PROFILE.region,
+        "currency": PROFILE.currency,
+        "sales_channels": tuple(PROFILE.sales_channels),
+        "product_categories": tuple(PROFILE.product_categories),
+    }
+    wrong = [name for name, value in expected.items() if getattr(profile, name) != value]
+    return [f"the business profile differs in: {', '.join(wrong)}"] if wrong else []
 
 
 def _file_problems(storage: StorageClient, demo: AccountDataset) -> list[str]:
