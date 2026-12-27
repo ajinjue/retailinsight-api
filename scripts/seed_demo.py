@@ -56,6 +56,7 @@ from app.db.repositories.business_profiles import get_business_settings  # noqa:
 from app.db.repositories.datasets import (  # noqa: E402
     NewPreparedVersion,
     PreparedVersion,
+    VersionChangedError,
     create_prepared_version,
     delete_dataset,
     get_owned_dataset,
@@ -198,7 +199,7 @@ def project_target(settings: Settings) -> Target:
     except psycopg.ProgrammingError:
         raise SeedError("DATABASE_URL could not be read; nothing was done.") from None
     user, host = str(info.get("user") or ""), str(info.get("host") or "")
-    if user.startswith("postgres."):  # the pooler: postgres.<ref>@...pooler.supabase.com
+    if user.startswith("postgres.") and host.endswith(".pooler.supabase.com"):  # the pooler
         db_ref: str | None = user.removeprefix("postgres.")
     elif host.startswith("db.") and host.endswith(".supabase.co"):  # the direct address
         db_ref = host.removeprefix("db.").removesuffix(".supabase.co")
@@ -244,12 +245,15 @@ def inspect(database: Database) -> Found:
 
 def _is_leftover(d: AccountDataset) -> bool:
     """Version 1 of an interrupted run: the upload's name and file name, never renamed or
-    flagged (the final step does both with version 2 in one transaction)."""
+    flagged (the final step does both with version 2 in one transaction), and no other
+    version."""
     return (
         not d.is_demo
         and d.name == LEFTOVER_NAME
         and d.original_filename == UPLOAD_NAME
-        and d.version_no in (1, None)
+        and d.version_no == 1
+        and d.version_kind == "original"
+        and d.version_count == 1
     )
 
 
@@ -561,8 +565,11 @@ def seed(
             f"Its file was kept (in {folder}). Run the script again: it checks whether the "
             "demo exists and reports what it finds."
         ) from None
-    except (SeedError, AppError) as exc:
-        detail = exc.message if isinstance(exc, AppError) else str(exc)
+    except (SeedError, AppError, VersionChangedError) as exc:
+        if isinstance(exc, VersionChangedError):
+            detail = "the dataset changed meanwhile"
+        else:
+            detail = exc.message if isinstance(exc, AppError) else str(exc)
         raise SeedError(
             f"The final step was not saved ({detail}). Version 2's file was removed (if a "
             f"removal failed, it is logged above; look in {folder}). Version 1 of dataset "
@@ -657,34 +664,52 @@ def _settings() -> Settings:
         raise SeedError(f"The settings are incomplete or invalid: {', '.join(fields)}") from None
 
 
-def main(argv: list[str] | None = None, out: Out = print) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+def connect(settings: Settings) -> Services:
+    return Services(
+        settings,
+        Database(settings),
+        StorageClient(settings),
+        httpx.Client(timeout=settings.http_timeout_s),
+    )
+
+
+def main(
+    argv: list[str] | None = None,
+    out: Out = print,
+    connect: Callable[[Settings], Services] = connect,
+) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split(".", 1)[0])
     parser.add_argument(
         "--confirm-project",
         metavar="REF",
         help="the project ref the dry run showed; without it nothing is changed",
     )
     args = parser.parse_args(argv)
-    database: Database | None = None
+    svc: Services | None = None
     try:
         settings = _settings()
         target = project_target(settings)
         out(f"Supabase project: {target.ref} ({target.supabase_host})")
         out(f"Database host: {target.database_host}")
         out(f"Demo account: {DEMO_EMAIL}")
-        database, storage = Database(settings), StorageClient(settings)
-        with httpx.Client(timeout=settings.http_timeout_s) as http:
-            svc = Services(settings, database, storage, http)
-            return run(svc, target, confirm=args.confirm_project, out=out)
+        svc = connect(settings)
+        return run(svc, target, confirm=args.confirm_project, out=out)
     except SeedError as exc:
         out(f"Stopped: {exc}")
         return 1
     except AppError as exc:  # a database or Storage failure: user-safe messages only
         out(f"Stopped: {exc.message}")
         return 1
+    except Exception as exc:  # never swallowed: the traceback follows for the owner
+        out(
+            f"Stopped by an unexpected {type(exc).__name__}; nothing more was done. "
+            "Run the dry run to see the state. " + REPAIR_HINT
+        )
+        raise
     finally:
-        if database is not None:
-            database.close()
+        if svc is not None:
+            svc.http.close()
+            svc.database.close()
 
 
 if __name__ == "__main__":

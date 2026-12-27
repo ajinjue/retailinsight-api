@@ -24,7 +24,8 @@ _ACCOUNT_SQL = (
 _ALL_DEMO_SQL = "select id, user_id from public.datasets where is_demo order by created_at, id"
 _DATASETS_SQL = (
     "select d.id, d.name, d.original_filename, d.is_demo, d.status, v.id, v.version_no,"
-    " v.kind, v.status, v.row_count, v.parquet_path, v.prep_steps_json"
+    " v.kind, v.status, v.row_count, v.parquet_path, v.prep_steps_json,"
+    " (select count(*) from public.dataset_versions a where a.dataset_id = d.id)"
     " from public.datasets d"
     " left join public.dataset_versions v on v.id = d.current_version_id and v.dataset_id = d.id"
     " where d.user_id = %s order by d.created_at, d.id"
@@ -78,6 +79,7 @@ class AccountDataset:
     row_count: int | None
     parquet_path: str | None
     prep_steps: list[dict[str, Any]] | None
+    version_count: int  # every version of the dataset, current or not
 
 
 @dataclass(frozen=True)
@@ -133,6 +135,7 @@ def account_datasets(conn: psycopg.Connection, *, user_id: UUID) -> list[Account
             row_count=r[9],
             parquet_path=r[10],
             prep_steps=r[11] if isinstance(r[11], list) else None,
+            version_count=int(r[12]),
         )
         for r in conn.execute(_DATASETS_SQL, (user_id,)).fetchall()
     ]

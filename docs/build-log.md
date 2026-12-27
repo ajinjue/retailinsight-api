@@ -3434,8 +3434,8 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
     mark, or a guest, stops the run. Demo datasets owned by any other account, or
     conversations, runs or insights on the demo account, stop it too.
   - Recovery: the only thing it deletes is a non-demo dataset of the marked account named
-    demo_retail_clean, from demo_retail_clean.csv, at version 1, which is what an interrupted
-    run leaves. Anything else on the account is listed and nothing is deleted.
+    demo_retail_clean, from demo_retail_clean.csv, whose only version is the original version
+    1, which is what an interrupted run leaves. Anything else on the account is listed and nothing is deleted.
   - Version 1 is uploaded as demo_retail_clean.csv through the upload pipeline. Version 2
     (date parts, calendar features for Canada/Ontario, net sales = sales_amount -
     discount_amount; no gross margin) is stored by the shared service. One transaction takes
@@ -3461,6 +3461,13 @@ Owner-approved plan (decisions 1 to 16, owner changes 11 to 16 the same day).
   committed, and the tests pass with or without the real demo.
 - TD-098 and TD-099 recorded (the two findings left from PR #62), both for before the step 7.4
   security review.
+- Security review (security-reviewer): 0 high, 0 medium, 3 low, all fixed here. A leftover
+  must have exactly one version, the original (it no longer accepts a dataset without a
+  current version). The pooler branch of the project guard also requires a
+  *.pooler.supabase.com host. A dataset changed during the final step gives the recovery
+  message, and any other unexpected error prints a stop line naming only its type, then
+  raises (never swallowed). Tests added: main() end to end with no secret in the output, an
+  unreadable DATABASE_URL, leftover lookalikes, the changed dataset, and the unexpected error.
 
 ### Demo seed: repairing a broken demo by hand
 The script never deletes or changes a finished demo, and prevent_demo_delete

@@ -191,9 +191,11 @@ def test_the_final_step_makes_the_demo_in_one_transaction(conn: psycopg.Connecti
         False,
         1,
     )
+    assert (before.version_kind, before.version_count) == ("original", 1)
     version_id = final_step(conn, user_id, dataset_id)
     (after,) = demo_repo.account_datasets(conn, user_id=user_id)
     assert after.is_demo and after.name == "Demo Retail Co."
+    assert after.version_count == 2
     assert (after.version_id, after.version_no, after.version_kind) == (version_id, 2, "prepared")
     assert after.row_count == SAMPLE_ROWS
     assert {s["step"]["operation"] for s in after.prep_steps or []} == seed_demo.OPERATIONS

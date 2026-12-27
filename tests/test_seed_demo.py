@@ -88,6 +88,7 @@ def _datasets(conn: FakeDatasetConnection, uid: uuid.UUID) -> _Result:
                 v.get("row_count"),
                 v.get("parquet_path"),
                 v.get("prep_steps_json"),
+                sum(x["dataset_id"] == d["id"] for x in conn.state.versions.values()),
             )
         )
     return _Result(rows)
@@ -586,6 +587,7 @@ def test_the_target_is_read_from_both_addresses() -> None:
         "postgresql://postgres.zzzzzzzzzzzzzzzzzzzz:pw@aws-0-ca-central-1.pooler.supabase.com:6543/postgres",
         "postgresql://postgres:pw@db.zzzzzzzzzzzzzzzzzzzz.supabase.co:5432/postgres",
         "postgresql://test:test@127.0.0.1:5432/test",
+        f"postgresql://postgres.{REF}:pw@db.example.net:6543/postgres",  # not a Supabase host
     ],
 )
 def test_addresses_of_different_projects_stop_the_script(database_url: str) -> None:
@@ -615,6 +617,97 @@ def test_invalid_settings_show_field_names_only(
     text = "\n".join(lines) + capsys.readouterr().out
     assert "settings are incomplete or invalid" in text and "supabase_url" in text
     assert SECRET not in text
+
+
+def test_an_unreadable_database_url_stops_without_echoing_it() -> None:
+    settings = make_settings(
+        supabase_url=f"https://{REF}.supabase.co",
+        database_url="postgresql://[broken/" + DB_PASSWORD,
+    )
+    with pytest.raises(seed_demo.SeedError) as caught:
+        seed_demo.project_target(settings)
+    assert "nothing was done" in str(caught.value)
+    assert DB_PASSWORD not in str(caught.value)
+
+
+@pytest.mark.parametrize("change", ["no_current_version", "two_versions"])
+def test_a_leftover_lookalike_with_other_versions_stops_the_run(
+    monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    world = _world(monkeypatch)
+    world.db.add_account()
+    world.db.fail_with_operational_error(demo_repo._LOCK_SEED_SQL)
+    assert world.run() == 1  # an interrupted run's version 1
+    (leftover,) = world.datasets()
+    if change == "no_current_version":
+        leftover["current_version_id"] = None
+    else:
+        extra = uuid.uuid4()
+        world.db.state.versions[extra] = {
+            **world.db.state.versions[leftover["current_version_id"]],
+            "id": extra,
+            "version_no": 2,
+        }
+    world.db.fail_on.clear()
+    before = copy.deepcopy(world.db.state)
+    assert world.run() == 1
+    assert "did not expect" in world.text and str(leftover["id"]) in world.text
+    assert world.db.state == before
+
+
+def test_a_dataset_changed_during_the_final_step_stops_with_the_recovery_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = _world(monkeypatch)
+    world.db.add_account()
+    world.db.fail_on[demo_repo._LOCK_SEED_SQL] = datasets_repo.VersionChangedError
+    assert world.run() == 1
+    assert "dataset changed meanwhile" in world.text and "next run deletes it" in world.text
+    assert _demo_files(world) == set()
+
+
+def _env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The environment main() reads its settings from (as the owner's .env would)."""
+    settings = _settings()
+    values = {
+        "SUPABASE_URL": settings.supabase_url,
+        "SUPABASE_" + "SECRET_KEY": SECRET,
+        "DATABASE_URL": settings.database_url.get_secret_value(),
+        "ANTHROPIC_" + "API_KEY": "not-" + "a-key",
+        "CORS_ORIGINS": "https://retailinsight.lovable.app",
+    }
+    for name, value in values.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.chdir(pathlib.Path(__file__).parent)  # no .env here
+
+
+def test_main_seeds_end_to_end_and_never_prints_a_secret(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world = _world(monkeypatch)
+    _env(monkeypatch)
+    lines: list[str] = []
+    code = seed_demo.main(["--confirm-project", REF], out=lines.append, connect=lambda _: world.svc)
+    text = "\n".join(lines) + capsys.readouterr().out
+    assert code == 0, text
+    assert f"Supabase project: {REF}" in text and "pooler.supabase.com" in text
+    assert f"DEMO_DATASET_ID={_demo(world)['id']}" in lines
+    assert SECRET not in text and DB_PASSWORD not in text
+    password = json.loads(world.admin.requests[0].content)["password"]
+    assert password not in text
+
+
+def test_main_reports_an_unexpected_error_and_does_not_swallow_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = _world(monkeypatch)
+    world.db.add_account()
+    world.db.fail_on[demo_repo._ALL_DEMO_SQL] = lambda: RuntimeError("boom")
+    _env(monkeypatch)
+    lines: list[str] = []
+    with pytest.raises(RuntimeError):
+        seed_demo.main(["--confirm-project", REF], out=lines.append, connect=lambda _: world.svc)
+    assert "Stopped by an unexpected RuntimeError" in "\n".join(lines)
 
 
 def test_admin_timeout_says_the_account_may_exist(monkeypatch: pytest.MonkeyPatch) -> None:
