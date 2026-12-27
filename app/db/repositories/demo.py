@@ -5,10 +5,16 @@ The demo account is a registered user that the seed script marks in app_metadata
 cannot edit it). Every function that reads or writes the account's rows takes its user_id;
 set_demo_flag is the only code in the backend that sets datasets.is_demo, and only on the
 account's own dataset whose current version is the one the caller just made.
+
+Migration 011 (TD-100) makes the demo's rows read-only in the database: a change to them passes
+only inside demo_maintenance(), which opens the hatch for the current transaction alone.
+Without 011 the setting has no effect.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -18,7 +24,8 @@ import psycopg
 DEMO_MARK = "retailinsight_demo"  # app_metadata key set when the seed script creates the account
 
 _ACCOUNT_SQL = (
-    "select id, is_anonymous, coalesce((raw_app_meta_data ->> %s)::boolean, false)"
+    "select id, is_anonymous, coalesce((raw_app_meta_data ->> %s)::boolean, false),"
+    " coalesce(banned_until > now(), false)"
     " from auth.users where lower(email) = lower(%s)"
 )
 _ALL_DEMO_SQL = "select id, user_id from public.datasets where is_demo order by created_at, id"
@@ -54,6 +61,12 @@ _SET_DEMO_SQL = (
     " where id = %s and user_id = %s and current_version_id = %s and status = 'ready'"
     " and not is_demo returning id"
 )
+# Migration 011's hatch: the value is this transaction's own id, so it never matches in another
+# transaction, even where a pooled server connection keeps a setting.
+_MAINTENANCE_ON_SQL = (
+    "select set_config('retailinsight.demo_maintenance', pg_current_xact_id()::text, true)"
+)
+_MAINTENANCE_OFF_SQL = "select set_config('retailinsight.demo_maintenance', '', true)"
 
 
 @dataclass(frozen=True)
@@ -61,6 +74,7 @@ class DemoAccount:
     user_id: UUID
     is_anonymous: bool
     marked: bool  # app_metadata carries DEMO_MARK = true
+    banned: bool = False  # banned in Supabase Auth now (banned_until in the future)
 
 
 @dataclass(frozen=True)
@@ -112,7 +126,9 @@ def find_account(conn: psycopg.Connection, *, email: str) -> DemoAccount | None:
     row = conn.execute(_ACCOUNT_SQL, (DEMO_MARK, email)).fetchone()
     if row is None:
         return None
-    return DemoAccount(user_id=row[0], is_anonymous=bool(row[1]), marked=bool(row[2]))
+    return DemoAccount(
+        user_id=row[0], is_anonymous=bool(row[1]), marked=bool(row[2]), banned=bool(row[3])
+    )
 
 
 def demo_datasets(conn: psycopg.Connection) -> list[tuple[UUID, UUID]]:
@@ -173,10 +189,26 @@ def lock_seed(conn: psycopg.Connection) -> None:
     conn.execute(_LOCK_SEED_SQL)
 
 
+@contextmanager
+def demo_maintenance(conn: psycopg.Connection) -> Iterator[None]:
+    """Let changes to the demo's rows through for the statements in the block (migration 011).
+
+    Closed again when the block ends, also when it raises and the transaction is still usable
+    (an error caught inside a savepoint). An aborted transaction is left to its rollback, which
+    undoes the local setting; a statement there would only hide the original error."""
+    conn.execute(_MAINTENANCE_ON_SQL)
+    try:
+        yield
+    finally:
+        if conn.info.transaction_status == psycopg.pq.TransactionStatus.INTRANS:
+            conn.execute(_MAINTENANCE_OFF_SQL)
+
+
 def set_demo_flag(
     conn: psycopg.Connection, *, user_id: UUID, dataset_id: UUID, version_id: UUID, name: str
 ) -> bool:
     """Rename the account's own ready dataset and mark it as the demo, only while version_id
-    is its current version; False when nothing matched."""
+    is its current version; False when nothing matched. With migration 011 the caller must be
+    inside demo_maintenance()."""
     row = conn.execute(_SET_DEMO_SQL, (name, dataset_id, user_id, version_id)).fetchone()
     return row is not None

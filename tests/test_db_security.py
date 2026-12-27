@@ -25,6 +25,8 @@ import pytest
 from psycopg import errors as pg_errors
 from psycopg import sql
 
+from app.db.repositories.demo import demo_maintenance
+
 pytestmark = pytest.mark.db
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
@@ -145,7 +147,11 @@ def new_user(conn: psycopg.Connection, *, anonymous: bool = False) -> uuid.UUID:
 def seed_account(
     conn: psycopg.Connection, *, anonymous: bool = False, demo: bool = False, history: bool = True
 ) -> Account:
-    """A user with a profile (updated a day ago), a ready dataset version, a column and history."""
+    """A user with a profile (updated a day ago), a ready dataset version, a column and history.
+
+    A demo account's dataset is built first and flagged last, with the maintenance hatch open
+    only for the flag (migration 011 refuses changes to demo rows outside it), so the result is
+    the same with or without 011."""
     user_id = new_user(conn, anonymous=anonymous)
     profile_id, dataset_id, version_id, column_id = (uuid.uuid4() for _ in range(4))
     conn.execute(
@@ -155,9 +161,8 @@ def seed_account(
     )
     conn.execute(
         "insert into public.datasets (id, user_id, business_profile_id, name, original_filename,"
-        " file_type, is_demo, status) values (%s, %s, %s, 'sales', 'sales.csv', 'csv', %s,"
-        " 'ready')",
-        (dataset_id, user_id, profile_id, demo),
+        " file_type, status) values (%s, %s, %s, 'sales', 'sales.csv', 'csv', 'ready')",
+        (dataset_id, user_id, profile_id),
     )
     conn.execute(
         "insert into public.dataset_versions (id, dataset_id, version_no, kind, status)"
@@ -173,6 +178,9 @@ def seed_account(
         " inferred_type) values (%s, %s, 0, 'revenue', 'number')",
         (column_id, version_id),
     )
+    if demo:
+        with demo_maintenance(conn):
+            conn.execute("update public.datasets set is_demo = true where id = %s", (dataset_id,))
     account = Account(user_id, profile_id, dataset_id, version_id, column_id)
     if not history:
         return account
@@ -674,12 +682,18 @@ def test_ready_demo_version_cannot_be_deleted(conn: psycopg.Connection, world: W
 
 
 def test_demo_account_cannot_be_deleted(conn: psycopg.Connection, world: World) -> None:
-    with savepoint(conn), pytest.raises(pg_errors.RaiseException, match="demo"):
+    # The cascade reaches the profile and the dataset; whichever guard fires first (005's delete
+    # guard, or 011's read-only guard on the profile) refuses with P0001 and a demo message.
+    with savepoint(conn), pytest.raises(pg_errors.RaiseException, match="demo") as caught:
         conn.execute("delete from auth.users where id = %s", (world.demo.user_id,))
+    assert caught.value.sqlstate == "P0001"
     still_there = conn.execute(
-        "select count(*) from public.datasets where id = %s", (world.demo.dataset_id,)
+        "select (select count(*) from auth.users where id = %s),"
+        " (select count(*) from public.datasets where id = %s),"
+        " (select count(*) from public.business_profiles where id = %s)",
+        (world.demo.user_id, world.demo.dataset_id, world.demo.profile_id),
     ).fetchone()
-    assert still_there == (1,)
+    assert still_there == (1, 1, 1)
 
 
 def add_demo_version(
@@ -698,30 +712,38 @@ def add_demo_version(
 def test_demo_version_that_never_became_ready_can_be_deleted(
     conn: psycopg.Connection, world: World, status: str
 ) -> None:
-    version_id = add_demo_version(conn, world, 2, status)
-    deleted = conn.execute(
-        "delete from public.dataset_versions where id = %s", (version_id,)
-    ).rowcount
+    # 005 allows it; with 011 any change to the demo also needs the maintenance hatch.
+    with demo_maintenance(conn):
+        version_id = add_demo_version(conn, world, 2, status)
+        deleted = conn.execute(
+            "delete from public.dataset_versions where id = %s", (version_id,)
+        ).rowcount
     assert deleted == 1
 
 
 def test_unready_demo_version_in_use_cannot_be_deleted(
     conn: psycopg.Connection, world: World
 ) -> None:
-    used_by_run = add_demo_version(conn, world, 2, "failed")
-    conn.execute(
-        "insert into public.analysis_runs (user_id, dataset_version_id, tool_name, status)"
-        " values (%s, %s, 'kpi_summary', 'failed')",
-        (world.guest.user_id, used_by_run),
-    )
-    current = add_demo_version(conn, world, 3, "processing")
-    conn.execute(
-        "update public.datasets set current_version_id = %s where id = %s",
-        (current, world.demo.dataset_id),
-    )
-    for version_id in (used_by_run, current):
-        with savepoint(conn), pytest.raises(pg_errors.RaiseException):
-            conn.execute("delete from public.dataset_versions where id = %s", (version_id,))
+    # The hatch stays open for the deletes too, so the refusal comes from 005's rule (which no
+    # maintenance setting relaxes), not from 011.
+    with demo_maintenance(conn):
+        used_by_run = add_demo_version(conn, world, 2, "failed")
+        conn.execute(
+            "insert into public.analysis_runs (user_id, dataset_version_id, tool_name, status)"
+            " values (%s, %s, 'kpi_summary', 'failed')",
+            (world.guest.user_id, used_by_run),
+        )
+        current = add_demo_version(conn, world, 3, "processing")
+        conn.execute(
+            "update public.datasets set current_version_id = %s where id = %s",
+            (current, world.demo.dataset_id),
+        )
+        for version_id in (used_by_run, current):
+            with (
+                savepoint(conn),
+                pytest.raises(pg_errors.RaiseException, match="demo dataset versions"),
+            ):
+                conn.execute("delete from public.dataset_versions where id = %s", (version_id,))
 
 
 def test_users_own_datasets_and_versions_can_be_deleted(

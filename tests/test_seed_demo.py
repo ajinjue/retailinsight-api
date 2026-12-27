@@ -21,6 +21,7 @@ from types import ModuleType
 from typing import Any
 
 import httpx
+import psycopg
 import pytest
 
 import app.db.pool as pool_module
@@ -56,12 +57,14 @@ seed_demo = _load_script()
 @dataclass
 class Accounts:
     by_email: dict[str, tuple[uuid.UUID, bool, bool]] = field(default_factory=dict)
+    banned: set[uuid.UUID] = field(default_factory=set)  # banned_until in the future
 
 
 def _account(conn: FakeDatasetConnection, mark: str, email: str) -> _Result:
     assert mark == demo_repo.DEMO_MARK
-    found = conn.db.accounts.by_email.get(email.lower())  # type: ignore[attr-defined]
-    return _Result([found] if found else [])
+    accounts: Accounts = conn.db.accounts  # type: ignore[attr-defined]
+    found = accounts.by_email.get(email.lower())
+    return _Result([(*found, found[0] in accounts.banned)] if found else [])
 
 
 def _all_demo(conn: FakeDatasetConnection) -> _Result:
@@ -133,9 +136,20 @@ def _lock(conn: FakeDatasetConnection) -> _Result:
     return _Result([(None,)])
 
 
+def _maintenance(on: bool) -> Callable[[FakeDatasetConnection], _Result]:
+    def handler(conn: FakeDatasetConnection) -> _Result:
+        conn.db.maintenance = on  # type: ignore[attr-defined]
+        return _Result([("",)])
+
+    return handler
+
+
 def _set_demo(
     conn: FakeDatasetConnection, name: str, did: uuid.UUID, uid: uuid.UUID, vid: uuid.UUID
 ) -> _Result:
+    if not conn.db.maintenance:  # type: ignore[attr-defined]
+        # Migration 011 refuses flagging is_demo outside the maintenance hatch.
+        raise psycopg.errors.RaiseException("the demo is read-only")
     d = conn.state.datasets.get(did)
     if (
         d is None
@@ -159,11 +173,14 @@ class SeedDb(FakeDatasetDb):
         demo_repo._UPSERT_PROFILE_SQL: _upsert_profile,
         demo_repo._LOCK_SEED_SQL: _lock,
         demo_repo._SET_DEMO_SQL: _set_demo,
+        demo_repo._MAINTENANCE_ON_SQL: _maintenance(True),
+        demo_repo._MAINTENANCE_OFF_SQL: _maintenance(False),
     }
 
     def __init__(self) -> None:
         super().__init__()
         self.accounts = Accounts()
+        self.maintenance = False
 
     def add_account(self, *, marked: bool = True, anonymous: bool = False) -> uuid.UUID:
         uid = uuid.uuid4()
@@ -255,6 +272,8 @@ class Seeded:
     accounts: Accounts
     lines: list[str]
     code: int
+    statements: list[str]
+    maintenance_after: bool
 
 
 @pytest.fixture(scope="module")
@@ -269,6 +288,8 @@ def seeded() -> Iterator[Seeded]:
             copy.deepcopy(world.db.accounts),
             list(world.lines),
             code,
+            list(world.db.statements),
+            world.db.maintenance,
         )
 
 
@@ -305,6 +326,15 @@ def test_a_seed_makes_the_demo_with_both_versions(seeded: Seeded) -> None:
     assert sorted(operations) == sorted(seed_demo.OPERATIONS)
     assert versions[1]["row_count"] == 19883
     assert f"DEMO_DATASET_ID={dataset['id']}" in seeded.lines
+
+
+def test_only_the_demo_flag_runs_with_the_maintenance_hatch_open(seeded: Seeded) -> None:
+    """Migration 011: the hatch opens once, in the final step, right around set_demo_flag."""
+    on, off = demo_repo._MAINTENANCE_ON_SQL, demo_repo._MAINTENANCE_OFF_SQL
+    hatch = [q for q in seeded.statements if q in (on, off, demo_repo._SET_DEMO_SQL)]
+    assert hatch == [on, demo_repo._SET_DEMO_SQL, off]
+    assert seeded.statements.index(demo_repo._LOCK_SEED_SQL) < seeded.statements.index(on)
+    assert seeded.maintenance_after is False
 
 
 def test_version_2_adds_exactly_the_appendix_a_columns_and_no_margin(seeded: Seeded) -> None:
@@ -401,6 +431,23 @@ def test_a_second_run_changes_nothing_and_reports_the_same_id(
     assert "already seeded" in world.text
     assert f"DEMO_DATASET_ID={_demo(world)['id']}" in world.lines
     assert not any(method in ("POST", "DELETE") for method, _ in world.storage.calls)
+    # Read-only: the hatch is never opened when the demo already exists.
+    assert demo_repo._MAINTENANCE_ON_SQL not in world.db.statements
+
+
+@pytest.mark.parametrize("confirm", [REF, None], ids=["real_run", "dry_run"])
+def test_a_missing_ban_is_a_warning_and_a_ban_is_reported(
+    seeded: Seeded, monkeypatch: pytest.MonkeyPatch, confirm: str | None
+) -> None:
+    expected_code = 0 if confirm else 2
+    world = _from(seeded, monkeypatch)
+    assert world.run(confirm=confirm) == expected_code, world.text
+    assert "Warning: the demo account is not banned" in world.text
+    assert seed_demo.BAN_DOC in world.text
+    world.db.accounts.banned.add(world.db.accounts.by_email[seed_demo.DEMO_EMAIL][0])
+    assert world.run(confirm=confirm) == expected_code, world.text
+    assert "Ban: the demo account is banned in Supabase Auth." in world.lines
+    assert "not banned" not in world.text
 
 
 def test_already_seeded_needs_version_2s_file(

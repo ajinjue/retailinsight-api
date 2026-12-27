@@ -163,7 +163,7 @@ def test_only_the_owner_of_a_non_demo_dataset_can_prepare(conn: psycopg.Connecti
     own = register(conn, owner)
     base = owned(conn, owner, own.dataset_id)
     assert create_prepared_version(conn, user_id=stranger, new=new_version(stranger, base)) is None
-    conn.execute("update public.datasets set is_demo = true where id = %s", (own.dataset_id,))
+    make_demo(conn, own)
     assert create_prepared_version(conn, user_id=owner, new=new_version(owner, base)) is None
     left = conn.execute(
         "select count(*) from public.dataset_versions where dataset_id = %s", (own.dataset_id,)
