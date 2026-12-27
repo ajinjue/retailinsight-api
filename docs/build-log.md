@@ -3484,3 +3484,72 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
 4. In Storage, bucket datasets, delete the folder `<demo account id>/<dataset id>/`.
 5. Run the script again with --confirm-project. It seeds a new demo with a new id; update
    DEMO_DATASET_ID wherever it was recorded.
+
+## 2026-12-27 Step 7.1, PR B: guest rules and the security matrix (feat/guest-rules)
+- Demo on dev checked read-only with supabase-dev before starting: one demo dataset
+  (1d200ea7-d329-43ac-bc8b-2e53bc75b4fe, "Demo Retail Co.", owner a registered, marked
+  account); version 2 current, prepared and ready, 19,883 rows x 24 columns (version 1:
+  19,883 x 13); steps add_date_parts, add_calendar_features, add_net_sales; Appendix A roles;
+  profile Canada, Ontario, CAD, en-CA, America/Toronto; no conversations or insights yet.
+- Browser surface found by the same check (column-level grants included, read through
+  has_column_privilege, because information_schema.column_privileges shows nothing to the
+  MCP role): no table-level write grants; authenticated has column-level INSERT/UPDATE on
+  11 business_profiles fields (INSERT only on user_id); browser-callable public functions
+  are is_guest and text_items_ok (invoker); bucket private, no storage policies. Supabase
+  grants the browser roles every privilege on storage.objects; RLS with no policies (and
+  the protect_objects_delete trigger) is what refuses them.
+- Tests and docs only: no app change, no migration, no openapi.json change, no paid AI.
+  - tests/test_security_matrix.py: one literal table of every route against no token, a
+    guest, the registered owner, another registered user, another guest, and on the demo a
+    guest, a registered user and the demo account. Every refusal also checks that nothing
+    changed (the whole fake database, the files, the Claude calls). Completeness works both
+    ways (a route missing from the table, a table entry without a route), the docs routes
+    are listed separately and checked absent in production.
+  - FastAPI 0.168 keeps included routers as nested _IncludedRouter wrappers in app.routes,
+    not a flat list, so a flat walk would have found no /api route. The walk uses FastAPI's
+    own effective routes, fails on any node type it does not know (an upgrade cannot make it
+    pass silently), and its /api part must equal openapi.json. A temporary nested route is
+    reported missing (tested).
+  - Mutation check: removing require_registered from DELETE /api/datasets made the matrix
+    fail on the guest row (file restored).
+  - tests/test_guest_journey.py: the demo made as seed_demo.py makes it (upload, roles,
+    Enrich through the prepare route, version 2, flagged); a guest's whole journey; every
+    data-changing route refused with nothing counted or stored and the demo's rows and files
+    unchanged; the guest limits (15th answered, 16th 429 with nothing saved or called;
+    another guest and a registered user unaffected; a repeated client_message_id after the
+    limit returns the saved answer; the global limit of 150 counts guests and registered
+    users together).
+  - tests/test_db_demo.py (db, rolled back, own test demo only, passes with or without the
+    real demo): browser tokens get exact 42501 (and no privilege in the catalog) for every
+    write to the demo's dataset, version and column rows, moves in and out and is_demo
+    flips; the demo profile cannot be changed by anon (42501), a guest or another registered
+    user (0 rows, unchanged, with controls on their own rows); Storage and RPC surface;
+    repository functions as the demo account refuse the demo (controls on its own dataset);
+    three people's history on the same demo visible only to each; a guest's listing; the
+    claim statement at a guest cap of 15.
+  - Plan step 1 (moving the db helpers to tests/db_world.py) dropped: the repository already
+    shares db fixtures by importing them from the test module (`conn as conn  # noqa: F401`).
+- Known gap, not fixed (owner): the demo account can change the demo's business profile
+  from a browser (bp_update). Pinned by
+  test_known_gap_td100_demo_account_can_change_the_demo_profile; recorded in TD-100.
+- TD-100 recorded with the proposal in docs/td-100-demo-guard.md (options A to D;
+  recommended B + D in one migration, with a transaction-local maintenance setting for the
+  seed script and repairs).
+- Security review (security-reviewer): 0 high, 2 medium, 7 low; no db test can commit,
+  touch the real demo or depend on it.
+  - M1 (proposal): a plain session `set` of the maintenance setting would leak through the
+    transaction pooler. Fixed in the proposal: the value is the transaction id
+    (pg_current_xact_id), compared in the trigger, and ignored for browser roles; db tests
+    named.
+  - M2: the known gap (the demo account can change the demo profile). Not fixed here, as the
+    owner decided. The review suggests banning the demo account in Supabase Auth (no
+    migration, seeding unaffected); added to the proposal and TD-100 as an owner action.
+  - L1: SECURITY INVOKER instead of definer (proposal). L2: the known-gap test's docstring
+    now says the inverted test expects the guard's error, not 0 rows. L3: the proposal names
+    the user-delete cascade tests (demo account delete refused, guest purge with demo history
+    succeeds) instead of trigger order. L4: option E (a sha256 per demo version's file) and
+    the demo account's auth.users row added. L5: matrix rows (demo account and another guest
+    on the owner's dataset) added and required. L6: already covered, since every request
+    waits for the question runner and asserts it holds nothing. L7: /health/db without a
+    token is in tests/test_db.py; the storage insert's refusal source on dev is documented in
+    the test.
