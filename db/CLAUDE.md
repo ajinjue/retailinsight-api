@@ -16,6 +16,8 @@
   them).
 - The demo account must be a registered (non-anonymous) user, or the 48-hour guest purge would
   try to delete it and abort.
+- Changing demo rows needs `select set_config('retailinsight.demo_maintenance',
+  pg_current_xact_id()::text, true)` in the same transaction (011).
 - Lovable applies migrations to the development project; afterwards verify with the
   supabase-dev MCP server.
   The same files are applied to the demo project before a release.
