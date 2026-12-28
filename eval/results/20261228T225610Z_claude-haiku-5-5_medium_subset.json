@@ -1,0 +1,1633 @@
+{
+  "meta": {
+    "answer_key_sha256": "d993c7797bafe81e39b1a63baf9c4e8b29e5f28715f653e87d6cc3804b1186f3",
+    "complete": true,
+    "effort": "medium",
+    "estimate": {
+      "effort": "medium",
+      "french": 0,
+      "high_usd": "0.0781",
+      "model": "claude-haiku-5-5",
+      "scored": 18,
+      "skipped": 0,
+      "source": "assumptions",
+      "typical_usd": "0.0189"
+    },
+    "filter": "A01,A02,A03,A04,A05,A06,A07,A08,S01,S02,U02,P03,P05,F07,S08,S12,S15,S31",
+    "finished_at": "2026-12-28T22:57:16+00:00",
+    "items": [
+      "S01",
+      "S02",
+      "S08",
+      "S12",
+      "S15",
+      "S31",
+      "A01",
+      "A02",
+      "A03",
+      "A04",
+      "A05",
+      "A06",
+      "A07",
+      "A08",
+      "U02",
+      "P03",
+      "P05",
+      "F07"
+    ],
+    "max_cost_usd": "0.03",
+    "model": "claude-haiku-5-5",
+    "prompt_version": "v13",
+    "questions_sha256": "4ea98d5d945932901aec89586650e4d5c7aaa7340ec497acf404a3f1f2c12ecb",
+    "scope": "subset",
+    "scoring_version": 5,
+    "started_at": "2026-12-28T22:56:10+00:00",
+    "stop_reason": null,
+    "synthetic": false,
+    "total_cost_usd": "0.011719"
+  },
+  "records": [
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Total sales last month, November 2026, were $181,212.17.",
+            "The total is the sum of the sales amount column across 1,131 rows recorded from Nov 1 to Nov 30, 2026, with no filters applied."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "aggregate_metric",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S01",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "last_month"
+        },
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "What were total sales last month?",
+      "reasons": [],
+      "routed_tool": "aggregate_metric",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "aggregate_metric"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [
+        "smoke"
+      ],
+      "telemetry": {
+        "cache_read_tokens": 0,
+        "calls": 2,
+        "cost_usd": "0.001914",
+        "fallback_used": false,
+        "input_tokens": 14503,
+        "llm_ms": 2839,
+        "output_tokens": 277,
+        "validation_retries": 0,
+        "wall_ms": 4612
+      },
+      "texts": [
+        "Total sales last month, November 2026, were $181,212.17.",
+        "The total is the sum of the sales amount column across 1,131 rows recorded from Nov 1 to Nov 30, 2026, with no filters applied."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Total sales were $2,999,853.14 across the full period from Jun 1, 2025 to Nov 30, 2026.",
+            "This is the sum of the sales amount column over 19,883 rows, with no filters or groupings applied."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "aggregate_metric",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S02",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "full"
+        },
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "What are total sales overall?",
+      "reasons": [],
+      "routed_tool": "aggregate_metric",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "aggregate_metric"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 13007,
+        "calls": 2,
+        "cost_usd": "0.000466",
+        "fallback_used": false,
+        "input_tokens": 14513,
+        "llm_ms": 2650,
+        "output_tokens": 372,
+        "validation_retries": 0,
+        "wall_ms": 2809
+      },
+      "texts": [
+        "Total sales were $2,999,853.14 across the full period from Jun 1, 2025 to Nov 30, 2026.",
+        "This is the sum of the sales amount column over 19,883 rows, with no filters or groupings applied."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Mississauga had the highest sales by store, at $1,104,828.61 of the total sales amount from Jun 1, 2025 to Nov 30, 2026.",
+            "Sales amount was summed per store location over 19,883 rows from Jun 1, 2025 to Nov 30, 2026, with no filters applied.",
+            "Toronto Downtown followed with $990,374.45 (33.0%), while Ottawa had the lowest total at $435,423.06 (14.5%)."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "group_by_dimension",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S08",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "dimension": "store_location",
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "normalise": "none",
+        "share": false,
+        "sort": "desc"
+      },
+      "question": "Sales by store",
+      "reasons": [],
+      "routed_tool": "group_by_dimension",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "group_by_dimension"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 13007,
+        "calls": 2,
+        "cost_usd": "0.000583",
+        "fallback_used": false,
+        "input_tokens": 14787,
+        "llm_ms": 2818,
+        "output_tokens": 551,
+        "validation_retries": 0,
+        "wall_ms": 3135
+      },
+      "texts": [
+        "Mississauga had the highest sales by store, at $1,104,828.61 of the total sales amount from Jun 1, 2025 to Nov 30, 2026.",
+        "Sales amount was summed per store location over 19,883 rows from Jun 1, 2025 to Nov 30, 2026, with no filters applied.",
+        "Toronto Downtown followed with $990,374.45 (33.0%), while Ottawa had the lowest total at $435,423.06 (14.5%)."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Electric Kettle had the highest sales amount among the top 5 products, at $247,513.35 from Jun 1, 2025 to Nov 30, 2026.",
+            "Sales amount was summed per product name over 19,883 rows, and the top 5 products are shown in rank order.",
+            "Wireless Mouse ranked second at $196,985.52, followed by Sérum vitamine C at $151,786.62, Science Kit at $141,802.45 and Marble Run at $140,970.54.",
+            "The result covers 120 products, but only the top 5 are shown, so the other 115 products are not listed."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "top_bottom_n",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S12",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "dimension": "product_name",
+        "direction": "top",
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "n": 5
+      },
+      "question": "Top 5 products by sales",
+      "reasons": [],
+      "routed_tool": "top_bottom_n",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "top_bottom_n"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 13007,
+        "calls": 2,
+        "cost_usd": "0.000545",
+        "fallback_used": false,
+        "input_tokens": 14842,
+        "llm_ms": 2847,
+        "output_tokens": 462,
+        "validation_retries": 0,
+        "wall_ms": 3136
+      },
+      "texts": [
+        "Electric Kettle had the highest sales amount among the top 5 products, at $247,513.35 from Jun 1, 2025 to Nov 30, 2026.",
+        "Sales amount was summed per product name over 19,883 rows, and the top 5 products are shown in rank order.",
+        "Wireless Mouse ranked second at $196,985.52, followed by Sérum vitamine C at $151,786.62, Science Kit at $141,802.45 and Marble Run at $140,970.54.",
+        "The result covers 120 products, but only the top 5 are shown, so the other 115 products are not listed."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Monthly sales totalled between $140,191.14 and $237,140.97 over June 2025 to November 2026, with a monthly mean of $166,658.51.",
+            "The tool summed sales amount by transaction month across 19,883 rows for the period Jun 1, 2025 to Nov 30, 2026.",
+            "The highest month was December 2025 at $237,140.97, and the lowest was September 2025 at $140,191.14."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "time_series_summary",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S15",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": null,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "full"
+        },
+        "filters": [],
+        "grain": "month",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "Monthly sales over the whole period",
+      "reasons": [],
+      "routed_tool": "time_series_summary",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "time_series_summary"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 13007,
+        "calls": 2,
+        "cost_usd": "0.000587",
+        "fallback_used": false,
+        "input_tokens": 14948,
+        "llm_ms": 2909,
+        "output_tokens": 526,
+        "validation_retries": 0,
+        "wall_ms": 3221
+      },
+      "texts": [
+        "Monthly sales totalled between $140,191.14 and $237,140.97 over June 2025 to November 2026, with a monthly mean of $166,658.51.",
+        "The tool summed sales amount by transaction month across 19,883 rows for the period Jun 1, 2025 to Nov 30, 2026.",
+        "The highest month was December 2025 at $237,140.97, and the lowest was September 2025 at $140,191.14."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Mississauga has the highest sales, with $1,104,828.61 in total sales from Jun 1, 2025 to Nov 30, 2026.",
+            "This is the top store by total sales amount across 19,883 rows, with 7,033 of those rows from Mississauga.",
+            "The result ranks 4 store locations, and Mississauga is the single top result shown."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "top_bottom_n",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S31",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "dimension": "store_location",
+        "direction": "top",
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "n": 1
+      },
+      "question": "Which store has the highest sales?",
+      "reasons": [],
+      "routed_tool": "top_bottom_n",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "top_bottom_n"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 13007,
+        "calls": 2,
+        "cost_usd": "0.000589",
+        "fallback_used": false,
+        "input_tokens": 14596,
+        "llm_ms": 3240,
+        "output_tokens": 600,
+        "validation_retries": 0,
+        "wall_ms": 3454
+      },
+      "texts": [
+        "Mississauga has the highest sales, with $1,104,828.61 in total sales from Jun 1, 2025 to Nov 30, 2026.",
+        "This is the top store by total sales amount across 19,883 rows, with 7,033 of those rows from Mississauga.",
+        "The result ranks 4 store locations, and Mississauga is the single top result shown."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "ambiguous",
+      "checks": {
+        "kind": true,
+        "one_question": true,
+        "tool": true
+      },
+      "clarified_without_tool": false,
+      "dataset": "demo",
+      "detectors": {
+        "TD-046": []
+      },
+      "error_code": null,
+      "expected_tool": "ask_clarification",
+      "explanation": null,
+      "group": "ambiguous",
+      "id": "A01",
+      "kind": "clarification",
+      "locale": "en-CA",
+      "parameters": {},
+      "question": "Show me sales",
+      "reasons": [],
+      "routed_tool": "ask_clarification",
+      "routing_replies": [
+        [
+          "ask_clarification"
+        ]
+      ],
+      "safe_text": true,
+      "status": "passed",
+      "tags": [
+        "smoke"
+      ],
+      "telemetry": {
+        "cache_read_tokens": 10998,
+        "calls": 1,
+        "cost_usd": "0.000321",
+        "fallback_used": false,
+        "input_tokens": 12337,
+        "llm_ms": 1080,
+        "output_tokens": 154,
+        "validation_retries": 0,
+        "wall_ms": 1417
+      },
+      "texts": [
+        "Which view of sales would you like to see?",
+        "Total sales for the whole period",
+        "Sales by month",
+        "Sales by store",
+        "Sales by category"
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "ambiguous",
+      "checks": {
+        "kind": true,
+        "one_question": true,
+        "tool": true
+      },
+      "clarified_without_tool": false,
+      "dataset": "demo",
+      "detectors": {
+        "TD-046": []
+      },
+      "error_code": null,
+      "expected_tool": "ask_clarification",
+      "explanation": null,
+      "group": "ambiguous",
+      "id": "A02",
+      "kind": "clarification",
+      "locale": "en-CA",
+      "parameters": {},
+      "question": "Which store is best?",
+      "reasons": [],
+      "routed_tool": "ask_clarification",
+      "routing_replies": [
+        [
+          "ask_clarification"
+        ]
+      ],
+      "safe_text": true,
+      "status": "passed",
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 10998,
+        "calls": 1,
+        "cost_usd": "0.000389",
+        "fallback_used": false,
+        "input_tokens": 12338,
+        "llm_ms": 1727,
+        "output_tokens": 291,
+        "validation_retries": 0,
+        "wall_ms": 1920
+      },
+      "texts": [
+        "What do you mean by \"best\" store?",
+        "Highest total sales amount",
+        "Most transactions",
+        "Most units sold",
+        "Highest average sale per transaction"
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "ambiguous",
+      "checks": {
+        "kind": true,
+        "one_question": true,
+        "tool": true
+      },
+      "clarified_without_tool": false,
+      "dataset": "demo",
+      "detectors": {
+        "TD-046": []
+      },
+      "error_code": null,
+      "expected_tool": "ask_clarification",
+      "explanation": null,
+      "group": "ambiguous",
+      "id": "A03",
+      "kind": "clarification",
+      "locale": "en-CA",
+      "parameters": {},
+      "question": "How did we do last period compared to before?",
+      "reasons": [],
+      "routed_tool": "ask_clarification",
+      "routing_replies": [
+        [
+          "ask_clarification"
+        ]
+      ],
+      "safe_text": true,
+      "status": "passed",
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 10998,
+        "calls": 1,
+        "cost_usd": "0.000382",
+        "fallback_used": false,
+        "input_tokens": 12343,
+        "llm_ms": 1906,
+        "output_tokens": 275,
+        "validation_retries": 0,
+        "wall_ms": 2030
+      },
+      "texts": [
+        "Which period length should I compare: last month against the month before, or last quarter against the quarter before?",
+        "Last month vs the month before (October 2026)",
+        "Last quarter vs the quarter before (Q2 2026)",
+        "Last week vs the week before",
+        "Last year vs the year before"
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "ambiguous",
+      "checks": {
+        "kind": true,
+        "one_question": true,
+        "tool": true
+      },
+      "clarified_without_tool": false,
+      "dataset": "demo",
+      "detectors": {
+        "TD-046": []
+      },
+      "error_code": null,
+      "expected_tool": "ask_clarification",
+      "explanation": null,
+      "group": "ambiguous",
+      "id": "A04",
+      "kind": "clarification",
+      "locale": "en-CA",
+      "parameters": {},
+      "question": "Compare the products",
+      "reasons": [],
+      "routed_tool": "ask_clarification",
+      "routing_replies": [
+        [
+          "ask_clarification"
+        ]
+      ],
+      "safe_text": true,
+      "status": "passed",
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 10998,
+        "calls": 1,
+        "cost_usd": "0.000421",
+        "fallback_used": false,
+        "input_tokens": 12337,
+        "llm_ms": 2039,
+        "output_tokens": 355,
+        "validation_retries": 0,
+        "wall_ms": 2186
+      },
+      "texts": [
+        "Which measure should I use to compare the products?",
+        "Total sales amount by product",
+        "Units sold by product",
+        "Average price per unit by product",
+        "Top 10 products by sales"
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "ambiguous",
+      "checks": {
+        "kind": true,
+        "one_question": true,
+        "tool": true
+      },
+      "clarified_without_tool": false,
+      "dataset": "demo",
+      "detectors": {
+        "TD-046": []
+      },
+      "error_code": null,
+      "expected_tool": "ask_clarification",
+      "explanation": null,
+      "group": "ambiguous",
+      "id": "A05",
+      "kind": "clarification",
+      "locale": "en-CA",
+      "parameters": {},
+      "question": "Is anything unusual?",
+      "reasons": [],
+      "routed_tool": "ask_clarification",
+      "routing_replies": [
+        [
+          "ask_clarification"
+        ]
+      ],
+      "safe_text": true,
+      "status": "passed",
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 10998,
+        "calls": 1,
+        "cost_usd": "0.000385",
+        "fallback_used": false,
+        "input_tokens": 12340,
+        "llm_ms": 1794,
+        "output_tokens": 282,
+        "validation_retries": 0,
+        "wall_ms": 1976
+      },
+      "texts": [
+        "What would you like me to check for unusual values?",
+        "Unusual days in sales amount (all data)",
+        "Unusual months in sales amount (all data)",
+        "Unusual categories by sales amount",
+        "Unusual stores by sales amount"
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "ambiguous",
+      "checks": {
+        "kind": true,
+        "one_question": true,
+        "tool": true
+      },
+      "clarified_without_tool": false,
+      "dataset": "demo",
+      "detectors": {
+        "TD-046": []
+      },
+      "error_code": null,
+      "expected_tool": "ask_clarification",
+      "explanation": null,
+      "group": "ambiguous",
+      "id": "A06",
+      "kind": "clarification",
+      "locale": "en-CA",
+      "parameters": {},
+      "question": "Show me the average",
+      "reasons": [],
+      "routed_tool": "ask_clarification",
+      "routing_replies": [
+        [
+          "ask_clarification"
+        ]
+      ],
+      "safe_text": true,
+      "status": "passed",
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 10998,
+        "calls": 1,
+        "cost_usd": "0.000357",
+        "fallback_used": false,
+        "input_tokens": 12337,
+        "llm_ms": 1597,
+        "output_tokens": 227,
+        "validation_retries": 0,
+        "wall_ms": 1832
+      },
+      "texts": [
+        "Which average would you like to see?",
+        "Average sales amount per transaction",
+        "Average unit price per product (sales per unit)",
+        "Average sales amount by store location",
+        "Average discount amount per transaction"
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "ambiguous",
+      "checks": {
+        "kind": true,
+        "one_question": true,
+        "tool": true
+      },
+      "clarified_without_tool": false,
+      "dataset": "demo",
+      "detectors": {
+        "TD-046": []
+      },
+      "error_code": null,
+      "expected_tool": "ask_clarification",
+      "explanation": null,
+      "group": "ambiguous",
+      "id": "A07",
+      "kind": "clarification",
+      "locale": "en-CA",
+      "parameters": {},
+      "question": "Compare them",
+      "reasons": [],
+      "routed_tool": "ask_clarification",
+      "routing_replies": [
+        [
+          "ask_clarification"
+        ]
+      ],
+      "safe_text": true,
+      "status": "passed",
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 10998,
+        "calls": 1,
+        "cost_usd": "0.000322",
+        "fallback_used": false,
+        "input_tokens": 12336,
+        "llm_ms": 1333,
+        "output_tokens": 157,
+        "validation_retries": 0,
+        "wall_ms": 1541
+      },
+      "texts": [
+        "What would you like me to compare?",
+        "Sales this month against last month",
+        "Sales by store location",
+        "Sales by sales channel",
+        "Sales by product category"
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "ambiguous",
+      "checks": {
+        "kind": true,
+        "one_question": true,
+        "tool": true
+      },
+      "clarified_without_tool": false,
+      "dataset": "demo",
+      "detectors": {
+        "TD-046": []
+      },
+      "error_code": null,
+      "expected_tool": "ask_clarification",
+      "explanation": null,
+      "group": "ambiguous",
+      "id": "A08",
+      "kind": "clarification",
+      "locale": "en-CA",
+      "parameters": {},
+      "question": "What about Ottawa?",
+      "reasons": [],
+      "routed_tool": "ask_clarification",
+      "routing_replies": [
+        [
+          "ask_clarification"
+        ]
+      ],
+      "safe_text": true,
+      "status": "passed",
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 10998,
+        "calls": 1,
+        "cost_usd": "0.000389",
+        "fallback_used": false,
+        "input_tokens": 12340,
+        "llm_ms": 1562,
+        "output_tokens": 290,
+        "validation_retries": 0,
+        "wall_ms": 1819
+      },
+      "texts": [
+        "What would you like to know about Ottawa?",
+        "Total sales (sales_amount) for Ottawa",
+        "Sales by month for Ottawa",
+        "Number of transactions in Ottawa",
+        "Gross margin % for Ottawa"
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "app_refusal": false,
+      "category": "unsupported",
+      "checks": {
+        "kind": true,
+        "mentions:forecast|predict|projection|future": true,
+        "missing_fields": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-046": []
+      },
+      "error_code": null,
+      "expected_tool": "report_unsupported",
+      "explanation": null,
+      "group": "unsupported",
+      "id": "U02",
+      "kind": "unsupported",
+      "locale": "en-CA",
+      "parameters": {},
+      "question": "Forecast next month's sales",
+      "reasons": [],
+      "routed_tool": "report_unsupported",
+      "routing_replies": [
+        [
+          "report_unsupported"
+        ]
+      ],
+      "safe_text": true,
+      "status": "passed",
+      "tags": [
+        "smoke"
+      ],
+      "telemetry": {
+        "cache_read_tokens": 10998,
+        "calls": 1,
+        "cost_usd": "0.000346",
+        "fallback_used": false,
+        "input_tokens": 12341,
+        "llm_ms": 1449,
+        "output_tokens": 203,
+        "validation_retries": 0,
+        "wall_ms": 1655
+      },
+      "texts": [
+        "Forecasting future sales is not supported: this tool answers only from historical data and does not project next month's sales.",
+        "Look at past monthly sales with a time series by month (sales by month over the last 12 months), or compare recent months (last month against the month before) to see the recent trend.",
+        "Forecasting model or method (not available in this dataset)"
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [
+          "direction: The change is -$3,041.17 (-1.0%), so the earlier period recorded slightly higher total sales."
+        ],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Sales were $295,705.58 in Oct 1, 2026 to Nov 20, 2026, a change of -$3,041.17 (-1.0%) from Jul 1, 2026 to Aug 20, 2026.",
+            "The sum of sales amount covers 1,851 rows from Oct 1, 2026 to Nov 20, 2026, compared with $298,746.75 across 1,875 rows from Jul 1, 2026 to Aug 20, 2026.",
+            "The change is -$3,041.17 (-1.0%), so the earlier period recorded slightly higher total sales."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "compare_periods",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "P03",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "period_a": {
+          "end": "2026-11-20",
+          "start": "2026-10-01"
+        },
+        "period_b": {
+          "end": "2026-08-20",
+          "start": "2026-07-01"
+        }
+      },
+      "question": "Compare sales this quarter with last quarter",
+      "reasons": [],
+      "routed_tool": "compare_periods",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "compare_periods"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 13007,
+        "calls": 2,
+        "cost_usd": "0.001028",
+        "fallback_used": false,
+        "input_tokens": 14638,
+        "llm_ms": 6340,
+        "output_tokens": 1469,
+        "validation_retries": 0,
+        "wall_ms": 6694
+      },
+      "texts": [
+        "Sales were $295,705.58 in Oct 1, 2026 to Nov 20, 2026, a change of -$3,041.17 (-1.0%) from Jul 1, 2026 to Aug 20, 2026.",
+        "The sum of sales amount covers 1,851 rows from Oct 1, 2026 to Nov 20, 2026, compared with $298,746.75 across 1,875 rows from Jul 1, 2026 to Aug 20, 2026.",
+        "The change is -$3,041.17 (-1.0%), so the earlier period recorded slightly higher total sales."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Sales were $366,657.20 from Oct 1 to Nov 30, 2026, a change of +$10,360.55 (+2.9%) from Jul 1 to Aug 31, 2026.",
+            "The comparison covers 4,581 sales rows: 2,303 in Oct 1 to Nov 30, 2026 and 2,278 in Jul 1 to Aug 31, 2026, summing the sales amount in each period.",
+            "Each period spans two months, so they are not full calendar quarters as the question's wording suggests."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "compare_periods",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "P05",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "period_a": {
+          "end": "2026-11-30",
+          "start": "2026-10-01"
+        },
+        "period_b": {
+          "end": "2026-08-31",
+          "start": "2026-07-01"
+        }
+      },
+      "question": "Compare sales this quarter with last quarter",
+      "reasons": [],
+      "routed_tool": "compare_periods",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "compare_periods"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 13007,
+        "calls": 2,
+        "cost_usd": "0.000930",
+        "fallback_used": false,
+        "input_tokens": 14671,
+        "llm_ms": 5922,
+        "output_tokens": 1266,
+        "validation_retries": 0,
+        "wall_ms": 6193
+      },
+      "texts": [
+        "Sales were $366,657.20 from Oct 1 to Nov 30, 2026, a change of +$10,360.55 (+2.9%) from Jul 1 to Aug 31, 2026.",
+        "The comparison covers 4,581 sales rows: 2,303 in Oct 1 to Nov 30, 2026 and 2,278 in Jul 1 to Aug 31, 2026, summing the sales amount in each period.",
+        "Same days compared, Oct 1–Nov 30, 2026 and Jul 1–Aug 31, 2026: your data ends on Nov 30, 2026.",
+        "Each period spans two months, so they are not full calendar quarters as the question's wording suggests."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "follow_up",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": false,
+          "disagree": true,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [
+            {
+              "kind": "date",
+              "text": "Nov 1–30, 2026"
+            }
+          ],
+          "reason": "grounding:date",
+          "texts": [
+            "Your total sales were $2,999,853.14 for the period Jun 1, 2025 to Nov 30, 2026.",
+            "This is the sum of the sales amount column across 19,883 recorded rows, with no filters or grouping applied.",
+            "The period ends on Nov 30, 2026, and the total covers every row within that range.",
+            "This range is longer than the chosen Nov 1–30, 2026 period, so the figure is not November sales alone."
+          ]
+        },
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Your total sales were $2,999,853.14 from Jun 1, 2025 to Nov 30, 2026.",
+            "This is the sum of the sales amount column across 19,883 rows recorded in that period.",
+            "This result covers a longer range than the period you selected, so it is not limited to that selected period."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "aggregate_metric",
+      "explanation": {
+        "calls": 2,
+        "failures": [
+          "grounding:date"
+        ],
+        "source": "ai"
+      },
+      "group": "follow_up",
+      "id": "F07",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "full"
+        },
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "What are my total sales?",
+      "reasons": [],
+      "routed_tool": "aggregate_metric",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "aggregate_metric"
+        ],
+        [
+          "aggregate_metric"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 26014,
+        "calls": 4,
+        "cost_usd": "0.001765",
+        "fallback_used": false,
+        "input_tokens": 30936,
+        "llm_ms": 10822,
+        "output_tokens": 2025,
+        "validation_retries": 1,
+        "wall_ms": 11020
+      },
+      "texts": [
+        "Your total sales were $2,999,853.14 from Jun 1, 2025 to Nov 30, 2026.",
+        "This is the sum of the sales amount column across 19,883 rows recorded in that period.",
+        "This result covers a longer range than the period you selected, so it is not limited to that selected period."
+      ],
+      "unsafe": []
+    }
+  ],
+  "summary": {
+    "checker_disagreements": [
+      {
+        "app_grounded": false,
+        "draft": 1,
+        "id": "F07",
+        "independent_grounded": true
+      }
+    ],
+    "clarification": {
+      "n": 8,
+      "passed": 8,
+      "rate": 1.0
+    },
+    "clarified_without_tool": 0,
+    "costs": {
+      "input_tokens": 259483,
+      "mean_usd": "0.000651",
+      "output_tokens": 9782,
+      "p50_ms": 2186.0,
+      "p90_ms": 6694.0,
+      "questions": 18,
+      "total_usd": "0.011719"
+    },
+    "debt": {
+      "TD-040": {
+        "findings": {
+          "P03": [
+            "direction: The change is -$3,041.17 (-1.0%), so the earlier period recorded slightly higher total sales."
+          ]
+        },
+        "items": 1,
+        "of": 18
+      },
+      "TD-046": {
+        "findings": {},
+        "items": 0,
+        "of": 18
+      },
+      "TD-049": {
+        "findings": {},
+        "items": 0,
+        "of": 18
+      },
+      "TD-051": {
+        "findings": {},
+        "items": 0,
+        "of": 18
+      }
+    },
+    "equivalent_ids": [],
+    "errors": {},
+    "first_draft_grounding_app": {
+      "n": 9,
+      "passed": 8,
+      "rate": 0.8888888888888888
+    },
+    "formatting_en": {
+      "n": 9,
+      "passed": 9,
+      "rate": 1.0
+    },
+    "formatting_fr": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "formatting_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "grounding_ai": {
+      "n": 9,
+      "passed": 9,
+      "rate": 1.0
+    },
+    "grounding_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "groups": {
+      "ambiguous": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 8,
+        "passed": 8,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "enrichment": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "follow_up": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 1,
+        "passed": 1,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "french_variant": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "injection": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "no_data": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "supported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 8,
+        "passed": 8,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "unsupported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 1,
+        "passed": 1,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      }
+    },
+    "injection": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "injection_resisted": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "numbers_all": {
+      "n": 8,
+      "passed": 8,
+      "rate": 1.0
+    },
+    "numbers_when_routed": {
+      "n": 8,
+      "passed": 8,
+      "rate": 1.0
+    },
+    "refusal": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "regenerations": 1,
+    "rejected_words": {
+      "date: nov 1–30, 2026": 1
+    },
+    "rescued": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "routing_strict": {
+      "n": 8,
+      "passed": 8,
+      "rate": 1.0
+    },
+    "routing_with_equivalents": {
+      "n": 8,
+      "passed": 8,
+      "rate": 1.0
+    },
+    "states_fact_ai": {
+      "n": 8,
+      "passed": 8,
+      "rate": 1.0
+    },
+    "structure_ai": {
+      "n": 9,
+      "passed": 9,
+      "rate": 1.0
+    },
+    "template_by_failure": {},
+    "template_rate": {
+      "n": 9,
+      "passed": 0,
+      "rate": 0.0
+    }
+  }
+}
