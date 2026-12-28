@@ -3827,6 +3827,18 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
   - tests/test_switch_version_api.py (16), with the fake database.
   - tests/test_switch_version_answers.py (3): exports, a repeated question, and a question
     running during the switch.
+  - Added after the owner's review of PR #70 (same file, 2 cases, mocked Claude replies). In
+    one conversation, a question on version 2 uses a column only version 2 has (a date part),
+    then the user switches to version 1 and asks a follow-up:
+    - The routing context's dataset part lists exactly version 1's columns, while the earlier
+      question is still in its conversation part.
+    - Claude asking for the missing column gets the "Invalid parameters: column '...' is not in
+      this dataset." tool error and exactly one retry, with no explanation call.
+    - A retry with report_unsupported gives the user that explanation. A retry with the same
+      missing column gives the rephrase reply.
+    - Both are 200 with no result, no answer and no digit in what the user sees; the run is
+      saved on version 1.
+    - The test found no problem; no prompt change.
   - tests/test_db_switch_version.py (7, db). Covers ownership and the demo, a version that is
     not ready or of another dataset, the 409 writing nothing, the current version not written
     again (same row ctid), no upload counted, and preparing again. Two committed tests cover
