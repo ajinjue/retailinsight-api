@@ -23,11 +23,14 @@
 -- 2. Lock their conversations, then their ratings, then their runs (FOR UPDATE, each in id
 --    order; security review L1), so a rating changed or a conversation deleted at the same
 --    moment either finishes before the archive step or waits until the purge has committed.
---    The order matches a conversation delete (conversation, then its ratings and runs through
---    the 007 to 009 triggers). A deadlock with another API write is still possible (for example
---    a question that holds its conversation and waits for the user row); PostgreSQL then rolls
---    back one side within about a second: either the whole purge (the next hourly run retries)
---    or the API request (503, "The service is temporarily unavailable", nothing saved).
+--    This is safe against a conversation delete because both sides lock the conversation row
+--    first (the delete locks it before its 009 trigger touches insights, ratings and runs), and
+--    against a re-rate because that locks only the rating row. Any API write whose foreign key
+--    checks take key-share locks on a conversation or run and then need the user row (a first
+--    rating, saving an insight, a question or message insert) can deadlock with the purge;
+--    PostgreSQL then rolls back one side within about a second: either the whole purge (the
+--    next hourly run retries) or the API request (503, "The service is temporarily
+--    unavailable", nothing saved). Keep the conversation lock first if step 2 changes.
 -- 3. Archive their ratings, then their runs (ratings first: test_db_guest_purge.py injects a
 --    failure into the run archive to prove the ratings roll back).
 -- 4. Delete their auth.users rows, by the ids locked in step 1. Every public table cascades on

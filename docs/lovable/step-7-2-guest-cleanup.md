@@ -143,7 +143,8 @@ from ops.purge_health h;
 Expected:
 - job_active is true and last_status is `succeeded`;
 - overdue_guests and skipped_demo_owners are 0;
-- the newest run's message is `SELECT 1`.
+- the newest run's status is `succeeded`; that is the pass condition (its return message
+  differs between pg_cron versions, so it is shown but not checked).
 
 From then on, check ops.purge_health before every release and whenever guest data is in doubt.
 Nothing alerts on its own (docs/tech-debt.md).

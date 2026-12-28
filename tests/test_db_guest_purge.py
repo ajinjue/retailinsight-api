@@ -531,6 +531,9 @@ def test_the_purge_locks_first_in_a_fixed_order_and_deletes_only_what_it_locked(
     assert positions == sorted(positions)
     assert source.count("delete from") == 1
     assert source.count("guest_ids :=") == 0  # collected once, by the locking select
+    # Every matching row is locked and waited for: no skipped, refused or capped locks.
+    for weakened in ("skip locked", "nowait", "limit"):
+        assert weakened not in source, weakened
 
 
 def test_the_purge_stops_before_anything_when_row_security_applies(
