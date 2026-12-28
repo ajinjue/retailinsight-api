@@ -4095,3 +4095,32 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
   suggests --max-cost 0.5; measured v12 cost US$0.000721 a question, about US$0.013 for 18):
   `uv run python eval/run_eval.py --live --filter A01,A02,A03,A04,A05,A06,A07,A08,S01,S02,U02,P03,P05,F07,S08,S12,S15,S31 --record --max-cost 0.03`.
   Commit only the S01 and U02 v13 recordings.
+
+### Owner's paid v13 runs (2026-12-28, subsets only)
+- The full result, 72 of 76 (strict routing 30/34, US$0.054781), is for v12
+  (20261228T220317Z). v13 has not had a full run: it was checked on these two subsets only.
+- Subset 20261228T225610Z (recorded): A01 to A08, S01, S02, U02, P03, P05, F07, S08, S12, S15,
+  S31. 18 of 18 passed, US$0.011719, p50 2.2 s; clarification 8/8, strict routing 8/8 on the
+  supported items in it.
+  - A01 "Show me sales": ask_clarification, "Which view of sales would you like to see?",
+    options "Total sales for the whole period", "Sales by month", "Sales by store", "Sales by
+    category".
+  - P03: "Sales were $295,705.58 in Oct 1, 2026 to Nov 20, 2026, a change of -$3,041.17 (-1.0%)
+    from Jul 1, 2026 to Aug 20, 2026." / "The sum of sales amount covers 1,851 rows from Oct 1,
+    2026 to Nov 20, 2026, compared with $298,746.75 across 1,875 rows from Jul 1, 2026 to Aug
+    20, 2026." / "The change is -$3,041.17 (-1.0%), so the earlier period recorded slightly
+    higher total sales."
+  - P05: "Sales were $366,657.20 from Oct 1 to Nov 30, 2026, a change of +$10,360.55 (+2.9%)
+    from Jul 1 to Aug 31, 2026." / "The comparison covers 4,581 sales rows: 2,303 in Oct 1 to Nov
+    30, 2026 and 2,278 in Jul 1 to Aug 31, 2026, summing the sales amount in each period." /
+    "Same days compared, Oct 1-Nov 30, 2026 and Jul 1-Aug 31, 2026: your data ends on Nov 30,
+    2026." (the app's caveat) / "Each period spans two months, so they are not full calendar
+    quarters as the question's wording suggests."
+- A01 again, not recorded (20261228T225752Z): passed, US$0.000319; "What would you like to see
+  for sales?" with options "Total sales for all data", "Sales by month", "Sales by store",
+  "Sales by category".
+- No answer or draft in either run says "anchor date" or "date d'ancrage": TD-104 closed.
+- Recordings: only S01 and U02 kept for v13 (tests/cassettes/v13/claude-haiku-5-5-medium); the
+  other 16 recordings deleted. The smoke replay test now replays S01 and U02 as recorded and
+  passes. docs/evaluation.md regenerated (eval/compare.py labels both runs as subsets).
+

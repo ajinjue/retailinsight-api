@@ -59,6 +59,8 @@ Runs of chosen items (for example the three smoke items). Not full results.
 | File | Configuration | Scope | State | Questions | Cost |
 |---|---|---|---|---|---|
 | `20261228T221424Z_claude-haiku-5-5_medium_subset.json` | claude-haiku-5-5 / medium / v12 (scoring v5) | subset (A01,S23) | complete | 2 | US$0.001343 |
+| `20261228T225610Z_claude-haiku-5-5_medium_subset.json` | claude-haiku-5-5 / medium / v13 (scoring v5) | subset (A01,A02,A03,A04,A05,A06,A07,A08,S01,S02,U02,P03,P05,F07,S08,S12,S15,S31) | complete | 18 | US$0.011719 |
+| `20261228T225752Z_claude-haiku-5-5_medium_subset.json` | claude-haiku-5-5 / medium / v13 (scoring v5) | subset (A01) | complete | 1 | US$0.000319 |
 
 ## Incomplete runs
 
