@@ -3885,3 +3885,23 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
   9. 15.1: the cleaning criterion adds making an earlier version current.
   The owner makes the Appendix C and D edits in the Word Build Guide.
 - No prompt change, no paid run.
+
+## 2026-12-28 TD-077 done: "Make current" on the website (docs/td-077-done)
+- PR #70 (feat/switch-version) merged; main is 8571eb0.
+- Owner's full db suite on 445b117: 282 passed, 0 skipped, in 44:45.
+- The website's "Make current" action is live (retailinsight-web 6c3c99b).
+  scripts/check_frontend_types.py against WEB_TYPES_URL (the web repository's main, 6c3c99b)
+  and against the local clone at the same commit: "frontend types match openapi.json".
+- Owner's live test on 2026-12-28 passed:
+  - the messy dataset switched to version 1;
+  - the cleaning preview then offered version 7 (next unused number);
+  - a follow-up about day_of_week on version 1 explained that the column is missing;
+  - the demo shows no "Make current" button.
+- TD-077 marked fixed. Next step: step 7.4, the security review.
+- New TD-103 (low): a live per-day weekday answer said "with each day's total divided by its 548
+  calendar days with sales". 548 is the count for all weekdays together; each weekday is
+  divided by its own days (Saturday: 78). The figures were right. Cause to confirm: the
+  explanation call sees the overall day count, and grounding accepts it because the number
+  exists. Fix with the next prompt version, preferably with a check in code, plus an
+  evaluation case.
+- Documentation only: no code, prompt or migration change, no paid run.
