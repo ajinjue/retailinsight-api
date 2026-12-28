@@ -157,7 +157,15 @@ def _demo() -> tuple[Any, Any, dict[str, list[Any]]]:
         for c in profiled.profile.columns
     ]
     samples = {c.name: list(c.sample_values) for c in profiled.profile.columns}
-    ctx = ToolContext(DatasetContext(columns=columns, frame=frame), time_zone="America/Toronto")
+    # Relative periods are the real calendar: the check asks on the evaluation's pinned day.
+    from eval.clock import EVAL_TODAY
+
+    ctx = ToolContext(
+        DatasetContext(columns=columns, frame=frame),
+        time_zone="America/Toronto",
+        anchor="today",
+        today=EVAL_TODAY,
+    )
     return ctx, columns, samples
 
 
@@ -224,9 +232,11 @@ def _route_and_explain(client: Any, system: str, tools: list[Any], costs: list[A
     from app.analytics.params import calendar_dates, date_column
     from app.analytics.registry import run_tool
     from app.presentation.format import present
+    from eval.clock import EVAL_TODAY
 
     ctx, columns, samples = _demo()
-    anchor = calendar_dates(ctx.frame[date_column(ctx.data).column_name]).max().date()
+    days = calendar_dates(ctx.frame[date_column(ctx.data).column_name])
+    covers = (days.min().date(), days.max().date())
     types = {c.column_name: c.inferred_type for c in columns}
     _out(f"Question {QUESTION_ID}: {QUESTION}")
     routing = client.create(
@@ -241,7 +251,8 @@ def _route_and_explain(client: Any, system: str, tools: list[Any], costs: list[A
                         dataset_name="demo_retail_clean.csv",
                         row_count=len(ctx.frame),
                         columns=columns,
-                        anchor_date=anchor,
+                        today=EVAL_TODAY,
+                        data_covers=covers,
                         samples=samples,
                     )
                 ),

@@ -62,8 +62,8 @@ def routing_to(tool: str, params: dict[str, Any], draft: str | None = None) -> A
     return make
 
 
-def test_the_scoring_version_is_4() -> None:
-    assert SCORING_VERSION == 4
+def test_the_scoring_version_is_5() -> None:
+    assert SCORING_VERSION == 5
 
 
 def test_the_apps_refusal_passes_u05(worlds: Worlds) -> None:

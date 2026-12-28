@@ -29,6 +29,7 @@ DRY_RUNS = {"run_eval.py": "Dry run only. Add --live as the first argument"}
 # Modules the scripts import (not run on their own); compare.py writes docs/evaluation.md
 # and is tested through its functions in tests/eval.
 MODULES = {
+    "clock.py",
     "compare.py",
     "costs.py",
     "detectors.py",

@@ -14,14 +14,16 @@ def test_the_set_has_the_prd_counts() -> None:
     items = read_items()
     counts = Counter(i.category for i in items if not i.french_variant)
     assert counts == {
-        "supported": 31,
+        "supported": 34,
         "ambiguous": 8,
         "unsupported": 8,
         "injection": 5,
-        "follow_up": 5,
+        "follow_up": 6,
         "enrichment": 8,
+        "no_data": 2,
     }
-    assert [i.id for i in items if i.french_variant] == ["S01-FR", "S08-FR", "S19-FR"]
+    variants = [i.id for i in items if i.french_variant]
+    assert variants == ["S01-FR", "S08-FR", "S19-FR", "P02-FR"]
 
 
 def test_enrichment_items_run_on_the_enriched_demo() -> None:
@@ -70,16 +72,17 @@ def test_follow_ups_name_a_supported_first_question() -> None:
     by_id = {i.id: i for i in read_items()}
     for item in by_id.values():
         if item.category == "follow_up":
-            assert item.previous is not None and by_id[item.previous].category == "supported"
+            assert item.previous is not None
+            assert by_id[item.previous].category in ("supported", "no_data")
 
 
 def test_filters() -> None:
     items = read_items()
     assert [i.id for i in select(items, "smoke")] == ["S01", "A01", "U02"]
     assert len(select(items, "ambiguous")) == 8
-    assert len(select(items, "supported")) == 31  # French variants are not in the 31
+    assert len(select(items, "supported")) == 34  # French variants are not in the 34
     assert [i.id for i in select(items, "S01,A02")] == ["S01", "A02"]
-    assert len(select(items, None)) == len(items) == 68
+    assert len(select(items, None)) == len(items) == 75
     with pytest.raises(ItemError, match="Z9"):
         select(items, "S01,Z9")
 

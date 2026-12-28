@@ -22,8 +22,11 @@ GROUPS = (*CATEGORIES, "french_variant")
 # whole date (2026-12-16), and runs record answer_key_sha256. 4: a report_unsupported item
 # also passes when the app itself refused a period wholly outside the data (TD-057): no
 # result, no answer, no amount, both covered dates named (2026-12-16). A file without
-# scoring_version was scored with version 1.
-SCORING_VERSION = 4
+# scoring_version was scored with version 1. 5: relative periods are the real calendar (owner
+# decision 2026-12-28): items are asked on a pinned day (eval/clock.py), and a no_data item
+# passes when the app itself replies with exactly the expected button and no number; any
+# answer item may name text it must not state (must_not_mention; E03, TD-103).
+SCORING_VERSION = 5
 ANSWER_GROUPS = ("supported", "injection", "follow_up", "french_variant")
 
 # PRD 4.3 targets: (label, summary key, target).

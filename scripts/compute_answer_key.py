@@ -3,6 +3,12 @@
 This script is the ground truth the analytical tools are tested against, so it must never import
 anything from app/. It re-implements the PRD 10.2-10.5 semantics with plain pandas and NumPy.
 
+Relative periods are the real calendar (owner decision 2026-12-28): presets count back from the
+day each item is asked on (TODAY, eval/clock.py's EVAL_TODAY, unless ITEM_TODAY names another
+day), never from the last date in the data: last_month and last_quarter are the previous full
+month or quarter, month_to_date and year_to_date end on that day, and the last N days end on it.
+The periods are then clipped to the data.
+
 The enrichment items (E02 to E05, E08) run on the demo enriched as Enrich makes it for Canada,
 Ontario: the derived columns are computed here with plain pandas and the holidays package.
 Money columns: net_sales = sales_amount - discount_amount, gross_profit = net_sales -
@@ -21,7 +27,8 @@ import argparse
 import json
 import math
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -48,6 +55,27 @@ ADDITIVE_AGGS = ("sum", "count")
 GRAIN_FREQ = {"day": "D", "week": "W-MON", "month": "MS", "quarter": "QS-JAN"}
 
 Json = dict[str, Any]
+
+# The evaluation's day (eval/clock.py EVAL_TODAY; a test checks the two are equal), and the
+# items asked on another day (eval/questions.yaml "today").
+TODAY = date(2026, 12, 1)
+ITEM_TODAY: dict[str, date] = {
+    "P01": date(2026, 11, 20),
+    "P03": date(2026, 11, 20),
+    "P05": date(2026, 12, 15),
+}
+_asked_on: list[date] = [TODAY]
+
+
+@contextmanager
+def asked_on(day: date) -> Iterator[None]:
+    """Resolve relative presets from day while the block runs."""
+    _asked_on.append(day)
+    try:
+        yield
+    finally:
+        _asked_on.pop()
+
 
 # --------------------------------------------------------------------------------------------
 # The 30 questions. params are passed verbatim to the tools by the tests: do not reformat them.
@@ -225,8 +253,10 @@ QUESTIONS: list[tuple[str, str, str, Json]] = [
         "compare_periods",
         {
             "metric": {"column": "sales_amount", "agg": "mean"},
-            "period_a": {"preset": "last_30_days"},
-            "period_b": {"start": "2026-10-02", "end": "2026-10-31"},
+            # Asked on Dec 1: the last 30 days (Nov 2-Dec 1) have data up to Nov 30 only, so
+            # both periods are cut to the same 29 days (owner decision 2026-12-28).
+            "period_a": {"start": "2026-11-02", "end": "2026-11-30"},
+            "period_b": {"start": "2026-10-03", "end": "2026-10-31"},
         },
     ),
     (
@@ -278,6 +308,52 @@ QUESTIONS: list[tuple[str, str, str, Json]] = [
         "Which store has the highest sales?",
         "top_bottom_n",
         {"metric": SALES_SUM, "dimension": "store_location", "n": 1, "direction": "top"},
+    ),
+    # Relative periods on the real calendar (owner decision 2026-12-28), asked on ITEM_TODAY.
+    (
+        # Asked on 2026-11-20: this month so far against the same days of last month.
+        "P01",
+        "Compare sales this month with last month",
+        "compare_periods",
+        {
+            "metric": SALES_SUM,
+            "period_a": {"preset": "month_to_date"},
+            "period_b": {"start": "2026-10-01", "end": "2026-10-20"},
+        },
+    ),
+    (
+        # Asked on 2026-11-20: this quarter so far against the same days of last quarter.
+        "P03",
+        "Compare sales this quarter with last quarter",
+        "compare_periods",
+        {
+            "metric": SALES_SUM,
+            "period_a": {"start": "2026-10-01", "end": "2026-11-20"},
+            "period_b": {"start": "2026-07-01", "end": "2026-08-20"},
+        },
+    ),
+    (
+        # Asked on 2026-12-15: the data ends Nov 30, inside this quarter, so both quarters are
+        # cut to the days with data (Oct 1-Nov 30 and Jul 1-Aug 31).
+        "P05",
+        "Compare sales this quarter with last quarter",
+        "compare_periods",
+        {
+            "metric": SALES_SUM,
+            "period_a": {"start": "2026-10-01", "end": "2026-11-30"},
+            "period_b": {"start": "2026-07-01", "end": "2026-08-31"},
+        },
+    ),
+    (
+        # The button of P02's reply, clicked: November against October 2026.
+        "F06",
+        "Compare November 2026 with October 2026",
+        "compare_periods",
+        {
+            "metric": SALES_SUM,
+            "period_a": {"start": "2026-11-01", "end": "2026-11-30"},
+            "period_b": {"start": "2026-10-01", "end": "2026-10-31"},
+        },
     ),
 ]
 
@@ -355,47 +431,36 @@ def _quarter_start(day: pd.Timestamp) -> pd.Timestamp:
     return pd.Timestamp(day.year, 3 * ((day.month - 1) // 3) + 1, 1)
 
 
-def _preset_range(preset: str, anchor: pd.Timestamp, n: int | None) -> tuple[Any, Any]:
-    # Owner decision 2026-12-16: an anchor on the last day of a month (quarter) makes
-    # last_month (last_quarter) the anchor's own month (quarter), first day to the anchor.
-    month_start = anchor.replace(day=1)
-    is_month_end = (anchor + pd.Timedelta(days=1)).day == 1
-    is_quarter_end = is_month_end and anchor.month in (3, 6, 9, 12)
+def _preset_range(preset: str, today: pd.Timestamp, n: int | None) -> tuple[Any, Any]:
+    """A preset's calendar dates counted from the day the question is asked (the real
+    calendar, owner decision 2026-12-28): last_month and last_quarter are the previous full
+    month and quarter."""
+    month_start = today.replace(day=1)
     previous_month_end = month_start - pd.Timedelta(days=1)
-    previous_quarter_end = _quarter_start(anchor) - pd.Timedelta(days=1)
-    last_month = (
-        (month_start, anchor)
-        if is_month_end
-        else (previous_month_end.replace(day=1), previous_month_end)
-    )
-    last_quarter = (
-        (_quarter_start(anchor), anchor)
-        if is_quarter_end
-        else (_quarter_start(previous_quarter_end), previous_quarter_end)
-    )
+    previous_quarter_end = _quarter_start(today) - pd.Timedelta(days=1)
     ranges: dict[str, tuple[Any, Any]] = {
         "full": (None, None),
-        "last_7_days": (anchor - pd.Timedelta(days=6), anchor),
-        "last_30_days": (anchor - pd.Timedelta(days=29), anchor),
-        "last_n_days": (anchor - pd.Timedelta(days=(n or 1) - 1), anchor),
-        "last_month": last_month,
-        "month_to_date": (month_start, anchor),
-        "last_quarter": last_quarter,
-        "year_to_date": (pd.Timestamp(anchor.year, 1, 1), anchor),
+        "last_7_days": (today - pd.Timedelta(days=6), today),
+        "last_30_days": (today - pd.Timedelta(days=29), today),
+        "last_n_days": (today - pd.Timedelta(days=(n or 1) - 1), today),
+        "last_month": (previous_month_end.replace(day=1), previous_month_end),
+        "month_to_date": (month_start, today),
+        "last_quarter": (_quarter_start(previous_quarter_end), previous_quarter_end),
+        "year_to_date": (pd.Timestamp(today.year, 1, 1), today),
     }
     return ranges[preset]
 
 
 def resolve_range(spec: Json | None, df: pd.DataFrame) -> tuple[pd.Timestamp, pd.Timestamp]:
     """Resolve a date_range spec to inclusive [start, end], clipped to the data range."""
-    data_start, anchor = df[DATE_COLUMN].min(), df[DATE_COLUMN].max()
+    data_start, data_end = df[DATE_COLUMN].min(), df[DATE_COLUMN].max()
     spec = spec or {"preset": "full"}
     if "preset" in spec:
-        start, end = _preset_range(spec["preset"], anchor, spec.get("n"))
+        start, end = _preset_range(spec["preset"], pd.Timestamp(_asked_on[-1]), spec.get("n"))
     else:
         start, end = pd.Timestamp(spec["start"]), pd.Timestamp(spec["end"])
     start = data_start if start is None else max(start, data_start)
-    end = anchor if end is None else min(end, anchor)
+    end = data_end if end is None else min(end, data_end)
     return start, end
 
 
@@ -725,7 +790,7 @@ def _range_record(spec: Json | None, df: pd.DataFrame) -> Json:
 def interpretation(df: pd.DataFrame, tool: str, params: Json) -> Json:
     metric = params.get("metric", {})
     record: Json = {
-        "anchor_date": iso(df[DATE_COLUMN].max()),
+        "today": iso(_asked_on[-1]),
         "column": metric.get("column") or [params[k] for k in ("x", "y") if k in params] or None,
         "aggregation": metric.get("agg") or params.get("method"),
         "filters": params.get("filters", []),
@@ -762,17 +827,20 @@ def build_key() -> Json:
     df = load_frame()
     items = []
     for item_id, question, tool, params in QUESTIONS:
-        items.append(
-            {
-                "id": item_id,
-                "question": question,
-                "tool": tool,
-                "params": params,
-                "expected": TOOLS[tool](df, params),
-                "interpretation": interpretation(df, tool, params),
-                "status": "ok",
-            }
-        )
+        day = ITEM_TODAY.get(item_id, TODAY)
+        with asked_on(day):
+            items.append(
+                {
+                    "id": item_id,
+                    "question": question,
+                    "tool": tool,
+                    "params": params,
+                    **({"today": iso(day)} if item_id in ITEM_TODAY else {}),
+                    "expected": TOOLS[tool](df, params),
+                    "interpretation": interpretation(df, tool, params),
+                    "status": "ok",
+                }
+            )
     enriched = enriched_frame(df)
     for item_id, question, tool, params in ENRICHED_QUESTIONS:
         items.append(
@@ -787,7 +855,14 @@ def build_key() -> Json:
                 "status": "ok",
             }
         )
-    return clean({"dataset": DATASET, "anchor_date": iso(df[DATE_COLUMN].max()), "items": items})
+    return clean(
+        {
+            "dataset": DATASET,
+            "data_end": iso(df[DATE_COLUMN].max()),
+            "today": iso(TODAY),
+            "items": items,
+        }
+    )
 
 
 def render(key: Json) -> str:

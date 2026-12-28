@@ -342,6 +342,11 @@ def app_refusal(
     return all(any(name in joined for name in _date_names(day, locale)) for day in coverage)
 
 
+def reply_amounts(text: str) -> bool:
+    """Whether a reply's text shows an amount (a currency mark, a percentage or decimals)."""
+    return bool(_AMOUNT_SIGNS.search(text.replace("\u00a0", " ").replace("\u202f", " ")))
+
+
 def unsupported_texts(response: dict[str, Any] | None) -> list[str]:
     unsupported = (response or {}).get("unsupported") or {}
     return [
