@@ -3905,3 +3905,108 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
   exists. Fix with the next prompt version, preferably with a check in code, plus an
   evaluation case.
 - Documentation only: no code, prompt or migration change, no paid run.
+
+## 2026-12-28 Relative periods are the real calendar (fix/real-calendar-periods)
+- Owner decision 2026-12-28 (D48, replaces D10 and D45 for chat questions): every relative
+  period (today, yesterday, this/last week, month, quarter and year, to-date periods, the last
+  N days; English and French; every account, guest, dataset, tool, measure and follow-up) is
+  the real calendar in the business time zone, never the last date in the data.
+- Finding: the existing anchor="today" mode already had the right meaning (previous full
+  month and quarter, month_to_date to today); it was never switched on. The chat now runs
+  every tool with anchor="today" and one reading of the clock per question (Deps.clock); the
+  periods block counts from today and gains this_week_so_far, last_week,
+  previous_week_same_days, week_before_last_week, last_year, previous_year_same_days and
+  year_before_last_year; the routing context sends "today" and "data_covers" instead of
+  "anchor_date". The data-anchored mode stays for the buttons (the latest period in the
+  data), exports of answers saved before this change, and POST /analyze (not a chat question,
+  unchanged).
+- New app/ai/relative_periods.py (code, not prompt): after routing, when the question names
+  a relative period and no explicit date, month, year or quarter (a follow-up naming no period
+  follows the newest earlier question that named one):
+  - "this X" against "last X" is always this X so far against the same days; a routed whole
+    last month is rewritten to the same days. "last X" against the X before stays whole.
+  - A relative period wholly outside the data: no tool run, no number. The app's reply names
+    the period (words and real dates), where the data ends (and its first date when a period
+    lies before it), with one button only when every period of the button has data:
+    comparison, the latest such period in the data against the one before (the same days when
+    unfinished); else the latest single period; single, "this X" the latest X, "last X" the
+    latest full X, the last N days the latest N days. Otherwise an "unsupported" reply with no
+    button. The single today/yesterday/this week reply keeps its two buttons (owner).
+  - A click is read back from the saved reply's text (like literal days), so it survives a
+    version switch; the routing must use the clicked dates (one retry); the explanation must
+    not use any relative phrase (replaced_word check). A follow-up naming no period keeps
+    the clicked dates (earlier_chosen_period, enforced with one retry, then the rephrase); one
+    naming a new relative period takes the real-calendar path.
+  - Data ending inside the later period: both periods cut to the days with data (month ends
+    match month ends), with the app's caveat "Same days compared, ...: your data ends on ...".
+    Data starting partway: nothing cut, caveat "{period} is incomplete: your data starts on
+    ..." (any routed period, explicit dates too). A period counted from the end of the data
+    instead of today gets one routing retry.
+- CSV export: a re-run of a "today" answer runs on its saved anchor_date (new
+  ToolContext.today; resolve_date_range accepts a date as now); older "data" answers re-run as
+  before. Saved answers and insights are stored copies and never change.
+- Wording, same PROMPT_VERSION v12:
+  - Comparison headline: the current amount first, then the change. New app/ai/compare_check.py
+    (AI answers): each change or percentage string in the headline must follow its own row's
+    current value (overall or one group; no total needed for a grouped answer; a zero base
+    needs no percentage; points changes are matched by their signed number); no direction word
+    or verb of being right before a signed number. Templated answers: "Sales was ... in ...,
+    a change of ... (...) from ...", French "..., soit une variation de ... par rapport à ...".
+    The templated grouped answer keeps the overall headline (a correct total, not one group).
+  - TD-103 fixed. Cause confirmed: the explanation call sees calendar_days.with_sales (548, every
+    weekday together) as a display value, and grounding accepts it. Hiding it was tried first
+    and dropped: it would also refuse true sentences ("across 548 days", in saved E02 and E03
+    answers) and change 6 grounding-corpus verdicts. Instead app/ai/calendar_check.py refuses
+    the overall count in a sentence about dividing (divided, divisé), unless a group has that
+    many days itself; the regeneration is told each group has its own days. One prompt line
+    too. The grounding corpus is unchanged (0 verdicts differ).
+- Tests: a pinned clock everywhere (tests/conftest.py pins the question flow at Dec 16, 2026;
+  tests pin their own where needed). New tests/ai/test_orchestrator_relative.py (data ending
+  last month, mid-month, up to date, a year ago; one month and half a month of data; a period
+  wholly before the data; data starting partway; clicks in English and French; a click after
+  another version was made current; follow-ups after a click and with a new period; the
+  Auckland next-day case; today against yesterday; the data-anchored retry; anchor_date of new
+  answers), tests/ai/test_relative_periods.py (1 January, month ends of 28 to 31 days, 29
+  February, the gate, labels), tests/ai/test_compare_check.py, tests/ai/test_per_day_divisor.py,
+  and an export re-run test (mutation-checked: it fails without the pin).
+- Evaluation: eval/clock.py pins 1 December 2026 (the day after the demo data ends); items may
+  name their own day (questions.yaml "today"). scripts/compute_answer_key.py counts from the
+  same day (a test checks the two agree). Unchanged keys: S01, S13, S19 (November 2026), S09,
+  S16, S26, F05 (Q3 2026), S03, S14. Changed: S04 and S18 (the last 30 and 7 days end on Dec 1,
+  a day without data), and S22 (both periods cut to the same 29 days: Nov 2-30 against
+  Oct 3-31). New: P01, P03, P05 (supported), P02, P04 and P02-FR (category no_data: the
+  app's reply with exactly the expected button), F06 (P02's button, clicked); E03 must not
+  state "divided by (its) 548". SCORING_VERSION 5. The answer-key-verifier subagent recomputed S04, S18,
+  S22, P01, P03, P05, F06 (and spot-checked S01, S09, S19) with its own pandas: all match.
+- Security review (security-reviewer subagent): 0 high, 0 medium, 2 low, both fixed: L1, a
+  model clarification copying the app's relative reply could have been read as the app's
+  button; it now gets the rephrase text with no options (test). L2, an export of a "today"
+  answer without its day would have re-run on the current date; the export refuses it (such
+  an answer already fails validation, 404; test). Also added: a bounded-work test for reading
+  a crafted reply. The db-marked security tests skip without TEST_DATABASE_URL; this change
+  touches no database code.
+- API contract: unchanged (buttons are Clarification.options; ResolvedDateRange.anchor and
+  PresentedResult.anchor_date already exist). No migration.
+- Website line "Relative dates are measured from ...": retailinsight-web src/lib/analyst.ts
+  latestAnchorDate reads result.anchor_date of the newest saved answer. After the deploy it is
+  the day each new answer was asked (true); a conversation whose newest answer predates the
+  deploy shows that answer's data end until its next answer. Lovable change, right after the
+  deploy: read result.date_range.anchor ("today": "Relative dates follow the calendar
+  (measured from {anchor_date})"; "data": hide the line or show it without a date); the
+  starter "Compare this month with last month" may name the latest month in the data when the
+  data has ended (it works without the change: the reply's button offers it).
+- Not run: any paid evaluation. Owner's command (dry run: 75 paid questions, typical US$0.095,
+  high US$0.374 from assumptions; v10 and v11 measured about US$0.0007 a question, so about
+  US$0.05): `uv run python eval/run_eval.py --live --record --max-cost 0.15`. Commit only the S01
+  and U02 v12 cassettes, as in v10 and v11. eval/ask_live.py expects $181,212.17 for "last
+  month": true while it is run in December 2026.
+- Word PRD edits for the owner (the same text as docs/PRD.md):
+  1. 10.5: rewritten (real calendar, the app's reply and buttons, clicks and follow-ups, the
+     same-days cut, data starting partway, what does not change, POST /analyze).
+  2. Appendix C: D10 and D45 marked "Replaced for chat questions by D48 (28 December 2026)";
+     new D48.
+  3. 10.3: the "Compare this month with last month" row.
+  4. 10.6: steps 3 and 7 (today and coverage in the context; the period check in code).
+  5. FR-13: the starter adapts to data that has ended. FR-38: the comparison headline rule.
+  6. 15.3: 34 supported, 6 follow-ups, new "Periods without data" (2), the pinned day.
+  7. Appendix B: "Anchor date".
