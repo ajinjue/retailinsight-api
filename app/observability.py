@@ -194,12 +194,37 @@ class JsonFormatter(logging.Formatter):
         request_id = _request_id.get()
         if request_id:
             entry["request_id"] = request_id
-        fields = getattr(record, "fields", None)
-        if isinstance(fields, dict):
-            entry.update(fields)
         if record.exc_info:
             entry["exc_info"] = self.formatException(record.exc_info)
+        fields = getattr(record, "fields", None)
+        if isinstance(fields, dict):
+            _add_fields(entry, fields)
         return json.dumps(entry, default=str, sort_keys=True)
+
+
+# The line's own keys (TD-099): a log call's field never replaces them, so a field cannot hide
+# or fake the request id, level or time that support and log filters rely on.
+LINE_KEYS = frozenset({"ts", "level", "logger", "message", "request_id", "exc_info"})
+CLASH_PREFIX = "field_"
+
+
+def _add_fields(entry: dict[str, Any], fields: dict[Any, Any]) -> None:
+    """Add a log call's fields to the line. A field named like one of the line's own keys is
+    kept under CLASH_PREFIX + its name (prefixed again until the name is free), even when the
+    line has no such key (a request_id field must never pass for the request id). Two keys
+    with the same text (1 and "1") are both kept the same way."""
+    clashing: list[tuple[str, Any]] = []
+    for key, value in fields.items():
+        name = str(key)
+        if name in LINE_KEYS or name in entry:
+            clashing.append((name, value))
+        else:
+            entry[name] = value
+    for name, value in clashing:
+        renamed = CLASH_PREFIX + name
+        while renamed in entry or renamed in LINE_KEYS:
+            renamed = CLASH_PREFIX + renamed
+        entry[renamed] = value
 
 
 class _JsonStdoutHandler(logging.StreamHandler):  # type: ignore[type-arg]

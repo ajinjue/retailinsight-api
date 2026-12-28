@@ -40,6 +40,8 @@ Every error response uses one shape so the frontend can show the right message:
 
 The streaming endpoint sends the same object as the data of its final error event, so the frontend handles errors one way.
 
+A 429 or 503 response whose retry_after is set also sends it as a Retry-After header with the same value (TD-098). Other statuses, such as 409 question_in_progress, and stream error events carry it in the body only.
+
 | **HTTP** | **code** | **When** |
 |----|----|----|
 | 400 | invalid_file | Wrong type, corrupted, empty, macro-enabled, too many columns |

@@ -317,6 +317,19 @@ def test_an_llm_failure_is_the_usual_error_shape_and_the_question_failed(qa: Qa)
     assert row["status"] == "failed"
 
 
+def test_a_busy_claude_is_503_llm_busy_with_the_retry_after_header(qa: Qa) -> None:
+    from tests.ai.fakes import error_response
+
+    # Busy for longer than the question may wait: llm_busy at once, no retry inside the call.
+    qa.claude.responses.append(
+        error_response(429, {"retry-after-ms": "120000", "retry-after": "120"})
+    )
+    cid, cmid = qa.conversation(), uuid.uuid4()
+    response = qa.ask(cid, cmid=cmid)
+    body = assert_error_shape(response, 503, "llm_busy")
+    assert body["retry_after"] == 120 and response.headers["Retry-After"] == "120"  # TD-098
+
+
 def test_the_json_route_waits_at_most_question_wait_s(
     build_qa: QaFactory, short_calls: None
 ) -> None:
@@ -384,8 +397,9 @@ def test_a_full_server_refuses_only_new_runs(build_qa: QaFactory) -> None:
         assert_error_shape(qa.ask(cid, "Other?", answered), 422, "invalid_parameters")
         assert_error_shape(qa.ask(cid, user=qa.api.stranger), 404, "not_found")
         fresh = uuid.uuid4()
-        busy = assert_error_shape(qa.ask(cid, cmid=fresh), 503, "service_unavailable")
-        assert busy["retry_after"] == 5
+        response = qa.ask(cid, cmid=fresh)
+        busy = assert_error_shape(response, 503, "service_unavailable")
+        assert busy["retry_after"] == 5 and response.headers["Retry-After"] == "5"  # TD-098
         assert message_rows(qa.db, client_message_id=fresh) == []
     finally:
         release.set()
@@ -527,6 +541,17 @@ def test_shutdown_marks_running_questions_failed_before_closing_the_pool(
     qa.wait_idle()
     assert [m["status"] for m in message_rows(qa.db, client_message_id=cmid)] == ["failed"]
     assert message_rows(qa.db, role="assistant") == []  # the late job wrote nothing
+
+
+def test_a_closing_server_refuses_new_questions_with_the_retry_after_header(qa: Qa) -> None:
+    cid, cmid = qa.conversation(), uuid.uuid4()
+    assert qa.runner.shutdown(0) == 0  # nothing running: it only stops taking questions
+    response = qa.ask(cid, cmid=cmid)
+    body = assert_error_shape(response, 503, "service_unavailable")
+    assert "restarting" in body["message"]
+    assert body["retry_after"] == 5 and response.headers["Retry-After"] == "5"  # TD-098
+    assert message_rows(qa.db, client_message_id=cmid) == []
+    assert qa.claude.requests == []
 
 
 def test_a_guest_cannot_start_a_conversation_on_a_non_demo_dataset(qa: Qa) -> None:
