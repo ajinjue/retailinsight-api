@@ -3664,3 +3664,29 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
   connection that the function takes its locks in the fixed order before archiving, and deletes
   only the ids it locked.
 - db/CLAUDE.md: the demo-account line now says the purge skips demo owners (owner approved).
+
+## 2026-12-28 Step 7.2: 002 and 003 applied to dev (feat/guest-cleanup, PR #66)
+- Guest count before applying (read-only, 09:22 UTC): 0 guests older than 48 hours, 0 rows of
+  theirs in every table, 0 datasets, 0 due in the next hour. The owner approved it.
+- Security review round 2 (changed SQL only): 0 high, 0 medium, 2 low, both acted on with the
+  owner's approval (commit 77f57da): L-A corrected the lock comments in 002 and app/api/runs.py
+  (safe because both the purge and a conversation delete lock the conversation row first);
+  L-B: no two-connection test (an uncommitted test guest is invisible to a second connection),
+  instead the lock-order test also rejects skip locked, nowait and limit. Runbook step f passes
+  on cron's "succeeded" status, not on the return message.
+- The owner applied 002 then 003 through Lovable. Lovable's two files match the repository
+  apart from the missing line break at the end of each.
+- Read-only check (09:36 UTC): both recorded; both archives with RLS on and no anon or
+  authenticated select; the 6 views; the function security invoker, search_path "" and
+  lock_timeout 5s, returns integer, no anon or authenticated execute, body identical to the file
+  (same md5 and length); job purge-guest-users 15 * * * *, active, as postgres; no ops schema
+  usage for anon, authenticated or service_role. scripts/check_migrations.py: all migrations
+  applied. Security advisors: one new INFO notice, RLS enabled with no policy on
+  ops.feedback_archive and ops.run_archive (by design); otherwise the accepted set.
+- Owner's runs: step d (tests/test_db_guest_purge.py and the two older purge tests) 22 passed,
+  0 skipped, in 3 min 16 s; full db suite 275 passed, 0 skipped, in 35 min 9 s.
+- First real run: started 10:15:00 UTC on 2026-12-28, status succeeded (return message
+  "1 row"); ops.purge_health: job active, 0 overdue guests, 0 skipped demo owners; nothing
+  archived (no guests). TD-006 fixed.
+- Step 7.3 is split into two Lovable prompts (owner): part 1, guest sessions and access; part 2,
+  the landing page, the guest banner, hidden controls and limit messages.
