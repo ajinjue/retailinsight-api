@@ -23,9 +23,9 @@ def test_skipped_items_cost_nothing_and_answers_cost_more_than_controls() -> Non
 def test_french_variants_and_follow_ups_are_counted() -> None:
     items = read_items()
     est = estimate(items, "claude-opus-5-5", "medium")
-    assert (est.scored, est.french, est.skipped, est.paid_questions) == (64, 3, 0, 67)
+    assert (est.scored, est.french, est.skipped, est.paid_questions) == (65, 3, 0, 68)
     skipped = estimate(as_skipped(items), "claude-opus-5-5", "medium")
-    assert (skipped.scored, skipped.skipped, skipped.paid_questions) == (63, 1, 66)
+    assert (skipped.scored, skipped.skipped, skipped.paid_questions) == (64, 1, 67)
     without_french = estimate(
         [i for i in items if not i.french_variant], "claude-opus-5-5", "medium"
     )
@@ -38,7 +38,9 @@ def test_french_variants_and_follow_ups_are_counted() -> None:
 def test_retries_are_in_the_estimate() -> None:
     est = estimate(select(read_items(), "A01"), "claude-opus-5-5", "medium")
     prompts = prompt_sizes()
-    one_call = question_cost(read_items()[30], "claude-opus-5-5", "medium", prompts, high=False)
+    one_call = question_cost(
+        select(read_items(), "A01")[0], "claude-opus-5-5", "medium", prompts, high=False
+    )
     assert est.typical >= one_call.quantize(Decimal("0.0001"))
     assert est.high > est.typical
 

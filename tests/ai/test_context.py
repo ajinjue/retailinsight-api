@@ -316,3 +316,18 @@ def test_the_payload_shows_readable_metric_filter_and_grouping_columns() -> None
     )
     grouping = explanation_payload(correlation)["grouping"]
     assert (grouping["x"], grouping["y"]) == ("discount amount", "sales amount")
+
+
+def test_one_group_questions_route_to_n_1_and_never_read_top_1() -> None:
+    """Owner decision 2026-12-28: "Which store has the highest sales?" is top_bottom_n with
+    n 1, a list keeps its n, "Which store is best?" still asks, and the explanation states the
+    group and its value without "top 1"."""
+    routing = load_prompt("routing_system.md")
+    assert '"Which store has the highest sales?"' in routing
+    assert "is top_bottom_n with n 1" in routing
+    assert '("Top 5 products by sales" is n 5)' in routing
+    assert '("Which store is best?") is still ambiguous: call ask_clarification' in routing
+    assert "n 5 and direction" not in routing
+    explanation = load_prompt("explanation_system.md")
+    assert "the headline states that group and its value" in explanation
+    assert 'Never write "top 1" or "bottom 1"' in explanation

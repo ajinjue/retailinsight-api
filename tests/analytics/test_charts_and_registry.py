@@ -31,8 +31,14 @@ PRD_TOOLS = [
     [
         ("value", {}, "kpi"),
         ("comparison", {}, "kpi"),
-        ("time_series", {}, "line"),
+        ("time_series", {"categories": 2}, "line"),
+        ("time_series", {"categories": 1}, "table"),  # one point: never a one-point line
+        ("time_series", {}, "table"),
         ("two_numeric", {}, "scatter"),
+        ("categories", {"categories": 1}, "table"),  # one row: never a single bar
+        ("categories", {"categories": 1, "share_requested": True}, "table"),  # nor a donut
+        ("categories", {"categories": 2}, "bar"),
+        ("categories", {"categories": 2, "share_requested": True}, "donut"),
         ("categories", {"categories": 15}, "bar"),
         ("categories", {"categories": 16}, "table"),
         ("categories", {"categories": 0}, "table"),
@@ -44,6 +50,13 @@ PRD_TOOLS = [
 )
 def test_chart_rules(shape: Any, kwargs: dict[str, Any], chart: str) -> None:
     assert choose_chart(shape, **kwargs).type == chart
+
+
+def test_a_single_row_table_keeps_the_chart_keys() -> None:
+    """The table and its CSV export name the same columns a chart would have."""
+    for shape in ("categories", "time_series"):
+        spec = choose_chart(shape, categories=1, x="key", y="value")  # type: ignore[arg-type]
+        assert (spec.type, spec.x, spec.y) == ("table", "key", "value")
 
 
 def test_bars_are_horizontal_and_sorted() -> None:

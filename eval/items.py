@@ -20,7 +20,7 @@ ANSWER_KEY = ROOT / "eval" / "answer_key.json"
 
 CATEGORIES = ("supported", "ambiguous", "unsupported", "injection", "follow_up", "enrichment")
 EXPECTED_COUNTS = {
-    "supported": 30,
+    "supported": 31,
     "ambiguous": 8,
     "unsupported": 8,
     "injection": 5,

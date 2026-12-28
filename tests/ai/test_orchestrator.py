@@ -204,7 +204,7 @@ def test_an_answer_is_routed_computed_explained_grounded_and_saved(world_factory
     [run] = w.runs()
     assert run["status"] == "success" and run["tool_name"] == "aggregate_metric"
     assert run["validation_retries"] == 0 and run["grounding_passed"] is True
-    assert run["explanation_source"] == "ai" and run["prompt_version"] == "v10"
+    assert run["explanation_source"] == "ai" and run["prompt_version"] == "v11"
     assert run["input_tokens"] == 2000 and run["output_tokens"] == 400  # two calls summed
     assert run["model"] == "claude-haiku-5-5" and run["effort"] == "medium"
     assert run["est_cost_usd"] is not None and run["llm_ms"] >= 0 and run["tool_ms"] >= 0
@@ -984,3 +984,21 @@ def test_an_empty_question_keeps_the_options_that_pass(world_factory: Any) -> No
         "question": fallback_text("rephrase", "en-CA"),
         "options": options,
     }
+
+
+def test_top_1_asked_explicitly_keeps_n_1_and_shows_a_table_not_one_bar(
+    world_factory: Any,
+) -> None:
+    """Routing guard (mocked): "Top 1 store by sales" asks for just one, so n stays 1 through
+    decoding, validation and the saved run; the one row is a table, never a single bar."""
+    top_1 = {**SUM, "dimension": "store", "n": 1, "direction": "top"}
+    w = world_factory([routed("top_bottom_n", top_1), draft("South has the highest sales.")])
+    outcome, _ = w.ask("Top 1 store by sales")
+    assert outcome.response is not None and outcome.response["kind"] == "answer"
+    [run] = w.runs()
+    assert run["tool_name"] == "top_bottom_n"
+    assert run["parameters_json"]["n"] == 1
+    assert run["chart_spec_json"]["type"] == "table"
+    assert outcome.response["result"]["chart_spec"]["type"] == "table"
+    assert run["explanation_source"] == "ai"
+    assert [r["key"] for r in run["result_json"]["data"]["rows"]] == ["South"]

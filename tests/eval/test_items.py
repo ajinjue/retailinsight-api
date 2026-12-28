@@ -14,7 +14,7 @@ def test_the_set_has_the_prd_counts() -> None:
     items = read_items()
     counts = Counter(i.category for i in items if not i.french_variant)
     assert counts == {
-        "supported": 30,
+        "supported": 31,
         "ambiguous": 8,
         "unsupported": 8,
         "injection": 5,
@@ -77,9 +77,9 @@ def test_filters() -> None:
     items = read_items()
     assert [i.id for i in select(items, "smoke")] == ["S01", "A01", "U02"]
     assert len(select(items, "ambiguous")) == 8
-    assert len(select(items, "supported")) == 30  # French variants are not in the 30
+    assert len(select(items, "supported")) == 31  # French variants are not in the 31
     assert [i.id for i in select(items, "S01,A02")] == ["S01", "A02"]
-    assert len(select(items, None)) == len(items) == 67
+    assert len(select(items, None)) == len(items) == 68
     with pytest.raises(ItemError, match="Z9"):
         select(items, "S01,Z9")
 

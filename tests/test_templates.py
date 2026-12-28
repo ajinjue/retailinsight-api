@@ -130,3 +130,33 @@ def test_a_label_over_60_characters_is_replaced_never_shortened() -> None:
     answer = templated_answer(result)
     assert "the first group" in answer.headline
     assert "2500" not in answer.headline and "…" not in answer.headline
+
+
+@pytest.mark.parametrize("locale", LOCALES)
+@pytest.mark.parametrize(
+    ("direction", "english", "french"),
+    [("top", "is highest for", "la plus élevée"), ("bottom", "is lowest for", "la plus faible")],
+)
+def test_a_one_group_answer_states_the_group_and_its_value(
+    locale: str, direction: str, english: str, french: str
+) -> None:
+    """ "Which store has the highest sales?" is top_bottom_n with n 1: the headline names the
+    store and its value and says highest or lowest, never "top 1" or "ranks first"."""
+    arguments = {"metric": SALES, "dimension": "store_location", "n": 1, "direction": direction}
+    result = present(call("top_bottom_n", demo(), **arguments), locale, "CAD")  # type: ignore[arg-type]
+    answer = templated_answer(result)
+    _check(answer, result)
+    assert result.display.table is not None
+    key, value = (result.display.table.rows[0][result.display.table.columns.index(c)]
+                  for c in ("key", "value"))  # fmt: skip
+    assert key in answer.headline and value in answer.headline
+    assert (french if locale.startswith("fr") else english) in answer.headline
+    for avoided in ("top 1", "bottom 1", "ranks first", "est premier"):
+        assert avoided not in answer.headline.lower()
+    assert len(answer.details) <= 2
+
+
+def test_a_two_group_answer_keeps_the_ranks_first_wording() -> None:
+    arguments = {"metric": SALES, "dimension": "store_location", "n": 2}
+    answer = templated_answer(present(call("top_bottom_n", demo(), **arguments), "en-CA", "CAD"))
+    assert "ranks first" in answer.headline

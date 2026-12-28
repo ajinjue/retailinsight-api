@@ -3690,3 +3690,50 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
   archived (no guests). TD-006 fixed.
 - Step 7.3 is split into two Lovable prompts (owner): part 1, guest sessions and access; part 2,
   the landing page, the guest banner, hidden controls and limit messages.
+
+## 2026-12-28 One-group answers and single-row charts (fix/single-row-charts)
+- Problem: "Which store has the highest sales?" on the demo ran top_bottom_n with n 1; the
+  website drew a chart with one bar and the explanation said "The top 1 store location".
+- Owner decision (replacing a first plan to answer with n 5): when the answer is one category,
+  the app states it with a brief explanation and draws no chart. PRD 10.7 and D47.
+- Charts: choose_chart returns a table (keeping x and y) for one category or one time point,
+  for every tool; bar needs 2 to 15 rows, donut 2 to 6, line 2 points. A one-point time series
+  had the same problem, so time_series_summary now passes its point count. Tests run every
+  tool that can return one row (tests/analytics/test_single_row_charts.py), with a registry
+  guard so a new tool must be classified. The website already has the rule, also for answers
+  saved before it (retailinsight-web commit 07e33bd): no Lovable prompt.
+- outlier_check with one value: fewer than 4 values (or history) flag nothing, so a lone
+  value is never flagged. Its display table listed only flagged values, and the website draws
+  unflagged ones from the chart, which is now a table: the answer would have shown an empty
+  table. format.py now builds the table from data.values when an outlier result has one value,
+  so the website and the CSV show it with Unusual? "No". Limited to one value: a first version
+  applied to every table chart and changed the >15-group tables (caught by
+  tests/ai/test_lower_limit.py).
+- Routing (v11): the single highest, lowest, best or worst group by a named measure is
+  top_bottom_n with n 1; a list keeps its n; "Which store is best?" still asks; the day-of-week,
+  month and season rules are unchanged. PRD 10.3: "Which sales channel generates the most
+  revenue?" now maps to top_bottom_n n 1 (it was group_by_dimension), following the decision.
+- Explanation (v11): a one-row result's headline states the group and its value, with one or
+  two short details, and never "top 1" or "bottom 1". Templated fallback: "{metric} by
+  {dimension} is highest (lowest) for {key}: {value}." and the French equivalent, without the
+  "1 of N groups shown" detail. The rank check accepts "highest" on a top-1 list and "lowest"
+  on a bottom-1 list; a claim about the other end of a one-row list cannot be checked
+  (existing rule for lists that do not show every group).
+- Evaluation: S31 "Which store has the highest sales?", top_bottom_n n 1 (Mississauga,
+  $1,104,828.61 from scripts/compute_answer_key.py, matched by a separate plain-pandas sum per
+  store). Supported questions 30 to 31; earlier runs had 30. The "Top 1 store by sales" guard
+  is a mocked orchestrator test only.
+- Grounding, CSV export, saved insights and "Your data story": only the chart type changes;
+  "the top 5" style counts are unchanged; saved answers keep their stored chart and the website
+  renders them under its own rule.
+- Not run: any paid evaluation. Owner's command: `uv run python eval/run_eval.py --live
+  --filter S01,U02,S31,A02,S12,E03,E06 --record --max-cost 0.10`; commit only the S01 and U02
+  cassettes for v11.
+- Owner's paid run on v11 (eval/results/20261228T133500Z_claude-haiku-5-5_medium_subset.json):
+  7 of 7 passed (S01, U02, S31, A02, S12, E03, E06), 0 templated answers, 0 regenerations,
+  total US$0.005002 (US$0.000715 per question), p50 3.9 s. S31 routed to top_bottom_n n 1 with
+  strict parameters; headline "Mississauga has the highest total sales, at $1,104,828.61."
+  Only the S01 and U02 cassettes are committed (tests/cassettes/v11/claude-haiku-5-5-medium,
+  as in v10); the other five recordings were deleted.
+- Website: a one-row answer has no chart and its table stays closed under "View data", also
+  for saved answers (retailinsight-web commits 07e33bd and 89d27fb). PRD 10.7 and D47 say so.

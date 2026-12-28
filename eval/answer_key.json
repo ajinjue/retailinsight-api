@@ -1694,6 +1694,44 @@
       "tool": "duplicate_report"
     },
     {
+      "expected": {
+        "rows": [
+          {
+            "key": "Mississauga",
+            "rank": 1,
+            "value": 1104828.61
+          }
+        ]
+      },
+      "id": "S31",
+      "interpretation": {
+        "aggregation": "sum",
+        "anchor_date": "2026-11-30",
+        "column": "sales_amount",
+        "date_range": {
+          "end": "2026-11-30",
+          "spec": {
+            "preset": "full"
+          },
+          "start": "2025-06-01"
+        },
+        "filters": [],
+        "grouping": "store_location"
+      },
+      "params": {
+        "dimension": "store_location",
+        "direction": "top",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "n": 1
+      },
+      "question": "Which store has the highest sales?",
+      "status": "ok",
+      "tool": "top_bottom_n"
+    },
+    {
       "dataset": "demo_enriched",
       "expected": {
         "rows": [

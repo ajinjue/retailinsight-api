@@ -47,6 +47,7 @@ from babel import Locale
 from babel import dates as babel_dates
 from babel import numbers as babel_numbers
 
+from app.analytics.charts import MIN_CHART_ROWS
 from app.analytics.contract import ToolResult, Unit
 from app.presentation.derived import derived_notes
 from app.presentation.undated import blank_label, undated_note, undated_warning
@@ -494,6 +495,10 @@ _COUNT_KEYS = frozenset(
 _DATE_KEYS = frozenset({"start", "end", "period_start", "min_period", "max_period"})
 _RATIO_KEYS = frozenset({"coefficient"})
 _TABLE_KEYS = ("rows", "flagged", "columns", "examples")
+# outlier_check's table lists only the flagged values; the others are drawn from the chart.
+# A single value is shown as a table chart (charts.py), so its table lists that value:
+# otherwise an unflagged value would appear nowhere (owner, 2026-12-28).
+_ALL_VALUES_TABLE_KEYS = ("values", *_TABLE_KEYS)
 _POINT_CHARTS = frozenset({"line", "bar", "donut"})
 
 
@@ -617,12 +622,13 @@ class _Formatter:
         return out
 
     def table(
-        self, data: Any, cell: Callable[[str, Any], str] | None = None
+        self, result: ToolResult, cell: Callable[[str, Any], str] | None = None
     ) -> DisplayTable | None:
+        data = result.data
         if not isinstance(data, Mapping):
             return None
         render = cell or self.cell
-        for name in _TABLE_KEYS:
+        for name in _table_keys(result):
             rows = data.get(name)
             if isinstance(rows, list) and all(isinstance(r, Mapping) for r in rows):
                 columns = list(dict.fromkeys(k for r in rows for k in r))
@@ -661,6 +667,19 @@ class _Formatter:
         if not isinstance(rows, list):
             return []
         return [self.leaf(chart.y, r.get(chart.y)) for r in rows if isinstance(r, Mapping)]
+
+
+def _table_keys(result: ToolResult) -> tuple[str, ...]:
+    """The data lists a result's table can come from, the first present one wins."""
+    data = result.data if isinstance(result.data, Mapping) else {}
+    values = data.get("values")
+    if (
+        result.tool_name == "outlier_check"
+        and isinstance(values, list)
+        and len(values) < MIN_CHART_ROWS
+    ):
+        return _ALL_VALUES_TABLE_KEYS
+    return _TABLE_KEYS
 
 
 def hidden_values(tool_name: str, data: Any) -> frozenset[str]:
@@ -742,7 +761,7 @@ def present(
         locale=locale,
         currency=currency,
         values=values,
-        table=_with_blank_label(fmt.table(result.data), result.data, label),
+        table=_with_blank_label(fmt.table(result), result.data, label),
         kpi=fmt.kpi(result, values),
         point_labels=fmt.point_labels(result),
         date_range=date_range,
@@ -926,7 +945,7 @@ def raw_display(result: PresentedResult) -> RawDisplay:
     data = result.data if isinstance(result.data, Mapping) else {}
     return RawDisplay(
         table=_with_blank_label(
-            fmt.table(result.data, cell=lambda key, value: _raw_leaf(fmt, key, value)),
+            fmt.table(result, cell=lambda key, value: _raw_leaf(fmt, key, value)),
             result.data,
             result.display.blank_label,
         ),
