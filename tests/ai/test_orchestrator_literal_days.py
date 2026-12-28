@@ -399,8 +399,15 @@ def test_a_filter_on_a_product_named_with_the_word_keeps_the_normal_path(
     }
     w = world(world_factory, [routed("aggregate_metric", args)])
     outcome, _ = w.ask("Sales of Today's Special today")
-    # Not the buttons: the period goes to the tool, which refuses it (TD-057).
-    assert outcome.response["kind"] == "unsupported"
+    # Not the literal-day buttons (the filter names the word), but "today" is still the real
+    # calendar: the relative reply names it and offers the latest day (owner, 2026-12-28).
+    body = outcome.response
+    assert body["kind"] == "clarification" and body["result"] is None
+    assert body["clarification"] == {
+        "question": "Your data ends on Nov 30, 2026, so there is no data for today (Dec 16, "
+        "2026). What would you like to check?",
+        "options": ["Nov 30, 2026 (latest day)"],
+    }
 
 
 # ----- two periods -----

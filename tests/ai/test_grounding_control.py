@@ -43,7 +43,7 @@ def facts(
         columns=columns if columns is not None else data["columns"],
         locale=locale,
         currency=data["currency"],
-        anchor_date=last,
+        today=last,
         coverage=(first, last),
         periods=data["periods"],
         days=days or {},
@@ -352,8 +352,8 @@ def test_only_whole_months_quarters_and_years_inside_the_coverage_pass(
     assert ok(text, mid_month_facts()) is passes
 
 
-def test_the_year_of_the_anchor_is_named_so_year_to_date_passes() -> None:
-    assert ok("Year to date (2026)")  # the demo anchor is Nov 30, 2026
+def test_the_year_of_today_is_named_so_year_to_date_passes() -> None:
+    assert ok("Year to date (2026)")  # today is Nov 30, 2026 here
     assert not ok("Year to date (2025)")  # 2025 is only partly in the data
 
 

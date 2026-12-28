@@ -1,9 +1,14 @@
-"""Comparison periods for the routing context (owner decision 2026-12-16).
+"""Comparison periods for the routing context, and calendar units for relative periods.
+
+Owner decisions 2026-12-16 and 2026-12-28: in chat questions, relative periods are the real
+calendar in the business time zone (anchor="today"); the data-anchored mode (anchor="data",
+the latest date in the data) remains for the app's own buttons (the latest period in the
+data), CSV exports of answers saved before 2026-12-28 and /api/analyze.
 
 The presets (last_month, last_quarter, month_to_date, ...) are the first choice for a period.
-These periods are only for what no preset covers: the other side of a comparison, or a
-quarter so far. The app computes them, so the model copies dates instead of doing calendar
-arithmetic. They use the same resolver, date column and anchor setting as the tools
+These periods are only for what no preset covers: the other side of a comparison, a quarter
+so far, or a week or year. The app computes them, so the model copies dates instead of doing
+calendar arithmetic. They use the same resolver, date column and anchor setting as the tools
 (resolve_date_range), and each is marked when it lies fully or partly outside the data.
 
 Each name says what the period covers (renamed after the first v6 runs, where the model
@@ -19,6 +24,10 @@ read "quarter_before_this_quarter", a same-day span, as a whole quarter: F01):
 - quarter_before_last_quarter: the whole quarter before the quarter last_quarter resolves to.
 - last_month_a_year_earlier / last_quarter_a_year_earlier: the month or quarter that
   last_month or last_quarter resolves to, one year earlier.
+- this_week_so_far, last_week, previous_week_same_days, week_before_last_week: weeks from
+  Monday, like the week grain and "this week".
+- last_year, previous_year_same_days (year_to_date's days one year earlier; Feb 29 gives
+  Feb 28), year_before_last_year.
 A month-end anchor always matches a month end (Nov 30 -> Oct 31 and Aug 31; Feb 28 ->
 Nov 30), in either anchor mode, so no days are dropped.
 
@@ -29,6 +38,7 @@ from __future__ import annotations
 
 import calendar
 from datetime import date, datetime, timedelta
+from typing import Literal
 
 from app.analytics.params import (
     AnchorMode,
@@ -41,6 +51,10 @@ from app.analytics.params import (
     last_quarter,
     resolve_date_range,
 )
+
+Unit = Literal["day", "week", "month", "quarter", "year"]
+UNITS: tuple[Unit, ...] = ("day", "week", "month", "quarter", "year")
+_MONTHS: dict[Unit, int] = {"month": 1, "quarter": 3, "year": 12}
 
 NO_DATA = " (no data)"
 PARTLY_OUTSIDE = " (partly outside the data)"
@@ -87,6 +101,61 @@ def _before(anchor: date, months: int, *, finished: bool) -> tuple[date, date]:
     return start, end
 
 
+# ----- calendar units (weeks start on Monday) -----
+
+
+def unit_start(day: date, unit: Unit) -> date:
+    """The first day of the day's week, month, quarter or year (the day itself for "day")."""
+    if unit == "day":
+        return day
+    if unit == "week":
+        return day - timedelta(days=day.weekday())
+    if unit == "month":
+        return _month_start(day)
+    if unit == "quarter":
+        return _quarter_start(day)
+    return date(day.year, 1, 1)
+
+
+def unit_end(day: date, unit: Unit) -> date:
+    """The last day of the day's week, month, quarter or year."""
+    if unit in ("day", "week"):
+        return unit_start(day, unit) + timedelta(days=0 if unit == "day" else 6)
+    months = _MONTHS[unit]
+    start = unit_start(day, unit)
+    return _back(start, -months) - timedelta(days=1)
+
+
+def is_unit_end(day: date, unit: Unit) -> bool:
+    return unit_end(day, unit) == day
+
+
+def unit_back(day: date, unit: Unit, count: int = 1) -> date:
+    """The same day count units earlier (the day limited to a shorter month; a month end
+    matches a month end, so Nov 30 gives Oct 31 and Feb 29 gives Feb 28 a year earlier)."""
+    if unit == "day":
+        return day - timedelta(days=count)
+    if unit == "week":
+        return day - timedelta(days=7 * count)
+    months = _MONTHS[unit] * count
+    return _month_end(_back(day, months)) if is_month_end(day) else _back(day, months)
+
+
+def previous_full(day: date, unit: Unit) -> tuple[date, date]:
+    """The whole unit before the day's own."""
+    end = unit_start(day, unit) - timedelta(days=1)
+    return unit_start(end, unit), end
+
+
+def same_days_before(start: date, end: date, unit: Unit, count: int = 1) -> tuple[date, date]:
+    """A span of a unit (from its first day) moved count units back over the same days: the
+    whole earlier unit when the span ends on its unit's last day."""
+    earlier_start = unit_start(unit_back(start, unit, count), unit)
+    if is_unit_end(end, unit) and start == unit_start(end, unit):
+        return earlier_start, unit_end(earlier_start, unit)
+    return earlier_start, max(earlier_start, unit_back(end, unit, count))
+
+
 def calendar_periods(anchor: date, *, anchor_mode: AnchorMode) -> dict[str, tuple[date, date]]:
     """The comparison periods' calendar dates for an anchor (before clipping to the data)."""
     data = anchor_mode == "data"
@@ -96,6 +165,9 @@ def calendar_periods(anchor: date, *, anchor_mode: AnchorMode) -> dict[str, tupl
     lq_start, lq_end = last_quarter(anchor, finished_anchor=data)
     before_lm_end = lm_start - timedelta(days=1)
     before_lq_end = lq_start - timedelta(days=1)
+    week_start = unit_start(anchor, "week")
+    last_week = previous_full(anchor, "week")
+    last_year = previous_full(anchor, "year")
     return {
         "previous_month_same_days": _before(anchor, 1, finished=month_finished),
         "previous_quarter_same_days": _before(anchor, 3, finished=quarter_finished),
@@ -104,6 +176,13 @@ def calendar_periods(anchor: date, *, anchor_mode: AnchorMode) -> dict[str, tupl
         "quarter_before_last_quarter": (_quarter_start(before_lq_end), before_lq_end),
         "last_month_a_year_earlier": _year_earlier(lm_start, lm_end),
         "last_quarter_a_year_earlier": _year_earlier(lq_start, lq_end),
+        "this_week_so_far": (week_start, anchor),
+        "last_week": last_week,
+        "previous_week_same_days": same_days_before(week_start, anchor, "week"),
+        "week_before_last_week": previous_full(last_week[0], "week"),
+        "last_year": last_year,
+        "previous_year_same_days": same_days_before(date(anchor.year, 1, 1), anchor, "year"),
+        "year_before_last_year": previous_full(last_year[0], "year"),
     }
 
 

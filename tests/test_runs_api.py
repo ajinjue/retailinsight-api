@@ -10,6 +10,7 @@ import csv
 import io
 import logging
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 import psycopg
@@ -384,6 +385,38 @@ def test_a_capped_answer_uses_the_version_it_was_given_from(build_qa: QaFactory)
     response = export(qa, answer["analysis_run_id"])
     assert response.status_code == 200, response.text
     assert len(read_csv(response.content)) - 1 == answer["table_rows_total"]
+
+
+def test_a_capped_answer_with_a_relative_period_re_runs_on_the_day_it_was_asked(
+    build_qa: QaFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.ai.orchestrator as orchestrator
+
+    # The data covers Jun 1 to Jul 1, 2025. Asked on Jul 10, 2025: the last 30 days are
+    # Jun 11 to Jul 10 (Jun 2 to Jul 1 if counted from the end of the data).
+    monkeypatch.setattr(orchestrator, "_utc_now", lambda: datetime(2025, 7, 10, 18, tzinfo=UTC))
+    qa, answer = answered(build_qa, {**BY_PRODUCT, "preset": "last_30_days"})
+    assert answer["result"]["date_range"]["anchor"] == "today"
+    assert answer["result"]["anchor_date"] == "2025-07-10"
+    assert answer["result"]["date_range"]["start"] == "2025-06-11"
+    assert answer["table_rows_total"] > 50
+    # Exported months later: the real last 30 days have no data, but the re-run keeps the
+    # answer's own dates (it would otherwise be refused, or be another table).
+    monkeypatch.setattr(orchestrator, "_utc_now", lambda: datetime(2025, 10, 1, tzinfo=UTC))
+    response = export(qa, answer["analysis_run_id"])
+    assert response.status_code == 200, response.text
+    assert len(read_csv(response.content)) - 1 == answer["table_rows_total"]
+
+
+def test_a_today_answer_without_its_day_is_not_re_run(build_qa: QaFactory) -> None:
+    # Security review L2: never re-run a "today" answer on the current date. A saved range
+    # without its day does not validate, so the answer is refused before any re-run (the
+    # export's own check is a second guard).
+    qa, answer = answered(build_qa, BY_PRODUCT)
+    saved = _saved_answer(qa, answer["analysis_run_id"])
+    assert saved["result"]["date_range"]["anchor"] == "today"
+    saved["result"]["date_range"]["anchor_date"] = None
+    assert_error_shape(export(qa, answer["analysis_run_id"]), 404, "not_found")
 
 
 def test_a_capped_export_needs_a_version_the_user_may_still_read(build_qa: QaFactory) -> None:

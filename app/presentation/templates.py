@@ -19,6 +19,7 @@ from functools import lru_cache
 from typing import Any
 
 from app.analytics.blank import readable_lower
+from app.analytics.periods import unit_end, unit_start
 from app.presentation.answer import (
     CAVEAT_WORDS,
     DETAIL_WORDS,
@@ -35,6 +36,7 @@ from app.presentation.format import (
     format_count,
     format_date,
     format_period,
+    format_period_label,
     hidden_values,
 )
 from app.presentation.sanitize import INPUT_FACTOR, sanitize_text
@@ -85,8 +87,12 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "series.headline": "{metric} by {grain}: average {mean}, from {min} to {max}.",
         "series.detail": "Highest in the period starting {max_period}; lowest in the period "
         "starting {min_period}.",
-        "compare.headline": "{metric}: {value_a} against {value_b}.",
-        "compare.detail": "Change: {change} ({pct_change}).",
+        "compare.headline": "{metric} was {value_a} in {period}, a change of {change}{pct} from "
+        "{base}.",
+        "compare.headline.short": "{metric} was {value_a}, a change of {change}{pct} from "
+        "{value_b}.",
+        "compare.pct": " ({pct_change})",
+        "compare.detail": "Base period {base}: {value_b}.",
         "compare.periods": "Period of interest: {period}; base period: {base}.",
         "correlation.headline": "Correlation between {x} and {y}: {coefficient}.",
         "correlation.detail": "Method: {method}, over {n} rows with both values.",
@@ -193,8 +199,12 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "series.headline": "{metric} par {grain} : moyenne {mean}, de {min} à {max}.",
         "series.detail": "Le plus haut dans la période commençant le {max_period}; le plus bas "
         "dans celle commençant le {min_period}.",
-        "compare.headline": "{metric} : {value_a} contre {value_b}.",
-        "compare.detail": "Variation : {change} ({pct_change}).",
+        "compare.headline": "{metric} : {value_a} pour la période {period}, soit une variation "
+        "de {change}{pct} par rapport à la période {base}.",
+        "compare.headline.short": "{metric} : {value_a}, soit une variation de {change}{pct} "
+        "par rapport à {value_b}.",
+        "compare.pct": " ({pct_change})",
+        "compare.detail": "Période de référence {base} : {value_b}.",
         "compare.periods": "Période étudiée : {period}; période de référence : {base}.",
         "correlation.headline": "Corrélation entre {x} et {y} : {coefficient}.",
         "correlation.detail": "Méthode : {method}, sur {n} lignes ayant les deux valeurs.",
@@ -369,17 +379,37 @@ def _series(w: _Writer) -> tuple[str, list[str]]:
 
 
 def _compare(w: _Writer) -> tuple[str, list[str]]:
-    headline = w.t(
-        "compare.headline",
-        metric=w.metric(),
-        value_a=w.v("period_a.value"),
-        value_b=w.v("period_b.value"),
-    )
-    details = [w.t("compare.detail", change=w.v("change"), pct_change=w.v("pct_change"))]
+    """The current amount first, then the change (owner decision 2026-12-28): never "were
+    -$4,232.86" or "down -$3,459.90". A zero base has no percentage."""
+    period, base = _compare_periods(w)
+    pct = w.v("pct_change")
+    fields = {
+        "metric": w.metric(),
+        "value_a": w.v("period_a.value"),
+        "value_b": w.v("period_b.value"),
+        "change": w.v("change"),
+        "pct": w.t("compare.pct", pct_change=pct) if pct != DASH else "",
+    }
+    headline = w.t("compare.headline", period=period or DASH, base=base or DASH, **fields)
+    if period and base and _within(headline, HEADLINE_WORDS):
+        return headline, [w.t("compare.detail", base=base, value_b=fields["value_b"])]
+    headline = w.t("compare.headline.short", **fields)
+    details = []
+    if period and base:
+        details.append(w.t("compare.periods", period=period, base=base))
+    return headline, details
+
+
+def _compare_periods(w: _Writer) -> tuple[str | None, str | None]:
+    """The two periods as shown: the KPI's, or the date range and period_b's dates."""
     kpi = w.result.display.kpi
     if kpi is not None and kpi.period and kpi.base_period:
-        details.append(w.t("compare.periods", period=kpi.period, base=kpi.base_period))
-    return headline, details
+        return kpi.period, kpi.base_period
+    period_b = w.grouping.get("period_b")
+    base = None
+    if isinstance(period_b, Mapping) and period_b.get("start") and period_b.get("end"):
+        base = format_period(period_b["start"], period_b["end"], w.locale)
+    return w.result.display.date_range, base
 
 
 def _correlation(w: _Writer) -> tuple[str, list[str]]:
@@ -604,6 +634,15 @@ def with_app_caveats(answer: StructuredAnswer, result: PresentedResult) -> Struc
     return answer.model_copy(update={"caveats": [*own, *others][:MAX_CAVEATS]})
 
 
+def with_notes(answer: StructuredAnswer, notes: Sequence[str]) -> StructuredAnswer:
+    """The answer with the app's period notes first among its caveats (relative periods cut
+    to the same days, a period that starts before the data), at most MAX_CAVEATS in all."""
+    if not notes:
+        return answer
+    others = [c for c in answer.caveats if c not in notes]
+    return answer.model_copy(update={"caveats": [*notes, *others][:MAX_CAVEATS]})
+
+
 _NO_WORDS = r"(?:(?:no|without|missing|sans|pas\s+de|aucune)\s+|pas\s+d')"
 _ARTICLE = r"(?:(?:a|an|the|la|le|une|un)\s+|l')?"
 
@@ -716,6 +755,51 @@ _FALLBACK: Mapping[str, Mapping[str, str]] = {
         "literal.today": "today",
         "literal.yesterday": "yesterday",
         "literal.this_week": "this week",
+        "relative.ends": "Your data ends on {last}, so there is no data for {periods}.",
+        "relative.covers": "Your data covers {first} to {last}, so there is no data for {periods}.",
+        "relative.ask": " What would you like to check?",
+        "relative.or": " or ",
+        "relative.named": "{word} ({dates})",
+        "relative.compare": "Compare {a} with {b}",
+        "relative.latest": "{period} ({unit})",
+        "relative.latest_full": "{period} ({unit})",
+        "relative.latest_days": "{period} (latest {n} days)",
+        "latest.day": "latest day",
+        "latest.week": "latest week",
+        "latest.month": "latest month",
+        "latest.quarter": "latest quarter",
+        "latest.year": "latest year",
+        "latest_full.week": "latest full week",
+        "latest_full.month": "latest full month",
+        "latest_full.quarter": "latest full quarter",
+        "latest_full.year": "latest full year",
+        "word.current.day": "today",
+        "word.current.week": "this week",
+        "word.current.month": "this month",
+        "word.current.quarter": "this quarter",
+        "word.current.year": "this year",
+        "word.last.day": "yesterday",
+        "word.last.week": "last week",
+        "word.last.month": "last month",
+        "word.last.quarter": "last quarter",
+        "word.last.year": "last year",
+        "word.same_days.day": "yesterday",
+        "word.same_days.week": "the same days last week",
+        "word.same_days.month": "the same days last month",
+        "word.same_days.quarter": "the same days last quarter",
+        "word.same_days.year": "the same days last year",
+        "word.before_last.day": "the day before yesterday",
+        "word.before_last.week": "the week before",
+        "word.before_last.month": "the month before",
+        "word.before_last.quarter": "the quarter before",
+        "word.before_last.year": "the year before",
+        "word.year_earlier.month": "the same month a year earlier",
+        "word.year_earlier.quarter": "the same quarter a year earlier",
+        "word.days": "the last {n} days",
+        "word.days_before": "the {n} days before",
+        "note.same_days": "Same days compared, {a} and {b}: your data ends on {last}.",
+        "note.same_days.short": "Both periods cover the same days only: your data ends on {last}.",
+        "note.starts": "{period} is incomplete: your data starts on {first}.",
     },
     "fr": {
         "rephrase": "Je n'ai pas pu associer cette question à une analyse. Pouvez-vous la "
@@ -739,6 +823,54 @@ _FALLBACK: Mapping[str, Mapping[str, str]] = {
         "literal.today": "aujourd'hui",
         "literal.yesterday": "hier",
         "literal.this_week": "cette semaine",
+        "relative.ends": "Vos données s'arrêtent au {last} : il n'y a donc aucune donnée pour "
+        "{periods}.",
+        "relative.covers": "Vos données couvrent du {first} au {last} : il n'y a donc aucune "
+        "donnée pour {periods}.",
+        "relative.ask": " Que voulez-vous vérifier?",
+        "relative.or": " ni pour ",
+        "relative.named": "{word} ({dates})",
+        "relative.compare": "Comparer {a} avec {b}",
+        "relative.latest": "{period} ({unit})",
+        "relative.latest_full": "{period} ({unit})",
+        "relative.latest_days": "{period} ({n} derniers jours)",
+        "latest.day": "dernier jour",
+        "latest.week": "dernière semaine",
+        "latest.month": "dernier mois",
+        "latest.quarter": "dernier trimestre",
+        "latest.year": "dernière année",
+        "latest_full.week": "dernière semaine complète",
+        "latest_full.month": "dernier mois complet",
+        "latest_full.quarter": "dernier trimestre complet",
+        "latest_full.year": "dernière année complète",
+        "word.current.day": "aujourd'hui",
+        "word.current.week": "cette semaine",
+        "word.current.month": "ce mois-ci",
+        "word.current.quarter": "ce trimestre",
+        "word.current.year": "cette année",
+        "word.last.day": "hier",
+        "word.last.week": "la semaine dernière",
+        "word.last.month": "le mois dernier",
+        "word.last.quarter": "le trimestre dernier",
+        "word.last.year": "l'année dernière",
+        "word.same_days.day": "hier",
+        "word.same_days.week": "les mêmes jours la semaine dernière",
+        "word.same_days.month": "les mêmes jours le mois dernier",
+        "word.same_days.quarter": "les mêmes jours le trimestre dernier",
+        "word.same_days.year": "les mêmes jours l'année dernière",
+        "word.before_last.day": "avant-hier",
+        "word.before_last.week": "la semaine d'avant",
+        "word.before_last.month": "le mois d'avant",
+        "word.before_last.quarter": "le trimestre d'avant",
+        "word.before_last.year": "l'année d'avant",
+        "word.year_earlier.month": "le même mois un an plus tôt",
+        "word.year_earlier.quarter": "le même trimestre un an plus tôt",
+        "word.days": "les {n} derniers jours",
+        "word.days_before": "les {n} jours précédents",
+        "note.same_days": "Mêmes jours comparés, {a} et {b} : vos données s'arrêtent au {last}.",
+        "note.same_days.short": "Les deux périodes couvrent les mêmes jours : vos données "
+        "s'arrêtent au {last}.",
+        "note.starts": "La période {period} est incomplète : vos données commencent le {first}.",
     },
 }
 LITERAL_KINDS = ("today", "yesterday", "this_week")
@@ -820,3 +952,121 @@ def literal_day_text(
 def literal_text(key: str, language: str) -> str:
     """One literal-day text ("literal.ends", "literal.today", ...) in "en" or "fr"."""
     return _FALLBACK[language][key]
+
+
+# ----- relative periods: the real calendar (owner decision 2026-12-28) -----
+
+Period = tuple[date, date]
+_WHOLE_UNITS = ("month", "quarter", "year")
+
+
+def period_text(period: Period, unit: str | None, locale: str) -> str:
+    """A period as the replies and labels name it: "November 2026", "Q4 2026", "2025" for a
+    whole month, quarter or year; one date for a day; otherwise "Oct 1–Nov 30, 2026"."""
+    start, end = period
+    if unit in _WHOLE_UNITS:
+        whole = unit_start(start, unit) == start and unit_end(start, unit) == end  # type: ignore[arg-type]
+        label = format_period_label(start, unit, locale) if whole else None
+        if label is not None:
+            return label
+    if start == end:
+        return format_date(end, locale)
+    return format_period(start, end, locale)
+
+
+def relative_word(shape: str, unit: str | None, n: int | None, locale: str) -> str:
+    """The words for a relative period in the business locale's language ("this month",
+    "le mois dernier", "the last 30 days")."""
+    text = _FALLBACK[_language(locale)]
+    if unit is None:
+        return text[f"word.{shape}"].format(n=format_count(n or 0, locale))
+    return text[f"word.{shape}.{unit}"]
+
+
+def relative_reply(
+    missing: Sequence[tuple[str, Period]],
+    data_start: date,
+    data_end: date,
+    locale: str,
+    *,
+    covers: bool,
+    ask: bool,
+) -> str:
+    """The app's own reply when relative periods have no data: which periods (their words and
+    dates), and where the data ends (and starts, when a period lies before it); "What would
+    you like to check?" when a button follows. Dates only, never a figure."""
+    text = _FALLBACK[_language(locale)]
+    named = text["relative.or"].join(
+        text["relative.named"].format(word=word, dates=format_period(start, end, locale))
+        if start != end
+        else text["relative.named"].format(word=word, dates=format_date(end, locale))
+        for word, (start, end) in missing
+    )
+    last = format_date(data_end, locale)
+    if covers:
+        first = format_date(data_start, locale)
+        reply = text["relative.covers"].format(first=first, last=last, periods=named)
+    else:
+        reply = text["relative.ends"].format(last=last, periods=named)
+    return reply + (text["relative.ask"] if ask else "")
+
+
+def relative_patterns(language: str) -> tuple[re.Pattern[str], re.Pattern[str]]:
+    """The two forms of the relative reply as patterns (groups first and last), so a click on
+    its button can be recognised whatever dates it shows."""
+
+    def pattern(key: str) -> re.Pattern[str]:
+        body = re.escape(_FALLBACK[language][key])
+        for name in ("first", "last"):
+            body = body.replace(re.escape("{" + name + "}"), f"(?P<{name}>.+?)")
+        ask = re.escape(_FALLBACK[language]["relative.ask"])
+        body = body.replace(re.escape("{periods}"), ".+")
+        return re.compile(f"^{body}(?:{ask})?$", re.DOTALL)
+
+    return pattern("relative.ends"), pattern("relative.covers")
+
+
+def relative_compare_label(a: Period, b: Period, unit: str | None, locale: str) -> str:
+    """A comparison button: "Compare November 2026 with October 2026"."""
+    text = _FALLBACK[_language(locale)]
+    return text["relative.compare"].format(
+        a=period_text(a, unit, locale), b=period_text(b, unit, locale)
+    )
+
+
+def relative_single_label(
+    period: Period, unit: str | None, locale: str, *, full: bool, n: int | None = None
+) -> str:
+    """A single-period button: "November 2026 (latest month)", "Q3 2026 (latest full
+    quarter)", "Nov 2–Dec 1, 2026 (latest 30 days)"."""
+    text = _FALLBACK[_language(locale)]
+    shown = period_text(period, unit, locale)
+    if unit is None:
+        return text["relative.latest_days"].format(period=shown, n=format_count(n or 0, locale))
+    kind = "latest_full" if full and unit != "day" else "latest"
+    return text[f"relative.{kind}"].format(period=shown, unit=text[f"{kind}.{unit}"])
+
+
+def same_days_note(data_end: date, a: Period, b: Period, locale: str) -> str:
+    """The app's caveat when both periods were cut to the days that have data."""
+    text = _FALLBACK[_language(locale)]
+    last = format_date(data_end, locale)
+    note = text["note.same_days"].format(
+        last=last, a=period_text(a, None, locale), b=period_text(b, None, locale)
+    )
+    if _within(note, CAVEAT_WORDS):
+        return note
+    return text["note.same_days.short"].format(last=last)
+
+
+def starts_note(period: Period, unit: str | None, data_start: date, locale: str) -> str:
+    """The app's caveat for a period that starts before the data: it is incomplete."""
+    text = _FALLBACK[_language(locale)]
+    shown = period_text(period, unit, locale)
+    return _sentence_start(
+        text["note.starts"].format(period=shown, first=format_date(data_start, locale))
+    )
+
+
+def _sentence_start(text: str) -> str:
+    return text[:1].upper() + text[1:]

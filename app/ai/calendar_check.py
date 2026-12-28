@@ -8,7 +8,11 @@ A per-day comparison by weekday, weekend, holiday or time of year:
 - must not claim a cause: "boost", "drive", "cause", "because of", "due to", "thanks to",
   "lead to", "result in", "effect of", "impact of" (French "grâce à", "à cause de", "en raison
   de", "entraîne", "provoque", "stimule", "fait augmenter") are refused unless negated just
-  before ("does not cause", "ne provoque pas" is caught by "ne").
+  before ("does not cause", "ne provoque pas" is caught by "ne");
+- must not name the overall number of days with sales (calendar_days.with_sales) as the
+  divisor in a sentence about dividing ("each day's total divided by its 548 calendar days":
+  TD-103): each group is divided by its own days. The same number elsewhere ("across 548
+  days") is true and passes.
 Words that are part of a column name, a data label (a group or a filter value) or a holiday
 name are masked first ("USB
 drive", "Boxing Day"), so a label never trips the check. A failing draft is regenerated once,
@@ -32,7 +36,8 @@ CALENDAR_DETAIL = (
     "These values are averages per day with recorded sales: say per day (French: par jour) "
     "in the headline and in each detail that gives a group's value, and never say or imply "
     "that a day of the week, a weekend, a holiday or a season causes, boosts or drives sales; "
-    "describe the difference only."
+    "describe the difference only. Each group's total is divided by its own days (the table's "
+    "days column): never name the overall number of days as the divisor."
 )
 _S = r"[\s\u00a0\u202f\u2009]+"
 _CAUSAL = re.compile(
@@ -70,6 +75,9 @@ _PER_DAY = re.compile(
     re.IGNORECASE,
 )
 _SPACES = re.compile(r"[\s\u00a0\u202f\u2009]+")
+# A sentence about dividing: "divided by", "divides", "divisé par", "divisée".
+_DIVIDING = re.compile(r"(?<!\w)(?:divid\w*|divis\w*)(?!\w)", re.IGNORECASE)
+_SENTENCES = re.compile(r"[^.;!?]+")
 
 
 def _plain(text: str) -> str:
@@ -136,9 +144,29 @@ def calendar_problems(answer: StructuredAnswer, result: PresentedResult) -> tupl
             if _NEGATED.search(before) or _NOT_CLAIMED.search(before):
                 continue
             problems.append(Problem(CALENDAR, found.group(0)))
+    problems.extend(_overall_divisor(texts, result))
     states = [answer.headline, *answer.details]
     for text in states:
         plain = _plain(text)
         if any(v in plain for v in values) and not _PER_DAY.search(_masked(text, labels)):
             problems.append(Problem(CALENDAR, "per day"))
     return tuple(problems)
+
+
+def _overall_divisor(texts: Iterable[str], result: PresentedResult) -> list[Problem]:
+    """TD-103: the overall count of days with sales named in a sentence about dividing, when
+    no group has that many days of its own."""
+    overall = result.display.values.get("calendar_days.with_sales")
+    table = result.display.table
+    if not overall or table is None or "days" not in table.columns:
+        return []
+    at = table.columns.index("days")
+    if overall in {row[at] for row in table.rows}:
+        return []
+    number = re.compile(r"(?<![\w.,])" + re.escape(_plain(overall)) + r"(?!\w|[.,]\d)")
+    found = []
+    for text in texts:
+        for sentence in _SENTENCES.findall(_plain(text)):
+            if _DIVIDING.search(sentence) and number.search(sentence):
+                found.append(Problem(CALENDAR, overall))
+    return found

@@ -133,7 +133,10 @@ class RoutingInput:
     dataset_name: str
     row_count: int
     columns: Sequence[DatasetColumn]
-    anchor_date: date | None
+    # Relative periods are the real calendar (owner decision 2026-12-28): today's date in the
+    # business time zone, and the first and last dates in the data (None without dates).
+    today: date
+    data_covers: tuple[date, date] | None = None
     samples: Mapping[str, Sequence[Any]] = field(default_factory=dict)
     turns: Sequence[Turn] = ()  # oldest first; only the last TURNS are sent
     last_result: str | None = None  # a short summary of the previous answer
@@ -144,6 +147,9 @@ class RoutingInput:
     # one (with the word they replace).
     calendar_days: Mapping[str, str] | None = None
     chosen_period: Mapping[str, str] | None = None
+    # The dates a button clicked in an earlier turn chose: a follow-up naming no new period
+    # keeps them (app/ai/relative_periods.py).
+    earlier_chosen_period: Mapping[str, str] | None = None
 
 
 def _profile(business: BusinessProfile) -> dict[str, Any]:
@@ -197,10 +203,20 @@ def _dataset(inp: RoutingInput, *, with_samples: bool, with_description: bool) -
     return {
         "name": clean(inp.dataset_name, PROFILE_TEXT),
         "rows": inp.row_count,
-        "anchor_date": inp.anchor_date.isoformat() if inp.anchor_date else None,
+        "today": inp.today.isoformat(),
+        "data_covers": (
+            f"{inp.data_covers[0].isoformat()}..{inp.data_covers[1].isoformat()}"
+            if inp.data_covers
+            else None
+        ),
         **({"periods": dict(inp.periods)} if inp.periods else {}),
         **({"calendar_days": dict(inp.calendar_days)} if inp.calendar_days else {}),
         **({"chosen_period": dict(inp.chosen_period)} if inp.chosen_period else {}),
+        **(
+            {"earlier_chosen_period": dict(inp.earlier_chosen_period)}
+            if inp.earlier_chosen_period
+            else {}
+        ),
         "columns": [
             _column(
                 c,

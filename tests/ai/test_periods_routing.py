@@ -63,12 +63,15 @@ def test_the_periods_block_reaches_the_model(world: Any) -> None:
     w.ask("Total sales")
     context = routing_context_of(w)
     assert '"periods"' in context
-    assert '"previous_month_same_days":"2026-10-01..2026-10-31"' in context.replace(" ", "")
+    # The real calendar (today Dec 7, 2026): this month so far against Nov 1-7.
+    assert '"today":"2026-12-07"' in context
+    assert '"previous_month_same_days":"2026-11-01..2026-11-07"' in context.replace(" ", "")
     assert '"last_month_a_year_earlier":"2025-11-01..2025-11-30"' in context.replace(" ", "")
 
 
 def test_the_block_adds_few_tokens() -> None:
-    """About 290 characters for six periods (under 100 tokens at 3 characters a token)."""
+    """Fourteen periods: about 1,060 characters with every period marked (about 350 tokens
+    at 3 characters a token; about 620 characters, 210 tokens, unmarked)."""
     from datetime import date
 
     from app.analytics.periods import calendar_periods
@@ -78,16 +81,19 @@ def test_the_block_adds_few_tokens() -> None:
         for k, (s, e) in calendar_periods(date(2026, 11, 30), anchor_mode="data").items()
     }
     text = json.dumps({"periods": block}, separators=(",", ":"))
-    assert len(text) < 600  # the worst case, every period marked
+    assert len(text) < 1100  # the worst case, every period marked
+
+
+NOVEMBER = {"start": "2026-11-01", "end": "2026-11-30"}
 
 
 def test_a_period_compared_with_itself_goes_back_and_the_retry_corrects_it(world: Any) -> None:
-    same = compare_call({"preset": "month_to_date"}, {"preset": "last_month"})
+    same = compare_call({"preset": "last_month"}, NOVEMBER)  # last month is November
     fixed = compare_call(
-        {"preset": "month_to_date"}, {"start": "2026-10-01", "end": "2026-10-31"}, "toolu_2"
+        {"preset": "last_month"}, {"start": "2026-10-01", "end": "2026-10-31"}, "toolu_2"
     )
     w = world([same, fixed, said("not json"), said("not json")])
-    outcome, _ = w.ask("Compare this month with last month")
+    outcome, _ = w.ask("Compare November 2026 with October 2026")
     assert outcome.response is not None and outcome.response["kind"] == "answer"
     error = w.api.requests[1]["messages"][2]["content"][0]
     assert error["is_error"] is True and error["content"] == SAME_PERIODS
@@ -98,10 +104,10 @@ def test_a_period_compared_with_itself_goes_back_and_the_retry_corrects_it(world
 
 
 def test_a_second_identical_comparison_ends_in_a_clear_message(world: Any) -> None:
-    same = compare_call({"preset": "month_to_date"}, {"preset": "last_month"})
-    again = compare_call({"preset": "last_month"}, {"preset": "month_to_date"}, "toolu_2")
+    same = compare_call({"preset": "last_month"}, NOVEMBER)
+    again = compare_call(NOVEMBER, {"preset": "last_month"}, "toolu_2")
     w = world([same, again])
-    outcome, _ = w.ask("Compare this month with last month")
+    outcome, _ = w.ask("Compare November 2026 with October 2026")
     assert outcome.response is not None
     assert outcome.response["kind"] == "clarification"
     assert outcome.response["clarification"]["question"] == fallback_text("rephrase", "en-CA")

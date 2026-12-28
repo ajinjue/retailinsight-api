@@ -11,6 +11,7 @@ import logging
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx2
@@ -60,6 +61,9 @@ CSV = (
     "2026-11-28,North,20.00,Home\n"
 )
 SUM = {"metric": "sales_amount", "agg": "sum"}
+# The pinned clock of every question here (relative periods are the real calendar): Monday
+# Dec 7, 2026, so last month is November 2026, the month the data ends in.
+NOW = datetime(2026, 12, 7, 15, 0, tzinfo=UTC)
 
 
 def total_display(csv: str = CSV, column: str = "sales_amount") -> str:
@@ -154,6 +158,7 @@ def make_world(
         frames=FrameCache(),
         store=DbQuestionStore(database, settings),
         client=api.client(settings),
+        clock=lambda: NOW,
     )
     return World(
         db, database, storage, api, FakeTime(), deps, dataset_id, version_id, conversation_id
@@ -204,7 +209,7 @@ def test_an_answer_is_routed_computed_explained_grounded_and_saved(world_factory
     [run] = w.runs()
     assert run["status"] == "success" and run["tool_name"] == "aggregate_metric"
     assert run["validation_retries"] == 0 and run["grounding_passed"] is True
-    assert run["explanation_source"] == "ai" and run["prompt_version"] == "v11"
+    assert run["explanation_source"] == "ai" and run["prompt_version"] == "v12"
     assert run["input_tokens"] == 2000 and run["output_tokens"] == 400  # two calls summed
     assert run["model"] == "claude-haiku-5-5" and run["effort"] == "medium"
     assert run["est_cost_usd"] is not None and run["llm_ms"] >= 0 and run["tool_ms"] >= 0

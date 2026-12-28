@@ -179,6 +179,31 @@ def find(question: str) -> Found | None:
     return Found(tuple(dict.fromkeys(kind for _, _, kind in hits)), other, explicit)
 
 
+_YEAR_OR_QUARTER = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)|(?<!\w)[QT][1-4](?!\w)", _FLAGS)
+
+
+def names_explicit_period(question: str) -> bool:
+    """Whether a question names a period by its dates outside quotes: a calendar date ("Nov
+    30", "2026-11-30"), a month that names a period ("November 2026", "in March"), a year or a
+    quarter ("Q3")."""
+    text = _QUOTED.sub(lambda m: " " * len(m.group()), question)
+    return bool(
+        _calendar_date().search(text)
+        or _named_month().search(text)
+        or _YEAR_OR_QUARTER.search(text)
+    )
+
+
+def mask_names(text: str, ignore: Iterable[str]) -> str:
+    """text with each data name in ignore blanked (a product "Today's Special" is no word)."""
+    names = sorted({n for n in ignore if n and n.strip()}, key=len, reverse=True)
+    for name in names:
+        text = re.sub(
+            rf"(?<!\w){re.escape(name)}(?!\w)", lambda m: " " * len(m.group()), text, flags=_FLAGS
+        )
+    return text
+
+
 def mentions(texts: Iterable[str], kind: Kind, ignore: Iterable[str] = ()) -> bool:
     """Whether the texts use the word of kind (in English or French) outside the data names
     in ignore (a product called "Today's Special" is not the word "today")."""
@@ -365,25 +390,54 @@ def retry_message(kind: Kind, question: str, period: Period, *, comparison: bool
 
 @dataclass(frozen=True)
 class Continuation:
-    """A clicked button: the original question and the dates chosen for its literal word."""
+    """A clicked button: the original question and the dates chosen for it.
+
+    A literal-day button (kind "today", ...) chooses one period for its word. A button of the
+    relative-period reply (app/ai/relative_periods.py, kind None) chooses one period, or two
+    for a comparison (period_b), in place of the relative words of the question (words, in
+    the app's own vocabulary)."""
 
     question: str
-    kind: Kind
+    kind: Kind | None
     period: Period
+    period_b: Period | None = None
+    words: tuple[str, ...] = ()
+
+    @property
+    def periods(self) -> tuple[Period, ...]:
+        return (self.period,) if self.period_b is None else (self.period, self.period_b)
 
     @property
     def word(self) -> str:
-        """The replaced word as the original question wrote it ("today", "hier")."""
-        return word(self.kind, self.question)
+        """The replaced words: the literal word as the original question wrote it ("today",
+        "hier"), or the relative words ("this month / last month")."""
+        if self.kind is not None:
+            return word(self.kind, self.question)
+        return " / ".join(self.words)
 
     def payload(self, locale: str) -> dict[str, str]:
-        """chosen_period for the explanation call: the dates and the word they replace."""
-        return {"dates": format_period(*self.period, locale), "replaces": self.word}
+        """chosen_period for the explanation call: the dates and the words they replace."""
+        if self.period_b is None:
+            return {"dates": format_period(*self.period, locale), "replaces": self.word}
+        return {
+            "period_a": format_period(*self.period, locale),
+            "period_b": format_period(*self.period_b, locale),
+            "replaces": self.word,
+        }
 
     def routing(self) -> dict[str, str]:
-        """chosen_period for the routing context: ISO dates and the word they replace."""
+        """chosen_period for the routing context: ISO dates and the words they replace."""
         start, end = self.period
-        return {"start": start.isoformat(), "end": end.isoformat(), "replaces": self.word}
+        if self.period_b is None:
+            return {"start": start.isoformat(), "end": end.isoformat(), "replaces": self.word}
+        b_start, b_end = self.period_b
+        return {
+            "a_start": start.isoformat(),
+            "a_end": end.isoformat(),
+            "b_start": b_start.isoformat(),
+            "b_end": b_end.isoformat(),
+            "replaces": self.word,
+        }
 
 
 @cache
@@ -402,7 +456,7 @@ def _reply_patterns() -> tuple[tuple[re.Pattern[str], Kind], ...]:
     return tuple(patterns)
 
 
-def _date_of(text: str) -> date | None:
+def date_of(text: str) -> date | None:
     """The date format.format_date wrote as text, in any business locale (its exact inverse:
     every day of the years the text names is formatted and compared). Bounded: years 1900 to
     2100 only, at most MAX_YEARS of them (security review L1: the saved text could be an
@@ -454,7 +508,7 @@ def read_continuation(question: str, turns: Sequence[Any]) -> Continuation | Non
         match = pattern.match(text)
         if match is None:
             continue
-        data_end = _date_of(match.group("last"))
+        data_end = date_of(match.group("last"))
         period = _clicked(question, data_end) if data_end is not None else None
         if period is not None:
             return Continuation(turns[newest - 1].content, kind, period)

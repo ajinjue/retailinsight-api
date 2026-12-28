@@ -6,7 +6,7 @@ carries no result, so it may only use numbers the routing call was given:
 
 - the numbers, dates and digit-bearing words of the user's question,
 - the dataset's column names (raw and readable, so "region_2024" is a name, not a number),
-- the dates the dataset context named: the anchor date (and its month and year), the
+- the dates the dataset context named: today's date (and its month and year), the
   comparison periods and the calendar or chosen days (their dates and the months they touch;
   the calendar days' years too), and the data's first and last dates,
 - the number of options offered, as a plain number or number word,
@@ -92,7 +92,7 @@ _COVERAGE_DAYS = MAX_DAYS
 
 @dataclass
 class _ControlAllowed(_Allowed):
-    """_Allowed whose years are only those fully inside the coverage or named (the anchor's,
+    """_Allowed whose years are only those fully inside the coverage or named (today's,
     the calendar days', the question's), never any year a month touches."""
 
     named_years: set[int] = field(default_factory=set)
@@ -110,7 +110,7 @@ class ControlFacts:
     columns: Sequence[str]
     locale: str
     currency: str
-    anchor_date: date | None = None
+    today: date | None = None
     coverage: tuple[date, date] | None = None
     # Comparison periods as the routing context sends them ("2026-10-01..2026-11-30" plus a
     # mark), and the calendar days and chosen period (ISO dates in their values).
@@ -127,12 +127,13 @@ def routing_facts(routing: RoutingInput, coverage: tuple[date, date] | None) -> 
         columns=[c.column_name for c in routing.columns],
         locale=business.locale,
         currency=business.currency,
-        anchor_date=routing.anchor_date,
+        today=routing.today,
         coverage=coverage,
         periods=dict(routing.periods or {}),
         days={
             **{f"calendar.{k}": v for k, v in (routing.calendar_days or {}).items()},
             **{f"chosen.{k}": v for k, v in (routing.chosen_period or {}).items()},
+            **{f"earlier.{k}": v for k, v in (routing.earlier_chosen_period or {}).items()},
         },
     )
 
@@ -356,9 +357,9 @@ def control_allowed(facts: ControlFacts) -> _ControlAllowed:
         _column(allowed, name, facts.locale)
     if facts.coverage is not None:
         _allow_coverage(allowed, *facts.coverage)
-    if facts.anchor_date is not None:
-        _add_range(allowed, facts.anchor_date, facts.anchor_date)
-        allowed.named_years.add(facts.anchor_date.year)
+    if facts.today is not None:
+        _add_range(allowed, facts.today, facts.today)
+        allowed.named_years.add(facts.today.year)
     for text in facts.periods.values():
         _allow_period_text(allowed, str(text))
     for text in facts.days.values():

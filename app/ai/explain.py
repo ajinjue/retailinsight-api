@@ -41,11 +41,13 @@ from pydantic import ValidationError
 
 from app.ai.calendar_check import CALENDAR, CALENDAR_DETAIL, calendar_problems
 from app.ai.client import ClaudeClient, LlmUsage
+from app.ai.compare_check import HEADLINE_ORDER, HEADLINE_ORDER_DETAIL, headline_problems
 from app.ai.context import clean, data_tag, explanation_context, load_prompt
 from app.ai.deadline import Deadline
 from app.ai.grounding import Problem, check_grounding, loggable_words
 from app.ai.literal_days import Continuation, data_names, mentions
 from app.ai.rank_check import RANKING, RANKING_DETAIL, ranking_problems
+from app.ai.relative_periods import mentions_relative
 from app.ai.verdict import verdict_problems
 from app.ai.whole_data import WHOLE_DATA, WHOLE_DATA_DETAIL, whole_data_problems
 from app.errors import LlmBusyError, LlmUnavailableError
@@ -155,17 +157,24 @@ def _content_checks(
     if not report.ok:
         kinds = ",".join(sorted({p.kind for p in report.problems}))
         return _Checked(None, "grounding:" + kinds, report.problems)
-    if chosen is not None and mentions(answer.texts(), chosen.kind, data_names(result)):
-        # The dates a button chose are never called by the word they replace ("today").
-        return _Checked(None, "replaced_word", (Problem("replaced_word", chosen.word),))
+    if chosen is not None:
+        # The dates a button chose are never called by the word they replace ("today"), nor
+        # by any relative period ("this month", "le mois dernier") for the relative reply's.
+        names = data_names(result)
+        if chosen.kind is not None and mentions(answer.texts(), chosen.kind, names):
+            return _Checked(None, "replaced_word", (Problem("replaced_word", chosen.word),))
+        said = mentions_relative(answer.texts(), names) if chosen.kind is None else None
+        if said is not None:
+            return _Checked(None, "replaced_word", (Problem("replaced_word", said),))
     # The deterministic content checks, in order: the outlier verdict, "the whole file" when
-    # undated rows were left out, per day without a cause for calendar groups, and the rank a
-    # group is called by.
+    # undated rows were left out, per day without a cause for calendar groups, the rank a
+    # group is called by, and how a comparison states its change.
     checks: tuple[tuple[str, Callable[[], tuple[Problem, ...]]], ...] = (
         ("verdict", lambda: verdict_problems(answer, result)),
         (WHOLE_DATA, lambda: whole_data_problems(answer.texts(), result)),
         (CALENDAR, lambda: calendar_problems(answer, result)),
         (RANKING, lambda: ranking_problems(answer, result)),
+        (HEADLINE_ORDER, lambda: headline_problems(answer, result)),
     )
     for reason, check in checks:
         problems = check()
@@ -189,6 +198,8 @@ def retry_content(content: str, reason: str, problems: tuple[Problem, ...]) -> s
         feedback["detail"] = CALENDAR_DETAIL
     if reason == RANKING:
         feedback["detail"] = RANKING_DETAIL
+    if reason == HEADLINE_ORDER:
+        feedback["detail"] = HEADLINE_ORDER_DETAIL
     parts = (content, data_tag("rejected_draft", feedback), load_prompt(RETRY_PROMPT))
     return "\n".join(parts)
 

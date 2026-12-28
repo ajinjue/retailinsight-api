@@ -671,15 +671,16 @@ def resolve_date_range(
     column: str | None = None,
     anchor: AnchorMode = "data",
     time_zone: str | None = None,
-    now: datetime | None = None,
+    now: datetime | date | None = None,
 ) -> ResolvedDateRange:
     """Inclusive calendar dates for the range, clipped to the data, with partial-period flags.
 
     No range means the full data. With anchor="data" relative presets count back from the
     latest date in the date column; with anchor="today" from today's date in the business
-    time zone (now is for tests; it must be timezone-aware). With anchor="data", last_month
-    and last_quarter are the anchor's own month or quarter when the anchor is its last day
-    (see _period).
+    time zone (now is for tests; it must be timezone-aware), or from now itself when it is a
+    date (a CSV export re-runs a saved answer on the day it was asked). With anchor="data",
+    last_month and last_quarter are the anchor's own month or quarter when the anchor is its
+    last day (see _period).
     """
     zone, warnings = resolve_time_zone(time_zone)
     dates_column = date_column(ctx, column)
@@ -688,7 +689,10 @@ def resolve_date_range(
     if dates.empty:
         raise ParameterError(f"Invalid parameters: column {quoted(name)} has no dates.")
     first, last = dates.min().date(), dates.max().date()
-    today = (now or datetime.now(UTC)).astimezone(zone).date()
+    if isinstance(now, datetime) or now is None:
+        today = (now or datetime.now(UTC)).astimezone(zone).date()
+    else:
+        today = now
     anchor_date = today if anchor == "today" else last
     date_range = date_range or DateRange(preset="full")
     preset = date_range.preset

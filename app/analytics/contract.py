@@ -101,6 +101,9 @@ class ToolContext:
     time_zone: str | None = None
     anchor: AnchorMode = "data"
     now: datetime | None = None  # tests pin the clock; executed_at and "today" use it
+    # anchor="today" only: the day relative periods count from, instead of now's date (a CSV
+    # export re-runs a saved answer on the day it was asked).
+    today: date | None = None
 
     @property
     def frame(self) -> pd.DataFrame:

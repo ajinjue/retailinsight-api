@@ -6,8 +6,11 @@ answer keeps at most TABLE_ROWS table rows; when the answer showed fewer rows th
 had (table_rows_total), the export rebuilds the whole table by running the same tool again,
 without Claude, on the version the answer was given from:
 - the run's own parameters and dataset version (not the dataset's current version), the
-  frame through the shared cache, relative periods anchored on that version's last date (as
-  the orchestrator runs tools), and the locale and currency the answer was shown in;
+  frame through the shared cache, relative periods anchored as the answer was (the saved
+  result's date_range.anchor: "today" re-runs on the day the question was asked, its
+  anchor_date, so an export never moves with the real date; "data", for answers saved before
+  2026-12-28, on that version's last date), and the locale and currency the answer was shown
+  in;
 - up to the tool's own limit (MAX_RESULT_ROWS, 1,000 rows);
 - its first rows must equal the saved ones exactly (compared as display strings), and its
   row count table_rows_total;
@@ -198,11 +201,18 @@ def _present_again(
         user_id=user_id,
         version_id=run.version_id,
     )
+    asked = saved.date_range
+    pinned = asked is not None and asked.anchor == "today"
+    if pinned and (asked is None or asked.anchor_date is None):
+        # Asked on an unknown day: never re-run on today's date (security review L2).
+        raise ExportChangedError
     ctx = ToolContext(
         DatasetContext(columns=loaded.columns, frame=loaded.frame),
         dataset_id=loaded.version.dataset_id,
         version_id=loaded.version.version_id,
         time_zone=loaded.business.time_zone,
+        anchor="today" if pinned else "data",
+        today=asked.anchor_date if pinned and asked is not None else None,
     )
     try:
         result = spec.run(params, ctx)

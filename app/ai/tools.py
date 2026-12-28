@@ -63,8 +63,8 @@ STRICT_TOOLS: Mapping[StrictLevel, frozenset[str]] = MappingProxyType(
 STRICT_LEVEL: StrictLevel = "D"
 
 _PERIOD = (
-    "Counted back from the anchor date (last_month, last_quarter: the anchor's own if it is "
-    "their last day); none with {s} and {e} for dates."
+    "The real calendar, counted back from today in the dataset context (last_month and "
+    "last_quarter: the previous full month or quarter); none with {s} and {e} for dates."
 )
 FIELD_HELP: Mapping[str, str] = MappingProxyType(
     {
