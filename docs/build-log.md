@@ -3737,3 +3737,13 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
   as in v10); the other five recordings were deleted.
 - Website: a one-row answer has no chart and its table stays closed under "View data", also
   for saved answers (retailinsight-web commits 07e33bd and 89d27fb). PRD 10.7 and D47 say so.
+
+## 2026-12-28 Step 7.3 done: guest sessions and access
+- Parts 1 and 2 (guest sessions and access; the landing page, the guest banner, hidden
+  controls and limit messages) were built and published in Lovable.
+- The owner's guest test on the live site passed on 2026-12-28. Step 7.3 is done.
+- Still open: on 31 December 2026, check that the hourly clean-up deleted its first real guest
+  accounts (guests are deleted after about 48 hours; the first real purge run on 2026-12-28
+  had no guests to delete).
+- Pull request #67 (one-group answers, single-row charts, PROMPT_VERSION v11) is merged
+  (main cbaba7a).
