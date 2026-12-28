@@ -1,4 +1,5 @@
-"""Dataset routes: upload, preview, profile, column roles and delete (PRD FR-05 to FR-11).
+"""Dataset routes: upload, preview, profile, column roles, switching the current version
+(TD-077) and delete (PRD FR-05 to FR-11).
 
 Reads are allowed for the owner and for demo datasets; every write is owner-only and refused
 for guests. A dataset the user may not use answers 404, exactly like a missing one.
@@ -25,14 +26,17 @@ from app.db import Database
 from app.db.repositories.datasets import (
     DatasetVersionRef,
     UnknownColumnError,
+    VersionChangedError,
     delete_dataset,
     get_owned_dataset,
     get_readable_dataset,
     list_columns,
+    switch_current_version,
     update_columns,
 )
 from app.errors import (
     DailyLimitError,
+    DatasetChangedError,
     FileTooLargeError,
     GuestNotAllowedError,
     InvalidFileError,
@@ -53,6 +57,7 @@ from app.schemas.datasets import (
     PreviewColumn,
     PreviewResponse,
     ProfileResponse,
+    SwitchVersionRequest,
 )
 from app.schemas.errors import ErrorResponse
 from app.storage import StorageClient, StorageError
@@ -76,6 +81,13 @@ PREVIEW_ROWS = 50
 # tests/test_datasets_api.py checks that this body fits under the cap.
 COLUMNS_PATH = re.compile(r"/api/datasets/[^/]+/columns")
 MAX_COLUMNS_BODY = 1024 * 1024
+# PATCH /api/datasets/{id} (switch the current version) carries two ids; its body is capped
+# before the token is verified, like the other JSON bodies.
+DATASET_PATH = re.compile(r"/api/datasets/[^/]+")
+MAX_SWITCH_BODY = 4 * 1024
+SWITCH_CHANGED_MESSAGE = (
+    "This dataset's current version changed in another window. Reload the dataset and try again."
+)
 PREVIEW_MAX_TEXT = 1_000  # characters per preview text cell
 GUEST_MESSAGE = (
     "Guests can explore the sample dataset. Create a free account to upload, clean and enrich "
@@ -237,11 +249,7 @@ def preview_dataset(user: CurrentUser, request: Request, dataset_id: UUID) -> Pr
     )
 
 
-@router.get("/{dataset_id}/profile", responses=_NOT_FOUND)
-def get_profile(user: CurrentUser, request: Request, dataset_id: UUID) -> ProfileResponse:
-    version = _readable(request, user, dataset_id)
-    with _database(request).connection() as conn:
-        columns = list_columns(conn, user_id=user.id, version=version)
+def _profile_response(version: DatasetVersionRef, columns: list[DatasetColumn]) -> ProfileResponse:
     if version.profile_json is None:  # pragma: no cover - ready versions always have one
         raise NotFoundError
     return ProfileResponse(
@@ -251,6 +259,43 @@ def get_profile(user: CurrentUser, request: Request, dataset_id: UUID) -> Profil
         profile=DatasetProfile.model_validate(version.profile_json),
         columns=columns,
     )
+
+
+@router.get("/{dataset_id}/profile", responses=_NOT_FOUND)
+def get_profile(user: CurrentUser, request: Request, dataset_id: UUID) -> ProfileResponse:
+    version = _readable(request, user, dataset_id)
+    with _database(request).connection() as conn:
+        columns = list_columns(conn, user_id=user.id, version=version)
+    return _profile_response(version, columns)
+
+
+@router.patch(
+    "/{dataset_id}",
+    responses=_NOT_FOUND
+    | _GUEST
+    | {409: _error("The current version is no longer expected_version_id")},
+)
+def switch_version(
+    user: CurrentUser, request: Request, dataset_id: UUID, body: SwitchVersionRequest
+) -> ProfileResponse:
+    """Make another ready version of the user's own dataset current (TD-077) and return its
+    profile, as GET profile does. Nothing is copied or deleted, and it is not an upload."""
+    require_registered(user)
+    with _database(request).connection() as conn:
+        try:
+            version = switch_current_version(
+                conn,
+                user_id=user.id,
+                dataset_id=dataset_id,
+                version_id=body.current_version_id,
+                expected_version_id=body.expected_version_id,
+            )
+        except VersionChangedError as exc:
+            raise DatasetChangedError(SWITCH_CHANGED_MESSAGE) from exc
+        if version is None:
+            raise NotFoundError
+        columns = list_columns(conn, user_id=user.id, version=version)
+    return _profile_response(version, columns)
 
 
 UNKNOWN_COLUMN_MESSAGE = "Invalid request: check columns (a column name is not in this dataset)."

@@ -434,7 +434,8 @@ project is a learning vehicle and evidence of technical capability.
   versions.
 
 - Profile data quality and let users confirm column meanings and apply
-  safe, reversible cleaning.
+  safe, reversible cleaning (every version is kept, and an earlier one
+  can be made current again).
 
 - Enrich datasets with deterministic derived columns and
   calendar/holiday features, each step previewed and versioned.
@@ -594,7 +595,7 @@ requirement.
 | FR-04 | Business profile | P0 | Lovable | Create and edit profile fields; minimal required fields; stored per user under RLS. Time zone and currency are chosen from lists; database constraints limit lengths, list sizes and the currency format; the API re-checks values where it uses them (an unknown time zone falls back with a warning). |
 | FR-05 | File upload | P0 | API | Accept CSV/XLSX via the API only; validate extension, magic bytes, size, row and column limits, encoding and parseability before storing anything. Accept files from any system: UTF-8 (with or without BOM), Windows-1252, CRLF or LF, comma, semicolon or tab delimiters, and decimal commas (flagged for conversion). |
 | FR-06 | File isolation | P0 | API + Supabase | Files stored in a private bucket under {user_id}/{dataset_id}/…; never public; only the API reads or writes them. |
-| FR-07 | Dataset versioning | P0 | API | Every upload creates version 1 (original); every applied cleaning creates a new version linked to its parent; datasets point to a current version. |
+| FR-07 | Dataset versioning | P0 | API | Every upload creates version 1 (original); every applied cleaning creates a new version linked to its parent; datasets point to a current version, and the owner can make any earlier ready version current again ("Make current"; nothing is copied or deleted, and it is not an upload). |
 | FR-08 | Data preview | P0 | API + Lovable | Show the first 50 rows of the current version with column names and inferred types. |
 | FR-09 | Automated profiling | P0 | API | Row/column counts, missing counts and percentages, duplicate rows, numeric summaries (count, mean, median, min, max, std), categorical summaries (unique count, top values), date ranges. |
 | FR-10 | Quality warnings | P0 | API | Flag parsing issues, high missingness (\> 20%), duplicates, mixed types, unparseable dates, negative quantities or prices, and category spelling variants. |
@@ -681,7 +682,8 @@ On sign-in, the dashboard shows the business profile summary, recent
 datasets, recent conversations and recent insights. Selecting a dataset
 restores its current version, confirmed column roles and descriptions.
 The active dataset and version are always visible in the analysis
-workspace.
+workspace. The current version is the one the user last made current,
+which is not always the newest.
 
 ## 8.4 UX requirements
 
@@ -702,7 +704,8 @@ workspace.
   option where one exists).
 
 - Never silently change source data; always show which version is
-  active.
+  active. Making an earlier version current is an explicit user action
+  ("Make current"); old answers keep showing the version they used.
 
 - Use friendly, specific messages for rate limits, daily caps and
   provider outages (Build Guide Appendix D).
@@ -727,7 +730,7 @@ separately, and results are traceable to a dataset version.
 | business_profiles | id, user_id (unique), business_name, business_type, industry, sales_channels\[\], country, region, currency, locale, timezone, product_categories\[\], goals, created_at, updated_at | Business memory. Written by the frontend under RLS. |
 | datasets | id, user_id, business_profile_id, name, original_filename, file_type, current_version_id, is_demo, status, created_at, updated_at | Logical dataset. Written by the API only. |
 | dataset_versions | id, dataset_id, version_no, parent_version_id, kind (original \| prepared), original_path, parquet_path, row_count, column_count, file_size_bytes, profile_json, prep_steps_json, status, error_message, created_at | Immutable versions; every result references one. Written by the API only. |
-| dataset_columns | id, dataset_version_id, position, column_name, source_name (original header), inferred_type, suggested_role, confirmed_role, description, unit, is_derived, derivation_json, null_count, distinct_count, sample_values_json | Dataset memory per version (confirmed roles copied forward to new versions). Written by the API only. |
+| dataset_columns | id, dataset_version_id, position, column_name, source_name (original header), inferred_type, suggested_role, confirmed_role, description, unit, is_derived, derivation_json, null_count, distinct_count, sample_values_json | Dataset memory per version (confirmed roles copied forward to new versions from their parent; making an earlier version current copies nothing back, so it keeps its own roles, descriptions and units). Written by the API only. |
 | conversations | id, user_id, dataset_id, title, created_at, updated_at | Container for a chat about one dataset. Written by the API. |
 | messages | id, conversation_id, user_id, role (user \| assistant), content, answer_json, analysis_run_id, status, client_message_id, created_at | Conversation memory. client_message_id makes questions idempotent (unique per conversation). Assistant answers are stored as structured JSON plus a plain-text copy. The user message is saved before the LLM call. Written by the API. |
 | analysis_runs | id, conversation_id, user_id, dataset_version_id, tool_name, parameters_json, result_json, chart_spec_json, status (success \| failed \| clarification \| unsupported), model, effort, prompt_version, input_tokens, output_tokens, est_cost_usd, llm_ms, tool_ms, validation_retries, grounding_passed, explanation_source (ai \| template), created_at | Auditable record of every tool execution (control-tool calls included) plus LLM telemetry. Written by the API. |
@@ -1158,8 +1161,13 @@ figure is what is really removed.
   TD-079.
 - Running Clean on a version that is already cleaned works on the current
   version: steps already applied are not suggested again, and applying
-  creates version N+1 with version N as parent, keeps every earlier
-  version and counts as one upload. Steps that change nothing are refused
+  creates the next unused version number (highest + 1) with the current
+  version as parent, keeps every earlier version and counts as one
+  upload. After an earlier version is made current, the new version's
+  number is therefore not always the base's number + 1: with versions 1
+  and 2 and version 1 current, applying creates version 3 with parent 1.
+  The preview returns next_version_no, the expected number; the number in
+  the apply answer is the final one. Steps that change nothing are refused
   (422) without creating a version or counting an upload.
 
 Enrichment: date parts and calendar features (Phase 6, owner decisions
@@ -1453,8 +1461,9 @@ and contains the umbrella documentation.
 | GET /api/datasets/{id}/profile | Profile and quality warnings of the current version. |
 | PATCH /api/datasets/{id}/columns | Confirm roles, descriptions and units (a number role needs a number column and the date role a date column, otherwise 422). |
 | GET /api/datasets/{id}/prepare/suggestions | The cleaning steps the current version calls for, ready to send back (one line per proposed category merge, each of which can be unticked); registered owners only. |
-| POST /api/datasets/{id}/prepare/preview | Preview cleaning and enrichment steps without saving (counts, failed values, before/after examples, type changes, warnings before and after); free. |
+| POST /api/datasets/{id}/prepare/preview | Preview cleaning and enrichment steps without saving (counts, failed values, before/after examples, type changes, warnings before and after, and next_version_no, the expected number of the new version); free. |
 | POST /api/datasets/{id}/prepare/apply | Apply the steps and create a new version, which becomes current; counts as one upload of the day; 409 dataset_changed when the current version is no longer the one previewed. |
+| PATCH /api/datasets/{id} | Make another ready version of the owner's dataset current (current_version_id, expected_version_id); returns its profile as GET profile does; the version already current changes nothing; 409 dataset_changed when the current version is no longer expected_version_id; registered owners only, never the demo; another user's dataset or version is 404 like a missing one; takes the same row lock as prepare apply; not an upload (TD-077). |
 | DELETE /api/datasets/{id} | Delete dataset, versions, files and linked records. |
 | POST /api/datasets/{id}/analyze | Run one tool directly with explicit parameters (suggested-analysis buttons, testing). |
 | POST /api/conversations | Create a conversation for a dataset. |
@@ -1560,7 +1569,7 @@ before use. Two-account tests cover both paths.
 | CORS | Allow only the exact Lovable preview and published domains plus localhost in development; allow the Authorization and Content-Type headers; no wildcard origins; no cookies (bearer tokens only). |
 | RLS | Enabled on every public table; users read only their own rows and demo rows; only business_profiles is writable from the browser. |
 | Storage | Private bucket; no storage policies for browser access; only the API reads and writes files. |
-| Guests | Anonymous users (JWT claim is_anonymous) cannot upload, clean, enrich or delete datasets; lower daily caps; data deleted after about 48 h; Supabase anonymous sign-in rate limits stay on (CAPTCHA optional). |
+| Guests | Anonymous users (JWT claim is_anonymous) cannot upload, clean, enrich, switch the current version of or delete datasets; lower daily caps; data deleted after about 48 h; Supabase anonymous sign-in rate limits stay on (CAPTCHA optional). |
 | File safety | Allowlisted formats; size, row, column and decompressed-size limits; macro-enabled files rejected; no formulas evaluated; contents treated as untrusted. |
 | Prompt injection | Column names and cell values are data, not instructions: they are escaped, truncated and wrapped in delimited blocks; tools are allowlisted; the model cannot reach the network, files or code execution. |
 | Secrets | Environment variables / Secret Manager only; .env in .gitignore; secret scanning in CI; no keys in Lovable code. |
@@ -1667,7 +1676,10 @@ message "your question is saved" is true.
   assistant and carried to new versions.
 
 - Cleaning preview and apply create a new version; the original file and
-  version 1 are unchanged.
+  version 1 are unchanged. The owner can make an earlier version current
+  again; old answers and exports keep the version they used, and
+  cleaning from it creates the next unused version number with it as
+  parent.
 
 - Enrichment adds the selected derived and calendar columns as a new
   version with documented formulas; holiday flags match the business

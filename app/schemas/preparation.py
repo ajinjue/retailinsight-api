@@ -585,6 +585,9 @@ class PreparePreviewResponse(BaseModel):
     dataset_id: UUID
     base_version_id: UUID
     base_version_no: int
+    # The number the new version is expected to get (highest + 1, not always base + 1 after a
+    # switch to an earlier version, TD-077); the number in the apply answer is the final one.
+    next_version_no: int
     rows_before: int
     rows_after: int
     failed_values: int  # all steps: values that will become empty

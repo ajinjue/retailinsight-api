@@ -28,7 +28,7 @@ from app.api import (
 from app.api.analyze import ANALYZE_PATH, MAX_JSON_BODY
 from app.api.conversations import CONVERSATIONS_PATH
 from app.api.conversations import MAX_JSON_BODY as MAX_QUESTION_BODY
-from app.api.datasets import COLUMNS_PATH, MAX_COLUMNS_BODY
+from app.api.datasets import COLUMNS_PATH, DATASET_PATH, MAX_COLUMNS_BODY, MAX_SWITCH_BODY
 from app.api.insights import INSIGHTS_PATH, MAX_INSIGHT_BODY
 from app.api.prepare import MAX_PREPARE_BODY, PREPARE_PATH
 from app.api.runs import (
@@ -124,6 +124,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         max_bytes=MAX_COLUMNS_BODY,
         message=REQUEST_TOO_LARGE_MESSAGE,
         methods=frozenset({"PATCH"}),  # column roles, descriptions and units (TD-048)
+    )
+    app.add_middleware(
+        UploadSizeLimitMiddleware,
+        path=DATASET_PATH,
+        max_bytes=MAX_SWITCH_BODY,
+        message=REQUEST_TOO_LARGE_MESSAGE,
+        methods=frozenset({"PATCH"}),  # switch the current version (TD-077)
     )
     app.add_middleware(
         UploadSizeLimitMiddleware,

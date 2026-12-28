@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 ColumnRole = Literal[
     "date",
@@ -129,7 +129,8 @@ class DatasetProfile(BaseModel):
 
 
 class DatasetColumn(BaseModel):
-    """A column of the current version with its suggested and confirmed role."""
+    """A column of a version (the current one, unless said otherwise) with its suggested and
+    confirmed role; roles, descriptions and units belong to each version (TD-077)."""
 
     position: int
     column_name: str
@@ -167,7 +168,7 @@ class PreviewColumn(BaseModel):
 class PreviewResponse(BaseModel):
     dataset_id: UUID
     version_id: UUID
-    version_no: int  # the current version (1 = as uploaded)
+    version_no: int  # the current version (1 = as uploaded; not always the newest, TD-077)
     row_count: int
     columns: list[PreviewColumn]
     # At most 50 rows of raw values (not display strings), in column order.
@@ -177,7 +178,7 @@ class PreviewResponse(BaseModel):
 class ProfileResponse(BaseModel):
     dataset_id: UUID
     version_id: UUID
-    version_no: int  # the current version (1 = as uploaded)
+    version_no: int  # the current version (1 = as uploaded; not always the newest, TD-077)
     profile: DatasetProfile
     columns: list[DatasetColumn]
 
@@ -217,6 +218,15 @@ class ColumnsUpdateRequest(BaseModel):
         if len(set(names)) != len(names):
             raise ValueError("each column may appear only once")
         return self
+
+
+class SwitchVersionRequest(BaseModel):
+    """Make an earlier (or later) ready version of the dataset its current version (TD-077)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    current_version_id: UUID  # the version to make current
+    expected_version_id: UUID  # the current version the user was looking at
 
 
 class ColumnsUpdateResponse(BaseModel):

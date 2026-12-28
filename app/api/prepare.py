@@ -36,8 +36,13 @@ from app.auth import CurrentUser
 from app.auth.verifier import AuthenticatedUser
 from app.config import Settings
 from app.db import Database
-from app.db.repositories.datasets import VersionChangedError
-from app.errors import DailyLimitError, DatasetChangedError, ServiceUnavailableError
+from app.db.repositories.datasets import VersionChangedError, next_version_no
+from app.errors import (
+    DailyLimitError,
+    DatasetChangedError,
+    NotFoundError,
+    ServiceUnavailableError,
+)
 from app.frames import FrameCache, LoadedDataset, load_owned_dataset
 from app.ingestion.pipeline import RETRY_AFTER_S, parse_slot
 from app.preparation.display import Displays
@@ -212,6 +217,10 @@ def preview_steps(
     with _one_per_user(user.id):
         loaded = _checked(request, user, dataset_id, body)
         profiled, prepared = _run(request, loaded, body)
+    with _database(request).connection() as conn:
+        next_no = next_version_no(conn, user_id=user.id, version=loaded.version)
+    if next_no is None:  # deleted while the steps ran
+        raise NotFoundError
     effects = prepared.effects
     base = base_profile(loaded)
     after = profiled.profile
@@ -219,6 +228,7 @@ def preview_steps(
         dataset_id=loaded.version.dataset_id,
         base_version_id=loaded.version.version_id,
         base_version_no=loaded.version.version_no,
+        next_version_no=next_no,
         rows_before=base.row_count,
         rows_after=after.row_count,
         failed_values=sum(e.failed_values for e in effects),

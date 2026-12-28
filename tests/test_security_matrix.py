@@ -147,6 +147,7 @@ MATRIX: dict[tuple[str, str], tuple[Case, ...]] = {
     ("GET", "/api/datasets/{dataset_id}/profile"): _dataset_read(200),
     ("POST", "/api/datasets/{dataset_id}/analyze"): _dataset_read(200),
     ("PATCH", "/api/datasets/{dataset_id}/columns"): _dataset_write(200),
+    ("PATCH", "/api/datasets/{dataset_id}"): _dataset_write(200),
     ("DELETE", "/api/datasets/{dataset_id}"): _dataset_write(204),
     ("GET", "/api/datasets/{dataset_id}/prepare/suggestions"): _dataset_write(200),
     ("POST", "/api/datasets/{dataset_id}/prepare/preview"): _dataset_write(200),
@@ -414,6 +415,14 @@ def _prepare_body(world: World, target: uuid.UUID) -> dict[str, Any]:
     }
 
 
+def _switch_body(world: World, target: uuid.UUID) -> dict[str, Any]:
+    # The datasets here have one version: making it current is allowed and changes nothing,
+    # so the matrix checks who may switch; switching itself is in test_switch_version_api.py.
+    current = _current_version(world, target) if target in world.qa.db.state.datasets else None
+    version = current or str(uuid.uuid4())
+    return {"json": {"current_version_id": version, "expected_version_id": version}}
+
+
 BODIES: dict[tuple[str, str], Callable[[World, uuid.UUID], dict[str, Any]]] = {
     ("POST", "/api/datasets"): lambda w, t: {
         "files": {"file": ("sales.csv", CLEAN_CSV, "text/csv")}
@@ -422,6 +431,7 @@ BODIES: dict[tuple[str, str], Callable[[World, uuid.UUID], dict[str, Any]]] = {
     ("PATCH", "/api/datasets/{dataset_id}/columns"): lambda w, t: {
         "json": {"columns": [{"column_name": "sales_amount", "description": "Changed."}]}
     },
+    ("PATCH", "/api/datasets/{dataset_id}"): _switch_body,
     ("POST", "/api/datasets/{dataset_id}/prepare/preview"): _prepare_body,
     ("POST", "/api/datasets/{dataset_id}/prepare/apply"): _prepare_body,
     ("POST", "/api/conversations"): lambda w, t: {"json": {"dataset_id": str(t)}},

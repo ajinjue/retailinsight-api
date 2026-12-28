@@ -1108,7 +1108,7 @@
         "type": "object"
       },
       "DatasetColumn": {
-        "description": "A column of the current version with its suggested and confirmed role.",
+        "description": "A column of a version (the current one, unless said otherwise) with its suggested and\nconfirmed role; roles, descriptions and units belong to each version (TD-077).",
         "properties": {
           "column_name": {
             "title": "Column Name",
@@ -2813,6 +2813,10 @@
             "title": "Failed Values",
             "type": "integer"
           },
+          "next_version_no": {
+            "title": "Next Version No",
+            "type": "integer"
+          },
           "rows_after": {
             "title": "Rows After",
             "type": "integer"
@@ -2855,6 +2859,7 @@
           "dataset_id",
           "base_version_id",
           "base_version_no",
+          "next_version_no",
           "rows_before",
           "rows_after",
           "failed_values",
@@ -4425,6 +4430,28 @@
         "title": "SuggestionsResponse",
         "type": "object"
       },
+      "SwitchVersionRequest": {
+        "additionalProperties": false,
+        "description": "Make an earlier (or later) ready version of the dataset its current version (TD-077).",
+        "properties": {
+          "current_version_id": {
+            "format": "uuid",
+            "title": "Current Version Id",
+            "type": "string"
+          },
+          "expected_version_id": {
+            "format": "uuid",
+            "title": "Expected Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_version_id",
+          "expected_version_id"
+        ],
+        "title": "SwitchVersionRequest",
+        "type": "object"
+      },
       "ToolWarning": {
         "additionalProperties": false,
         "properties": {
@@ -5503,6 +5530,123 @@
           }
         ],
         "summary": "Remove Dataset",
+        "tags": [
+          "datasets"
+        ]
+      },
+      "patch": {
+        "description": "Make another ready version of the user's own dataset current (TD-077) and return its\nprofile, as GET profile does. Nothing is copied or deleted, and it is not an upload.",
+        "operationId": "switch_version_api_datasets__dataset_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dataset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchVersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Guests may not change datasets"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing, or not the user's dataset"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The current version is no longer expected_version_id"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Invalid parameters"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected failure"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "A dependency is temporarily unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Switch Version",
         "tags": [
           "datasets"
         ]
