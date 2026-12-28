@@ -164,3 +164,13 @@ def test_the_v7_prompt_states_the_follow_up_and_one_question_rules() -> None:
     assert "never two questions in one" in ASK_DESCRIPTION
     for question in ("And the quarter before?", "Compare them", "How did we do last period"):
         assert question.casefold() not in prompt.casefold()  # no evaluation questions
+
+
+def test_the_v13_prompts_separate_bare_requests_and_never_say_anchor_date() -> None:
+    routing = load_prompt("routing_system.md")
+    # A01 failed twice in v12: a bare measure is ambiguous, a complete question is not.
+    assert "A bare request that names only a measure" in routing
+    assert "is ambiguous: call ask_clarification" in routing
+    assert "A complete question that names no period" in routing
+    explanation = load_prompt("explanation_system.md")
+    assert 'Never write "anchor date"' in explanation  # TD-104 (P03 and P05 in v12)
