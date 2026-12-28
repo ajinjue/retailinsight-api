@@ -3592,3 +3592,101 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
   SECURITY DEFINER function (pins the role-setting check) and the demo account inserting a
   new demo profile from a browser.
 
+
+## 2026-12-27 Step 7.1 results and step 7.2: guest purge and ops views (feat/guest-cleanup)
+- Step 7.1 closed on dev: PR #65 merged. After 011 the owner's full db suite gave 253 passed,
+  2 skipped (the two 002 purge tests); the demo account is banned and the seed dry run confirmed
+  the demo is complete. The 012_drop_demo_guard undo stays as written (the 011 record stays).
+  TD-100 closes after the demo project (step 8.3).
+- Review of 002 and 003 against 007 to 011 (read-only on dev: 001 and 004 to 011 applied, no
+  archive, purge function, ops views or cron job; pg_cron 1.6.4; postgres can delete auth.users;
+  8 public tables cascade from auth.users, storage.objects does not; 0 guests):
+  - R1: 002 copied the guest's question and comment into ops.feedback_archive (privacy).
+  - R2: the purge deletes guest runs, so llm_cost, tool_usage and quality lost them from past
+    days.
+  - R3: daily_usage reads live messages (purged guests and deleted conversations drop out).
+  - R4: archive and delete were separate statements, so a rating saved in between was lost.
+  - R5: a demo owner marked anonymous would abort the whole purge (005).
+  - R6: nightly, so data lived up to about 72 hours.
+  - R7: no begin/commit or lock_timeout.
+  - R8: the archive had no RLS.
+  - R9: `create table if not exists` would silently keep an older archive.
+  - R10: db/queries/feedback_review.sql read the archive's text.
+  Safe: cleared runs and detached insights (007 to 010) cascade on user_id; the detach triggers
+  skip a deleted user's runs; the 011 guard is not involved (guests own no datasets or profiles).
+- Owner decisions: the archives keep no free text, ids or time of day; new ops.run_archive (run
+  telemetry), added to the cost, tool and quality views; the job runs hourly at :15 (48 to 49
+  hours); demo owners are skipped; new ops.purge_health; 002 and 003 edited in place (not applied
+  anywhere on dev; the demo project is paused and is checked read-only in step 8.3 before 002);
+  plain `create table`; "about 48 hours" wherever users read it.
+- Migrations: both files are single transactions with lock_timeout 5s. The purge locks the guests
+  to delete (FOR UPDATE), archives ratings, then runs, then deletes the auth.users rows; security
+  invoker, search_path '', lock_timeout 5s, no execute for public, anon, authenticated or
+  service_role. Views use UTC days. daily_usage stays live-only (TD-101); no alert yet (TD-102).
+- Tests: tests/test_db_guest_purge.py (20), including an injected failure on ops.run_archive
+  (savepoint) that rolls back the ratings archived in the same call, a guest who registered, a
+  demo owner marked anonymous, the per-object privileges of anon, authenticated and service_role,
+  the function's hardening, its lock order, and its refusal under row-level security. A cleared
+  run's telemetry is archived (owner approved; its rating was already deleted with the
+  conversation).
+- PRD: FR-39, the guest banner, 9.2, the data-model rows (new ops.run_archive), retention,
+  security, cost and D38 updated; the owner makes the same edits in the Word PRD.
+- TD-021: the owner approved the design for a later PR (dry run by default, delete only with a
+  confirmation code); recorded in docs/tech-debt.md.
+- Runbook with the emergency stop at the top: docs/lovable/step-7-2-guest-cleanup.md.
+- Security review (security-reviewer): 0 high, 0 medium, 5 low; all acted on with the owner's
+  approval:
+  - L1: the archive step was not protected against a rating change or a conversation delete
+    between archiving and deleting. The purge now locks the guests, then their conversations,
+    ratings and runs (FOR UPDATE, each in id order) before archiving. The order matches a
+    conversation delete; a deadlock with another API write (for example a question holding its
+    conversation) is resolved by PostgreSQL rolling back one side: the whole purge (retried the
+    next hour) or the API request (503 service_unavailable, nothing saved). Runbook section
+    "Lock waits and deadlocks with the site".
+  - L2: under row-level security the archive selects would see nothing while the delete still
+    cascades. The function now stops with a clear error, before anything is locked, archived or
+    deleted, if row_security_active() is true for any table it reads, locks, writes or deletes
+    from (auth.users, datasets, conversations, answer_feedback, analysis_runs and both
+    archives). Tested with authenticated granted execute inside a rolled-back savepoint; the
+    job's role is tested to have BYPASSRLS.
+  - L3: db tests that run the purge hold its locks; a real run at :15 then fails. Runbook: no db
+    test between :13 and :17; the full suite (about 35 minutes) starts at about :20.
+  - L4: a guest-owned dataset would lose its rows but keep its Storage files. The step b count
+    has a datasets column that must be 0.
+  - L5: a guest who signs up stays anonymous until the email is confirmed and can be purged
+    meanwhile. Accepted by the owner; step 7.3 note to ask guests to confirm soon.
+  - Missing tests added: service_role privileges, per-object revokes, function hardening, lock
+    order. Note: feedback_review.sql now uses UTC days for live rows too.
+- Not tested with two connections: that a concurrent API write actually waits for the purge's
+  locks. A second connection cannot see an uncommitted test guest (its insert would fail with
+  23503, not wait), and committed rows on dev are not allowed. The waiting relies on PostgreSQL's
+  row locks (FOR UPDATE) and foreign key locks (FOR KEY SHARE); the tests check on one
+  connection that the function takes its locks in the fixed order before archiving, and deletes
+  only the ids it locked.
+- db/CLAUDE.md: the demo-account line now says the purge skips demo owners (owner approved).
+
+## 2026-12-28 Step 7.2: 002 and 003 applied to dev (feat/guest-cleanup, PR #66)
+- Guest count before applying (read-only, 09:22 UTC): 0 guests older than 48 hours, 0 rows of
+  theirs in every table, 0 datasets, 0 due in the next hour. The owner approved it.
+- Security review round 2 (changed SQL only): 0 high, 0 medium, 2 low, both acted on with the
+  owner's approval (commit 77f57da): L-A corrected the lock comments in 002 and app/api/runs.py
+  (safe because both the purge and a conversation delete lock the conversation row first);
+  L-B: no two-connection test (an uncommitted test guest is invisible to a second connection),
+  instead the lock-order test also rejects skip locked, nowait and limit. Runbook step f passes
+  on cron's "succeeded" status, not on the return message.
+- The owner applied 002 then 003 through Lovable. Lovable's two files match the repository
+  apart from the missing line break at the end of each.
+- Read-only check (09:36 UTC): both recorded; both archives with RLS on and no anon or
+  authenticated select; the 6 views; the function security invoker, search_path "" and
+  lock_timeout 5s, returns integer, no anon or authenticated execute, body identical to the file
+  (same md5 and length); job purge-guest-users 15 * * * *, active, as postgres; no ops schema
+  usage for anon, authenticated or service_role. scripts/check_migrations.py: all migrations
+  applied. Security advisors: one new INFO notice, RLS enabled with no policy on
+  ops.feedback_archive and ops.run_archive (by design); otherwise the accepted set.
+- Owner's runs: step d (tests/test_db_guest_purge.py and the two older purge tests) 22 passed,
+  0 skipped, in 3 min 16 s; full db suite 275 passed, 0 skipped, in 35 min 9 s.
+- First real run: started 10:15:00 UTC on 2026-12-28, status succeeded (return message
+  "1 row"); ops.purge_health: job active, 0 overdue guests, 0 skipped demo owners; nothing
+  archived (no guests). TD-006 fixed.
+- Step 7.3 is split into two Lovable prompts (owner): part 1, guest sessions and access; part 2,
+  the landing page, the guest banner, hidden controls and limit messages.

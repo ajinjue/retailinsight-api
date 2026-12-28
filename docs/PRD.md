@@ -625,7 +625,7 @@ requirement.
 | FR-36 | Safe rendering of AI text | P0 | API + Lovable | Every AI-written field is sanitised to plain text (no HTML, Markdown links, images or URLs) before it is saved or returned; the frontend renders it as text only, enforced by a web CI check. |
 | FR-37 | Progress while answering | P0 | API + Lovable | A streaming endpoint (Server-Sent Events) reports stages (understanding, choosing, validating, calculating, explaining, checking) and then the result; AI text itself is never streamed; if the connection drops, the saved answer is reloaded. |
 | FR-38 | Structured answers | P0 | API + Lovable | Explanations are produced with structured outputs as headline (≤ 25 words), details (1–3 items, ≤ 40 words each) and caveats (0–3 items, ≤ 25 words each); limits are checked after parsing; on failure one regeneration, then a templated answer marked as such in the UI. |
-| FR-39 | Answer feedback | P0 | API + Lovable | Thumbs up or down with an optional comment (≤ 500 characters) on every answer, one per user per answer and changeable; written through the API; guest ratings archived without user ids before the 48-hour purge; promotion into the evaluation only through /review-feedback with the owner choosing. |
+| FR-39 | Answer feedback | P0 | API + Lovable | Thumbs up or down with an optional comment (≤ 500 characters) on every answer, one per user per answer and changeable; written through the API; guest ratings archived before the guest purge (about 48 hours) as rating, day, tool, model and prompt version only: no comment, question or user id; promotion into the evaluation only through /review-feedback with the owner choosing. |
 | FR-33 | Typed API contract | P0 | API + Lovable | The frontend API types are generated from the FastAPI OpenAPI schema; regenerated whenever the API changes. A contract check (scripts/check_frontend_types.py) confirms that the Lovable copy of src/lib/api/types.ts matches openapi.json, using one pinned generator for both generation and checking; it runs after openapi.json changes on main, weekly, on demand and in /release, reads the frontend repository only and never blocks pull requests. |
 
 # 8. User journeys and experience requirements
@@ -665,7 +665,7 @@ requirement.
     opens the AI Analyst on the preloaded "Demo Retail Co." dataset.
 
 3.  A banner explains: sample synthetic data, uploads disabled, daily
-    question limit, data deleted after 48 hours.
+    question limit, data deleted after about 48 hours.
 
 4.  Starter questions are shown (total sales, top products, weekly
     trend, period comparison, an unsupported profit question to show
@@ -734,7 +734,8 @@ separately, and results are traceable to a dataset version.
 | saved_insights | id, user_id, analysis_run_id, title, note, pinned, created_at | Saved findings for the dashboard and reports. Written by the API. |
 | usage_counters | user_id, usage_date, questions, uploads | Daily caps. Written by the API only; users can read their own row. |
 | answer_feedback | id, analysis_run_id, user_id, rating (-1 \| 1), comment (≤ 500), created_at; unique per user and answer | User ratings of answers. Written by the API only; users can read their own rows. |
-| ops.feedback_archive | archived_at, rated_at, rating, comment, question, tool_name, model, prompt_version (no user id) | Guest ratings kept anonymously when the purge job deletes guest accounts. Private schema. |
+| ops.feedback_archive | archived_on, rated_on, rating, tool_name, model, prompt_version (no text, no ids, day only) | Guest ratings kept anonymously when the purge job deletes guest accounts. Private schema. |
+| ops.run_archive | archived_on, run_on, tool_name, status, model, effort, prompt_version, input_tokens, output_tokens, est_cost_usd, llm_ms, tool_ms, validation_retries, grounding_passed, explanation_source (no text, no ids, day only) | Telemetry of purged guest runs, so cost and quality views keep them. Private schema. |
 | ops.applied_migrations | name, applied_at | Each migration records itself; scripts/check_migrations.py compares it with db/migrations. Private schema; read-only role for the demo check. |
 
 Foreign keys cascade from datasets to versions, columns, conversations,
@@ -752,8 +753,8 @@ pre-enriched with date parts, calendar/holiday features and net sales,
 so guests can ask day-of-week and holiday questions; gross margin is
 deliberately not added, so a margin question shows an honest refusal
 that suggests the enrichment step. Guests create their own
-conversations, messages, runs and insights, which a scheduled job
-deletes after 48 hours.
+conversations, messages, runs and insights, which an hourly job
+deletes about 48 hours after the guest session starts.
 
 ## 9.3 Memory categories
 
@@ -810,7 +811,7 @@ versioned SQL keeps the MVP simple.
 | **Data** | **Retention** |
 |----|----|
 | Registered users' datasets, versions and history | Until the user deletes them (or deletes the account, P1). |
-| Guest conversations, runs and insights | Deleted automatically after 48 hours; guest ratings are first copied to ops.feedback_archive without user ids. |
+| Guest conversations, runs and insights | Deleted automatically about 48 hours after the guest session starts (hourly job, at most 49 hours); ratings and run telemetry are first copied to ops.feedback_archive and ops.run_archive without text or ids. |
 | Application logs | Cloud Run / Render default retention (about 30 days); no file contents or secrets logged. |
 | LLM provider | Prompts and results are sent to Anthropic under its API data-retention terms; disclosed in the UI and README. |
 
@@ -1550,7 +1551,7 @@ before use. Two-account tests cover both paths.
 | CORS | Allow only the exact Lovable preview and published domains plus localhost in development; allow the Authorization and Content-Type headers; no wildcard origins; no cookies (bearer tokens only). |
 | RLS | Enabled on every public table; users read only their own rows and demo rows; only business_profiles is writable from the browser. |
 | Storage | Private bucket; no storage policies for browser access; only the API reads and writes files. |
-| Guests | Anonymous users (JWT claim is_anonymous) cannot upload, clean, enrich or delete datasets; lower daily caps; data deleted after 48 h; Supabase anonymous sign-in rate limits stay on (CAPTCHA optional). |
+| Guests | Anonymous users (JWT claim is_anonymous) cannot upload, clean, enrich or delete datasets; lower daily caps; data deleted after about 48 h; Supabase anonymous sign-in rate limits stay on (CAPTCHA optional). |
 | File safety | Allowlisted formats; size, row, column and decompressed-size limits; macro-enabled files rejected; no formulas evaluated; contents treated as untrusted. |
 | Prompt injection | Column names and cell values are data, not instructions: they are escaped, truncated and wrapped in delimited blocks; tools are allowlisted; the model cannot reach the network, files or code execution. |
 | Secrets | Environment variables / Secret Manager only; .env in .gitignore; secret scanning in CI; no keys in Lovable code. |
@@ -1628,7 +1629,7 @@ limits:
 | Per-user caps | Registered: 30 questions and 10 uploads per day. Guest: 15 questions per day, no uploads. | Stored in usage_counters; values configurable by environment variable. |
 | Global cap | 150 questions per day across all users (configurable) | Protects against repeated anonymous sign-ins; returns a friendly "demo is busy today" message. |
 | Token limits | Bounded context (metadata only, ≤ 50 result rows) and max_tokens per call | Token usage logged per run for review. |
-| Supabase | Free plan limits (database, 1 GB storage, egress) | Guest data deleted after 48 h; uploads capped. |
+| Supabase | Free plan limits (database, 1 GB storage, egress) | Guest data deleted after about 48 h; uploads capped. |
 | GitHub Actions | Public repositories (free minutes) | Private repositories would consume the monthly allowance (Windows job, browser tests). |
 | Cloud Scheduler | One keep-alive job | Within the free allowance of three jobs per billing account. |
 
@@ -2060,7 +2061,7 @@ refusal that suggests the add_gross_margin step.
 | D35 | Formatting in a presentation layer with Babel after the tools run; the LLM reuses the display strings; grounding compares against them. | Consistent numbers everywhere; locale-free tools keep the answer key and fingerprints stable; identical output on every OS. |
 | D36 | Structured answers via structured outputs, sanitised to plain text, rendered as text only (web CI check); CSV formula neutralisation. | Consistent, testable answers and no rendering surface for injected links, scripts or images. |
 | D37 | Stream progress stages, not AI text, with the saved answer as fallback. | AI text must pass grounding and sanitising before anyone sees it. |
-| D38 | Feedback written through the API; guest ratings archived without user ids before the purge; evaluation items from feedback only via /review-feedback, demo-dataset questions only, owner chooses. | A real-user signal for evaluation and prompt work that respects privacy and the design rule. |
+| D38 | Feedback written through the API; guest ratings archived before the purge without comment, question, user id or time of day; evaluation items from feedback only via /review-feedback, demo-dataset questions only, owner chooses. | A real-user signal for evaluation and prompt work that respects privacy and the design rule. |
 | D39 | Pre-ship safeguards for AI-generated code: completeness check, lint safety rules (BLE, S, T20, TRY), failure-path and edge-case tests, weekly mutation testing. | Passing tests written by the same agent are not proof of readiness; deterministic checks catch the common gaps for free. |
 | D40 | Every new dependency needs the owner's approval and a pull request with dependency review. | AI tools can invent package names that attackers register; installing runs code immediately. |
 | D41 | readiness-reviewer subagent (advisory) at each phase check and release, alongside the security-reviewer; a smoke evaluation in /release; AI responses recorded from real calls. | Judgement on completeness and test quality, and a cheap real check of SDK usage that mocks can hide. |

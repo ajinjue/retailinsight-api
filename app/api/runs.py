@@ -59,9 +59,10 @@ def rate(
             )
     except pg_errors.ForeignKeyViolation as exc:  # the account was purged meanwhile
         raise UnauthorizedError from exc
-    # A deadlock with the guest purge (it removes the user first, then their conversations;
-    # security review L1) is an OperationalError: the pool rolls the rating back and answers
-    # 503 (app/db/pool.py), and the rating can simply be sent again.
+    # A deadlock with the guest purge (it locks the user row, then their conversations, ratings
+    # and runs; a first rating's foreign key checks lock the run and then need the user row;
+    # migration 002) is an OperationalError: the pool rolls the rating back and answers 503
+    # (app/db/pool.py), and the rating can simply be sent again.
     if saved is None:
         raise NotFoundError
     return FeedbackResponse(rating=1 if saved.rating > 0 else -1, comment=saved.comment)

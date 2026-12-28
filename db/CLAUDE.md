@@ -14,8 +14,8 @@
 - business_profiles from the browser: insert the row once, then update only the profile fields.
   Never upsert, and never send id, user_id or the timestamps in an update (column grants refuse
   them).
-- The demo account must be a registered (non-anonymous) user, or the 48-hour guest purge would
-  try to delete it and abort.
+- The demo account must be a registered (non-anonymous) user; the purge skips any demo owner,
+  and ops.purge_health reports one marked anonymous.
 - Changing demo rows needs `select set_config('retailinsight.demo_maintenance',
   pg_current_xact_id()::text, true)` in the same transaction (011).
 - Lovable applies migrations to the development project; afterwards verify with the
