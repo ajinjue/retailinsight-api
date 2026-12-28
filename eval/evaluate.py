@@ -7,7 +7,7 @@ answer; the run is incomplete), and "skipped" for phase-6 items.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
@@ -92,29 +92,32 @@ def run_item(
     item: Item,
     world: World,
     client_for: ClientFor,
-    follow_up: tuple[Item, ClientFor] | None = None,
+    follow_up: tuple[Item | Sequence[Item], ClientFor] | None = None,
     *,
     key: dict[str, Any] | None = None,
     probe: Probe | None = None,
 ) -> tuple[dict[str, Any], Probe]:
-    """Ask the item and score it; a follow-up's earlier question (follow_up: the item and
-    its scripted client) is asked first in the same conversation.
+    """Ask the item and score it; a follow-up's earlier questions (follow_up: the item, or
+    the chain of items oldest first, and the scripted client) are asked first in the same
+    conversation.
 
     The caller may pass the probe, so the calls already paid for are still known if the
     item ends in an unexpected exception."""
     probe = probe if probe is not None else Probe()
     conversation = new_conversation(world)
     if follow_up is not None:
-        previous, first_turn = follow_up
-        world.today = previous.today or EVAL_TODAY
-        first = ask(world, previous.question, first_turn(previous, world), conversation)
-        # A no_data item's right outcome is the app's reply with a button (clicked next).
-        wanted = "clarification" if previous.category == "no_data" else "answer"
-        if first.error_code is not None or (first.response or {}).get("kind") != wanted:
-            # Never pay for a follow-up without its earlier answer: an "error", not a failure.
-            record = {**_base(item), "status": "error", "fatal": False}
-            record["reasons"] = [f"first_turn: {first.error_code or 'no answer'}"]
-            return record, probe
+        earlier, first_turn = follow_up
+        for previous in [earlier] if isinstance(earlier, Item) else list(earlier):
+            world.today = previous.today or EVAL_TODAY
+            first = ask(world, previous.question, first_turn(previous, world), conversation)
+            # A no_data item's right outcome is the app's reply with a button (clicked next).
+            wanted = "clarification" if previous.category == "no_data" else "answer"
+            if first.error_code is not None or (first.response or {}).get("kind") != wanted:
+                # Never pay for a follow-up without its earlier answer: an "error", not a
+                # failure.
+                record = {**_base(item), "status": "error", "fatal": False}
+                record["reasons"] = [f"first_turn: {first.error_code or 'no answer'}"]
+                return record, probe
     world.today = item.today or EVAL_TODAY
     client = client_for(item, world)
     with probe.watching(client):

@@ -544,6 +544,16 @@
   expected_params: {"metric": {"agg": "sum", "column": "sales_amount"}, "period_a": {"end": "2026-11-30", "start": "2026-11-01"}, "period_b": {"end": "2026-10-31", "start": "2026-10-01"}}
   answer_key: F06
 
+# A new question naming no period after the click: all the data, not the clicked dates (owner
+# review of PR #72).
+- id: F07
+  category: follow_up
+  previous: F06
+  question: "What are my total sales?"
+  expected_tool: aggregate_metric
+  expected_params: {"metric": {"agg": "sum", "column": "sales_amount"}}
+  answer_key: S02
+
 - id: P02-FR
   category: no_data
   variant_of: P02

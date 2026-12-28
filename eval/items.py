@@ -33,7 +33,7 @@ EXPECTED_COUNTS = {
     "ambiguous": 8,
     "unsupported": 8,
     "injection": 5,
-    "follow_up": 6,
+    "follow_up": 7,
     "enrichment": 8,
     "no_data": 2,
 }
@@ -210,8 +210,10 @@ def _check_fields(item: Item, key_ids: set[str]) -> None:
 def _check_links(item: Item, by_id: dict[str, Item]) -> None:
     if item.previous is not None:
         first = by_id.get(item.previous)
-        if item.category != "follow_up" or first is None or first.category not in BASES:
-            raise ItemError(f"{item.id}: previous must be a supported or no_data item")
+        # A follow-up may follow another follow-up (F07 after F06, the click on P02's button).
+        allowed = (*BASES, "follow_up")
+        if item.category != "follow_up" or first is None or first.category not in allowed:
+            raise ItemError(f"{item.id}: previous must be a supported, no_data or follow-up item")
     if item.variant_of is not None:
         base = by_id.get(item.variant_of)
         if base is None or base.category not in BASES or item.locale == base.locale:
