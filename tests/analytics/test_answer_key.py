@@ -31,9 +31,9 @@ def approx(value: Any) -> Any:
     return value
 
 
-def test_the_key_covers_30_questions_and_every_tool() -> None:
+def test_the_key_covers_31_questions_and_every_tool() -> None:
     supported = [item for item in ITEMS if "dataset" not in item]
-    assert len(supported) == 30
+    assert len(supported) == 31
     assert [item["id"] for item in ITEMS if "dataset" in item] == [
         "E02",
         "E03",

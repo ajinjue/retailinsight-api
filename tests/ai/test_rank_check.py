@@ -165,3 +165,34 @@ def test_the_explanation_is_given_the_ranking() -> None:
     assert ranking["highest"] == ["samedi"] and ranking["lowest"] == ["mardi"]
     assert ranking["ranks"][0] == {"group": "samedi", "rank": "1"}
     assert ranking["rank_1_is"] == "the highest value"
+
+
+@pytest.mark.parametrize(
+    ("direction", "right", "wrong"),
+    [
+        ("top", "B has the highest sales: $30.00.", "B has the lowest sales: $30.00."),
+        ("bottom", "D has the lowest sales: $5.00.", "D has the highest sales: $5.00."),
+    ],
+)
+def test_a_one_group_answer_passes_with_its_own_rank_word(
+    direction: str, right: str, wrong: str
+) -> None:
+    """n 1 ("Which store has the highest sales?"): the one group shown is the highest of a top
+    list or the lowest of a bottom list; the claim about the other end cannot be checked."""
+    ctx = from_csv("store,sales\nA,10\nB,30\nC,20\nD,5\n")
+    one = present(
+        call(
+            "top_bottom_n",
+            ctx,
+            metric={"agg": "sum", "column": "sales"},
+            dimension="store",
+            n=1,
+            direction=direction,
+        ),
+        "en-CA",
+        "CAD",
+    )
+    assert problems(right, one) == []
+    # Not every group is listed, so the other end is not checked (existing rule, see above);
+    # the explanation prompt asks for the result's own word instead.
+    assert problems(wrong, one) == []

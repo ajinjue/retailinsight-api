@@ -23,6 +23,8 @@ Every number and date you write must be copied exactly from the display strings 
 
 You may refer to the result's structure in words: "the two periods", "both stores", "the top 10" when 10 rows are shown.
 
+When the result has one row (one group), the headline states that group and its value, saying "highest" or "lowest" ("le plus élevé", "le plus faible") or the word the question uses; give only one or two short details. Never write "top 1" or "bottom 1" (nor "top 1" in French).
+
 These counts are optional, and leaving a count out is always fine. Use one only where it applies, in its own wording, as a word or as digits:
 - For a top or bottom list, the groups not shown, as "the remaining N categories" or "the other N categories are not shown" ("les N catégories restantes"), only when the result has more groups than rows shown; N is the groups minus the rows shown.
 - For a top or bottom list, the rows after the first, as "the next N" ("les N suivantes") for up to the rows shown minus 1, or "the other N" (exactly the rows shown minus 1).

@@ -76,6 +76,12 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "top.headline.per_day": "{metric} per day by {dimension}: {key} ranks first with "
         "{value} a day.",
         "top.detail": "{shown} of {groups} groups shown.",
+        "top.single.top": "{metric} by {dimension} is highest for {key}: {value}.",
+        "top.single.bottom": "{metric} by {dimension} is lowest for {key}: {value}.",
+        "top.single.top.per_day": "{metric} per day by {dimension} is highest for {key}: "
+        "{value} a day.",
+        "top.single.bottom.per_day": "{metric} per day by {dimension} is lowest for {key}: "
+        "{value} a day.",
         "series.headline": "{metric} by {grain}: average {mean}, from {min} to {max}.",
         "series.detail": "Highest in the period starting {max_period}; lowest in the period "
         "starting {min_period}.",
@@ -176,6 +182,14 @@ _TEXT: Mapping[str, Mapping[str, str]] = {
         "top.headline.per_day": "{metric} par jour, par {dimension} : {key} est premier avec "
         "{value} par jour.",
         "top.detail": "{shown} groupes affichés sur {groups}.",
+        "top.single.top": "{metric} par {dimension} : la valeur la plus élevée est celle de "
+        "{key}, avec {value}.",
+        "top.single.bottom": "{metric} par {dimension} : la valeur la plus faible est celle de "
+        "{key}, avec {value}.",
+        "top.single.top.per_day": "{metric} par jour, par {dimension} : la valeur la plus "
+        "élevée est celle de {key}, avec {value} par jour.",
+        "top.single.bottom.per_day": "{metric} par jour, par {dimension} : la valeur la plus "
+        "faible est celle de {key}, avec {value} par jour.",
         "series.headline": "{metric} par {grain} : moyenne {mean}, de {min} à {max}.",
         "series.detail": "Le plus haut dans la période commençant le {max_period}; le plus bas "
         "dans celle commençant le {min_period}.",
@@ -321,12 +335,16 @@ def _grouped(w: _Writer, kind: str) -> tuple[str, list[str]]:
     key = w.label(w.first_row("key"), "group")
     value = w.first_row("value") or DASH
     dimension = w.label(w.grouping.get("dimension"), "column")
-    name = (
-        f"{kind}.headline.per_day"
-        if w.grouping.get("normalise") == "per_day"
-        else f"{kind}.headline"
-    )
+    name = f"{kind}.headline"
+    if kind == "top" and w.rows_shown() == 1:
+        # One group answers the question: say whether it is the highest or the lowest, never
+        # "ranks first" or "top 1" (owner, 2026-12-28).
+        name = f"top.single.{'bottom' if w.grouping.get('direction') == 'bottom' else 'top'}"
+    if w.grouping.get("normalise") == "per_day":
+        name += ".per_day"
     headline = w.t(name, metric=w.metric(), dimension=dimension, key=key, value=value)
+    if kind == "top" and w.rows_shown() == 1:
+        return headline, []  # the period and row count follow; "1 of N groups" adds nothing
     if kind == "top":
         detail = w.t("top.detail", shown=w.count(w.rows_shown()), groups=w.v("groups"))
     else:

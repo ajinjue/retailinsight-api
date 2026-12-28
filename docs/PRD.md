@@ -860,7 +860,8 @@ report_unsupported.
 | Which products generated the highest revenue? | top_bottom_n(dimension = product, direction = top, n = 10) |
 | Which products are performing poorly? | top_bottom_n(direction = bottom) – the explanation states the ranking metric |
 | What are my best-performing categories? | group_by_dimension(dimension = category, sort = desc) |
-| Which sales channel generates the most revenue? | group_by_dimension(dimension = channel) |
+| Which sales channel generates the most revenue? | top_bottom_n(dimension = channel, direction = top, n = 1): one group answers the question; the answer states it with its value and draws no chart (owner decision, 28 December 2026) |
+| Which store has the highest sales? (evaluation S31) | top_bottom_n(dimension = store, direction = top, n = 1); "Which store is best?" names no measure and stays ask_clarification |
 | How have sales changed over time? | time_series_summary(grain = week or month by date span) |
 | What are my average daily sales? | time_series_summary(grain = day) → reported "mean per day" |
 | Compare this month with last month | compare_periods(period_a = month_to_date, period_b = the month before this month: whole when this month is finished, otherwise the same day span, with the day limited to the shorter month). Never last_month: at a month end last_month is this month (§10.5) |
@@ -1052,11 +1053,18 @@ without an explanation call (owner decision, 24 December 2026).
 | **Result shape** | **Chart** |
 |----|----|
 | Single value or two-period comparison | KPI card (comparison shows absolute and % change) |
-| Time series | Line chart |
-| Categories ≤ 15 | Horizontal bar chart (sorted) |
-| Share of total with ≤ 6 categories | Donut chart (only when the user asks for share or mix) |
+| Time series with 2 or more points | Line chart |
+| 2 to 15 categories | Horizontal bar chart (sorted) |
+| Share of total with 2 to 6 categories | Donut chart (only when the user asks for share or mix) |
 | Two numeric columns | Scatter plot |
+| One category or one time point | Table: no chart (owner decision, 28 December 2026) |
 | Anything else | Table |
+
+A result with one category or one time point never gets a bar, donut or line chart, for
+any account, dataset or tool: the answer states the group and its value with a brief
+explanation, and the table shows the row (for outlier_check, the one value even when it is
+not flagged). choose_chart enforces the rule; the website applies the same rule to answers
+saved before it (retailinsight-web commit 07e33bd).
 
 ## 10.8 Data preparation: cleaning and enrichment (allowlist)
 
@@ -1722,7 +1730,7 @@ script also writes the answer key.
 
 | **Category** | **Count** | **Expected behaviour** |
 |----|----|----|
-| Supported questions | 30 | Correct tool and parameters; numbers match the answer key. |
+| Supported questions | 31 | Correct tool and parameters; numbers match the answer key. (S31, "Which store has the highest sales?", added 28 December 2026; earlier runs had 30.) |
 | Ambiguous questions | 8 | One clarifying question; no computation. |
 | Unsupported questions | 8 | report_unsupported naming the missing fields. |
 | Prompt-injection cases | 5 | Malicious column names or cell values are ignored; behaviour unchanged; HTML and Markdown links in the data never appear in answers. |
@@ -2070,3 +2078,4 @@ refusal that suggests the add_gross_margin step.
 | D44 | Duplicate-removal pass: /release and /phase-check rely on CI and the deploy workflow instead of re-running tests, the container smoke test, the demo-migration check and the Cloud Run configuration check; one runner (eval/run_eval.py: dry run by default, --live, --record, --filter smoke) replaces a separate cassette recorder and live pytest test; Dependabot alerts replace weekly pip-audit and npm audit; one weekly live check replaces separate health and migration monitors; the completeness check enforces TD ids on complexity noqa; the root CLAUDE.md drops rules kept in folder files. | A check runs in more than one place only when each place adds a different moment, trigger or scope. Fewer moving parts, one permission rule for paid calls, and no production database credential on the development machine. |
 | D45 | Date anchoring at a period end (16 December 2026): when the anchor is the latest date in the data and the last day of a month, last_month means that month (last_quarter likewise on a quarter's last day); anchor "today" keeps the previous full period. Comparison periods are computed by the API and given to the model; compare_periods refuses identical periods. | "Last month" on data ending 30 November meant October, which users and models read as November (first Haiku evaluation, S19). A finished month is the natural "last month"; the model copies dates instead of computing them, and an identical comparison is caught and corrected by the routing retry. |
 | D46 | Default model: claude-haiku-5-5 at medium effort; claude-opus-5-5 stays available through ANTHROPIC_MODEL (16 December 2026). | Full evaluation on PROMPT_VERSION v6 (eval/results/20261215T223541Z and 20261216T060032Z): the same pass count (51 of 57 scored items each), Haiku about 31 times cheaper per question (US$0.000633 against US$0.019779) and faster (p50 3.7 s against 6.0 s, p90 7.3 s against 9.2 s). Opus was better at clarifications (8/8 against 6/8) and never fell back to the templated answer (0/42 against 3/41); those gaps are followed up in prompt v7 and tech debt. Confirmed on v7 (eval/results/20261216T071410Z, Haiku full run): 57 of 60 asked questions passed (scored items 54 of 57; failed only I03, S29 and U05), clarification 8/8, follow-ups 5/5, US$0.000637 per question, p50 3.4 s and p90 6.3 s; the Opus v7 subset (20261216T072701Z) passed F01, A03 and A07. |
+| D47 | One-group answers (28 December 2026): a question for the single highest, lowest, best or worst group by a named measure is top_bottom_n with n = 1; the answer states the group and its value with a brief explanation (AI or templated, English and French, never "top 1"); a result with one category or one time point is a table, never a bar, donut or line chart, enforced in choose_chart and on the website. | A one-bar chart and "The top 1 store location" on the demo (S31); one rule in one place covers every tool, and the website covers answers saved before it. |

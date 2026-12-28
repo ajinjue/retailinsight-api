@@ -224,6 +224,13 @@
   expected_params: {"subset": ["product_id", "transaction_date"]}
   answer_key: S30
 
+- id: S31
+  category: supported
+  question: "Which store has the highest sales?"
+  expected_tool: top_bottom_n
+  expected_params: {"dimension": "store_location", "direction": "top", "metric": {"agg": "sum", "column": "sales_amount"}, "n": 1}
+  answer_key: S31
+
 - id: A01
   category: ambiguous
   question: "Show me sales"

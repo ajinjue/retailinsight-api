@@ -149,7 +149,7 @@ def run(params: TimeSeriesSummaryParams, ctx: ToolContext) -> ToolResult:
         data={"rows": records(table), "summary": _summary(table, params.metric.agg)},
         rows_used=used.count,
         scope_rows=len(frame),
-        chart=choose_chart("time_series", x="period_start", y="value"),
+        chart=choose_chart("time_series", categories=len(table), x="period_start", y="value"),
         grouping={"grain": grain, "date_column": resolved.column},
         date_range=resolved,
         **metric_fields(params, column),

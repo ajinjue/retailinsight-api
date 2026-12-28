@@ -272,6 +272,13 @@ QUESTIONS: list[tuple[str, str, str, Json]] = [
         "duplicate_report",
         {"subset": ["product_id", "transaction_date"]},
     ),
+    (
+        # One store answers the question: n 1, shown as a table (owner, 2026-12-28).
+        "S31",
+        "Which store has the highest sales?",
+        "top_bottom_n",
+        {"metric": SALES_SUM, "dimension": "store_location", "n": 1, "direction": "top"},
+    ),
 ]
 
 # The enrichment questions, on the demo enriched for Canada, Ontario (owner decisions
