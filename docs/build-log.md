@@ -3995,8 +3995,8 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
   (measured from {anchor_date})"; "data": hide the line or show it without a date); the
   starter "Compare this month with last month" may name the latest month in the data when the
   data has ended (it works without the change: the reply's button offers it).
-- Not run: any paid evaluation. Owner's command (dry run: 75 paid questions, typical US$0.095,
-  high US$0.374 from assumptions; v10 and v11 measured about US$0.0007 a question, so about
+- Not run: any paid evaluation. Owner's command (dry run after the review fix below: 76 paid
+  questions, typical US$0.0965, high US$0.3804 from assumptions; v10 and v11 measured about US$0.0007 a question, so about
   US$0.05): `uv run python eval/run_eval.py --live --record --max-cost 0.15`. Commit only the S01
   and U02 v12 cassettes, as in v10 and v11. eval/ask_live.py expects $181,212.17 for "last
   month": true while it is run in December 2026.
@@ -4010,3 +4010,29 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
   5. FR-13: the starter adapts to data that has ended. FR-38: the comparison headline rule.
   6. 15.3: 34 supported, 6 follow-ups, new "Periods without data" (2), the pinned day.
   7. Appendix B: "Anchor date".
+
+### Owner review of PR #72 (2026-12-28, same branch)
+- Bug (reproduced by the owner with mocked replies): after a button click, every later question
+  naming no period was forced onto the clicked dates, so "What are my total sales?", "Which
+  store has the highest sales?", "Show weekly sales over time" (no date range) and "Which store
+  sold the most?" (November, after a comparison click) all ended in the rephrase reply; a tool
+  with one date range could never match two clicked periods.
+- Fix (app/ai/orchestrator.py _check_earlier): accepted at once when every routed period is a
+  clicked one (after a comparison click, either period for one date range) or the tool takes
+  no period. Otherwise the one routing retry says: the clicked dates for a follow-up, no date
+  range for a new question. After the retry, no date range (all the data) and other dates are
+  accepted; only a real-calendar relative period that was not clicked (going back to "this
+  month") is still refused. The routing prompt says the same (still v12: v12 is not on main and
+  has no recordings or results, so its hashes were re-recorded, as with v10).
+- Tests: the four questions after a comparison click and after a single-period click, in
+  English and French (16 cases; 14 fail with the old rule), going back to this month, and the
+  earlier follow-up cases. Evaluation: F07, "What are my total sales?" after the F06 click (a
+  follow-up may now follow another; the earlier turns stay scripted and free), key S02; 7
+  follow-ups, 76 paid questions.
+- Gap: relative phrases now recognise counts written two to twelve in English and French ("the
+  last six months", "past two weeks", "les trois derniers mois"), with tests.
+- app/analytics/CLAUDE.md (owner approved): presets resolve against the anchor date, today in
+  chat (D48), the data's last date for /analyze and the app's buttons.
+- Word PRD edits add: 10.5, the follow-up and new-question rule after a click; D48, the same;
+  15.3, 7 follow-ups (F07).
+
