@@ -384,32 +384,19 @@ class _Question:
         (kind "literal" or "relative"), a retry with the right dates (ParameterError), or the
         parameters to run (rewritten when relative periods are cut to the same days)."""
         sides = _date_ranges(params)
-        comparison = len(sides) > 1
         ranges = [self._calendar_period(r, data) for r in sides]
-        if self.continuation is not None or self.earlier is not None:
-            clicked = self.continuation or self.earlier
-            assert clicked is not None  # noqa: S101 - one of them is set
+        if self.continuation is not None:
             # A tool that takes no period runs as routed (code review).
-            if sides and not _chose(ranges, clicked.periods):
-                raise ParameterError(_chosen_message(clicked, earlier=self.continuation is None))
+            if sides and not _chose(ranges, self.continuation.periods):
+                raise ParameterError(_chosen_message(self.continuation))
+            return self._noted(params, ranges)
+        if self.earlier is not None:
+            self._check_earlier(ranges)
             return self._noted(params, ranges)
         if self.literal is not None:
-            values = [v for f in getattr(params, "filters", []) for v in _values(f.value)]
-            judged = judge(
-                self.literal,
-                ranges,
-                comparison=comparison,
-                filter_values=values,
-                retry_left=self.tally.validation_retries == 0,
-                outlier=name == "outlier_check",
-            )
-            if judged.verdict == "buttons":
-                return _Routed("literal", name=name, params=params, literal=judged.kind)
-            if judged.verdict == "suspect":
-                assert judged.kind is not None  # noqa: S101 - a suspect names its word
-                period = self.literal.real[judged.kind]
-                message = retry_message(judged.kind, self._question, period, comparison=comparison)
-                raise LiteralPeriodError(message, judged.kind, comparison=comparison)
+            literal = self._check_literal(name, params, ranges)
+            if literal is not None:
+                return literal
         if self.relative and any(r is not None for r in ranges):
             planned = self._relative_plan(ranges, data)
             if planned is not None and planned.reply is not None:
@@ -420,6 +407,51 @@ class _Question:
             if planned is not None:
                 self.notes.extend(planned.notes)
         return self._noted(params, ranges)
+
+    def _check_literal(
+        self, name: str, params: BaseModel, ranges: list[tuple[date, date] | None]
+    ) -> _Routed | None:
+        """A literal word's routed period (literal_days.judge): the app's buttons, a retry
+        with the real dates (LiteralPeriodError), or None to go on."""
+        assert self.literal is not None  # noqa: S101 - checked by the caller
+        comparison = len(ranges) > 1
+        values = [v for f in getattr(params, "filters", []) for v in _values(f.value)]
+        judged = judge(
+            self.literal,
+            ranges,
+            comparison=comparison,
+            filter_values=values,
+            retry_left=self.tally.validation_retries == 0,
+            outlier=name == "outlier_check",
+        )
+        if judged.verdict == "buttons":
+            return _Routed("literal", name=name, params=params, literal=judged.kind)
+        if judged.verdict == "suspect":
+            assert judged.kind is not None  # noqa: S101 - a suspect names its word
+            period = self.literal.real[judged.kind]
+            message = retry_message(judged.kind, self._question, period, comparison=comparison)
+            raise LiteralPeriodError(message, judged.kind, comparison=comparison)
+        return None
+
+    def _check_earlier(self, ranges: list[tuple[date, date] | None]) -> None:
+        """A question naming no period after a clicked button (owner review of PR #72): a
+        follow-up keeps the clicked dates, a new question runs on all the data.
+
+        Accepted at once: a tool without a period, or routed periods that are all clicked ones
+        (with two clicked periods, a tool with one date range may use either). Otherwise the
+        one routing retry asks for the clicked dates (a follow-up) or no date range (a new
+        question). After the retry, no date range and other dates are accepted; only a
+        relative period of the real calendar that was not clicked (going back to "this
+        month", whose button was the reply) is still refused."""
+        assert self.earlier is not None  # noqa: S101 - checked by the caller
+        clicked = self.earlier.periods
+        given = [r for r in ranges if r is not None]
+        if not ranges or (given and all(r in clicked for r in given)):
+            return
+        if self.tally.validation_retries == 0:
+            raise ParameterError(_earlier_message(self.earlier))
+        if any(r not in clicked and match(r, self._today) for r in given):
+            raise ParameterError(_earlier_message(self.earlier))
 
     def _relative_plan(
         self, ranges: list[tuple[date, date] | None], data: DatasetContext
@@ -897,21 +929,29 @@ def _chose(ranges: Sequence[tuple[date, date] | None], chosen: Sequence[tuple[da
     return list(ranges) == list(chosen)
 
 
-def _chosen_message(clicked: Continuation, *, earlier: bool) -> str:
+def _dates(periods: Sequence[tuple[date, date]]) -> str:
+    return " and ".join(f"start {a.isoformat()} and end {b.isoformat()}" for a, b in periods)
+
+
+def _chosen_message(clicked: Continuation) -> str:
     """The tool error that sends the routing back once with the chosen dates (no data)."""
-    where = "earlier_chosen_period" if earlier else "chosen_period"
     periods = clicked.periods
     if len(periods) == 1:
-        (start, end) = periods[0]
-        return (
-            f"Invalid parameters: use {where} as the date range, start {start.isoformat()} "
-            f"and end {end.isoformat()}."
-        )
-    (a_start, a_end), (b_start, b_end) = periods
+        return f"Invalid parameters: use chosen_period as the date range, {_dates(periods)}."
     return (
-        f"Invalid parameters: use {where} as the two periods: period_a start "
-        f"{a_start.isoformat()} and end {a_end.isoformat()}, period_b start "
-        f"{b_start.isoformat()} and end {b_end.isoformat()}."
+        "Invalid parameters: use chosen_period as the two periods: period_a "
+        f"{_dates(periods[:1])}, period_b {_dates(periods[1:])}."
+    )
+
+
+def _earlier_message(clicked: Continuation) -> str:
+    """The retry after a click: the clicked dates for a follow-up, none for a new question."""
+    periods = clicked.periods
+    which = "those dates" if len(periods) == 1 else "those periods (either one for one date range)"
+    return (
+        "Invalid parameters: the question names no period. If it follows up the earlier "
+        f"answer, use earlier_chosen_period, {_dates(periods)}: {which}. If it is a new "
+        "question, use no date range (all the data)."
     )
 
 

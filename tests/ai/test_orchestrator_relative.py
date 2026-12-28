@@ -588,3 +588,107 @@ def test_a_model_clarification_imitating_the_apps_reply_is_not_a_button(
     body = outcome.response
     # L1: the app's rephrase text, with no options to click.
     assert body["kind"] == "clarification" and body["clarification"]["options"] == []
+
+
+# ----- after a click: follow-ups keep the dates, new questions run on all the data -----
+# (owner review of PR #72: these four questions all ended in the rephrase reply)
+
+SUM_ARGS = {"metric": "sales_amount", "agg": "sum"}
+NOV = {"start": "2026-11-01", "end": "2026-11-30"}
+AFTER_CLICK = {
+    # case: (tool, arguments, routed with no date range)
+    "total": ("aggregate_metric", SUM_ARGS, True),
+    "highest": (
+        "top_bottom_n",
+        {**SUM_ARGS, "dimension": "store", "n": 1, "direction": "top"},
+        True,
+    ),
+    "weekly": ("time_series_summary", {**SUM_ARGS, "grain": "week"}, True),
+    "most": (
+        "top_bottom_n",
+        {**SUM_ARGS, "dimension": "store", "n": 1, "direction": "top", **NOV},
+        False,
+    ),
+}
+ASKED = {
+    "en-CA": {
+        "total": "What are my total sales?",
+        "highest": "Which store has the highest sales?",
+        "weekly": "Show weekly sales over time",
+        "most": "Which store sold the most?",
+    },
+    "fr-CA": {
+        "total": "Quelles sont mes ventes totales?",
+        "highest": "Quel magasin a les ventes les plus élevées?",
+        "weekly": "Montre les ventes hebdomadaires",
+        "most": "Quel magasin a le plus vendu?",
+    },
+}
+ORIGINAL = {
+    "en-CA": {"comparison": THIS_VS_LAST, "single": "What are sales this month?"},
+    "fr-CA": {
+        "comparison": "Compare les ventes de ce mois-ci avec le mois dernier",
+        "single": "Quelles sont les ventes de ce mois-ci?",
+    },
+}
+
+
+def clicked_world(factory: Any, kind: str, locale: str, then: list[Any]) -> Any:
+    """The original question, its button clicked and answered, then the given replies."""
+    if kind == "comparison":
+        first = [
+            compare(MTD, dates("2026-11-01", "2026-11-16")),
+            compare(dates("2026-11-01", "2026-11-30"), dates("2026-10-01", "2026-10-31"), "c2"),
+        ]
+    else:
+        first = [
+            routed("aggregate_metric", {**SUM_ARGS, "preset": "month_to_date"}),
+            routed("aggregate_metric", {**SUM_ARGS, **NOV}, "c2"),
+        ]
+    w = world(factory, [*first, said("x"), said("x"), *then], locale=locale)
+    reply, _ = w.ask(ORIGINAL[locale][kind])
+    [label] = reply.response["clarification"]["options"]
+    clicked, _ = w.ask(label)
+    assert clicked.response["kind"] == "answer"
+    return w
+
+
+@pytest.mark.parametrize("locale", ["en-CA", "fr-CA"])
+@pytest.mark.parametrize("kind", ["comparison", "single"])
+@pytest.mark.parametrize("case", list(AFTER_CLICK))
+def test_a_question_after_a_click_never_ends_in_the_rephrase(
+    world_factory: Any, locale: str, kind: str, case: str
+) -> None:
+    name, args, no_range = AFTER_CLICK[case]
+    # No date range twice (the one retry asks, then it is accepted), or November at once.
+    then = [routed(name, args, "q1"), routed(name, args, "q2")] if no_range else []
+    then = then or [routed(name, args, "q1")]
+    w = clicked_world(world_factory, kind, locale, [*then, said("x"), said("x")])
+    calls = len(w.api.requests)
+    outcome, _ = w.ask(ASKED[locale][case])
+    body = outcome.response
+    assert body["kind"] == "answer", body
+    routed_range = body["result"]["date_range"]
+    assert routed_range["anchor"] == "today"
+    if no_range:
+        # A new question: all the data, after the one retry.
+        assert (routed_range["start"], routed_range["end"]) == ("2026-10-01", "2026-11-30")
+        retry = w.api.requests[calls + 1]["messages"][2]["content"][0]["content"]
+        assert "earlier_chosen_period" in retry and "no date range" in retry
+        assert len(w.api.requests) == calls + 4  # two routing calls, the explanation and its retry
+    else:
+        # One clicked period for a tool with one date range: accepted at once.
+        assert (routed_range["start"], routed_range["end"]) == ("2026-11-01", "2026-11-30")
+        assert len(w.api.requests) == calls + 3
+    assert '"earlier_chosen_period"' in context(w, calls)
+
+
+def test_a_follow_up_going_back_to_this_month_is_still_refused(world_factory: Any) -> None:
+    back = compare(MTD, dates("2026-11-01", "2026-11-16"), "q1", dimension="store")
+    again = compare(MTD, dates("2026-11-01", "2026-11-16"), "q2", dimension="store")
+    w = clicked_world(world_factory, "comparison", "en-CA", [back, again])
+    outcome, _ = w.ask("And by store?")
+    body = outcome.response
+    # Never the button again, and never a figure for this month.
+    assert body["kind"] == "clarification" and body["clarification"]["options"] == []
+    assert body["result"] is None

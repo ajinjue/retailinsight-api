@@ -18,7 +18,7 @@ def test_the_set_has_the_prd_counts() -> None:
         "ambiguous": 8,
         "unsupported": 8,
         "injection": 5,
-        "follow_up": 6,
+        "follow_up": 7,
         "enrichment": 8,
         "no_data": 2,
     }
@@ -73,7 +73,7 @@ def test_follow_ups_name_a_supported_first_question() -> None:
     for item in by_id.values():
         if item.category == "follow_up":
             assert item.previous is not None
-            assert by_id[item.previous].category in ("supported", "no_data")
+            assert by_id[item.previous].category in ("supported", "no_data", "follow_up")
 
 
 def test_filters() -> None:
@@ -82,7 +82,7 @@ def test_filters() -> None:
     assert len(select(items, "ambiguous")) == 8
     assert len(select(items, "supported")) == 34  # French variants are not in the 34
     assert [i.id for i in select(items, "S01,A02")] == ["S01", "A02"]
-    assert len(select(items, None)) == len(items) == 75
+    assert len(select(items, None)) == len(items) == 76
     with pytest.raises(ItemError, match="Z9"):
         select(items, "S01,Z9")
 

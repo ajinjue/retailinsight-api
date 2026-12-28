@@ -292,3 +292,23 @@ def test_a_crafted_reply_is_read_back_in_bounded_work() -> None:
     started = time.perf_counter()
     assert read_relative_click("Compare x", turns) is None
     assert time.perf_counter() - started < 5.0
+
+
+@pytest.mark.parametrize(
+    ("question", "phrase"),
+    [
+        ("Sales over the last six months", "last six months"),
+        ("Orders in the past two weeks", "past two weeks"),
+        ("The twelve months before", "the twelve months before"),
+        ("Ventes des trois derniers mois", "trois derniers mois"),
+        ("Les douze derniers mois", "douze derniers mois"),
+        ("Les deux dernières semaines", "deux dernières semaines"),
+    ],
+)
+def test_counts_written_as_words_two_to_twelve(question: str, phrase: str) -> None:
+    assert names_relative(question) and phrase in relative_phrases(question)
+
+
+@pytest.mark.parametrize("question", ["Sales of six products", "Top two stores", "Last thirteen"])
+def test_number_words_alone_are_not_periods(question: str) -> None:
+    assert not names_relative(question)

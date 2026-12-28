@@ -67,18 +67,44 @@ _FLAGS = re.IGNORECASE
 _A = "['’]"
 _EN_UNIT = r"(?:days?|weeks?|months?|quarters?|years?)"
 _FR_UNIT = r"(?:jours?|semaines?|mois|trimestres?|ann[ée]es?|ans?)"
+# A count of days, weeks, months...: digits, or two to twelve written out (English and
+# French): "the last six months", "past two weeks", "les trois derniers mois".
+_COUNT_WORDS = (
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "deux",
+    "trois",
+    "quatre",
+    "cinq",
+    "sept",
+    "huit",
+    "neuf",
+    "dix",
+    "onze",
+    "douze",
+)
+_COUNT = r"(?:\d+|" + "|".join(_COUNT_WORDS) + ")"
 _RELATIVE = tuple(
     re.compile(p, _FLAGS)
     for p in (
-        rf"(?<!\w)(?:last|past|previous|prior|this|current)\s+(?:\d+\s+)?{_EN_UNIT}(?!\w)",
+        rf"(?<!\w)(?:last|past|previous|prior|this|current)\s+(?:{_COUNT}\s+)?{_EN_UNIT}(?!\w)",
         r"(?<!\w)(?:week|month|quarter|year)[\s-]to[\s-]date(?!\w)",
         r"(?<!\w)(?:wtd|mtd|qtd|ytd)(?!\w)",
-        rf"(?<!\w)(?:the\s+)?(?:\d+\s+)?{_EN_UNIT}\s+before(?!\w)",
+        rf"(?<!\w)(?:the\s+)?(?:{_COUNT}\s+)?{_EN_UNIT}\s+before(?!\w)",
         r"(?<!\w)a\s+year\s+(?:earlier|ago|before)(?!\w)",
         rf"(?<!\w)today(?:{_A}s)?(?!\w)",
         rf"(?<!\w)yesterday(?:{_A}s)?(?!\w)",
         rf"(?<!\w){_FR_UNIT}\s+(?:derni[eè]re?s?|pr[ée]c[ée]dente?s?|pass[ée]e?s?|en\s+cours)(?!\w)",
-        rf"(?<!\w)(?:\d+\s+)?derni[eè]re?s?\s+{_FR_UNIT}(?!\w)",
+        rf"(?<!\w)(?:{_COUNT}\s+)?derni[eè]re?s?\s+{_FR_UNIT}(?!\w)",
         rf"(?<!\w)(?:ce|cet|cette)\s+{_FR_UNIT}(?:-ci)?(?!\w)",
         r"(?<!\w)depuis\s+le\s+d[ée]but(?!\w)",
         rf"(?<!\w)(?:le|la|l{_A})\s*{_FR_UNIT}\s+(?:d{_A}avant|pr[ée]c[ée]dente?)(?!\w)",

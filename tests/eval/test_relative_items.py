@@ -14,7 +14,7 @@ from eval.evaluate import reply_verdict
 from eval.items import read_items, select
 from tests.eval.synthetic import synthetic_run
 
-IDS = ("P01", "P02", "P03", "P04", "P05", "F06", "P02-FR")
+IDS = ("P01", "P02", "P03", "P04", "P05", "F06", "F07", "P02-FR")
 
 
 @pytest.fixture(scope="module")
@@ -63,3 +63,13 @@ def test_a_wrong_button_or_a_number_fails() -> None:
         }
     }
     assert reply_verdict(item, dict(record), figure) == ["no_figure"]
+
+
+def test_a_new_question_after_the_click_runs_on_all_the_data(
+    records: dict[str, dict[str, Any]],
+) -> None:
+    # F07 follows F06 (the click on P02's button): no date range, after the one retry.
+    record = records["F07"]
+    assert record["status"] == "passed" and record["routing"]["params"] == "strict"
+    assert "date_range" not in (record["parameters"] or {})
+    assert record["telemetry"]["validation_retries"] == 1
