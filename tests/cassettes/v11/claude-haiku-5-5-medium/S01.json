@@ -1,0 +1,105 @@
+{
+  "effort": "medium",
+  "item": "S01",
+  "model": "claude-haiku-5-5",
+  "prompt_version": "v11",
+  "recorded_at": "2026-12-28T13:35:10+00:00",
+  "replies": [
+    {
+      "container": null,
+      "content": [
+        {
+          "signature": "CAQSwAgKEAgkGAI4AUIIdGhpbmtpbmcSDAv4u6A4yJNmM2EvYBoMAUlD07uRrv3LThm5IjDcpcs8ggO2Vn2OVrCs+vnEr5kORiguU+Y+338bd2/JSIXbLB6JFK2eGDZWUiXo+w4q3QcAyFluVmnVMnEg4GlDGywLBUWOkMJqwhOEyEtxJwb7nqyCFEYJC586UnBIlEV+t1f6WtcqGbvYWvup68Ar5vRwF8lgbqU53NWcnrmLmQz+oiRlg4NIT7Tw1QZVbdgzv7/eGMcKYj6Kzuk2E9El4ztdk3IFUsV9wUZ32uSl2rdLTLaTaR9788owjR3FzGHGDmcny1zGnyvdX5vtwp4gR0w/jejcIZqSOAqoD9riJIXaeM6vzogfSIYFluLMREh8rU2Tr1guR5ws5sL7tUeWP1riBGoc2jPRV7it+40cmbGyFqVA/24VD9iJDv2485chTEyzo3zy7X/F05Ldaa2llVkd04jEcXwKj/UM8EQiUvcjtZVzG+d4S1UZkFvBf8pJ7/GOYpTAXMZWU2mR5+tpthnrTWF62gSWkdijm+vLQrIA07zy/yyxZQBa58lk7m7VH8rTIeHlczcj4vDHMMrEt+qboEonB3wBeXbufWpx9RckWQQqQY+rvFVgLJn6gZnRPa6snfQ9ZVu0i3PaetzeT+YRwL5nXGx7Oc6ZvFzxArGYlZ3v3RJ9V5RDfs5lF65uy9pAyHP1OQ31R3m3tFTjnyB26kOoNi7F9n9JDzoV8sTe1lcfj4xi+U2HKI63yHo0oLCNnIZitBmpWaETMWr4I3J15S/STfV6fQvnQl95P3KNS0KR5AC3AYr/aqz0CGPSy+0XLTz18+WUIU0C2yRJ7+89Xr5gx/kqUNkDHkuw0IJTFaac3688T44iMb6OV2Hu2ufS+wIXLRf+XbPX+AWPA++LOCnUKzhFRkL2xBju5owE6P59qYmXTPIfdsaF49JXpFoXYv3E51s8tGwNok2WIdXNhtXo74uC37qgDNCpb8Mhmg9FrwYBOPRtNLFgXUTCA2RGuq9uNJQeT0zqCFgxoZCMeQG4/LAfGBdeScL1HGP5VW2u/bP7dtLv3BUrT4GOn57OABK0If4FGgDqPubDU8bT/9rDKKNbgDAR3Hq17WVakRFqwzYv/qrxchfk2aiIrrJBSSuNkWCprt4lcYIaHsOpsEs76VmlGjd2QK/XcRl04eFaQTMsFNHmkoYlHkusFPDXwp21ukmLVp99r67uokl5V0qjn6+wkwzVLChTzR0GyHoEqJ1fLVcqsepPsOHzld8pD6ypDx7WLa1+nST7lyBjbISybAmXIe1wmNkm3v7gLF2tCDJ7rHTAQqk5Uc50oZIY4NtgHZtOe9ylyCbvF2MDLk7uIBJzmuNpvbGJ4WjCTakfmMIq2j7nbEJkK2C1DsRDm1Lva3lWPotD6fdPUizmstwUm4iV7OZ6H5vBkBgB",
+          "thinking": "",
+          "type": "thinking"
+        },
+        {
+          "caller": {
+            "type": "direct"
+          },
+          "id": "toolu_01RNicBes3JErnbaFer8toYY",
+          "input": {
+            "agg": "sum",
+            "days": 0,
+            "end": "",
+            "filters": [],
+            "metric": "sales_amount",
+            "preset": "last_month",
+            "start": ""
+          },
+          "name": "aggregate_metric",
+          "toolset_name": null,
+          "type": "tool_use"
+        }
+      ],
+      "context_management": null,
+      "diagnostics": null,
+      "id": "msg_011CiUDDhK22CpLmGizUBJKt",
+      "input_transformations": null,
+      "model": "claude-haiku-5-5",
+      "role": "assistant",
+      "stop_details": null,
+      "stop_reason": "tool_use",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 10563
+        },
+        "cache_creation_input_tokens": 10563,
+        "cache_read_input_tokens": 0,
+        "fallback_credit": null,
+        "inference_geo": "global",
+        "input_tokens": 1130,
+        "iterations": null,
+        "output_tokens": 346,
+        "output_tokens_details": {
+          "thinking_tokens": 158
+        },
+        "server_tool_use": null,
+        "service_tier": "standard",
+        "speed": "standard"
+      }
+    },
+    {
+      "container": null,
+      "content": [
+        {
+          "citations": null,
+          "text": "{\"headline\":\"Total sales last month, November 2026, were $181,212.17.\",\"details\":[\"The total is the sum of the sales amount column across 1,131 rows recorded from Nov 1–30, 2026.\",\"No filters or groupings were applied, so this covers all recorded sales for the full month.\"],\"caveats\":[]}",
+          "type": "text"
+        }
+      ],
+      "context_management": null,
+      "diagnostics": null,
+      "id": "msg_011CiUDDwqtKYBq76sn2CNF3",
+      "input_transformations": null,
+      "model": "claude-haiku-5-5",
+      "role": "assistant",
+      "stop_details": null,
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 1725
+        },
+        "cache_creation_input_tokens": 1725,
+        "cache_read_input_tokens": 0,
+        "fallback_credit": null,
+        "inference_geo": "global",
+        "input_tokens": 154,
+        "iterations": null,
+        "output_tokens": 105,
+        "output_tokens_details": {
+          "thinking_tokens": 0
+        },
+        "server_tool_use": null,
+        "service_tier": "standard",
+        "speed": "standard"
+      }
+    }
+  ]
+}

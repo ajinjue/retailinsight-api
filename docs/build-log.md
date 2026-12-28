@@ -3729,3 +3729,11 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
 - Not run: any paid evaluation. Owner's command: `uv run python eval/run_eval.py --live
   --filter S01,U02,S31,A02,S12,E03,E06 --record --max-cost 0.10`; commit only the S01 and U02
   cassettes for v11.
+- Owner's paid run on v11 (eval/results/20261228T133500Z_claude-haiku-5-5_medium_subset.json):
+  7 of 7 passed (S01, U02, S31, A02, S12, E03, E06), 0 templated answers, 0 regenerations,
+  total US$0.005002 (US$0.000715 per question), p50 3.9 s. S31 routed to top_bottom_n n 1 with
+  strict parameters; headline "Mississauga has the highest total sales, at $1,104,828.61."
+  Only the S01 and U02 cassettes are committed (tests/cassettes/v11/claude-haiku-5-5-medium,
+  as in v10); the other five recordings were deleted.
+- Website: a one-row answer has no chart and its table stays closed under "View data", also
+  for saved answers (retailinsight-web commits 07e33bd and 89d27fb). PRD 10.7 and D47 say so.
