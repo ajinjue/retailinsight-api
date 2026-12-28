@@ -1302,7 +1302,12 @@ If a user asks for profit but there is no cost or profit column, the
 assistant explains that profit cannot be calculated and names the
 missing fields. If the question is unclear, it asks one focused question
 rather than guessing. If the request needs a model or external data that
-is out of scope, it says so and suggests a supported analysis.
+is out of scope, it says so and suggests a supported analysis. A bare
+request that names only a measure, with no calculation, grouping, trend
+or period ("Show me sales"), is unclear and gets a clarifying question;
+a complete question that names no period ("What are my total sales?",
+"Sales by store") runs on all the data (owner decision, 28 December
+2026, PROMPT_VERSION v13).
 
 # 11. Technical architecture
 

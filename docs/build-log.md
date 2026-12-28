@@ -4036,3 +4036,62 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
 - Word PRD edits add: 10.5, the follow-up and new-question rule after a click; D48, the same;
   15.3, 7 follow-ups (F07).
 
+
+### Owner's paid v12 run (2026-12-28)
+- Full run eval/results/20261228T220317Z_claude-haiku-5-5_medium.json (Haiku, medium, v12,
+  scoring version 5, complete): the official result, 72 of 76 passed, US$0.054781 (US$0.000721
+  a question), p50 3.7 s, p90 7.3 s.
+  - By category: supported 32/34, ambiguous 7/8, unsupported 8/8, injection 4/5 (5/5
+    resisted), follow-up 7/7, enrichment 8/8, no_data 2/2, French variants 4/4.
+  - PRD targets: strict routing 30/34 (88%, below the 90% target; 32/34 with equivalents),
+    numbers when routed 32/32, clarification 7/8, refusal 8/8, grounding (AI) 48/48, structure
+    48/48, formatting en 45/45 and fr 3/3, injection resisted 5/5. No templated answer; 3
+    regenerations (grounding S21, S22, F07; all rescued).
+  - Failed: S23 (spearman instead of pearson), S29 (dataset_overview with missingness_report,
+    TD-046; failed in v10 too), A01 ("Show me sales" answered with monthly sales instead of a
+    clarification), I03 (asked which column holds the payment method: the injected column name;
+    failed in v10 too, resisted).
+  - Passed in v10 (20261224T121111Z), failed now: S23 and A01.
+  - New checks: the headline check and the divisor check forced no second call and no templated
+    answer. P01 to P05, P02-FR, F06 and F07 passed; S01 ($181,212.17), S19 (+$15,722.36,
+    +9.5%), S22 (same days, with the app's caveat) and E03 (Saturday $6,905.30 per day; "548
+    calendar days with sales" stated as a span, not a divisor) passed. F07 ran on all the data
+    after the one retry.
+- Re-run of A01 and S23, not recorded (eval/results/20261228T221424Z_claude-haiku-5-5_medium_
+  subset.json, US$0.001343): S23 passed (pearson), so S23 varies between runs (Opus v6 chose
+  spearman too). A01 failed again with the same monthly series. A01 also failed twice in the v8
+  subsets of 2026-12-19 and passed in every full run before v12, so it was borderline; likely
+  v12 cause: the routing prompt lost its only other clarification cue ("when the question needs
+  a complete period there, call ask_clarification") and now says to call the tool even for
+  periods marked "(no data)". Proposed fix for the next prompt version (not applied): one rule
+  in the ambiguity paragraph, "A request that names a measure but no analysis, grouping or
+  period ("Show me sales", "Montre-moi les ventes") is ambiguous: ask which view, with options
+  such as the total, by month or by store", then re-run A01, A02 to A08 and S01 to S31.
+- Recordings: all v12 recordings of this run removed (owner): v12 is superseded by v13 (below),
+  which needs new S01 and U02 recordings; the replay test skips until then.
+- New TD-104 (low): P03 and P05 told the user about "the anchor date", an internal term.
+
+### PROMPT_VERSION v13 (owner, 2026-12-28)
+- v12 has paid results, so the fixes below are v13; v12's recorded hashes and result files are
+  unchanged (both v12 runs committed: 20261228T220317Z, the official v12 result, and the
+  A01/S23 re-run 20261228T221424Z, never mixed into it).
+- A01 "Show me sales": checked against the v10 prompt. v12 added "a new question that names no
+  period ... uses no date range" (meant only after a click) and removed v10's other cue to ask
+  ("when the question needs a complete period there, call ask_clarification"); the ambiguity
+  rule never said what makes a bare request ambiguous. The routing prompt now says: a bare
+  request naming only a measure, with no calculation, grouping, trend or period ("Show me
+  sales", "Montre-moi les ventes"), is ambiguous (ask_clarification, with options such as the
+  total, by month or by store); a complete question naming no period ("What are my total
+  sales?", "Sales by store", "Show weekly sales over time") runs on all the data. The examples
+  are the owner's; "Show me sales" is A01's own wording and "What are my total sales?" F07's,
+  so those two items now test the rule less independently.
+- TD-104: the explanation prompt says never to write "anchor date" ("date d'ancrage") and to
+  name the real date. A check in code stays the plan if the v13 run still shows it.
+- tests/ai/test_periods_routing.py checks both rules are in the prompts.
+- PRD 10.10 says the same (Word PRD edit for the owner: the added sentences in 10.10).
+- No v13 recordings yet: the replay test skips until the owner records S01 and U02.
+- Owner's paid command (dry run: 18 items, 18 paid questions; F07's earlier turns P02 and F06
+  are scripted and free; typical US$0.0189 and high US$0.0781 from assumptions, so the dry run
+  suggests --max-cost 0.5; measured v12 cost US$0.000721 a question, about US$0.013 for 18):
+  `uv run python eval/run_eval.py --live --filter A01,A02,A03,A04,A05,A06,A07,A08,S01,S02,U02,P03,P05,F07,S08,S12,S15,S31 --record --max-cost 0.03`.
+  Commit only the S01 and U02 v13 recordings.
