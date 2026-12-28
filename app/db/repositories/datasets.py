@@ -130,6 +130,14 @@ _INSERT_PREPARED_COLUMN_SQL = (
     " sample_values_json, is_derived, derivation_json)"
     " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
 )
+_NEXT_OWN_VERSION_NO_SQL = (
+    "select max(v.version_no) + 1 from public.dataset_versions v"
+    " join public.datasets d on d.id = v.dataset_id"
+    " where v.dataset_id = %s and d.user_id = %s and not d.is_demo"
+)
+_TARGET_VERSION_SQL = (
+    "select id from public.dataset_versions where id = %s and dataset_id = %s and status = 'ready'"
+)
 _SWITCH_CURRENT_SQL = (
     "update public.datasets set current_version_id = %s, updated_at = now()"
     " where id = %s and user_id = %s and not is_demo returning id"
@@ -508,3 +516,45 @@ def create_prepared_version(
     ):
         raise RuntimeError("dataset row missing after lock")  # pragma: no cover - locked above
     return PreparedVersion(version_no, columns)
+
+
+def next_version_no(
+    conn: psycopg.Connection, *, user_id: UUID, version: DatasetVersionRef
+) -> int | None:
+    """The number the next version of the user's own non-demo dataset would get (highest + 1):
+    what a preview shows; the number an apply returns is the final one (TD-077). None when the
+    dataset is not the user's own (or is gone)."""
+    row = conn.execute(_NEXT_OWN_VERSION_NO_SQL, (version.dataset_id, user_id)).fetchone()
+    return int(row[0]) if row and row[0] is not None else None
+
+
+def switch_current_version(
+    conn: psycopg.Connection,
+    *,
+    user_id: UUID,
+    dataset_id: UUID,
+    version_id: UUID,
+    expected_version_id: UUID,
+) -> DatasetVersionRef | None:
+    """Make a ready version of the user's own non-demo dataset its current version (TD-077),
+    in the caller's transaction, and return the new current version.
+
+    Takes the same row lock as create_prepared_version, so a switch and an apply at the same
+    moment cannot both win. A version that is already current changes nothing, even when
+    expected_version_id is stale (owner decision 2026-12-28: a retried request succeeds).
+    Raises VersionChangedError when the current version is no longer expected_version_id.
+    Returns None when the dataset is not the user's own ready non-demo dataset, or the version
+    is not a ready version of it. Nothing is copied or deleted: each version keeps its own
+    column roles, descriptions and units.
+    """
+    row = conn.execute(_LOCK_CURRENT_SQL, (dataset_id, user_id)).fetchone()
+    if row is None:
+        return None
+    if row[0] != version_id:
+        if row[0] != expected_version_id:
+            raise VersionChangedError(str(dataset_id))
+        if conn.execute(_TARGET_VERSION_SQL, (version_id, dataset_id)).fetchone() is None:
+            return None
+        if conn.execute(_SWITCH_CURRENT_SQL, (version_id, dataset_id, user_id)).fetchone() is None:
+            raise RuntimeError("dataset row missing after lock")  # pragma: no cover - locked
+    return get_readable_dataset(conn, user_id=user_id, dataset_id=dataset_id)

@@ -640,10 +640,26 @@ class FakeDatasetConnection:
         self.state.columns.append(row)
         return _Result()
 
+    def next_own_version_no(self, did: uuid.UUID, uid: uuid.UUID) -> _Result:
+        d = self.state.datasets.get(did)
+        numbers = [v["version_no"] for v in self.state.versions.values() if v["dataset_id"] == did]
+        if d is None or d["user_id"] != uid or d["is_demo"] or not numbers:
+            return _Result([(None,)])
+        return _Result([(max(numbers) + 1,)])
+
+    def target_version(self, vid: uuid.UUID, did: uuid.UUID) -> _Result:
+        v = self.state.versions.get(vid)
+        if v is None or v["dataset_id"] != did or v["status"] != "ready":
+            return _Result()
+        return _Result([(vid,)])
+
     def switch_current(self, vid: uuid.UUID, did: uuid.UUID, uid: uuid.UUID) -> _Result:
         d = self.state.datasets.get(did)
         if d is None or d["user_id"] != uid or d["is_demo"]:
             return _Result()
+        v = self.state.versions.get(vid)
+        if v is None or v["dataset_id"] != did:  # datasets_current_version_fk (migration 004)
+            raise pg_errors.ForeignKeyViolation("datasets_current_version_fk")
         d["current_version_id"] = vid
         return _Result([(did,)])
 
@@ -991,6 +1007,8 @@ class FakeDatasetDb:
         repo._NEXT_VERSION_NO_SQL: FakeDatasetConnection.next_version_no,
         repo._INSERT_PREPARED_VERSION_SQL: FakeDatasetConnection.insert_prepared_version,
         repo._INSERT_PREPARED_COLUMN_SQL: FakeDatasetConnection.insert_prepared_column,
+        repo._NEXT_OWN_VERSION_NO_SQL: FakeDatasetConnection.next_own_version_no,
+        repo._TARGET_VERSION_SQL: FakeDatasetConnection.target_version,
         repo._SWITCH_CURRENT_SQL: FakeDatasetConnection.switch_current,
         profiles_repo._SETTINGS_SQL: FakeDatasetConnection.business_settings,
         runs_repo._INSERT_RUN_SQL: FakeDatasetConnection.insert_run,

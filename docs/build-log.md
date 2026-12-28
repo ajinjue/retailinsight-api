@@ -3784,3 +3784,104 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
   (now 99 against 10).
 - No PRD change (the PRD does not describe the header or the log keys). No migration, no prompt
   change, no paid run.
+
+## 2026-12-28 TD-077 backend: make an earlier dataset version current (feat/switch-version)
+- Scope (owner decision 2026-12-28): a "Make current" action only; no comparing, deleting or
+  renaming of versions. Built before the step 7.4 security review so that 7.4 and the 7.5
+  browser check cover it.
+- PATCH /api/datasets/{id} with current_version_id and expected_version_id returns the profile
+  of the version now current, in the same form as GET profile (one helper builds both).
+  - Guests get 403 guest_not_allowed before anything is read. Another user's dataset, the
+    demo (also for its owner) or a missing dataset is 404 not_found. A version of another
+    dataset, another user's version, an unknown id or a version that is not ready is the same
+    404.
+  - It takes the prepare apply row lock (_LOCK_CURRENT_SQL), so a switch and an apply at the
+    same moment cannot both win.
+  - The version already current changes nothing (no update) and succeeds, even when
+    expected_version_id is stale (owner decision: a retried request succeeds). Otherwise a
+    current version other than expected_version_id is 409 dataset_changed with its own
+    message ("changed in another window. Reload the dataset and try again").
+  - Nothing is copied or deleted and it is not an upload. Its JSON body is capped at 4 KiB
+    (PATCH only, the exact /api/datasets/{id} path).
+- No migration: the composite foreign key from 004 keeps the pointer inside its dataset, the
+  011 trigger refuses any change to a demo row, only the API writes datasets, and nothing in
+  the database assumed the current version is the newest.
+- Preparing after a switch needed no change: apply already numbers a new version highest + 1
+  with the real base as parent (versions 1 and 2, switch to 1, clean: version 3, parent 1).
+  The prepare preview gains next_version_no, read with a user-scoped query (security review
+  L1); the number in the apply answer is the final one.
+- What assumed "current = newest": nothing in the backend. Every read goes through
+  current_version_id; the frame cache is keyed by version id. Decisions recorded:
+  - Column roles, descriptions and units belong to each version. Roles confirmed only on
+    version 2 are not copied back to version 1. Edits after the switch go to version 1, and
+    version 2 keeps its own. Cleaning from version 1 carries version 1's roles (its real
+    parent).
+  - A question takes its version when it loads its data and saves it on the run; one already
+    running finishes on the version it loaded. One claimed but not yet loaded answers from the
+    new current version, and its answer says which. A repeated client_message_id returns the
+    saved answer with no LLM call. Exports re-run on the answer's own version. Saved insights
+    keep their copy and run link.
+  - Starter and follow-up questions are made by the website, which must refresh them from the
+    returned profile (for the later Lovable step, together with next_version_no).
+- Tests:
+  - tests/test_switch_version_api.py (16), with the fake database.
+  - tests/test_switch_version_answers.py (3): exports, a repeated question, and a question
+    running during the switch.
+  - Added after the owner's review of PR #70 (same file, 2 cases, mocked Claude replies). In
+    one conversation, a question on version 2 uses a column only version 2 has (a date part),
+    then the user switches to version 1 and asks a follow-up:
+    - The routing context's dataset part lists exactly version 1's columns, while the earlier
+      question is still in its conversation part.
+    - Claude asking for the missing column gets the "Invalid parameters: column '...' is not in
+      this dataset." tool error and exactly one retry, with no explanation call.
+    - A retry with report_unsupported gives the user that explanation. A retry with the same
+      missing column gives the rephrase reply.
+    - Both are 200 with no result, no answer and no digit in what the user sees; the run is
+      saved on version 1.
+    - The test found no problem; no prompt change.
+  - tests/test_db_switch_version.py (7, db). Covers ownership and the demo, a version that is
+    not ready or of another dataset, the 409 writing nothing, the current version not written
+    again (same row ctid), no upload counted, and preparing again. Two committed tests cover
+    the lock in both directions: a switch waits for an apply and then gets 409; an apply waits
+    for a switch and is then refused.
+  - A security matrix row.
+  - Mutation check: removing the stale check or the already-current shortcut fails the API
+    tests.
+- Fast suite: 4902 passed, 282 skipped, before the review fixes; the affected tests were run
+  again after them (333 passed). ruff, completeness and export_openapi --check pass.
+  Fingerprints: only the API contract changed. mypy is blocked locally, so CI runs it. The db
+  tests could only skip here; the owner runs the db suite with the usual command
+  (tests/CLAUDE.md).
+- Security review (security-reviewer): 0 high, 0 medium, 2 low, both fixed here.
+  - next_version_no now filters on user_id.
+  - The preview's new database read has a 503 test and a 404 test for a dataset deleted
+    meanwhile.
+  - The review's body-cap test was added in a corrected form: without a token the request is
+    refused with 401 before its body is read (app/upload_limit.py), not with 413.
+- openapi.json regenerated: PATCH /api/datasets/{dataset_id}, SwitchVersionRequest,
+  PreparePreviewResponse.next_version_no, and the DatasetColumn description reworded.
+  build/types.ts was written for the later Lovable step; no Lovable prompt yet.
+- Docs:
+  - PRD 4.1, FR-07, 8.3, 8.4, 9.1 (dataset_columns), 10.8, 11.6 (new row and the preview
+    field), 12.2 (Guests) and 15.1.
+  - Appendix C (guest_not_allowed and dataset_changed rows) and Appendix D (dataset_changed
+    copy) in docs/build-guide-appendices.md.
+  - TD-077 stays open until the website's action exists.
+- Word PRD edits for the owner (the same text as docs/PRD.md):
+  1. 4.1: "safe, reversible cleaning (every version is kept, and an earlier one can be made
+     current again)".
+  2. FR-07: an owner can make any earlier ready version current again ("Make current";
+     nothing is copied or deleted; not an upload).
+  3. 8.3: the current version is the one the user last made current, not always the newest.
+  4. 8.4: making an earlier version current is an explicit action; old answers keep showing
+     their version.
+  5. 9.1, dataset_columns: roles are copied forward from the parent; making an earlier version
+     current copies nothing back.
+  6. 10.8: a new version gets the next unused number (highest + 1) with the current version as
+     parent (versions 1 and 2, version 1 current: version 3, parent 1); the preview returns
+     next_version_no.
+  7. 11.6: the new PATCH /api/datasets/{id} row, and next_version_no in the preview row.
+  8. 12.2, Guests: guests cannot switch the current version.
+  9. 15.1: the cleaning criterion adds making an earlier version current.
+  The owner makes the Appendix C and D edits in the Word Build Guide.
+- No prompt change, no paid run.
