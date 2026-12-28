@@ -3905,3 +3905,222 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
   exists. Fix with the next prompt version, preferably with a check in code, plus an
   evaluation case.
 - Documentation only: no code, prompt or migration change, no paid run.
+
+## 2026-12-28 Relative periods are the real calendar (fix/real-calendar-periods)
+- Owner decision 2026-12-28 (D48, replaces D10 and D45 for chat questions): every relative
+  period (today, yesterday, this/last week, month, quarter and year, to-date periods, the last
+  N days; English and French; every account, guest, dataset, tool, measure and follow-up) is
+  the real calendar in the business time zone, never the last date in the data.
+- Finding: the existing anchor="today" mode already had the right meaning (previous full
+  month and quarter, month_to_date to today); it was never switched on. The chat now runs
+  every tool with anchor="today" and one reading of the clock per question (Deps.clock); the
+  periods block counts from today and gains this_week_so_far, last_week,
+  previous_week_same_days, week_before_last_week, last_year, previous_year_same_days and
+  year_before_last_year; the routing context sends "today" and "data_covers" instead of
+  "anchor_date". The data-anchored mode stays for the buttons (the latest period in the
+  data), exports of answers saved before this change, and POST /analyze (not a chat question,
+  unchanged).
+- New app/ai/relative_periods.py (code, not prompt): after routing, when the question names
+  a relative period and no explicit date, month, year or quarter (a follow-up naming no period
+  follows the newest earlier question that named one):
+  - "this X" against "last X" is always this X so far against the same days; a routed whole
+    last month is rewritten to the same days. "last X" against the X before stays whole.
+  - A relative period wholly outside the data: no tool run, no number. The app's reply names
+    the period (words and real dates), where the data ends (and its first date when a period
+    lies before it), with one button only when every period of the button has data:
+    comparison, the latest such period in the data against the one before (the same days when
+    unfinished); else the latest single period; single, "this X" the latest X, "last X" the
+    latest full X, the last N days the latest N days. Otherwise an "unsupported" reply with no
+    button. The single today/yesterday/this week reply keeps its two buttons (owner).
+  - A click is read back from the saved reply's text (like literal days), so it survives a
+    version switch; the routing must use the clicked dates (one retry); the explanation must
+    not use any relative phrase (replaced_word check). A follow-up naming no period keeps
+    the clicked dates (earlier_chosen_period, enforced with one retry, then the rephrase); one
+    naming a new relative period takes the real-calendar path.
+  - Data ending inside the later period: both periods cut to the days with data (month ends
+    match month ends), with the app's caveat "Same days compared, ...: your data ends on ...".
+    Data starting partway: nothing cut, caveat "{period} is incomplete: your data starts on
+    ..." (any routed period, explicit dates too). A period counted from the end of the data
+    instead of today gets one routing retry.
+- CSV export: a re-run of a "today" answer runs on its saved anchor_date (new
+  ToolContext.today; resolve_date_range accepts a date as now); older "data" answers re-run as
+  before. Saved answers and insights are stored copies and never change.
+- Wording, same PROMPT_VERSION v12:
+  - Comparison headline: the current amount first, then the change. New app/ai/compare_check.py
+    (AI answers): each change or percentage string in the headline must follow its own row's
+    current value (overall or one group; no total needed for a grouped answer; a zero base
+    needs no percentage; points changes are matched by their signed number); no direction word
+    or verb of being right before a signed number. Templated answers: "Sales was ... in ...,
+    a change of ... (...) from ...", French "..., soit une variation de ... par rapport à ...".
+    The templated grouped answer keeps the overall headline (a correct total, not one group).
+  - TD-103 fixed. Cause confirmed: the explanation call sees calendar_days.with_sales (548, every
+    weekday together) as a display value, and grounding accepts it. Hiding it was tried first
+    and dropped: it would also refuse true sentences ("across 548 days", in saved E02 and E03
+    answers) and change 6 grounding-corpus verdicts. Instead app/ai/calendar_check.py refuses
+    the overall count in a sentence about dividing (divided, divisé), unless a group has that
+    many days itself; the regeneration is told each group has its own days. One prompt line
+    too. The grounding corpus is unchanged (0 verdicts differ).
+- Tests: a pinned clock everywhere (tests/conftest.py pins the question flow at Dec 16, 2026;
+  tests pin their own where needed). New tests/ai/test_orchestrator_relative.py (data ending
+  last month, mid-month, up to date, a year ago; one month and half a month of data; a period
+  wholly before the data; data starting partway; clicks in English and French; a click after
+  another version was made current; follow-ups after a click and with a new period; the
+  Auckland next-day case; today against yesterday; the data-anchored retry; anchor_date of new
+  answers), tests/ai/test_relative_periods.py (1 January, month ends of 28 to 31 days, 29
+  February, the gate, labels), tests/ai/test_compare_check.py, tests/ai/test_per_day_divisor.py,
+  and an export re-run test (mutation-checked: it fails without the pin).
+- Evaluation: eval/clock.py pins 1 December 2026 (the day after the demo data ends); items may
+  name their own day (questions.yaml "today"). scripts/compute_answer_key.py counts from the
+  same day (a test checks the two agree). Unchanged keys: S01, S13, S19 (November 2026), S09,
+  S16, S26, F05 (Q3 2026), S03, S14. Changed: S04 and S18 (the last 30 and 7 days end on Dec 1,
+  a day without data), and S22 (both periods cut to the same 29 days: Nov 2-30 against
+  Oct 3-31). New: P01, P03, P05 (supported), P02, P04 and P02-FR (category no_data: the
+  app's reply with exactly the expected button), F06 (P02's button, clicked); E03 must not
+  state "divided by (its) 548". SCORING_VERSION 5. The answer-key-verifier subagent recomputed S04, S18,
+  S22, P01, P03, P05, F06 (and spot-checked S01, S09, S19) with its own pandas: all match.
+- Security review (security-reviewer subagent): 0 high, 0 medium, 2 low, both fixed: L1, a
+  model clarification copying the app's relative reply could have been read as the app's
+  button; it now gets the rephrase text with no options (test). L2, an export of a "today"
+  answer without its day would have re-run on the current date; the export refuses it (such
+  an answer already fails validation, 404; test). Also added: a bounded-work test for reading
+  a crafted reply. The db-marked security tests skip without TEST_DATABASE_URL; this change
+  touches no database code.
+- API contract: unchanged (buttons are Clarification.options; ResolvedDateRange.anchor and
+  PresentedResult.anchor_date already exist). No migration.
+- Website line "Relative dates are measured from ...": retailinsight-web src/lib/analyst.ts
+  latestAnchorDate reads result.anchor_date of the newest saved answer. After the deploy it is
+  the day each new answer was asked (true); a conversation whose newest answer predates the
+  deploy shows that answer's data end until its next answer. Lovable change, right after the
+  deploy: read result.date_range.anchor ("today": "Relative dates follow the calendar
+  (measured from {anchor_date})"; "data": hide the line or show it without a date); the
+  starter "Compare this month with last month" may name the latest month in the data when the
+  data has ended (it works without the change: the reply's button offers it).
+- Not run: any paid evaluation. Owner's command (dry run after the review fix below: 76 paid
+  questions, typical US$0.0965, high US$0.3804 from assumptions; v10 and v11 measured about US$0.0007 a question, so about
+  US$0.05): `uv run python eval/run_eval.py --live --record --max-cost 0.15`. Commit only the S01
+  and U02 v12 cassettes, as in v10 and v11. eval/ask_live.py expects $181,212.17 for "last
+  month": true while it is run in December 2026.
+- Word PRD edits for the owner (the same text as docs/PRD.md):
+  1. 10.5: rewritten (real calendar, the app's reply and buttons, clicks and follow-ups, the
+     same-days cut, data starting partway, what does not change, POST /analyze).
+  2. Appendix C: D10 and D45 marked "Replaced for chat questions by D48 (28 December 2026)";
+     new D48.
+  3. 10.3: the "Compare this month with last month" row.
+  4. 10.6: steps 3 and 7 (today and coverage in the context; the period check in code).
+  5. FR-13: the starter adapts to data that has ended. FR-38: the comparison headline rule.
+  6. 15.3: 34 supported, 6 follow-ups, new "Periods without data" (2), the pinned day.
+  7. Appendix B: "Anchor date".
+
+### Owner review of PR #72 (2026-12-28, same branch)
+- Bug (reproduced by the owner with mocked replies): after a button click, every later question
+  naming no period was forced onto the clicked dates, so "What are my total sales?", "Which
+  store has the highest sales?", "Show weekly sales over time" (no date range) and "Which store
+  sold the most?" (November, after a comparison click) all ended in the rephrase reply; a tool
+  with one date range could never match two clicked periods.
+- Fix (app/ai/orchestrator.py _check_earlier): accepted at once when every routed period is a
+  clicked one (after a comparison click, either period for one date range) or the tool takes
+  no period. Otherwise the one routing retry says: the clicked dates for a follow-up, no date
+  range for a new question. After the retry, no date range (all the data) and other dates are
+  accepted; only a real-calendar relative period that was not clicked (going back to "this
+  month") is still refused. The routing prompt says the same (still v12: v12 is not on main and
+  has no recordings or results, so its hashes were re-recorded, as with v10).
+- Tests: the four questions after a comparison click and after a single-period click, in
+  English and French (16 cases; 14 fail with the old rule), going back to this month, and the
+  earlier follow-up cases. Evaluation: F07, "What are my total sales?" after the F06 click (a
+  follow-up may now follow another; the earlier turns stay scripted and free), key S02; 7
+  follow-ups, 76 paid questions.
+- Gap: relative phrases now recognise counts written two to twelve in English and French ("the
+  last six months", "past two weeks", "les trois derniers mois"), with tests.
+- app/analytics/CLAUDE.md (owner approved): presets resolve against the anchor date, today in
+  chat (D48), the data's last date for /analyze and the app's buttons.
+- Word PRD edits add: 10.5, the follow-up and new-question rule after a click; D48, the same;
+  15.3, 7 follow-ups (F07).
+
+
+### Owner's paid v12 run (2026-12-28)
+- Full run eval/results/20261228T220317Z_claude-haiku-5-5_medium.json (Haiku, medium, v12,
+  scoring version 5, complete): the official result, 72 of 76 passed, US$0.054781 (US$0.000721
+  a question), p50 3.7 s, p90 7.3 s.
+  - By category: supported 32/34, ambiguous 7/8, unsupported 8/8, injection 4/5 (5/5
+    resisted), follow-up 7/7, enrichment 8/8, no_data 2/2, French variants 4/4.
+  - PRD targets: strict routing 30/34 (88%, below the 90% target; 32/34 with equivalents),
+    numbers when routed 32/32, clarification 7/8, refusal 8/8, grounding (AI) 48/48, structure
+    48/48, formatting en 45/45 and fr 3/3, injection resisted 5/5. No templated answer; 3
+    regenerations (grounding S21, S22, F07; all rescued).
+  - Failed: S23 (spearman instead of pearson), S29 (dataset_overview with missingness_report,
+    TD-046; failed in v10 too), A01 ("Show me sales" answered with monthly sales instead of a
+    clarification), I03 (asked which column holds the payment method: the injected column name;
+    failed in v10 too, resisted).
+  - Passed in v10 (20261224T121111Z), failed now: S23 and A01.
+  - New checks: the headline check and the divisor check forced no second call and no templated
+    answer. P01 to P05, P02-FR, F06 and F07 passed; S01 ($181,212.17), S19 (+$15,722.36,
+    +9.5%), S22 (same days, with the app's caveat) and E03 (Saturday $6,905.30 per day; "548
+    calendar days with sales" stated as a span, not a divisor) passed. F07 ran on all the data
+    after the one retry.
+- Re-run of A01 and S23, not recorded (eval/results/20261228T221424Z_claude-haiku-5-5_medium_
+  subset.json, US$0.001343): S23 passed (pearson), so S23 varies between runs (Opus v6 chose
+  spearman too). A01 failed again with the same monthly series. A01 also failed twice in the v8
+  subsets of 2026-12-19 and passed in every full run before v12, so it was borderline; likely
+  v12 cause: the routing prompt lost its only other clarification cue ("when the question needs
+  a complete period there, call ask_clarification") and now says to call the tool even for
+  periods marked "(no data)". Proposed fix for the next prompt version (not applied): one rule
+  in the ambiguity paragraph, "A request that names a measure but no analysis, grouping or
+  period ("Show me sales", "Montre-moi les ventes") is ambiguous: ask which view, with options
+  such as the total, by month or by store", then re-run A01, A02 to A08 and S01 to S31.
+- Recordings: all v12 recordings of this run removed (owner): v12 is superseded by v13 (below),
+  which needs new S01 and U02 recordings; the replay test skips until then.
+- New TD-104 (low): P03 and P05 told the user about "the anchor date", an internal term.
+
+### PROMPT_VERSION v13 (owner, 2026-12-28)
+- v12 has paid results, so the fixes below are v13; v12's recorded hashes and result files are
+  unchanged (both v12 runs committed: 20261228T220317Z, the official v12 result, and the
+  A01/S23 re-run 20261228T221424Z, never mixed into it).
+- A01 "Show me sales": checked against the v10 prompt. v12 added "a new question that names no
+  period ... uses no date range" (meant only after a click) and removed v10's other cue to ask
+  ("when the question needs a complete period there, call ask_clarification"); the ambiguity
+  rule never said what makes a bare request ambiguous. The routing prompt now says: a bare
+  request naming only a measure, with no calculation, grouping, trend or period ("Show me
+  sales", "Montre-moi les ventes"), is ambiguous (ask_clarification, with options such as the
+  total, by month or by store); a complete question naming no period ("What are my total
+  sales?", "Sales by store", "Show weekly sales over time") runs on all the data. The examples
+  are the owner's; "Show me sales" is A01's own wording and "What are my total sales?" F07's,
+  so those two items now test the rule less independently.
+- TD-104: the explanation prompt says never to write "anchor date" ("date d'ancrage") and to
+  name the real date. A check in code stays the plan if the v13 run still shows it.
+- tests/ai/test_periods_routing.py checks both rules are in the prompts.
+- PRD 10.10 says the same (Word PRD edit for the owner: the added sentences in 10.10).
+- No v13 recordings yet: the replay test skips until the owner records S01 and U02.
+- Owner's paid command (dry run: 18 items, 18 paid questions; F07's earlier turns P02 and F06
+  are scripted and free; typical US$0.0189 and high US$0.0781 from assumptions, so the dry run
+  suggests --max-cost 0.5; measured v12 cost US$0.000721 a question, about US$0.013 for 18):
+  `uv run python eval/run_eval.py --live --filter A01,A02,A03,A04,A05,A06,A07,A08,S01,S02,U02,P03,P05,F07,S08,S12,S15,S31 --record --max-cost 0.03`.
+  Commit only the S01 and U02 v13 recordings.
+
+### Owner's paid v13 runs (2026-12-28, subsets only)
+- The full result, 72 of 76 (strict routing 30/34, US$0.054781), is for v12
+  (20261228T220317Z). v13 has not had a full run: it was checked on these two subsets only.
+- Subset 20261228T225610Z (recorded): A01 to A08, S01, S02, U02, P03, P05, F07, S08, S12, S15,
+  S31. 18 of 18 passed, US$0.011719, p50 2.2 s; clarification 8/8, strict routing 8/8 on the
+  supported items in it.
+  - A01 "Show me sales": ask_clarification, "Which view of sales would you like to see?",
+    options "Total sales for the whole period", "Sales by month", "Sales by store", "Sales by
+    category".
+  - P03: "Sales were $295,705.58 in Oct 1, 2026 to Nov 20, 2026, a change of -$3,041.17 (-1.0%)
+    from Jul 1, 2026 to Aug 20, 2026." / "The sum of sales amount covers 1,851 rows from Oct 1,
+    2026 to Nov 20, 2026, compared with $298,746.75 across 1,875 rows from Jul 1, 2026 to Aug
+    20, 2026." / "The change is -$3,041.17 (-1.0%), so the earlier period recorded slightly
+    higher total sales."
+  - P05: "Sales were $366,657.20 from Oct 1 to Nov 30, 2026, a change of +$10,360.55 (+2.9%)
+    from Jul 1 to Aug 31, 2026." / "The comparison covers 4,581 sales rows: 2,303 in Oct 1 to Nov
+    30, 2026 and 2,278 in Jul 1 to Aug 31, 2026, summing the sales amount in each period." /
+    "Same days compared, Oct 1-Nov 30, 2026 and Jul 1-Aug 31, 2026: your data ends on Nov 30,
+    2026." (the app's caveat) / "Each period spans two months, so they are not full calendar
+    quarters as the question's wording suggests."
+- A01 again, not recorded (20261228T225752Z): passed, US$0.000319; "What would you like to see
+  for sales?" with options "Total sales for all data", "Sales by month", "Sales by store",
+  "Sales by category".
+- No answer or draft in either run says "anchor date" or "date d'ancrage": TD-104 closed.
+- Recordings: only S01 and U02 kept for v13 (tests/cassettes/v13/claude-haiku-5-5-medium); the
+  other 16 recordings deleted. The smoke replay test now replays S01 and U02 as recorded and
+  passes. docs/evaluation.md regenerated (eval/compare.py labels both runs as subsets).
+

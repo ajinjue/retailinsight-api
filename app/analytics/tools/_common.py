@@ -92,7 +92,11 @@ def resolve_range(
         except ParameterError:
             return None
     resolved = resolve_date_range(
-        date_range, ctx.data, anchor=ctx.anchor, time_zone=ctx.time_zone, now=ctx.now
+        date_range,
+        ctx.data,
+        anchor=ctx.anchor,
+        time_zone=ctx.time_zone,
+        now=ctx.today if ctx.today is not None else ctx.now,
     )
     if not allow_outside:
         refuse_outside(resolved)

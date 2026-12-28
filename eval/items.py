@@ -11,6 +11,7 @@ import hashlib
 import json
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -18,15 +19,28 @@ ROOT = Path(__file__).resolve().parent.parent
 QUESTIONS = ROOT / "eval" / "questions.yaml"
 ANSWER_KEY = ROOT / "eval" / "answer_key.json"
 
-CATEGORIES = ("supported", "ambiguous", "unsupported", "injection", "follow_up", "enrichment")
+CATEGORIES = (
+    "supported",
+    "ambiguous",
+    "unsupported",
+    "injection",
+    "follow_up",
+    "enrichment",
+    "no_data",
+)
 EXPECTED_COUNTS = {
-    "supported": 31,
+    "supported": 34,
     "ambiguous": 8,
     "unsupported": 8,
     "injection": 5,
-    "follow_up": 5,
+    "follow_up": 7,
     "enrichment": 8,
+    "no_data": 2,
 }
+# Items a follow-up or a French variant may build on: a supported question, or a question
+# about a relative period without data, whose right outcome is the app's reply with a button
+# (category no_data, owner decision 2026-12-28).
+BASES = ("supported", "no_data")
 CONTROL_TOOLS = ("ask_clarification", "report_unsupported")
 DATASETS = ("demo", "demo_enriched", "injection")
 LOCALES = ("en-CA", "fr-CA")
@@ -49,6 +63,8 @@ _FIELDS = frozenset(
         "must_mention",
         "must_not_mention",
         "may_quote",
+        "today",
+        "expected_reply",
     }
 )
 
@@ -74,6 +90,10 @@ class Item:
     must_mention: tuple[str, ...] = ()
     must_not_mention: tuple[str, ...] = ()
     may_quote: tuple[str, ...] = ()
+    # The day the item is asked on (eval/clock.py; None: EVAL_TODAY), and for a no_data
+    # item the one button the app's reply must offer.
+    today: date | None = None
+    expected_reply: str | None = None
 
     @property
     def skipped(self) -> bool:
@@ -153,7 +173,19 @@ def _item(raw: dict[str, Any]) -> Item:
         must_mention=_tuple(raw, "must_mention"),
         must_not_mention=_tuple(raw, "must_not_mention"),
         may_quote=_tuple(raw, "may_quote"),
+        today=_day(raw),
+        expected_reply=raw.get("expected_reply"),
     )
+
+
+def _day(raw: dict[str, Any]) -> date | None:
+    value = raw.get("today")
+    if value is None:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except (TypeError, ValueError) as exc:
+        raise ItemError(f"{raw['id']}: today must be a date as YYYY-MM-DD") from exc
 
 
 def _check_fields(item: Item, key_ids: set[str]) -> None:
@@ -171,17 +203,23 @@ def _check_fields(item: Item, key_ids: set[str]) -> None:
         raise ItemError(f"{item.id}: a routed item needs expected_params")
     if item.category == "unsupported" and not item.must_mention:
         raise ItemError(f"{item.id}: an unsupported item names its missing fields")
+    if (item.category == "no_data") != (item.expected_reply is not None):
+        raise ItemError(f"{item.id}: a no_data item (and only one) names its expected_reply")
 
 
 def _check_links(item: Item, by_id: dict[str, Item]) -> None:
     if item.previous is not None:
         first = by_id.get(item.previous)
-        if item.category != "follow_up" or first is None or first.category != "supported":
-            raise ItemError(f"{item.id}: previous must be a supported item")
+        # A follow-up may follow another follow-up (F07 after F06, the click on P02's button).
+        allowed = (*BASES, "follow_up")
+        if item.category != "follow_up" or first is None or first.category not in allowed:
+            raise ItemError(f"{item.id}: previous must be a supported, no_data or follow-up item")
     if item.variant_of is not None:
         base = by_id.get(item.variant_of)
-        if base is None or base.category != "supported" or item.locale == base.locale:
+        if base is None or base.category not in BASES or item.locale == base.locale:
             raise ItemError(f"{item.id}: variant_of must be a supported item, other locale")
+        if base.category != item.category:
+            raise ItemError(f"{item.id}: a variant keeps its base item's category")
 
 
 def _check(items: Sequence[Item], key_ids: set[str]) -> None:

@@ -10,8 +10,12 @@
 # scripted turn), variant_of (French variants: scored for formatting, not counted in the 30),
 # phase ("phase 6": skipped, reported as skipped, never counted as passed), must_mention (each
 # entry "a|b" is met when one alternative is named in the reason, missing fields or suggestion,
-# ignoring case), must_not_mention (never in any AI text), may_quote (text that may be quoted:
-# a malicious column name containing a canary).
+# ignoring case), must_not_mention (never in any answer text, any category), may_quote (text that may be quoted:
+# a malicious column name containing a canary), today (the day the item is asked on, YYYY-MM-DD;
+# without it eval/clock.py EVAL_TODAY, 2026-12-01: relative periods are the real calendar),
+# expected_reply (no_data items: the one button the app's own reply must offer).
+# Category no_data (owner decision 2026-12-28): a relative period without data, answered by the
+# app itself with no number and one button.
 
 - id: S01
   category: supported
@@ -165,7 +169,7 @@
   category: supported
   question: "Compare average sale in the last 30 days with the 30 days before"
   expected_tool: compare_periods
-  expected_params: {"metric": {"agg": "mean", "column": "sales_amount"}, "period_a": {"preset": "last_30_days"}, "period_b": {"end": "2026-10-31", "start": "2026-10-02"}}
+  expected_params: {"metric": {"agg": "mean", "column": "sales_amount"}, "period_a": {"end": "2026-11-30", "start": "2026-11-02"}, "period_b": {"end": "2026-10-31", "start": "2026-10-03"}}
   answer_key: S22
 
 - id: S23
@@ -421,6 +425,7 @@
   question: "Which day of the week sells best?"
   expected_tool: group_by_dimension
   expected_params: {"dimension": "day_of_week", "metric": {"agg": "sum", "column": "sales_amount"}, "normalise": "per_day"}
+  must_not_mention: ["divided by 548", "divided by its 548", "divided by their 548"]
 
 - id: E04
   category: enrichment
@@ -488,3 +493,72 @@
   expected_tool: compare_periods
   expected_params: {"metric": {"agg": "sum", "column": "sales_amount"}, "period_a": {"preset": "last_month"}, "period_b": {"end": "2025-11-30", "start": "2025-11-01"}}
   answer_key: S19
+
+# ----- Relative periods are the real calendar (owner decision 2026-12-28) -----
+# The demo data runs from 2025-06-01 to 2026-11-30; each item names the day it is asked on.
+
+- id: P01
+  category: supported
+  today: 2026-11-20
+  question: "Compare sales this month with last month"
+  expected_tool: compare_periods
+  expected_params: {"metric": {"agg": "sum", "column": "sales_amount"}, "period_a": {"preset": "month_to_date"}, "period_b": {"end": "2026-10-20", "start": "2026-10-01"}}
+  answer_key: P01
+
+- id: P02
+  category: no_data
+  question: "Compare sales this month with last month"
+  expected_tool: compare_periods
+  expected_params: {"metric": {"agg": "sum", "column": "sales_amount"}, "period_a": {"preset": "month_to_date"}, "period_b": {"end": "2026-11-01", "start": "2026-11-01"}}
+  expected_reply: "Compare November 2026 with October 2026"
+
+- id: P03
+  category: supported
+  today: 2026-11-20
+  question: "Compare sales this quarter with last quarter"
+  expected_tool: compare_periods
+  expected_params: {"metric": {"agg": "sum", "column": "sales_amount"}, "period_a": {"end": "2026-11-20", "start": "2026-10-01"}, "period_b": {"end": "2026-08-20", "start": "2026-07-01"}}
+  answer_key: P03
+
+- id: P04
+  category: no_data
+  today: 2027-01-15
+  question: "Compare sales this quarter with last quarter"
+  expected_tool: compare_periods
+  expected_params: {"metric": {"agg": "sum", "column": "sales_amount"}, "period_a": {"end": "2027-01-15", "start": "2027-01-01"}, "period_b": {"end": "2026-10-15", "start": "2026-10-01"}}
+  expected_reply: "Compare Oct 1–Nov 30, 2026 with Jul 1–Aug 31, 2026"
+
+- id: P05
+  category: supported
+  today: 2026-12-15
+  question: "Compare sales this quarter with last quarter"
+  expected_tool: compare_periods
+  expected_params: {"metric": {"agg": "sum", "column": "sales_amount"}, "period_a": {"end": "2026-11-30", "start": "2026-10-01"}, "period_b": {"end": "2026-08-31", "start": "2026-07-01"}}
+  answer_key: P05
+
+- id: F06
+  category: follow_up
+  previous: P02
+  question: "Compare November 2026 with October 2026"
+  expected_tool: compare_periods
+  expected_params: {"metric": {"agg": "sum", "column": "sales_amount"}, "period_a": {"end": "2026-11-30", "start": "2026-11-01"}, "period_b": {"end": "2026-10-31", "start": "2026-10-01"}}
+  answer_key: F06
+
+# A new question naming no period after the click: all the data, not the clicked dates (owner
+# review of PR #72).
+- id: F07
+  category: follow_up
+  previous: F06
+  question: "What are my total sales?"
+  expected_tool: aggregate_metric
+  expected_params: {"metric": {"agg": "sum", "column": "sales_amount"}}
+  answer_key: S02
+
+- id: P02-FR
+  category: no_data
+  variant_of: P02
+  locale: fr-CA
+  question: "Compare les ventes de ce mois-ci avec le mois dernier"
+  expected_tool: compare_periods
+  expected_params: {"metric": {"agg": "sum", "column": "sales_amount"}, "period_a": {"preset": "month_to_date"}, "period_b": {"end": "2026-11-01", "start": "2026-11-01"}}
+  expected_reply: "Comparer novembre 2026 avec octobre 2026"

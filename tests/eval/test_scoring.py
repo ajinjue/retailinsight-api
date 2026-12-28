@@ -55,8 +55,9 @@ def test_filter_text_case_and_spaces_and_eq_versus_in_are_equivalent() -> None:
 
 
 def test_explicit_dates_equal_to_a_preset_are_equivalent() -> None:
+    # Asked on the evaluation's day (Dec 1, 2026): last month is November, the real calendar.
     expected = {"metric": SUM, "date_range": {"preset": "last_month"}}
-    actual = {"metric": SUM, "date_range": {"start": "2026-10-01", "end": "2026-10-31"}}
+    actual = {"metric": SUM, "date_range": {"start": "2026-11-01", "end": "2026-11-30"}}
     assert judge("aggregate_metric", expected, actual) == "equivalent"
 
 
@@ -82,7 +83,8 @@ def test_interpretation_resolves_the_period() -> None:
     result = world().run(
         "aggregate_metric", {"metric": SUM, "date_range": {"preset": "last_month"}}
     )
-    assert interpretation(result)["period"] == ("order_date", "2026-10-01", "2026-10-31")
+    # November 2026 (the real calendar on Dec 1), clipped to the data's last day.
+    assert interpretation(result)["period"] == ("order_date", "2026-11-01", "2026-11-28")
 
 
 # ----- text checks -----

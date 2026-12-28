@@ -9,8 +9,8 @@
   daylight-saving changes
   cannot shift a period.
 - Parameters are Pydantic models with dataset-aware validation (params.py). Presets resolve
-  against the anchor
-  date (PRD 10.5).
+  against the anchor date (PRD 10.5): today in chat (D48), the data's last date for /analyze
+  and the app's buttons.
 - The chart type comes from charts.py rules, never from the LLM.
 - Every tool has unit tests, property-based tests for its invariants (Hypothesis) and
   answer-key coverage.

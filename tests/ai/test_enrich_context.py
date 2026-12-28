@@ -39,7 +39,8 @@ def _input(version: Version, *, worst: bool) -> RoutingInput:
         dataset_name="demo_retail_clean",
         row_count=profile.row_count,
         columns=version.columns,
-        anchor_date=date(2026, 11, 30),
+        today=date(2026, 12, 1),
+        data_covers=(date(2025, 6, 1), date(2026, 11, 30)),
         samples=samples,
         turns=[Turn("user" if i % 2 == 0 else "assistant", long[:TURN_TEXT]) for i in range(TURNS)]
         if worst

@@ -17,6 +17,7 @@ import urllib.error
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from typing import Any
 
 import jwt
@@ -32,6 +33,20 @@ from app.factory import create_app
 hypothesis_settings.register_profile("dev", max_examples=50)
 hypothesis_settings.register_profile("ci", max_examples=200)
 hypothesis_settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "dev"))
+
+# Relative periods are the real calendar (owner decision 2026-12-28), so every test runs on a
+# pinned clock unless it pins its own: Wednesday Dec 16, 2026, 15:00 UTC (10:00 in Toronto).
+PINNED_NOW = datetime(2026, 12, 16, 15, 0, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def pinned_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The question flow's clock (app/ai/orchestrator.Deps) for the endpoints, which build
+    their own Deps."""
+    import app.ai.orchestrator as orchestrator
+
+    monkeypatch.setattr(orchestrator, "_utc_now", lambda: PINNED_NOW)
+
 
 SUPABASE_URL = "https://test-project.supabase.co"
 ISSUER = f"{SUPABASE_URL}/auth/v1"

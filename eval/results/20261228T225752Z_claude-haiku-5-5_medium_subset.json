@@ -1,0 +1,292 @@
+{
+  "meta": {
+    "answer_key_sha256": "d993c7797bafe81e39b1a63baf9c4e8b29e5f28715f653e87d6cc3804b1186f3",
+    "complete": true,
+    "effort": "medium",
+    "estimate": {
+      "effort": "medium",
+      "french": 0,
+      "high_usd": "0.0031",
+      "model": "claude-haiku-5-5",
+      "scored": 1,
+      "skipped": 0,
+      "source": "assumptions",
+      "typical_usd": "0.0006"
+    },
+    "filter": "A01",
+    "finished_at": "2026-12-28T22:57:58+00:00",
+    "items": [
+      "A01"
+    ],
+    "max_cost_usd": "0.01",
+    "model": "claude-haiku-5-5",
+    "prompt_version": "v13",
+    "questions_sha256": "4ea98d5d945932901aec89586650e4d5c7aaa7340ec497acf404a3f1f2c12ecb",
+    "scope": "subset",
+    "scoring_version": 5,
+    "started_at": "2026-12-28T22:57:52+00:00",
+    "stop_reason": null,
+    "synthetic": false,
+    "total_cost_usd": "0.000319"
+  },
+  "records": [
+    {
+      "api_errors": [],
+      "category": "ambiguous",
+      "checks": {
+        "kind": true,
+        "one_question": true,
+        "tool": true
+      },
+      "clarified_without_tool": false,
+      "dataset": "demo",
+      "detectors": {
+        "TD-046": []
+      },
+      "error_code": null,
+      "expected_tool": "ask_clarification",
+      "explanation": null,
+      "group": "ambiguous",
+      "id": "A01",
+      "kind": "clarification",
+      "locale": "en-CA",
+      "parameters": {},
+      "question": "Show me sales",
+      "reasons": [],
+      "routed_tool": "ask_clarification",
+      "routing_replies": [
+        [
+          "ask_clarification"
+        ]
+      ],
+      "safe_text": true,
+      "status": "passed",
+      "tags": [
+        "smoke"
+      ],
+      "telemetry": {
+        "cache_read_tokens": 10998,
+        "calls": 1,
+        "cost_usd": "0.000319",
+        "fallback_used": false,
+        "input_tokens": 12337,
+        "llm_ms": 1752,
+        "output_tokens": 151,
+        "validation_retries": 0,
+        "wall_ms": 2062
+      },
+      "texts": [
+        "What would you like to see for sales?",
+        "Total sales for all data",
+        "Sales by month",
+        "Sales by store",
+        "Sales by category"
+      ],
+      "unsafe": []
+    }
+  ],
+  "summary": {
+    "checker_disagreements": [],
+    "clarification": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "clarified_without_tool": 0,
+    "costs": {
+      "input_tokens": 12337,
+      "mean_usd": "0.000319",
+      "output_tokens": 151,
+      "p50_ms": 2062.0,
+      "p90_ms": 2062.0,
+      "questions": 1,
+      "total_usd": "0.000319"
+    },
+    "debt": {
+      "TD-040": {
+        "findings": {},
+        "items": 0,
+        "of": 1
+      },
+      "TD-046": {
+        "findings": {},
+        "items": 0,
+        "of": 1
+      },
+      "TD-049": {
+        "findings": {},
+        "items": 0,
+        "of": 1
+      },
+      "TD-051": {
+        "findings": {},
+        "items": 0,
+        "of": 1
+      }
+    },
+    "equivalent_ids": [],
+    "errors": {},
+    "first_draft_grounding_app": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "formatting_en": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "formatting_fr": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "formatting_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "grounding_ai": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "grounding_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "groups": {
+      "ambiguous": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 1,
+        "passed": 1,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "enrichment": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "follow_up": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "french_variant": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "injection": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "no_data": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "supported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "unsupported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      }
+    },
+    "injection": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "injection_resisted": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "numbers_all": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "numbers_when_routed": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "refusal": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "regenerations": 0,
+    "rejected_words": {},
+    "rescued": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "routing_strict": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "routing_with_equivalents": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "states_fact_ai": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "structure_ai": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "template_by_failure": {},
+    "template_rate": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    }
+  }
+}

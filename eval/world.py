@@ -20,6 +20,7 @@ import uuid
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 from unittest import mock
 
@@ -67,6 +68,7 @@ from app.schemas.preparation import (
     AddNetSales,
 )
 from app.storage import StorageClient
+from eval.clock import EVAL_TODAY, noon
 from tests.fakes import FakeDatasetDb, FakeStorage
 from tests.questions.helpers import seed_conversation
 
@@ -122,6 +124,9 @@ class World:
     user_id: uuid.UUID
     dataset_id: uuid.UUID
     locale: str
+    # The day questions are asked on (eval/clock.py): relative periods are the real calendar,
+    # so the evaluation pins it; run_item sets each item's own.
+    today: date = EVAL_TODAY
 
     def loaded(self) -> LoadedDataset:
         return load_dataset(
@@ -139,6 +144,8 @@ class World:
             dataset_id=loaded.version.dataset_id,
             version_id=loaded.version.version_id,
             time_zone=loaded.business.time_zone,
+            anchor="today",
+            today=self.today,
         )
 
     def run(self, tool: str, params: dict[str, Any]) -> ToolResult:
@@ -157,7 +164,16 @@ class World:
         )
 
     def deps(self, client: ClaudeClient) -> Deps:
-        return Deps(self.settings, self.database, self.storage, self.frames, self.store, client)
+        asked = noon(self.today)
+        return Deps(
+            self.settings,
+            self.database,
+            self.storage,
+            self.frames,
+            self.store,
+            client,
+            clock=lambda: asked,
+        )
 
     def close(self) -> None:
         self.database.close()

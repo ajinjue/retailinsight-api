@@ -207,7 +207,15 @@ SCORING_HISTORY = (
     "no answer, no amount) and is told the first and last dates the data covers (computed "
     "independently with pandas and Babel); the tool and missing_fields checks are replaced by "
     "that check. The question is unchanged. Control items keep their first scoring when a "
-    'run is re-scored, so a saved answer such as U05\'s "$0.00" stays failed.'
+    'run is re-scored, so a saved answer such as U05\'s "$0.00" stays failed. Scoring '
+    "version 5 (2026-12-28, owner decision): relative periods (this month, last quarter, the "
+    "last 30 days) are the real calendar, not the last date in the data, so every item is "
+    "asked on a pinned day (1 December 2026 unless the item names its own; eval/clock.py) and "
+    "the answer key counts from that day: S04, S18 and S22 (the last N days) moved by one day. "
+    "A new category, no_data, holds questions about a relative period without data: the app "
+    "replies itself, with no number and one button, and the item passes only with exactly the "
+    "expected button. Runs made before it used other questions and another key, so they are "
+    "not compared with later runs."
 )
 DATE_RULE_NOTE = (
     "Date rule change (owner decision, 2026-12-16): when the latest date in the data is the "

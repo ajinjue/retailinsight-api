@@ -428,6 +428,13 @@ def test_same_day_periods_are_named_as_such_and_whole_periods_are_whole() -> Non
         "quarter_before_last_quarter",
         "last_month_a_year_earlier",
         "last_quarter_a_year_earlier",
+        "this_week_so_far",
+        "last_week",
+        "previous_week_same_days",
+        "week_before_last_week",
+        "last_year",
+        "previous_year_same_days",
+        "year_before_last_year",
     }
     # The same-day quarter span is not a whole quarter on the demo (Jul 1-Aug 31) ...
     assert p["previous_quarter_same_days"] == (date(2026, 7, 1), date(2026, 8, 31))
@@ -435,3 +442,10 @@ def test_same_day_periods_are_named_as_such_and_whole_periods_are_whole() -> Non
     for name in ("month_before_last_month", "quarter_before_last_quarter"):
         start, end = p[name]
         assert start.day == 1 and (end + timedelta(days=1)).day == 1, name
+    # Weeks run Monday to Sunday; years are whole calendar years.
+    for name in ("last_week", "week_before_last_week"):
+        start, end = p[name]
+        assert start.weekday() == 0 and (end - start).days == 6, name
+    for name in ("last_year", "year_before_last_year"):
+        start, end = p[name]
+        assert (start.month, start.day, end.month, end.day) == (1, 1, 12, 31), name

@@ -35,7 +35,10 @@ def result() -> PresentedResult:
 def draft(**overrides: Any) -> str:
     values = result().display.values
     body: dict[str, Any] = {
-        "headline": f"Sales rose {values['pct_change']} to {values['period_a.value']}.",
+        "headline": (
+            f"Sales were {values['period_a.value']} last month, a change of "
+            f"{values['change']} ({values['pct_change']}) from October 2025."
+        ),
         "details": [
             f"October 2025 brought {values['period_b.value']}; the change is {values['change']}."
         ],

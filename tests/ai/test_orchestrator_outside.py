@@ -111,9 +111,10 @@ def test_a_period_before_the_data_is_refused_too(world_factory: Any) -> None:
 def test_a_comparison_names_the_period_or_periods_outside_the_data(
     world_factory: Any, periods: dict[str, str], named: str
 ) -> None:
-    # Less than a year of data: "last month against the same month last year".
+    # Less than a year of data, with explicit months (relative periods get the app's reply
+    # with a button instead: tests/ai/test_orchestrator_relative.py).
     w = world_factory([routed("compare_periods", {**SUM, **periods})])
-    outcome, _ = w.ask("Compare sales last month with the same month last year")
+    outcome, _ = w.ask("Compare sales in November 2026 with November 2025")
     assert outcome.response is not None
     reason = outcome.response["unsupported"]["reason"]
     assert reason == f"There is no data for {named}. The data covers Sep 3, 2026 to Nov 28, 2026."

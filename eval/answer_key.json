@@ -1,5 +1,5 @@
 {
-  "anchor_date": "2026-11-30",
+  "data_end": "2026-11-30",
   "dataset": "sample-data/demo_retail_clean.csv",
   "items": [
     {
@@ -10,7 +10,6 @@
       "id": "S01",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "date_range": {
           "end": "2026-11-30",
@@ -20,7 +19,8 @@
           "start": "2026-11-01"
         },
         "filters": [],
-        "grouping": null
+        "grouping": null,
+        "today": "2026-12-01"
       },
       "params": {
         "date_range": {
@@ -43,7 +43,6 @@
       "id": "S02",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "date_range": {
           "end": "2026-11-30",
@@ -53,7 +52,8 @@
           "start": "2025-06-01"
         },
         "filters": [],
-        "grouping": null
+        "grouping": null,
+        "today": "2026-12-01"
       },
       "params": {
         "metric": {
@@ -73,7 +73,6 @@
       "id": "S03",
       "interpretation": {
         "aggregation": "mean",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "date_range": {
           "end": "2026-11-30",
@@ -89,7 +88,8 @@
             "value": 2
           }
         ],
-        "grouping": null
+        "grouping": null,
+        "today": "2026-12-01"
       },
       "params": {
         "date_range": {
@@ -113,20 +113,19 @@
     },
     {
       "expected": {
-        "row_count_used": 374,
-        "value": 374
+        "row_count_used": 360,
+        "value": 360
       },
       "id": "S04",
       "interpretation": {
         "aggregation": "count",
-        "anchor_date": "2026-11-30",
         "column": "transaction_id",
         "date_range": {
           "end": "2026-11-30",
           "spec": {
             "preset": "last_30_days"
           },
-          "start": "2026-11-01"
+          "start": "2026-11-02"
         },
         "filters": [
           {
@@ -135,7 +134,8 @@
             "value": " toronto downtown "
           }
         ],
-        "grouping": null
+        "grouping": null,
+        "today": "2026-12-01"
       },
       "params": {
         "date_range": {
@@ -165,7 +165,6 @@
       "id": "S05",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "quantity",
         "date_range": {
           "end": "2026-09-30",
@@ -182,7 +181,8 @@
             "value": "Online"
           }
         ],
-        "grouping": null
+        "grouping": null,
+        "today": "2026-12-01"
       },
       "params": {
         "date_range": {
@@ -213,7 +213,6 @@
       "id": "S06",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "date_range": {
           "end": "2026-11-30",
@@ -229,7 +228,8 @@
             "value": "KIT"
           }
         ],
-        "grouping": null
+        "grouping": null,
+        "today": "2026-12-01"
       },
       "params": {
         "filters": [
@@ -256,7 +256,6 @@
       "id": "S07",
       "interpretation": {
         "aggregation": "median",
-        "anchor_date": "2026-11-30",
         "column": "unit_price",
         "date_range": {
           "end": "2026-11-30",
@@ -280,7 +279,8 @@
             "value": "cash"
           }
         ],
-        "grouping": null
+        "grouping": null,
+        "today": "2026-12-01"
       },
       "params": {
         "filters": [
@@ -335,7 +335,6 @@
       "id": "S08",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "date_range": {
           "end": "2026-11-30",
@@ -345,7 +344,8 @@
           "start": "2025-06-01"
         },
         "filters": [],
-        "grouping": "store_location"
+        "grouping": "store_location",
+        "today": "2026-12-01"
       },
       "params": {
         "dimension": "store_location",
@@ -406,7 +406,6 @@
       "id": "S09",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "date_range": {
           "end": "2026-09-30",
@@ -416,7 +415,8 @@
           "start": "2026-07-01"
         },
         "filters": [],
-        "grouping": "category"
+        "grouping": "category",
+        "today": "2026-12-01"
       },
       "params": {
         "date_range": {
@@ -464,7 +464,6 @@
       "id": "S10",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "date_range": {
           "end": "2026-11-30",
@@ -474,7 +473,8 @@
           "start": "2025-06-01"
         },
         "filters": [],
-        "grouping": "store_location"
+        "grouping": "store_location",
+        "today": "2026-12-01"
       },
       "params": {
         "dimension": "store_location",
@@ -521,7 +521,6 @@
       "id": "S11",
       "interpretation": {
         "aggregation": "count",
-        "anchor_date": "2026-11-30",
         "column": "transaction_id",
         "date_range": {
           "end": "2026-11-30",
@@ -531,7 +530,8 @@
           "start": "2025-06-01"
         },
         "filters": [],
-        "grouping": "payment_method"
+        "grouping": "payment_method",
+        "today": "2026-12-01"
       },
       "params": {
         "dimension": "payment_method",
@@ -578,7 +578,6 @@
       "id": "S12",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "date_range": {
           "end": "2026-11-30",
@@ -588,7 +587,8 @@
           "start": "2025-06-01"
         },
         "filters": [],
-        "grouping": "product_name"
+        "grouping": "product_name",
+        "today": "2026-12-01"
       },
       "params": {
         "dimension": "product_name",
@@ -626,7 +626,6 @@
       "id": "S13",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "quantity",
         "date_range": {
           "end": "2026-11-30",
@@ -636,7 +635,8 @@
           "start": "2026-11-01"
         },
         "filters": [],
-        "grouping": "category"
+        "grouping": "category",
+        "today": "2026-12-01"
       },
       "params": {
         "date_range": {
@@ -712,7 +712,6 @@
       "id": "S14",
       "interpretation": {
         "aggregation": "count",
-        "anchor_date": "2026-11-30",
         "column": "transaction_id",
         "date_range": {
           "end": "2026-11-30",
@@ -722,7 +721,8 @@
           "start": "2026-01-01"
         },
         "filters": [],
-        "grouping": "product_name"
+        "grouping": "product_name",
+        "today": "2026-12-01"
       },
       "params": {
         "date_range": {
@@ -843,7 +843,6 @@
       "id": "S15",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "date_range": {
           "end": "2026-11-30",
@@ -853,7 +852,8 @@
           "start": "2025-06-01"
         },
         "filters": [],
-        "grouping": "month"
+        "grouping": "month",
+        "today": "2026-12-01"
       },
       "params": {
         "grain": "month",
@@ -949,7 +949,6 @@
       "id": "S16",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "date_range": {
           "end": "2026-09-30",
@@ -959,7 +958,8 @@
           "start": "2026-07-01"
         },
         "filters": [],
-        "grouping": "week"
+        "grouping": "week",
+        "today": "2026-12-01"
       },
       "params": {
         "date_range": {
@@ -1023,7 +1023,6 @@
       "id": "S17",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "quantity",
         "date_range": {
           "end": "2026-11-30",
@@ -1033,7 +1032,8 @@
           "start": "2025-06-01"
         },
         "filters": [],
-        "grouping": "quarter"
+        "grouping": "quarter",
+        "today": "2026-12-01"
       },
       "params": {
         "grain": "quarter",
@@ -1049,11 +1049,6 @@
     {
       "expected": {
         "rows": [
-          {
-            "period_start": "2026-11-24",
-            "rows": 31,
-            "value": 4156.55
-          },
           {
             "period_start": "2026-11-25",
             "rows": 44,
@@ -1087,24 +1082,24 @@
         ],
         "summary": {
           "max": 13431.17,
-          "mean": 7305.498571,
+          "mean": 7830.323333,
           "min": 4110.06
         }
       },
       "id": "S18",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "date_range": {
           "end": "2026-11-30",
           "spec": {
             "preset": "last_7_days"
           },
-          "start": "2026-11-24"
+          "start": "2026-11-25"
         },
         "filters": [],
-        "grouping": "day"
+        "grouping": "day",
+        "today": "2026-12-01"
       },
       "params": {
         "date_range": {
@@ -1130,7 +1125,6 @@
       "id": "S19",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "filters": [],
         "grouping": null,
@@ -1148,7 +1142,8 @@
             "start": "2025-11-01"
           },
           "start": "2025-11-01"
-        }
+        },
+        "today": "2026-12-01"
       },
       "params": {
         "metric": {
@@ -1200,7 +1195,6 @@
       "id": "S20",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "filters": [],
         "grouping": "sales_channel",
@@ -1219,7 +1213,8 @@
             "start": "2026-10-01"
           },
           "start": "2026-10-01"
-        }
+        },
+        "today": "2026-12-01"
       },
       "params": {
         "dimension": "sales_channel",
@@ -1250,7 +1245,6 @@
       "id": "S21",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "quantity",
         "filters": [],
         "grouping": null,
@@ -1269,7 +1263,8 @@
             "start": "2025-07-01"
           },
           "start": "2025-07-01"
-        }
+        },
+        "today": "2026-12-01"
       },
       "params": {
         "metric": {
@@ -1291,33 +1286,34 @@
     },
     {
       "expected": {
-        "change": 2.399912,
-        "pct_change": 1.520635,
-        "value_a": 160.222962,
-        "value_b": 157.82305
+        "change": 4.306213,
+        "pct_change": 2.740907,
+        "value_a": 161.415274,
+        "value_b": 157.109061
       },
       "id": "S22",
       "interpretation": {
         "aggregation": "mean",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "filters": [],
         "grouping": null,
         "period_a": {
           "end": "2026-11-30",
           "spec": {
-            "preset": "last_30_days"
+            "end": "2026-11-30",
+            "start": "2026-11-02"
           },
-          "start": "2026-11-01"
+          "start": "2026-11-02"
         },
         "period_b": {
           "end": "2026-10-31",
           "spec": {
             "end": "2026-10-31",
-            "start": "2026-10-02"
+            "start": "2026-10-03"
           },
-          "start": "2026-10-02"
-        }
+          "start": "2026-10-03"
+        },
+        "today": "2026-12-01"
       },
       "params": {
         "metric": {
@@ -1325,11 +1321,12 @@
           "column": "sales_amount"
         },
         "period_a": {
-          "preset": "last_30_days"
+          "end": "2026-11-30",
+          "start": "2026-11-02"
         },
         "period_b": {
           "end": "2026-10-31",
-          "start": "2026-10-02"
+          "start": "2026-10-03"
         }
       },
       "question": "Compare average sale in the last 30 days with the 30 days before",
@@ -1344,7 +1341,6 @@
       "id": "S23",
       "interpretation": {
         "aggregation": "pearson",
-        "anchor_date": "2026-11-30",
         "column": [
           "unit_price",
           "quantity"
@@ -1357,7 +1353,8 @@
           "start": "2025-06-01"
         },
         "filters": [],
-        "grouping": null
+        "grouping": null,
+        "today": "2026-12-01"
       },
       "params": {
         "method": "pearson",
@@ -1376,7 +1373,6 @@
       "id": "S24",
       "interpretation": {
         "aggregation": "spearman",
-        "anchor_date": "2026-11-30",
         "column": [
           "discount_amount",
           "sales_amount"
@@ -1389,7 +1385,8 @@
           "start": "2025-06-01"
         },
         "filters": [],
-        "grouping": null
+        "grouping": null,
+        "today": "2026-12-01"
       },
       "params": {
         "method": "spearman",
@@ -1408,7 +1405,6 @@
       "id": "S25",
       "interpretation": {
         "aggregation": "pearson",
-        "anchor_date": "2026-11-30",
         "column": [
           "sales_amount",
           "cost_amount"
@@ -1427,7 +1423,8 @@
             "value": "Electronics"
           }
         ],
-        "grouping": null
+        "grouping": null,
+        "today": "2026-12-01"
       },
       "params": {
         "filters": [
@@ -1465,7 +1462,6 @@
       "id": "S26",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "date_range": {
           "end": "2026-09-30",
@@ -1475,7 +1471,8 @@
           "start": "2026-07-01"
         },
         "filters": [],
-        "grouping": "day"
+        "grouping": "day",
+        "today": "2026-12-01"
       },
       "params": {
         "date_range": {
@@ -1556,7 +1553,6 @@
       "id": "S27",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "date_range": {
           "end": "2026-11-30",
@@ -1566,7 +1562,8 @@
           "start": "2025-06-01"
         },
         "filters": [],
-        "grouping": "product_name"
+        "grouping": "product_name",
+        "today": "2026-12-01"
       },
       "params": {
         "dimension": "product_name",
@@ -1591,10 +1588,10 @@
       "id": "S28",
       "interpretation": {
         "aggregation": null,
-        "anchor_date": "2026-11-30",
         "column": null,
         "filters": [],
-        "grouping": null
+        "grouping": null,
+        "today": "2026-12-01"
       },
       "params": {},
       "question": "Describe the dataset",
@@ -1661,10 +1658,10 @@
       "id": "S29",
       "interpretation": {
         "aggregation": null,
-        "anchor_date": "2026-11-30",
         "column": null,
         "filters": [],
-        "grouping": null
+        "grouping": null,
+        "today": "2026-12-01"
       },
       "params": {},
       "question": "Which columns have missing values?",
@@ -1678,10 +1675,10 @@
       "id": "S30",
       "interpretation": {
         "aggregation": null,
-        "anchor_date": "2026-11-30",
         "column": null,
         "filters": [],
-        "grouping": null
+        "grouping": null,
+        "today": "2026-12-01"
       },
       "params": {
         "subset": [
@@ -1706,7 +1703,6 @@
       "id": "S31",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "date_range": {
           "end": "2026-11-30",
@@ -1716,7 +1712,8 @@
           "start": "2025-06-01"
         },
         "filters": [],
-        "grouping": "store_location"
+        "grouping": "store_location",
+        "today": "2026-12-01"
       },
       "params": {
         "dimension": "store_location",
@@ -1730,6 +1727,203 @@
       "question": "Which store has the highest sales?",
       "status": "ok",
       "tool": "top_bottom_n"
+    },
+    {
+      "expected": {
+        "change": -13387.3,
+        "pct_change": -10.826957,
+        "value_a": 110260.55,
+        "value_b": 123647.85
+      },
+      "id": "P01",
+      "interpretation": {
+        "aggregation": "sum",
+        "column": "sales_amount",
+        "filters": [],
+        "grouping": null,
+        "period_a": {
+          "end": "2026-11-20",
+          "spec": {
+            "preset": "month_to_date"
+          },
+          "start": "2026-11-01"
+        },
+        "period_b": {
+          "end": "2026-10-20",
+          "spec": {
+            "end": "2026-10-20",
+            "start": "2026-10-01"
+          },
+          "start": "2026-10-01"
+        },
+        "today": "2026-11-20"
+      },
+      "params": {
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "period_a": {
+          "preset": "month_to_date"
+        },
+        "period_b": {
+          "end": "2026-10-20",
+          "start": "2026-10-01"
+        }
+      },
+      "question": "Compare sales this month with last month",
+      "status": "ok",
+      "today": "2026-11-20",
+      "tool": "compare_periods"
+    },
+    {
+      "expected": {
+        "change": -3041.17,
+        "pct_change": -1.017976,
+        "value_a": 295705.58,
+        "value_b": 298746.75
+      },
+      "id": "P03",
+      "interpretation": {
+        "aggregation": "sum",
+        "column": "sales_amount",
+        "filters": [],
+        "grouping": null,
+        "period_a": {
+          "end": "2026-11-20",
+          "spec": {
+            "end": "2026-11-20",
+            "start": "2026-10-01"
+          },
+          "start": "2026-10-01"
+        },
+        "period_b": {
+          "end": "2026-08-20",
+          "spec": {
+            "end": "2026-08-20",
+            "start": "2026-07-01"
+          },
+          "start": "2026-07-01"
+        },
+        "today": "2026-11-20"
+      },
+      "params": {
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "period_a": {
+          "end": "2026-11-20",
+          "start": "2026-10-01"
+        },
+        "period_b": {
+          "end": "2026-08-20",
+          "start": "2026-07-01"
+        }
+      },
+      "question": "Compare sales this quarter with last quarter",
+      "status": "ok",
+      "today": "2026-11-20",
+      "tool": "compare_periods"
+    },
+    {
+      "expected": {
+        "change": 10360.55,
+        "pct_change": 2.907844,
+        "value_a": 366657.2,
+        "value_b": 356296.65
+      },
+      "id": "P05",
+      "interpretation": {
+        "aggregation": "sum",
+        "column": "sales_amount",
+        "filters": [],
+        "grouping": null,
+        "period_a": {
+          "end": "2026-11-30",
+          "spec": {
+            "end": "2026-11-30",
+            "start": "2026-10-01"
+          },
+          "start": "2026-10-01"
+        },
+        "period_b": {
+          "end": "2026-08-31",
+          "spec": {
+            "end": "2026-08-31",
+            "start": "2026-07-01"
+          },
+          "start": "2026-07-01"
+        },
+        "today": "2026-12-15"
+      },
+      "params": {
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "period_a": {
+          "end": "2026-11-30",
+          "start": "2026-10-01"
+        },
+        "period_b": {
+          "end": "2026-08-31",
+          "start": "2026-07-01"
+        }
+      },
+      "question": "Compare sales this quarter with last quarter",
+      "status": "ok",
+      "today": "2026-12-15",
+      "tool": "compare_periods"
+    },
+    {
+      "expected": {
+        "change": -4232.86,
+        "pct_change": -2.282542,
+        "value_a": 181212.17,
+        "value_b": 185445.03
+      },
+      "id": "F06",
+      "interpretation": {
+        "aggregation": "sum",
+        "column": "sales_amount",
+        "filters": [],
+        "grouping": null,
+        "period_a": {
+          "end": "2026-11-30",
+          "spec": {
+            "end": "2026-11-30",
+            "start": "2026-11-01"
+          },
+          "start": "2026-11-01"
+        },
+        "period_b": {
+          "end": "2026-10-31",
+          "spec": {
+            "end": "2026-10-31",
+            "start": "2026-10-01"
+          },
+          "start": "2026-10-01"
+        },
+        "today": "2026-12-01"
+      },
+      "params": {
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "period_a": {
+          "end": "2026-11-30",
+          "start": "2026-11-01"
+        },
+        "period_b": {
+          "end": "2026-10-31",
+          "start": "2026-10-01"
+        }
+      },
+      "question": "Compare November 2026 with October 2026",
+      "status": "ok",
+      "tool": "compare_periods"
     },
     {
       "dataset": "demo_enriched",
@@ -1752,7 +1946,6 @@
       "id": "E02",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "date_range": {
           "end": "2026-11-30",
@@ -1762,7 +1955,8 @@
           "start": "2025-06-01"
         },
         "filters": [],
-        "grouping": "is_public_holiday"
+        "grouping": "is_public_holiday",
+        "today": "2026-12-01"
       },
       "params": {
         "dimension": "is_public_holiday",
@@ -1834,7 +2028,6 @@
       "id": "E03",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "date_range": {
           "end": "2026-11-30",
@@ -1844,7 +2037,8 @@
           "start": "2025-06-01"
         },
         "filters": [],
-        "grouping": "day_of_week"
+        "grouping": "day_of_week",
+        "today": "2026-12-01"
       },
       "params": {
         "dimension": "day_of_week",
@@ -1879,7 +2073,6 @@
       "id": "E04",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "sales_amount",
         "date_range": {
           "end": "2026-11-30",
@@ -1889,7 +2082,8 @@
           "start": "2025-06-01"
         },
         "filters": [],
-        "grouping": "is_weekend"
+        "grouping": "is_weekend",
+        "today": "2026-12-01"
       },
       "params": {
         "dimension": "is_weekend",
@@ -1952,7 +2146,6 @@
       "id": "E05",
       "interpretation": {
         "aggregation": "sum",
-        "anchor_date": "2026-11-30",
         "column": "gross_profit",
         "date_range": {
           "end": "2026-11-30",
@@ -1962,7 +2155,8 @@
           "start": "2025-06-01"
         },
         "filters": [],
-        "grouping": "category"
+        "grouping": "category",
+        "today": "2026-12-01"
       },
       "params": {
         "dimension": "category",
@@ -2024,7 +2218,6 @@
       "id": "E08",
       "interpretation": {
         "aggregation": "ratio",
-        "anchor_date": "2026-11-30",
         "column": "gross_margin_pct",
         "date_range": {
           "end": "2026-11-30",
@@ -2035,7 +2228,8 @@
         },
         "filters": [],
         "formula": "sum(gross_profit) / sum(net_sales) * 100 per group",
-        "grouping": "category"
+        "grouping": "category",
+        "today": "2026-12-01"
       },
       "params": {
         "dimension": "category",
@@ -2048,5 +2242,6 @@
       "status": "ok",
       "tool": "group_by_dimension"
     }
-  ]
+  ],
+  "today": "2026-12-01"
 }

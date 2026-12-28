@@ -36,6 +36,7 @@ sys.path.insert(0, str(ROOT))
 
 from app.analytics.registry import TOOLS  # noqa: E402
 from app.errors import AppError  # noqa: E402
+from eval.clock import EVAL_TODAY  # noqa: E402
 from eval.evaluate import answer_verdict, numbers_fields, routing_scores  # noqa: E402
 from eval.items import (  # noqa: E402
     Item,
@@ -72,8 +73,13 @@ def rescore_record(
     item: Item, world: World, record: dict[str, Any], key: dict[str, Any]
 ) -> dict[str, Any]:
     """One record scored again (answer items that were passed or failed; others kept)."""
-    if item.control or record.get("status") not in ("passed", "failed"):
+    if (
+        item.control
+        or item.category == "no_data"
+        or record.get("status") not in ("passed", "failed")
+    ):
         return record
+    world.today = item.today or EVAL_TODAY
     out = dict(record)
     run = {"tool_name": record.get("routed_tool"), "parameters_json": record.get("parameters")}
     out["routing"] = routing_scores(item, world, run, key)

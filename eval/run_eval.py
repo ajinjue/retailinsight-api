@@ -197,6 +197,17 @@ class Worlds:
             world.close()
 
 
+def earlier_items(item: Item, by_id: dict[str, Item]) -> list[Item]:
+    """The questions asked before a follow-up, oldest first (a follow-up may follow another:
+    F07 follows F06, the click on P02's button)."""
+    chain: list[Item] = []
+    previous = by_id.get(item.previous) if item.previous else None
+    while previous is not None and previous not in chain:
+        chain.insert(0, previous)
+        previous = by_id.get(previous.previous) if previous.previous else None
+    return chain
+
+
 def scripted_first_turn(model: str) -> Callable[[Item, World], ClaudeClient]:
     def make(item: Item, world: World) -> ClaudeClient:
         return claude_client(world.settings, ScriptedTransport(responder(item, world, model)))
@@ -260,8 +271,8 @@ def run(items: Sequence[Item], state: RunState, path: Path, opts: RunOptions) ->
             if stop is not None:
                 state.meta["stop_reason"] = stop
                 break
-            previous = by_id.get(item.previous) if item.previous else None
-            follow_up = (previous, first_turn) if previous is not None else None
+            chain = earlier_items(item, by_id)
+            follow_up = (chain, first_turn) if chain else None
             probe = Probe()
             try:
                 record, probe = run_item(

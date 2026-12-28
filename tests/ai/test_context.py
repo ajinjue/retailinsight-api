@@ -55,7 +55,8 @@ def routing(**overrides: Any) -> RoutingInput:
         "dataset_name": "sales.csv",
         "row_count": 120,
         "columns": [column("sales_amount")],
-        "anchor_date": date(2026, 11, 30),
+        "today": date(2026, 12, 1),
+        "data_covers": (date(2025, 6, 1), date(2026, 11, 30)),
     }
     values.update(overrides)
     return RoutingInput(**values)

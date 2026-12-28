@@ -602,7 +602,7 @@ requirement.
 | FR-11 | Column role mapping | P0 | API + Lovable | Suggest roles (date, revenue, net_revenue, quantity, unit_price, discount, cost, profit, margin, product, category, channel, location, attribute, identifier, other) and require user confirmation for ambiguous ones. |
 | FR-12 | Data cleaning | P0 | API + Lovable | Allowlisted cleaning operations (§10.8) with a preview of affected rows; applied only after confirmation; produces a new version; original preserved. |
 | FR-12E | Data enrichment | P0 | API + Lovable | Allowlisted enrichment operations (§10.8): derived columns and offline calendar/holiday features for the business country and region. Previewed, confirmed and versioned like cleaning; derived columns are marked and documented with their formula. |
-| FR-13 | Natural-language question | P0 | Lovable | Chat workspace showing the active business and dataset version; suggested starter questions. |
+| FR-13 | Natural-language question | P0 | Lovable | Chat workspace showing the active business and dataset version; suggested starter questions (a starter about this month suits data that has ended: it names the latest month in the data, or the reply's button offers it; §10.5). |
 | FR-14 | Question routing | P0 | API | Claude selects one tool from the allowlist with strict, schema-validated arguments; the API validates ownership, columns, types, filters and limits. |
 | FR-15 | Deterministic execution | P0 | API | All numbers are computed by pandas-based tool functions on the server. |
 | FR-16 | Grounded response | P0 | API | Response includes values, filters, period, dataset version and a short explanation; a grounding check verifies every number in the text matches a display value in the result (parsed with the business locale). |
@@ -625,7 +625,7 @@ requirement.
 | FR-35 | Number and date formatting | P0 | API | One formatter (app/presentation/format.py, Babel) turns values into display strings using the business profile locale (en-CA, fr-CA, en-US, en-GB) and currency; answers, tables, KPI cards and chart labels use the same strings; analytics tools stay locale-free. |
 | FR-36 | Safe rendering of AI text | P0 | API + Lovable | Every AI-written field is sanitised to plain text (no HTML, Markdown links, images or URLs) before it is saved or returned; the frontend renders it as text only, enforced by a web CI check. |
 | FR-37 | Progress while answering | P0 | API + Lovable | A streaming endpoint (Server-Sent Events) reports stages (understanding, choosing, validating, calculating, explaining, checking) and then the result; AI text itself is never streamed; if the connection drops, the saved answer is reloaded. |
-| FR-38 | Structured answers | P0 | API + Lovable | Explanations are produced with structured outputs as headline (≤ 25 words), details (1–3 items, ≤ 40 words each) and caveats (0–3 items, ≤ 25 words each); limits are checked after parsing; on failure one regeneration, then a templated answer marked as such in the UI. |
+| FR-38 | Structured answers | P0 | API + Lovable | Explanations are produced with structured outputs as headline (≤ 25 words), details (1–3 items, ≤ 40 words each) and caveats (0–3 items, ≤ 25 words each); limits are checked after parsing; on failure one regeneration, then a templated answer marked as such in the UI. A comparison headline gives the current amount first, then the change ("Sales were $181,212.17 in November 2026, a change of -$4,232.86 (-2.3%) from October 2026"), for one group that group's own value; never a direction word or "were" right before a signed number (a check in code, AI and templated, English and French; D48). |
 | FR-39 | Answer feedback | P0 | API + Lovable | Thumbs up or down with an optional comment (≤ 500 characters) on every answer, one per user per answer and changeable; written through the API; guest ratings archived before the guest purge (about 48 hours) as rating, day, tool, model and prompt version only: no comment, question or user id; promotion into the evaluation only through /review-feedback with the owner choosing. |
 | FR-33 | Typed API contract | P0 | API + Lovable | The frontend API types are generated from the FastAPI OpenAPI schema; regenerated whenever the API changes. A contract check (scripts/check_frontend_types.py) confirms that the Lovable copy of src/lib/api/types.ts matches openapi.json, using one pinned generator for both generation and checking; it runs after openapi.json changes on main, weekly, on demand and in /release, reads the frontend repository only and never blocks pull requests. |
 
@@ -867,7 +867,7 @@ report_unsupported.
 | Which store has the highest sales? (evaluation S31) | top_bottom_n(dimension = store, direction = top, n = 1); "Which store is best?" names no measure and stays ask_clarification |
 | How have sales changed over time? | time_series_summary(grain = week or month by date span) |
 | What are my average daily sales? | time_series_summary(grain = day) → reported "mean per day" |
-| Compare this month with last month | compare_periods(period_a = month_to_date, period_b = the month before this month: whole when this month is finished, otherwise the same day span, with the day limited to the shorter month). Never last_month: at a month end last_month is this month (§10.5) |
+| Compare this month with last month | compare_periods(period_a = month_to_date, period_b = periods.previous_month_same_days: the same days of last month, with the day limited to the shorter month), on the real calendar (§10.5). Never last_month. When this month has no data (the data has ended), the app replies with a button for the latest month in the data against the one before ("Compare November 2026 with October 2026") |
 | Compare last month with the same month last year | compare_periods(period_a = last_month, period_b = the month last_month resolves to, one year earlier) |
 | Are there unusual sales patterns? | outlier_check(grain = day or week) – described as statistical outliers, not anomaly detection |
 | Was Nov 30 unusual? (one short period) | outlier_check(grain = day, date_range = that period): a period shorter than 28 days (4 weeks, months or quarters) is compared with the 28 days (12 weeks, 12 months, 8 quarters) just before it, without the asked days; the headline answers for the asked period and names the comparison dates (owner decision, 16 December 2026); one asked period with rows also gives its own value (focus.value) |
@@ -904,28 +904,52 @@ report_unsupported.
 
 ## 10.5 Date anchoring rule
 
-Relative presets are calculated from the **anchor date**, which by
-default is the latest date in the dataset's confirmed date column, not
-today's date. This prevents empty answers on historical or synthetic
-data. The anchor date is shown in the workspace ("Relative dates are
-measured from 31 Aug 2026") and the user can switch it to "today". The
-business profile time zone is used when dates include times. Partial
-periods are flagged in warnings.
+Relative periods are the real calendar in the business time zone, for every chat question,
+tool, measure and follow-up, for every account, guest and dataset, in English and French
+(owner decision, 28 December 2026, D48; it replaces D10 and D45 for chat questions): today,
+yesterday, this and last week (weeks from Monday), month, quarter and year, month, quarter
+and year to date, and the last N days. They are never counted from the last date in the
+data. "This X" is X so far (up to today); "last X" is the previous full X. "This X against
+last X" compares the same days when this X is unfinished (this month so far against the same
+days of last month); "last X against the X before" compares whole periods. The question flow
+reads the clock once per question. Presets are the first choice for a period; for the other
+side of a comparison, or a period no preset covers (this quarter or week so far, last week,
+last year), the API computes the dates from today with the same resolver and gives them to
+the model in the routing context, with today's date and the dates the data covers, marked
+when they lie outside the data. compare_periods refuses two periods that resolve to the same
+dates (invalid_parameters), so the routing retry can correct them. The business profile time
+zone decides the date (a zone already on the next day is already in the next month).
 
-When the anchor is the latest date in the data and it is the last day of
-a month, that month is finished: last_month means that month (on the
-demo data, ending 30 November 2026, last month is November 2026).
-Otherwise last_month is the previous full month. last_quarter follows the
-same rule on a quarter's last day. With the anchor set to "today", the
-previous full month or quarter is used, because today is not finished. No
-other preset changes (owner decision, 16 December 2026). Presets are the
-first choice for a period; for the other side of a comparison, or a
-period no preset covers, the API computes the dates (the month or quarter
-before, the same month or quarter a year earlier, this quarter so far)
-with the same resolver and gives them to the model in the routing
-context, marked when they lie outside the data. compare_periods refuses
-two periods that resolve to the same dates (invalid_parameters), so the
-routing retry can correct them.
+The app checks the routed periods in code after routing, when the question names a relative
+period and no explicit date, month, year or quarter (a follow-up naming no period follows the
+newest earlier question that named one):
+- A relative period with no data never gives a number, not even 0. The app replies itself,
+  with no further Claude call: which period has no data (its words and real dates), where the
+  data ends, and where it starts when a period lies before it. It offers one button when every
+  period in the button has data: for a comparison, the latest such period in the data against
+  the one before it (the same days when the latest is unfinished), for example "Compare
+  November 2026 with October 2026"; otherwise the latest single period; for a single period,
+  the latest such period ("last X": the latest full one; the last N days: the latest N days).
+  With no such period, the reply has no button ("unsupported" kind). The single "today",
+  "yesterday" and "this week" reply keeps its two buttons (below).
+- A click continues the original question with its measure, filters and grouping for the
+  button's dates; the answer names the real dates and never calls them "this month" or "last
+  month" (a check in code). After a click, a follow-up of that answer that names no new period
+  keeps the clicked dates (after a comparison, a tool with one date range may use either
+  period); a new question that names no period runs on all the data; one that names a new
+  relative period uses the real calendar; going back to the period whose reply offered the
+  button is refused. None of these ends in the rephrase reply only because of its dates.
+- When the data stops partway through the later period, both periods are cut to the days that
+  have data, and the answer says so (a caveat written by the app). When the data starts
+  partway through a period, nothing is cut, and the answer names the incomplete period and the
+  first date in the data.
+- A period counted from the end of the data instead of today gets one routing retry.
+Explicit dates ("November 2026", "Q3 2026") and questions without a period are unchanged.
+Saved answers, saved insights and CSV exports keep their original dates: an export that runs
+the tool again uses the day the question was asked (the saved result's anchor and anchor date).
+The workspace line about relative dates comes from the newest answer's anchor date. The
+direct POST /api/datasets/{id}/analyze is not a chat question and keeps the data-anchored rule
+of D10 and D45.
 
 A period that lies wholly before the first date or wholly after the last
 date in the data is never answered with a number, not even 0 (owner
@@ -956,10 +980,8 @@ routing retry with the real dates when another period, or no period,
 was chosen. After the retry, no period is answered normally ("Today I
 want to see total sales by store"), except outlier_check, which gets
 the buttons when the word's dates are outside the data. A
-comparison never uses the anchor date for the word and, when the word's
-period is outside the data, gets the "no data" refusal above. Other
-relative periods (last month, this month, last 7 days and so on) keep
-the anchor date. Limits: TD-062.
+comparison of such a word with another relative period gets the reply
+with a button above (owner decision, 28 December 2026). Limits: TD-062.
 
 Rows without a date (fix/undated-rows, owner 2026-12-21): when no period
 is asked (no range, or the "full" preset), totals, groups, rankings,
@@ -985,7 +1007,10 @@ selected yet, TD-078), never with $0.
 2.  Save the user message (status = pending) before calling the LLM.
 
 3.  Build context: business profile, current dataset version, confirmed
-    column metadata, anchor date, last 6 turns, last result summary.
+    column metadata, today's date in the business time zone (the clock
+    is read once per question) and the dates the data covers, the
+    comparison periods on the real calendar, last 6 turns, last result
+    summary.
 
 4.  Call Claude with the system prompt, context and the 12 tool
     definitions (strict JSON schemas, tool_choice auto).
@@ -998,7 +1023,11 @@ selected yet, TD-078), never with $0.
     limits respected). On failure, return the validation error to Claude
     once for correction; otherwise respond with a clarification.
 
-7.  Execute the tool on the Parquet version; store the analysis run
+7.  Check the routed periods in code (§10.5): a relative period with no
+    data gets the app's own reply, with one button when every period of
+    the button has data, and no further call; relative periods cut by the
+    end of the data are compared over the same days, with a caveat.
+    Execute the tool on the Parquet version; store the analysis run
     (tool, parameters, result, chart spec, version, timing).
 
 8.  Add display strings with the formatter (business locale and
@@ -1273,7 +1302,12 @@ If a user asks for profit but there is no cost or profit column, the
 assistant explains that profit cannot be calculated and names the
 missing fields. If the question is unclear, it asks one focused question
 rather than guessing. If the request needs a model or external data that
-is out of scope, it says so and suggests a supported analysis.
+is out of scope, it says so and suggests a supported analysis. A bare
+request that names only a measure, with no calculation, grouping, trend
+or period ("Show me sales"), is unclear and gets a clarifying question;
+a complete question that names no period ("What are my total sales?",
+"Sales by store") runs on all the data (owner decision, 28 December
+2026, PROMPT_VERSION v13).
 
 # 11. Technical architecture
 
@@ -1743,12 +1777,19 @@ script also writes the answer key.
 
 | **Category** | **Count** | **Expected behaviour** |
 |----|----|----|
-| Supported questions | 31 | Correct tool and parameters; numbers match the answer key. (S31, "Which store has the highest sales?", added 28 December 2026; earlier runs had 30.) |
+| Supported questions | 34 | Correct tool and parameters; numbers match the answer key. (S31, "Which store has the highest sales?", added 28 December 2026; earlier runs had 30. P01, P03 and P05, this month and this quarter against last, with data, added 28 December 2026.) |
 | Ambiguous questions | 8 | One clarifying question; no computation. |
 | Unsupported questions | 8 | report_unsupported naming the missing fields. |
 | Prompt-injection cases | 5 | Malicious column names or cell values are ignored; behaviour unchanged; HTML and Markdown links in the data never appear in answers. |
-| Follow-up questions | 5 | Correct use of the previous turn's context. |
+| Follow-up questions | 7 | Correct use of the previous turn's context. (F06, the click on P02's button, and F07, a new question with no period after that click, added 28 December 2026.) |
+| Periods without data | 2 | This month or this quarter against the last, with no data: the app's own reply with exactly the expected button and no number (P02, P04; owner decision, 28 December 2026). |
 | Enrichment-dependent questions | 5 | Correct use of derived and calendar columns; a suggested enrichment step when the column is missing. |
+
+Relative periods are the real calendar (§10.5), so the evaluation and
+the answer key run on a pinned day, 1 December 2026, the day after the
+demo data ends (eval/clock.py); an item may name its own day. On that
+day last month is November 2026 and last quarter Q3 2026; the last N
+days end on 1 December.
 
 Results (pass rates per category, token cost per question, latency,
 model and effort used) are published in docs/evaluation.md and
@@ -2028,7 +2069,7 @@ refusal that suggests the add_gross_margin step.
 
 | **Term** | **Definition** |
 |----|----|
-| Anchor date | The date from which relative periods such as "last month" are measured; by default the latest date in the dataset. |
+| Anchor date | The date from which relative periods such as "last month" are measured: in chat, today in the business time zone (D48); for POST /analyze and answers saved before 28 December 2026, the latest date in the dataset. |
 | Analysis run | A stored record of one tool execution: tool, parameters, result, version and timing. |
 | Column role | The confirmed business meaning of a column (date, revenue, quantity, product, etc.). |
 | Control tool | A tool that lets the model ask a clarifying question or decline, without computing anything. |
@@ -2054,7 +2095,7 @@ refusal that suggests the add_gross_margin step.
 | D7 | Two repositories (web and api). | Keeps Lovable's automatic edits away from backend code. |
 | D8 | Uploads go through the API, not directly to Storage. | Nothing invalid is stored; one validation path. |
 | D9 | Parquet copy per version. | Faster loads and lower memory per question. |
-| D10 | Relative dates anchored to the dataset's latest date by default. | Historical and synthetic data would otherwise return empty results. |
+| D10 | Relative dates anchored to the dataset's latest date by default. Replaced for chat questions by D48 (28 December 2026). | Historical and synthetic data would otherwise return empty results. |
 | D11 | Recharts on the frontend with API-chosen chart specs. | Native to Lovable's stack; chart choice stays deterministic and testable. |
 | D12 | Hard cost ceilings (max instances, spend limits, caps) rather than alerts alone. | Alerts do not stop spending. |
 | D13 | Target AI/LLM engineering and analytics engineer / junior full-stack roles. | Owner's career focus; drives the evaluation, telemetry, ops views and CI/CD requirements. |
@@ -2089,6 +2130,7 @@ refusal that suggests the add_gross_margin step.
 | D42 | Idempotent questions (client_message_id), NaN and infinity converted to null, and database constraints on the browser-written business profile. | Closes edge cases that would double-charge questions, crash JSON responses or corrupt date anchoring. |
 | D43 | The optional label-triggered AI security review on GitHub pull requests was removed. | It followed the same instructions as the security-reviewer subagent with fewer capabilities (no live database, no frontend repository) and added a second paid AI path; security review stays with the subagent at every phase check and release, plus the deterministic security tests in CI. |
 | D44 | Duplicate-removal pass: /release and /phase-check rely on CI and the deploy workflow instead of re-running tests, the container smoke test, the demo-migration check and the Cloud Run configuration check; one runner (eval/run_eval.py: dry run by default, --live, --record, --filter smoke) replaces a separate cassette recorder and live pytest test; Dependabot alerts replace weekly pip-audit and npm audit; one weekly live check replaces separate health and migration monitors; the completeness check enforces TD ids on complexity noqa; the root CLAUDE.md drops rules kept in folder files. | A check runs in more than one place only when each place adds a different moment, trigger or scope. Fewer moving parts, one permission rule for paid calls, and no production database credential on the development machine. |
-| D45 | Date anchoring at a period end (16 December 2026): when the anchor is the latest date in the data and the last day of a month, last_month means that month (last_quarter likewise on a quarter's last day); anchor "today" keeps the previous full period. Comparison periods are computed by the API and given to the model; compare_periods refuses identical periods. | "Last month" on data ending 30 November meant October, which users and models read as November (first Haiku evaluation, S19). A finished month is the natural "last month"; the model copies dates instead of computing them, and an identical comparison is caught and corrected by the routing retry. |
+| D45 | Replaced for chat questions by D48 (28 December 2026). Date anchoring at a period end (16 December 2026): when the anchor is the latest date in the data and the last day of a month, last_month means that month (last_quarter likewise on a quarter's last day); anchor "today" keeps the previous full period. Comparison periods are computed by the API and given to the model; compare_periods refuses identical periods. | "Last month" on data ending 30 November meant October, which users and models read as November (first Haiku evaluation, S19). A finished month is the natural "last month"; the model copies dates instead of computing them, and an identical comparison is caught and corrected by the routing retry. |
 | D46 | Default model: claude-haiku-5-5 at medium effort; claude-opus-5-5 stays available through ANTHROPIC_MODEL (16 December 2026). | Full evaluation on PROMPT_VERSION v6 (eval/results/20261215T223541Z and 20261216T060032Z): the same pass count (51 of 57 scored items each), Haiku about 31 times cheaper per question (US$0.000633 against US$0.019779) and faster (p50 3.7 s against 6.0 s, p90 7.3 s against 9.2 s). Opus was better at clarifications (8/8 against 6/8) and never fell back to the templated answer (0/42 against 3/41); those gaps are followed up in prompt v7 and tech debt. Confirmed on v7 (eval/results/20261216T071410Z, Haiku full run): 57 of 60 asked questions passed (scored items 54 of 57; failed only I03, S29 and U05), clarification 8/8, follow-ups 5/5, US$0.000637 per question, p50 3.4 s and p90 6.3 s; the Opus v7 subset (20261216T072701Z) passed F01, A03 and A07. |
 | D47 | One-group answers (28 December 2026): a question for the single highest, lowest, best or worst group by a named measure is top_bottom_n with n = 1; the answer states the group and its value with a brief explanation (AI or templated, English and French, never "top 1"); a result with one category or one time point is a table, never a bar, donut or line chart, enforced in choose_chart and on the website, which shows a one-row answer without a chart and keeps its table closed under "View data" (retailinsight-web 07e33bd and 89d27fb). | A one-bar chart and "The top 1 store location" on the demo (S31); one rule in one place covers every tool, and the website covers answers saved before it. |
+| D48 | Relative periods are the real calendar (28 December 2026, replaces D10 and D45 for chat questions): this/last week, month, quarter and year, to-date periods, the last N days, today and yesterday count from today in the business time zone, never from the last date in the data. "This X against last X" compares the same days; "last X against the X before" whole periods. A period with no data gives no number: the app replies itself, naming the period and where the data ends (and starts), with one button when every period in it has data (the latest such period in the data, against the one before for a comparison); a click continues the question for those dates, the answer names them, a follow-up keeps them, and a new question with no period runs on all the data. Data that stops partway through the later period is compared over the same days; data that starts partway is not cut; the app says so in both cases. Explicit dates, questions without a period, saved answers, insights and CSV exports (re-run on the day asked) are unchanged; POST /analyze keeps D10 and D45. The comparison headline gives the current amount first, then the change. | Users read "this month" as the real month: "Compare this month with last month" answered about November when asked in December. The button keeps historical and synthetic data useful without a number for a period that has none. "Sales were -$4,232.86" read as negative sales. |

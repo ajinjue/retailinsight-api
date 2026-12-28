@@ -15,7 +15,11 @@ DESCRIBE_COLUMNS = {"dataset_overview", "missingness_report"}
 ITEMS = [
     i
     for i in read_items()
-    if i.scored and not i.control and i.dataset == "demo" and i.expected_params is not None
+    if i.scored
+    and not i.control
+    and i.category != "no_data"  # periods without data: the app's reply, no result
+    and i.dataset == "demo"
+    and i.expected_params is not None
 ]
 
 
@@ -39,4 +43,4 @@ def test_an_existing_question_gives_the_same_result_on_the_enriched_demo(item) -
 
 
 def test_the_check_covers_the_existing_items() -> None:
-    assert len(ITEMS) == 36  # the 31 supported questions and the 5 follow-ups
+    assert len(ITEMS) == 41  # the 34 supported questions and the 7 follow-ups

@@ -72,7 +72,10 @@ DEFAULT_API = "http://127.0.0.1:8000"
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1"})
 QUESTION_ID = "S01"
 QUESTION = "What were total sales last month?"  # eval/questions.yaml, S01
-EXPECTED = "$181,212.17"  # S01 on the demo data: Nov 2026, the last-month rule of 2026-12-16
+# S01 on the demo data: last month is November 2026 when asked in December 2026 (the real
+# calendar, owner decision 2026-12-28); asked in another month, last month has other dates
+# (or no data) and this check must be updated.
+EXPECTED = "$181,212.17"
 STREAM_QUESTION = "Which category had the highest sales last month?"
 PUBLISHABLE_PREFIX = "sb_publishable_"
 SECRET_PREFIX = "sb_secret_"  # noqa: S105 - a key prefix, not a key
