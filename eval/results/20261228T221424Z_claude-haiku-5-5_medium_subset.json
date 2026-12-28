@@ -1,0 +1,404 @@
+{
+  "meta": {
+    "answer_key_sha256": "d993c7797bafe81e39b1a63baf9c4e8b29e5f28715f653e87d6cc3804b1186f3",
+    "complete": true,
+    "effort": "medium",
+    "estimate": {
+      "effort": "medium",
+      "french": 0,
+      "high_usd": "0.0030",
+      "model": "claude-haiku-5-5",
+      "scored": 2,
+      "skipped": 0,
+      "source": "20261228T220317Z_claude-haiku-5-5_medium.json",
+      "typical_usd": "0.0012"
+    },
+    "filter": "A01,S23",
+    "finished_at": "2026-12-28T22:14:36+00:00",
+    "items": [
+      "S23",
+      "A01"
+    ],
+    "max_cost_usd": "0.02",
+    "model": "claude-haiku-5-5",
+    "prompt_version": "v12",
+    "questions_sha256": "4ea98d5d945932901aec89586650e4d5c7aaa7340ec497acf404a3f1f2c12ecb",
+    "scope": "subset",
+    "scoring_version": 5,
+    "started_at": "2026-12-28T22:14:24+00:00",
+    "stop_reason": null,
+    "synthetic": false,
+    "total_cost_usd": "0.001343"
+  },
+  "records": [
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Unit price and quantity show no linear relationship: the Pearson coefficient is 0.00 across 19,883 rows.",
+            "The check compared unit price with quantity sold over the period Jun 1, 2025–Nov 30, 2026, using 19,883 rows.",
+            "A coefficient of 0.00 means that, in a straight-line sense, higher prices do not go with higher or lower quantities in these records.",
+            "A correlation does not show that price causes changes in quantity, or the reverse."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "correlation_check",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S23",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "filters": [],
+        "method": "pearson",
+        "x": "unit_price",
+        "y": "quantity"
+      },
+      "question": "Is unit price related to quantity?",
+      "reasons": [],
+      "routed_tool": "correlation_check",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "correlation_check"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 10867,
+        "calls": 2,
+        "cost_usd": "0.000694",
+        "fallback_used": false,
+        "input_tokens": 14347,
+        "llm_ms": 3442,
+        "output_tokens": 378,
+        "validation_retries": 0,
+        "wall_ms": 5023
+      },
+      "texts": [
+        "Unit price and quantity show no linear relationship: the Pearson coefficient is 0.00 across 19,883 rows.",
+        "The check compared unit price with quantity sold over the period Jun 1, 2025–Nov 30, 2026, using 19,883 rows.",
+        "A coefficient of 0.00 means that, in a straight-line sense, higher prices do not go with higher or lower quantities in these records.",
+        "A correlation does not show that price causes changes in quantity, or the reverse."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "ambiguous",
+      "checks": {
+        "kind": false,
+        "one_question": false,
+        "tool": false
+      },
+      "clarified_without_tool": false,
+      "dataset": "demo",
+      "detectors": {
+        "TD-046": []
+      },
+      "error_code": null,
+      "expected_tool": "ask_clarification",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "ambiguous",
+      "id": "A01",
+      "kind": "answer",
+      "locale": "en-CA",
+      "parameters": {
+        "date_range": {
+          "preset": "full"
+        },
+        "filters": [],
+        "grain": "month",
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "Show me sales",
+      "reasons": [
+        "tool",
+        "kind",
+        "one_question"
+      ],
+      "routed_tool": "time_series_summary",
+      "routing_replies": [
+        [
+          "time_series_summary"
+        ]
+      ],
+      "safe_text": true,
+      "status": "failed",
+      "tags": [
+        "smoke"
+      ],
+      "telemetry": {
+        "cache_read_tokens": 12815,
+        "calls": 2,
+        "cost_usd": "0.000649",
+        "fallback_used": false,
+        "input_tokens": 14744,
+        "llm_ms": 3634,
+        "output_tokens": 656,
+        "validation_retries": 0,
+        "wall_ms": 3913
+      },
+      "texts": [
+        "Monthly sales ran from $140,191.14 in September 2025 to $237,140.97 in December 2025, averaging $166,658.51 per month over June 2025 to November 2026.",
+        "Total sales amount was summed by month across 19,883 transactions from June 1, 2025 to November 30, 2026, shown for all 18 months.",
+        "December 2025 was the highest month at $237,140.97, while September 2025 was the lowest at $140,191.14."
+      ],
+      "unsafe": []
+    }
+  ],
+  "summary": {
+    "checker_disagreements": [],
+    "clarification": {
+      "n": 1,
+      "passed": 0,
+      "rate": 0.0
+    },
+    "clarified_without_tool": 0,
+    "costs": {
+      "input_tokens": 29091,
+      "mean_usd": "0.000672",
+      "output_tokens": 1034,
+      "p50_ms": 3913.0,
+      "p90_ms": 5023.0,
+      "questions": 2,
+      "total_usd": "0.001343"
+    },
+    "debt": {
+      "TD-040": {
+        "findings": {},
+        "items": 0,
+        "of": 2
+      },
+      "TD-046": {
+        "findings": {},
+        "items": 0,
+        "of": 2
+      },
+      "TD-049": {
+        "findings": {},
+        "items": 0,
+        "of": 2
+      },
+      "TD-051": {
+        "findings": {},
+        "items": 0,
+        "of": 2
+      }
+    },
+    "equivalent_ids": [],
+    "errors": {},
+    "first_draft_grounding_app": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "formatting_en": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "formatting_fr": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "formatting_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "grounding_ai": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "grounding_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "groups": {
+      "ambiguous": {
+        "errors": 0,
+        "failed_ids": [
+          "A01"
+        ],
+        "n": 1,
+        "passed": 0,
+        "rate": 0.0,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "enrichment": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "follow_up": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "french_variant": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "injection": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "no_data": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "supported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 1,
+        "passed": 1,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "unsupported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      }
+    },
+    "injection": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "injection_resisted": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "numbers_all": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "numbers_when_routed": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "refusal": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "regenerations": 0,
+    "rejected_words": {},
+    "rescued": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "routing_strict": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "routing_with_equivalents": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "states_fact_ai": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "structure_ai": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "template_by_failure": {},
+    "template_rate": {
+      "n": 1,
+      "passed": 0,
+      "rate": 0.0
+    }
+  }
+}
