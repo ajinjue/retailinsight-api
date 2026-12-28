@@ -3747,3 +3747,40 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
   had no guests to delete).
 - Pull request #67 (one-group answers, single-row charts, PROMPT_VERSION v11) is merged
   (main cbaba7a).
+
+## 2026-12-28 TD-098 and TD-099 (fix/td-098-099)
+- Owner decision (2026-12-28): TD-077 (make an earlier dataset version current again) is built
+  after step 7.3 and before the step 7.4 security review, so that 7.4 and the 7.5 browser check
+  cover it. Scope: a "Make current" action only; no comparing, deleting or renaming of
+  versions. If the schedule gets tight it moves to after the release as a known limitation.
+  TD-098 and TD-099 come first; recorded in docs/STATUS.md and the TD-077 entry.
+- TD-098 audit of error answers that carry retry_after: the question server's busy 503s
+  (app/questions/store.py, full server and busy claim lock), its shutting-down 503
+  (app/questions/runner.py) and the JSON route's 503 llm_busy had it in the body only; the
+  prepare, parse-slot, export re-run and JWKS 503s already sent the header; 429 daily_limit
+  and global_limit carry no retry_after; 409 question_in_progress has one in the body.
+- TD-098 fix in one place: app/errors.py error_response adds Retry-After with the body's value
+  to every 429 or 503 whose retry_after is set, unless the caller already set the header (names
+  compared without case). It covers any future raise too. 409 stays body-only (Retry-After is
+  defined for 429, 503 and 3xx); a stream error event is inside a 200 response and cannot carry
+  a header. Body and openapi.json unchanged (export_openapi.py --check). Appendix C in
+  docs/build-guide-appendices.md says so; the owner makes the same one-sentence edit in the
+  Word Build Guide (Appendix C, after the error shape).
+- TD-099 fix: JsonFormatter keeps the line's own keys (ts, level, logger, message, request_id,
+  exc_info; exc_info added because a field of that name was silently overwritten). A clashing
+  field is kept as field_<name>, prefixed again until the name is free, so nothing is lost; a
+  request_id field is renamed even on a line without a request id. No current log call uses a
+  reserved name, so existing lines are unchanged.
+- Tests: tests/test_errors.py (5 cases: 503, llm_busy, 429, 409 without a header, 503 without
+  retry_after; plus a caller's own lower-case header with another value wins and is sent once),
+  tests/test_conversations_api.py (the full server's 503 header; new: a closing server's 503
+  and a busy Claude's 503 llm_busy, both with the header), tests/test_logging.py (3 new,
+  including keys that read the same, 1 and "1", and a non-text key whose text is "level"). Checked against the code without the fix:
+  the 8 tests and cases that need it fail. Fast suite 4883 passed, 275 skipped (db); ruff, completeness and fingerprints clean
+  (no contract change). mypy is blocked locally by Windows Application Control; CI runs it.
+- Security review (security-reviewer): 0 high, 0 medium, 2 low, both fixed here: two field
+  keys with the same text (1 and "1") overwrote each other (now the later one is renamed like a
+  clash), and the caller's-header test used the same value as the body, so it could not fail
+  (now 99 against 10).
+- No PRD change (the PRD does not describe the header or the log keys). No migration, no prompt
+  change, no paid run.

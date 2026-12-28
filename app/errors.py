@@ -18,6 +18,8 @@ from app.schemas.errors import ErrorCode, ErrorDetail, ErrorResponse
 
 logger = logging.getLogger(__name__)
 
+RETRY_AFTER_STATUSES = frozenset({429, 503})  # statuses that may carry a Retry-After header
+
 
 class AppError(Exception):
     """An expected failure with a stable code and a user-safe message."""
@@ -166,6 +168,16 @@ def error_response(
     retry_after: int | None = None,
     headers: dict[str, str] | None = None,
 ) -> JSONResponse:
+    """The Appendix C body. A 429 or 503 with retry_after also sends it as a Retry-After header
+    (TD-098), unless the caller set one: clients that read only the header wait as told.
+    Retry-After is not defined for other statuses (409 question_in_progress keeps it in the body
+    only)."""
+    if (
+        retry_after is not None
+        and status_code in RETRY_AFTER_STATUSES
+        and not any(name.lower() == "retry-after" for name in headers or {})
+    ):
+        headers = {**(headers or {}), "Retry-After": str(retry_after)}
     body = ErrorResponse(
         error=ErrorDetail(
             code=code, message=message, request_id=current_request_id(), retry_after=retry_after

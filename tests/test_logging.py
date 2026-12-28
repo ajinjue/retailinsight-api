@@ -194,3 +194,77 @@ def test_anthropic_log_debug_cannot_turn_sdk_logging_on() -> None:
         check=False,
     )
     assert done.stdout.strip() == "False False 1", done.stderr
+
+
+# TD-099: a log call's fields never replace the line's own keys, and nothing is lost.
+FAKE_FIELDS = {
+    "ts": "1999-01-01T00:00:00",
+    "level": "DEBUG",
+    "logger": "fake.logger",
+    "message": "fake message",
+    "request_id": "req_fake",
+    "exc_info": "fake trace",
+    "field_level": "an existing field",
+    "rows": 3,
+}
+
+
+def _record_with_fake_fields() -> logging.LogRecord:
+    try:
+        raise ValueError("bad row")
+    except ValueError:
+        info = sys.exc_info()
+    record = logging.LogRecord("app.test", logging.WARNING, __file__, 1, "real", None, info)
+    record.fields = dict(FAKE_FIELDS)
+    return record
+
+
+def test_log_fields_never_replace_the_line_keys_inside_a_request(app: FastAPI) -> None:
+    @app.get("/log-line")
+    def log_line() -> dict[str, str]:
+        return {"line": JsonFormatter().format(_record_with_fake_fields())}
+
+    with TestClient(app) as client:
+        response = client.get("/log-line")
+    entry = json.loads(response.json()["line"])
+    assert entry["request_id"] == response.headers["X-Request-ID"]
+    assert entry["level"] == "WARNING"
+    assert entry["logger"] == "app.test"
+    assert entry["message"] == "real"
+    assert entry["ts"] != FAKE_FIELDS["ts"]
+    assert "builtins.ValueError: [message removed]" in entry["exc_info"]
+    # Every clashing value is kept under its own name; an existing name is never overwritten.
+    assert entry["field_ts"] == FAKE_FIELDS["ts"]
+    assert entry["field_field_level"] == "DEBUG"
+    assert entry["field_level"] == "an existing field"
+    assert entry["field_logger"] == "fake.logger"
+    assert entry["field_message"] == "fake message"
+    assert entry["field_request_id"] == "req_fake"
+    assert entry["field_exc_info"] == "fake trace"
+    assert entry["rows"] == 3
+    assert len(entry) == len(FAKE_FIELDS) + 6  # the line's six keys plus every field
+
+
+def test_a_request_id_field_never_passes_for_the_request_id_outside_a_request() -> None:
+    record = logging.LogRecord("app.test", logging.INFO, __file__, 1, "real", None, None)
+    record.fields = {"request_id": "req_fake", "rows": 3}
+    entry = json.loads(JsonFormatter().format(record))
+    assert "request_id" not in entry
+    assert entry["field_request_id"] == "req_fake"
+    assert entry["rows"] == 3
+
+
+class _Named:
+    """A non-text key whose text is one of the line's own keys."""
+
+    def __str__(self) -> str:
+        return "level"
+
+
+def test_keys_that_read_the_same_are_all_kept() -> None:
+    record = logging.LogRecord("app.test", logging.INFO, __file__, 1, "real", None, None)
+    record.fields = {1: "number", "1": "text", _Named(): "object"}
+    entry = json.loads(JsonFormatter().format(record))
+    assert entry["level"] == "INFO"
+    assert entry["field_level"] == "object"
+    assert {entry["1"], entry["field_1"]} == {"number", "text"}

@@ -8,6 +8,13 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.errors import (
+    AppError,
+    DailyLimitError,
+    LlmBusyError,
+    QuestionInProgressError,
+    ServiceUnavailableError,
+)
 from tests.conftest import assert_error_shape
 
 
@@ -86,3 +93,42 @@ def test_mapped_http_error_keeps_its_headers(app: FastAPI) -> None:
         response = client.get("/throttled")
     assert_error_shape(response, 429, "daily_limit")
     assert response.headers["Retry-After"] == "7"
+
+
+# TD-098: a 429 or 503 with retry_after in the body also sends it as a Retry-After header.
+@pytest.mark.parametrize(
+    ("error", "status", "code", "header"),
+    [
+        (ServiceUnavailableError(retry_after=5), 503, "service_unavailable", "5"),
+        (LlmBusyError(retry_after=120), 503, "llm_busy", "120"),
+        (DailyLimitError(retry_after=30), 429, "daily_limit", "30"),
+        (QuestionInProgressError(), 409, "question_in_progress", None),  # not defined for 409
+        (ServiceUnavailableError(), 503, "service_unavailable", None),  # nothing to mirror
+    ],
+)
+def test_retry_after_in_the_body_is_also_the_header(
+    app: FastAPI, error: AppError, status: int, code: str, header: str | None
+) -> None:
+    @app.get("/later")
+    def later() -> None:
+        raise error
+
+    with TestClient(app) as client:
+        response = client.get("/later")
+    body = assert_error_shape(response, status, code)
+    assert response.headers.get("Retry-After") == header
+    assert len(response.headers.get_list("retry-after")) == (header is not None)
+    if header is not None:
+        assert str(body["retry_after"]) == header
+
+
+def test_a_callers_own_retry_after_header_wins_and_is_sent_once(app: FastAPI) -> None:
+    @app.get("/later")
+    def later() -> None:
+        raise ServiceUnavailableError(retry_after=10, headers={"retry-after": "99"})
+
+    with TestClient(app) as client:
+        response = client.get("/later")
+    body = assert_error_shape(response, 503, "service_unavailable")
+    assert body["retry_after"] == 10
+    assert response.headers.get_list("retry-after") == ["99"]
