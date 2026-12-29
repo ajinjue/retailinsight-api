@@ -4314,3 +4314,79 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
   fixed here: no test covered a miss inside the /api routers, the code 0.168.5 rewrote.
   tests/test_errors.py now checks DELETE /api/me, PUT .../prepare/apply and an unknown path
   under /api/datasets: each is the Appendix C 404 with the security headers and no-store.
+- **Merged and live (owner):** PR #77 merged at 0876acc and deployed on Render; the owner asked
+  one question afterwards and got a normal answer. #73 is closed.
+
+## 2026-12-29 Website: "Confirm all suggestions" skips roles that do not fit (retailinsight-web 6424112)
+- **Problem (owner):** a number-like text column got a number role as its suggestion. "Confirm all
+  suggestions" sent it with the others, and the API refused the whole save with 422, as the
+  TD-034 rule says (role_fits_type: number roles need an integer or decimal column). The API was
+  right; the website offered a role it could not save.
+- **Fix (Lovable, web commit 6424112, live and tested by the owner):** the website skips
+  suggestions that do not fit the column type, disables those roles, counts
+  such columns separately as "needs cleaning", and links to Clean data. No API change; openapi.json unchanged.
+
+## 2026-12-29 Dependabot #74 in our own pull request (deps/pyarrow-27-pr74)
+- **What:** uv.lock only: pyarrow 26.0.1 to 27.0.0 with `uv lock --upgrade-package
+  pyarrow==27.0.0`; the changed lock lines are identical to #74's, nothing else moved.
+  pyproject.toml keeps `pyarrow>=26.0.1`: 27.0.0 satisfies it, and the floor keeps a rollback
+  to 26.0.1 installable. #74 is replaced by this pull request; the owner closes it.
+- **Release notes (arrow.apache.org/release/27.0.0.html) against our use** (pq.write_table
+  with snappy through to_parquet, pq.read_table + to_pandas in read_parquet_frame,
+  ParquetFile.iter_batches + to_pylist for the preview, Table.from_pandas, ArrowException,
+  ArrowInvalid, ArrowTypeError):
+  - GH-55272 "Default to V2 data pages": the one default that changes what we write
+    (write_table's data_page_version '1.0' to '2.0'; format version stays '2.6', dictionary
+    and statistics stay on). New files use V2 pages; 26.0.1 reads them (below).
+  - GH-55989 "Sanitize metadata-inferred dtypes when converting Table to Pandas": no change for
+    our dtypes (below).
+  - GH-49153 "Remove APIs deprecated before 15.0.0": we use none of them (only the calls above).
+  - GH-50314 "Reject invalid DELTA_BINARY_PACKED headers": our files use only PLAIN, RLE and
+    RLE_DICTIONARY. GH-51043 "Reject null required Arrow objects", GH-55124 "Allow masked
+    nulls in required fields when writing": we write no required (non-nullable) fields.
+  - Memory: GH-54637 adds an optional memory_pool to read_table; GH-39808 and GH-55715 free
+    pre-buffered bytes sooner. No default pool or limit change; our limits (upload size, row
+    and cell caps, parse slots) are ours and unchanged.
+  - Decimals and dates: no listed change to decimal128, date32/64 or timestamp conversion;
+    GH-54643/54646/54647 tighten Arrow's own strptime, which we do not call (dates are parsed
+    by pandas in app/profiling/types.py).
+  - Security fixes in C++ (allocation overflow, offset validation, IPC length, dataset path
+    escaping, JSON depth); none weakens anything, and we read only our own files.
+  - Not on the page: minimum Python/NumPy/pandas versions; pandas 3.1.2 and NumPy 2.5.5 work
+    (the full fast suite passes).
+- **Proof that stored datasets still open, and that a rollback could read new files:**
+  scratch scripts (not committed) ran the app's own `to_parquet` under pyarrow 26.0.1 (an
+  isolated `uv run --with pyarrow==26.0.1` layer; .venv untouched) and under 27.0.0, on every
+  upload and edge fixture after our parse and profile (12 files), plus one file per column type:
+  Int64 with NA and a 15-digit value, int64, float64 money values with NaN and -0.0, all-NaN
+  float, boolean with NA and all-NA, bool, datetime64[us] with NaT, all-NaT, DST-gap and
+  repeated hour, 1899 and 2300 (outside the ns range), a Toronto time-zone column, string with
+  accents, emoji, empty, null and 5,000 characters, pandas 3's default str, all-null string,
+  categorical, the enrich week text, and Python Decimal objects (decimal128(16, 2); our frames
+  never hold them, money is float64). Each file was then read with the app's
+  read_parquet_frame and preview path under both versions: the four writer/reader pairs give
+  identical values (104,230 cells), dtypes, Arrow types, preview rows and value equality with
+  the frame in memory (text columns come back as pandas' str instead of object under both
+  versions, as today). A mixed-type object column is refused by to_parquet (InvalidFileError)
+  under both versions, as designed. Files from 27.0.0 are about 0.1% smaller.
+- **Checks:** ruff, mypy (154 files), fast suite with slow tests 5121 passed (303 db
+  deselected), openapi.json up to date, fingerprints unchanged (including analytics results and
+  profiling fixtures), completeness ok. Coverage left to CI (the PC is low on memory). No paid
+  calls, no db tests.
+- **Full db suite (owner, this branch, pyarrow 27.0.0):** 303 passed, 0 failed, 0 skipped in
+  42:13.
+- **After the run (21:09 UTC, supabase-dev, read-only):** 0 marked test users; 2026-12-29
+  questions 3, guest_questions 0, stored and live sums equal, matching today's 3 analysis runs
+  (the 2 / 0 of 16:38 plus the owner's question after #77 went live, last run 18:24 UTC), so the
+  run left the totals unchanged; the expected 2026-01-01 row 0 / 0; no idle transactions, lock
+  waits or advisory locks.
+
+## 2026-12-29 Dashboard settings confirmed (owner)
+- Supabase Auth: anonymous sign-ins limited to 10 per hour per IP address. Site URL and redirect
+  URLs: the live site, this project's Lovable previews and http://localhost:8080 only.
+- Render: APP_ENV=production.
+- UptimeRobot monitors /health/purge (up, email alerts).
+- Anthropic: auto-reload off, monthly limit US$5.
+- CAPTCHA stays off on purpose (TD-108).
+- Still open: leaked-password protection (dev and demo projects), and removing
+  http://localhost:8080 from the redirect URLs before public launch (STATUS, Open issues).
