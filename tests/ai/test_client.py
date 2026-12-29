@@ -104,7 +104,17 @@ def test_a_refusal_is_a_decline_and_its_content_is_never_read() -> None:
     assert reply.tool_calls() == [] and reply.text() == ""
 
 
-@pytest.mark.parametrize("stop", ["max_tokens", "model_context_window_exceeded", "pause_turn"])
+@pytest.mark.parametrize(
+    "stop",
+    [
+        "max_tokens",
+        "model_context_window_exceeded",
+        "pause_turn",
+        # anthropic 2.24/2.25: output that broke the schema must be discarded, tool calls too
+        "schema_enforcement_failed",
+        "server_timeout",
+    ],
+)
 def test_a_cut_off_reply_is_incomplete_and_its_tool_input_is_never_used(stop: str) -> None:
     cut = message([tool_use("aggregate_metric", {"metric": {}})], stop_reason=stop)
     reply = FakeApi([json_response(cut)]).client().create(system="S", messages=USER)
