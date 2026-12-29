@@ -102,7 +102,9 @@ class Settings(BaseSettings):
         env_ignore_empty=True,  # VAR= means "unset", not an empty value
     )
 
-    app_env: Literal["development", "production", "test", "smoke"] = "development"
+    # Production unless set (security review step 7.4, B-L2): a deploy that loses APP_ENV
+    # never serves /docs or logs at DEBUG. Local development sets APP_ENV=development.
+    app_env: Literal["development", "production", "test", "smoke"] = "production"
     cors_origins: Annotated[list[str], NoDecode]
 
     supabase_url: str

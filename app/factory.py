@@ -49,6 +49,7 @@ from app.questions.export import RERUN_SLOTS
 from app.questions.runner import QuestionRunner
 from app.questions.slots import SlotPool
 from app.questions.store import DbQuestionStore
+from app.security_headers import SecurityHeadersMiddleware
 from app.storage import StorageClient
 from app.upload_limit import (
     MULTIPART_OVERHEAD,
@@ -153,6 +154,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         methods=frozenset({"POST", "PATCH"}),  # save; title, note and pinned
     )
     app.add_middleware(RequestContextMiddleware)
+    # Outside the request context so every answer carries them, errors and 413s included.
+    app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
