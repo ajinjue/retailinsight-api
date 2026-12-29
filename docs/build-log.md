@@ -4269,3 +4269,41 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
   same as no row, for the caps and for the safety net. Unrelated to the suite: a registered
   account (created 2026-11-30) uploaded a dataset on the dev site at 16:01; uploads never touch
   the totals.
+- **Merged and live (owner):** PR #76 merged at 1e5de1f and deployed on Render. One live
+  question afterwards took the 2026-12-29 totals from 1 / 0 to 2 / 0 at 16:38 UTC, so the new
+  API claims against ops.daily_question_totals. TD-105 and TD-106 are closed. The demo project
+  gets 012 at step 8.3 (STATUS, Next step).
+
+## 2026-12-29 Dependabot #73 in our own pull request (deps/python-minor-and-patch-pr73)
+- **What:** uv.lock only: anthropic 2.23.0 to 2.25.0, fastapi 0.168.3 to 0.168.5, hypothesis
+  6.177.1 to 6.179.0, xlsxwriter 3.3.6 to 3.3.7, made with `uv lock --upgrade-package` for
+  exactly these four. The changed lock lines are identical to #73's; nothing else moved, and
+  pyarrow stays at 26.0.1 (#74 is separate). #73 is replaced by this pull request; the owner
+  closes it.
+- **Why #73 failed:** FastAPI 0.168.5 ("Build included route handlers on demand", PR 17011)
+  puts an `_APIRouteCandidate` (the bare APIRoute and its compiled full path) in an included
+  router's `effective_candidates()` and builds the `_EffectiveRouteContext` only when a request
+  first matches it. The security matrix's walker failed closed on the unknown type, as designed.
+- **Decision:** the walker resolves a candidate with the including router's own
+  `_get_api_route_context`, the function FastAPI calls at request time, and reads path and
+  methods from that context, as for 0.168.3's contexts. A candidate outside an included
+  router, or a context whose original route differs, fails the test; any other unknown type
+  still fails. Not chosen: reading `compiled_path[1]` (the path format drops parameter
+  convertors, so it could differ from the full route path).
+- **Proof:** the same 28 (method, path) operations in development and 25 in production on
+  0.168.3 and 0.168.5 (identical lists). Mutation check: a walker that skips candidates fails
+  `test_every_route_is_in_the_matrix_and_every_entry_is_a_route` and
+  `test_a_new_nested_route_is_reported_missing` (the nested /temporary route is not found), so
+  the nested-route test still proves its point.
+- **anthropic 2.24/2.25:** new stop reasons schema_enforcement_failed (the API's docs: discard
+  the response and do not run its tool calls) and server_timeout; beta `stop_details` is now a
+  union. Our client already treats every stop other than end_turn and tool_use as incomplete
+  (no tool input used, one retry, then llm_unavailable), and reads a refusal's category with
+  getattr, so no code change. The cut-off test now covers both new stop reasons. Retry, timeout
+  and usage code is unchanged between the tags (`_base_client.py`, `_constants.py` and the
+  Messages usage types are not in the diff); the frontier_llm refusal category's description
+  changed only in wording. Resumption, server timeouts and auto-resume are new opt-in betas we
+  do not use.
+- **Checks:** ruff, mypy (154 files), fast suite 5108 passed (313 db and slow deselected),
+  openapi.json up to date, fingerprints unchanged, completeness ok. Coverage left to CI (the PC
+  is low on memory). No paid calls, no db tests.
