@@ -129,6 +129,10 @@ class DbState:
     profiles: dict[uuid.UUID, uuid.UUID] = field(default_factory=dict)  # user id -> profile id
     usage: dict[uuid.UUID, tuple[int, int]] = field(default_factory=dict)
     guests: set[uuid.UUID] = field(default_factory=set)  # auth.users.is_anonymous
+    # ops.daily_question_totals for the day (migration 012): kept by the trigger on every change
+    # in questions, never lowered by removing a user's usage row.
+    total_questions: int = 0
+    total_guest_questions: int = 0
     # user id -> (timezone, locale, currency[, country, region]) of their business profile
     business: dict[uuid.UUID, tuple[Any, ...]] = field(default_factory=dict)
     runs: list[dict[str, Any]] = field(default_factory=list)
@@ -204,7 +208,14 @@ class FakeDatasetConnection:
             raise pg_errors.ForeignKeyViolation("usage_counters_user_id_fkey")
         q, u = self.state.usage.get(user_id, (0, 0))
         self.state.usage[user_id] = (q + questions, u + uploads)
+        self._add_totals(user_id, questions)
         return _Result([self.state.usage[user_id]])
+
+    def _add_totals(self, user_id: uuid.UUID, delta: int) -> None:
+        """Migration 012's trigger: a change in questions moves the day's totals, never below 0."""
+        self.state.total_questions = max(self.state.total_questions + delta, 0)
+        if user_id in self.state.guests:
+            self.state.total_guest_questions = max(self.state.total_guest_questions + delta, 0)
 
     def usage_reserve_upload(self, user_id: uuid.UUID, usage_date: Any, limit: int) -> _Result:
         """_RESERVE_UPLOAD_SQL: counts one upload only while below limit."""
@@ -231,6 +242,7 @@ class FakeDatasetConnection:
         if user_id in self.db.deleted_users or q == 0:
             return _Result(rowcount=0)
         self.state.usage[user_id] = (q - 1, u)
+        self._add_totals(user_id, -1)
         return _Result(rowcount=1)
 
     # ----- datasets -----
@@ -884,9 +896,12 @@ class FakeDatasetConnection:
         if guest_cap is not None:
             self.state.guests.add(user_id)
         user_full = self.state.usage.get(user_id, (0, 0))[0] >= user_cap
-        global_full = sum(q for q, _ in self.state.usage.values()) >= global_cap
+        # The greater of the stored total and the live sum (the safety net, TD-105).
+        live = sum(q for q, _ in self.state.usage.values())
+        global_full = max(self.state.total_questions, live) >= global_cap
         if guest_cap is not None:
-            guest_total = sum(q for u, (q, _) in self.state.usage.items() if u in self.state.guests)
+            live_guests = sum(q for u, (q, _) in self.state.usage.items() if u in self.state.guests)
+            guest_total = max(self.state.total_guest_questions, live_guests)
             global_full = global_full or guest_total >= guest_cap
         if user_full or global_full:
             return _Result([(user_full, global_full, None, None, 0)])
@@ -975,8 +990,8 @@ class FakeDatasetConnection:
             [(m["role"], m["content"], copy.deepcopy(m["answer_json"])) for m in rows[:limit]]
         )
 
-    def total_questions(self, _day: Any) -> _Result:
-        return _Result([(sum(q for q, _ in self.state.usage.values()),)])
+    def daily_totals(self, _day: Any) -> _Result:
+        return _Result([(self.state.total_questions, self.state.total_guest_questions)])
 
     def business_profile(self, did: uuid.UUID, uid: uuid.UUID) -> _Result:
         d = self.state.datasets.get(did)
@@ -1050,7 +1065,7 @@ class FakeDatasetDb:
         messages_repo._FAIL_QUESTION_SQL: FakeDatasetConnection.fail_question,
         messages_repo._INSERT_ANSWER_SQL: FakeDatasetConnection.insert_answer,
         messages_repo._RECENT_TURNS_SQL: FakeDatasetConnection.recent_turns,
-        usage_repo._TOTAL_QUESTIONS_SQL: FakeDatasetConnection.total_questions,
+        usage_repo._DAILY_TOTALS_SQL: FakeDatasetConnection.daily_totals,
         daily_rows.LOCK_ROWS_SQL: FakeDatasetConnection.lock_questions,
         daily_rows._RUNS_TODAY_SQL: FakeDatasetConnection.runs_today,
         daily_rows._CONVERSATIONS_TODAY_SQL: FakeDatasetConnection.conversations_today,

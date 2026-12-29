@@ -6,8 +6,10 @@ advisory lock), the fence, an answer always after its question, cross-user acces
 demo conversation and the one-transaction finish.
 
 Single-connection tests run in one transaction that is rolled back. The simultaneous tests
-need committed rows visible to several connections: they create their own users and remove
-them at the end (every row cascades from auth.users).
+need committed rows visible to several connections: they create their own marked users and
+remove them at the end with tests/db_cleanup.py, which first takes those users' own questions
+out of ops.daily_question_totals (every other row cascades from auth.users), so the real
+totals are left as they were.
 """
 
 from __future__ import annotations
@@ -44,12 +46,13 @@ from app.db.repositories.messages import (
     recent_turns,
     reclaim_question,
 )
-from app.db.repositories.usage import total_questions_for_day
+from app.db.repositories.usage import daily_question_totals
 from app.errors import AppError, DailyLimitError, GlobalLimitError, QuestionInProgressError
 from app.questions.slots import SlotPool
 from app.questions.store import DbQuestionStore, QuestionRequest
 from app.usage import record_question, utc_today
 from tests.conftest import make_settings
+from tests.db_cleanup import counted_today, new_marked_user, remove_test_users
 from tests.test_db_datasets import TEST_DATABASE_URL, make_demo, new_user, register, savepoint
 from tests.test_db_datasets import conn as conn  # noqa: F401 - fixture
 
@@ -309,7 +312,7 @@ def test_the_claim_statement_refused_at_the_global_cap_writes_nothing(
     conn: psycopg.Connection,
 ) -> None:
     user, _new, cid = setup(conn)
-    total = total_questions_for_day(conn, usage_date=utc_today())
+    total, _guests = counted_today(conn)
     refused = claim_question(
         conn,
         user_id=user,
@@ -325,20 +328,15 @@ def test_the_claim_statement_refused_at_the_global_cap_writes_nothing(
 
 
 def _guest_total(conn: psycopg.Connection) -> int:
-    row = conn.execute(
-        "select coalesce(sum(u.questions), 0) from public.usage_counters u"
-        " join auth.users g on g.id = u.user_id"
-        " where u.usage_date = (now() at time zone 'UTC')::date and g.is_anonymous"
-    ).fetchone()
-    assert row is not None
-    return int(row[0])
+    """The guests' count the claim compares with their share today (stored or live, greater)."""
+    return counted_today(conn)[1]
 
 
 def test_the_claim_statement_holds_guests_to_their_share(conn: psycopg.Connection) -> None:
     """Security review step 7.4 (B-M2): guests together stop at their share of the global cap,
     counted from auth.users.is_anonymous; registered users are not held to it."""
     guest, _new, cid = setup(conn, demo=True)
-    total = total_questions_for_day(conn, usage_date=utc_today())
+    total, _guests = counted_today(conn)
     share = _guest_total(conn)
     refused = claim_question(
         conn,
@@ -390,10 +388,12 @@ def test_a_failure_before_a_tool_is_recorded_as_no_tool(conn: psycopg.Connection
 
 def test_the_global_total_counts_every_user(conn: psycopg.Connection) -> None:
     today = utc_today()
-    before = total_questions_for_day(conn, usage_date=today)
-    for _ in range(2):
-        record_question(conn, user_id=new_user(conn))
-    assert total_questions_for_day(conn, usage_date=today) == before + 2
+    before = daily_question_totals(conn, usage_date=today)
+    record_question(conn, user_id=new_user(conn))
+    record_question(conn, user_id=new_user(conn, anonymous=True))
+    after = daily_question_totals(conn, usage_date=today)
+    assert after.questions == before.questions + 2
+    assert after.guest_questions == before.guest_questions + 1
 
 
 # ----- several connections (committed rows, removed at the end) -----
@@ -405,7 +405,7 @@ def committed() -> Iterator[dict[str, Any]]:
         pytest.skip("TEST_DATABASE_URL is not set")
     users: list[uuid.UUID] = []
     with psycopg.connect(TEST_DATABASE_URL, prepare_threshold=None, autocommit=False) as c:
-        user = new_user(c)
+        user = new_marked_user(c)
         users.append(user)
         new = register(c, user)
         cid = create_conversation(c, user_id=user, dataset_id=new.dataset_id, is_guest=False)
@@ -423,9 +423,8 @@ def committed() -> Iterator[dict[str, Any]]:
         }
     finally:
         database.close()
-        with psycopg.connect(TEST_DATABASE_URL, prepare_threshold=None, autocommit=True) as c:
-            for u in users:
-                c.execute("delete from auth.users where id = %s", (u,))
+        with psycopg.connect(TEST_DATABASE_URL, prepare_threshold=None, autocommit=False) as c:
+            remove_test_users(c, users)
 
 
 def _together(count: int, action: Any) -> list[Any]:
@@ -490,7 +489,7 @@ def test_simultaneous_questions_stop_exactly_at_the_user_cap(committed: dict[str
 
 def test_the_global_cap_refuses_at_its_edge(committed: dict[str, Any]) -> None:
     with committed["database"].connection() as c:
-        total = total_questions_for_day(c, usage_date=utc_today())
+        total, _guests = counted_today(c)
     settings = committed["settings"].model_copy(update={"global_daily_questions": total + 1})
     store = DbQuestionStore(committed["database"], settings)
     slots = SlotPool(16)
@@ -716,7 +715,7 @@ def test_a_refund_frees_exactly_one_place_under_the_global_cap(
     committed: dict[str, Any],
 ) -> None:
     with committed["database"].connection() as c:
-        total = total_questions_for_day(c, usage_date=utc_today())
+        total, _guests = counted_today(c)
     settings = committed["settings"].model_copy(update={"global_daily_questions": total + 1})
     store = DbQuestionStore(committed["database"], settings)
     slots = SlotPool(16)

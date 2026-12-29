@@ -298,6 +298,78 @@ def test_a_guest_under_the_guests_share_is_answered(world: World) -> None:
     assert world.store.claim(world.request(is_guest=True), world.slots).kind == "run"
 
 
+def test_removing_users_never_reopens_either_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """TD-105: the day's totals (ops.daily_question_totals) keep the questions of users removed
+    since (the guest purge, an account deletion), so neither cap opens again."""
+    small = make_world(monkeypatch, global_daily_questions=3, global_daily_guest_questions=1)
+    try:
+        guest_dataset, _ = seed_dataset(small.db, OTHER)
+        guest_cid = seed_conversation(small.database, OTHER, guest_dataset)
+
+        def guest(content: str) -> QuestionRequest:
+            return small.request(content, user_id=OTHER, is_guest=True, conversation_id=guest_cid)
+
+        def ask(req: QuestionRequest) -> None:
+            assert small.store.claim(req, small.slots).kind == "run"
+            small.slots.release()
+
+        ask(guest("g1?"))  # the guests' only place
+        ask(small.request("r1?"))
+        small.db.state.usage.clear()  # both users purged or deleted: their rows cascade away
+        with pytest.raises(GlobalLimitError):  # the guests' share stays used
+            small.store.claim(guest("g2?"), small.slots)
+        ask(small.request("r2?"))  # the global cap's last place (3)
+        small.db.state.usage.clear()
+        with pytest.raises(GlobalLimitError):  # the global cap stays reached
+            small.store.claim(small.request("r3?"), small.slots)
+        assert (small.db.state.total_questions, small.db.state.total_guest_questions) == (3, 1)
+    finally:
+        small.database.close()
+
+
+def test_the_live_sums_still_hold_the_caps_when_the_totals_lag(world: World) -> None:
+    """Safety net: each cap is compared with the greater of the stored total and the live sum,
+    so missing triggers (totals left behind) fall back to the old sums."""
+    world.db.state.usage[OTHER] = (150, 0)  # written without the totals moving
+    assert world.db.state.total_questions == 0
+    with pytest.raises(GlobalLimitError):
+        world.store.claim(world.request(), world.slots)
+
+
+def test_another_missing_relation_is_not_reported_as_migration_012(world: World) -> None:
+    """Only a missing ops.daily_question_totals names 012; anything else propagates as is."""
+    from psycopg import errors as pg_errors
+
+    from app.db.repositories import messages as messages_repo
+
+    world.db.fail_on[messages_repo._CLAIM_QUESTION_SQL] = lambda: pg_errors.UndefinedTable(
+        'relation "public.usage_counters" does not exist'
+    )
+    with pytest.raises(pg_errors.UndefinedTable):
+        world.store.claim(world.request(), world.slots)
+    assert world.db.state.messages == [] and world.slots.in_use == 0
+
+
+def test_a_missing_migration_refuses_with_503_and_logs_it(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Deployed before migration 012: the claim reads a table that does not exist."""
+    from psycopg import errors as pg_errors
+
+    from app.db.repositories import messages as messages_repo
+
+    world.db.fail_on[messages_repo._CLAIM_QUESTION_SQL] = lambda: pg_errors.UndefinedTable(
+        'relation "ops.daily_question_totals" does not exist'
+    )
+    with caplog.at_level(logging.ERROR), pytest.raises(ServiceUnavailableError) as caught:
+        world.store.claim(world.request(), world.slots)
+    assert caught.value.code == "service_unavailable" and caught.value.status_code == 503
+    assert "database migration 012_daily_question_totals is not applied" in caplog.text
+    assert any(r.levelno == logging.ERROR and r.exc_info for r in caplog.records)
+    assert world.db.state.messages == [] and world.slots.in_use == 0
+    assert world.questions_counted() == 0
+
+
 def test_a_rerun_is_refused_by_the_cap_too(world: World) -> None:
     req = world.request()
     first = world.store.claim(req, world.slots)

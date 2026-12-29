@@ -306,6 +306,26 @@ def test_the_global_cap_is_429_global_limit(qa: Qa) -> None:
     assert "busy today" in body["message"] and qa.claude.requests == []
 
 
+def test_a_missing_migration_is_503_with_the_usual_shape_and_no_question_text_logged(
+    qa: Qa, caplog: pytest.LogCaptureFixture
+) -> None:
+    """TD-105: the API deployed before migration 012 refuses every counted question."""
+    from psycopg import errors as pg_errors
+
+    from app.db.repositories import messages as messages_repo
+
+    qa.db.fail_on[messages_repo._CLAIM_QUESTION_SQL] = lambda: pg_errors.UndefinedTable(
+        'relation "ops.daily_question_totals" does not exist'
+    )
+    cid = qa.conversation()
+    with caplog.at_level(logging.DEBUG):
+        response = qa.ask(cid, "Secret margin plan for Acme?")
+    assert_error_shape(response, 503, "service_unavailable")
+    assert "012_daily_question_totals is not applied" in caplog.text
+    assert "Acme" not in caplog.text and "Secret margin" not in caplog.text
+    assert qa.db.state.messages == [] and qa.claude.requests == []
+
+
 def test_an_llm_failure_is_the_usual_error_shape_and_the_question_failed(qa: Qa) -> None:
     from tests.ai.fakes import error_response
 
