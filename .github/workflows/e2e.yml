@@ -12,6 +12,9 @@ on:
         description: "Also ask one AI question per browser (costs API tokens)"
         type: boolean
         default: false
+# Read-only token (security review step 7.4).
+permissions:
+  contents: read
 jobs:
   browsers:
     if: ${{ vars.DEMO_URL != '' }}
@@ -20,8 +23,8 @@ jobs:
       run:
         working-directory: e2e
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
       - run: npm ci
@@ -31,7 +34,7 @@ jobs:
           DEMO_URL: ${{ vars.DEMO_URL }}
           API_URL: ${{ vars.API_URL }}
           RUN_AI_QUESTION: ${{ github.event_name == 'workflow_dispatch' && inputs.ask_ai_question && '1' || '0' }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-report

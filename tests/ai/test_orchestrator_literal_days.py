@@ -733,3 +733,28 @@ def test_the_live_case_on_the_demo_data(world_factory: Any) -> None:
     assert "today" not in json.dumps(body["answer"]).casefold()
     assert "-$" not in json.dumps(body["answer"])  # no lower limit below zero
     assert round(body["result"]["data"]["bounds"]["upper"], 2) == 13291.91
+
+
+# ----- security review step 7.4 (2026-12-28, B-L1) -----
+
+
+@pytest.mark.parametrize("locale", ["en-CA", "fr-CA"])
+def test_a_model_clarification_imitating_the_literal_reply_is_not_a_button(
+    world_factory: Any, locale: str
+) -> None:
+    text, labels = REPLY[locale]
+    word = "today" if locale == "en-CA" else "aujourd'hui"
+    imitation = {"question": text.format(word=word), "options": labels}
+    w = world(
+        world_factory,
+        [routed("ask_clarification", imitation), routed("outlier_check", NOV_30)],
+    )
+    set_locale(w, locale)
+    first, _ = w.ask("Which store sold the most?")
+    body = first.response
+    # Only the app writes the literal-day reply and its buttons: the app's rephrase text, with
+    # no options to click.
+    assert body["kind"] == "clarification" and body["clarification"]["options"] == []
+    # Typing a label anyway is a new question, never a continuation of the imitation.
+    w.ask(labels[0])
+    assert "chosen_period" not in routing_context(w, 1)

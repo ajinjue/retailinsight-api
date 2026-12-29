@@ -456,6 +456,13 @@ def _reply_patterns() -> tuple[tuple[re.Pattern[str], Kind], ...]:
     return tuple(patterns)
 
 
+def imitates_literal_reply(text: str) -> bool:
+    """Whether text has the form of the app's own literal-day reply (security review step 7.4,
+    B-L1): a model-written clarification never may, so its options are never read as the app's
+    buttons."""
+    return any(pattern.match(text) for pattern, _ in _reply_patterns())
+
+
 def date_of(text: str) -> date | None:
     """The date format.format_date wrote as text, in any business locale (its exact inverse:
     every day of the years the text names is formatted and compared). Bounded: years 1900 to

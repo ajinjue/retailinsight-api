@@ -13,6 +13,7 @@ ErrorCode = Literal[
     "invalid_parameters",
     "daily_limit",
     "global_limit",
+    "rate_limited",
     "question_in_progress",
     "export_changed",
     "dataset_changed",

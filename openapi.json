@@ -1661,6 +1661,7 @@
               "invalid_parameters",
               "daily_limit",
               "global_limit",
+              "rate_limited",
               "question_in_progress",
               "export_changed",
               "dataset_changed",
@@ -3325,6 +3326,24 @@
           "columns"
         ],
         "title": "ProfileResponse",
+        "type": "object"
+      },
+      "PurgeHealthResponse": {
+        "properties": {
+          "purge": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Purge",
+            "type": "string"
+          },
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "PurgeHealthResponse",
         "type": "object"
       },
       "QualityWarning": {
@@ -7036,6 +7055,37 @@
           }
         },
         "summary": "Health Db",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/health/purge": {
+      "get": {
+        "operationId": "health_purge_health_purge_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurgeHealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Guest purge failing or overdue"
+          }
+        },
+        "summary": "Health Purge",
         "tags": [
           "health"
         ]

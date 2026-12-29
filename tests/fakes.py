@@ -28,6 +28,7 @@ from psycopg import errors as pg_errors
 from app.db.repositories import analysis_runs as runs_repo
 from app.db.repositories import business_profiles as profiles_repo
 from app.db.repositories import conversations as conversations_repo
+from app.db.repositories import daily_rows
 from app.db.repositories import datasets as repo
 from app.db.repositories import feedback as feedback_repo
 from app.db.repositories import insights as insights_repo
@@ -127,6 +128,7 @@ class DbState:
     columns: list[dict[str, Any]] = field(default_factory=list)
     profiles: dict[uuid.UUID, uuid.UUID] = field(default_factory=dict)  # user id -> profile id
     usage: dict[uuid.UUID, tuple[int, int]] = field(default_factory=dict)
+    guests: set[uuid.UUID] = field(default_factory=set)  # auth.users.is_anonymous
     # user id -> (timezone, locale, currency[, country, region]) of their business profile
     business: dict[uuid.UUID, tuple[Any, ...]] = field(default_factory=dict)
     runs: list[dict[str, Any]] = field(default_factory=list)
@@ -800,6 +802,14 @@ class FakeDatasetConnection:
         c["updated_at"] = self._now()
         return _Result(rowcount=1)
 
+    def runs_today(self, uid: uuid.UUID) -> _Result:
+        """daily_rows._RUNS_TODAY_SQL: every fake row is from today."""
+        return _Result([(sum(r["user_id"] == uid for r in self.state.runs),)])
+
+    def conversations_today(self, uid: uuid.UUID) -> _Result:
+        found = sum(c["user_id"] == uid for c in self.state.conversations.values())
+        return _Result([(found,)])
+
     def lock_questions(self, *_: Any) -> _Result:
         return _Result([("",)])  # every fake checkout is already serialised
 
@@ -867,10 +877,17 @@ class FakeDatasetConnection:
         content: str,
         user_cap: int,
         global_cap: int,
+        guest_cap: int | None,
     ) -> _Result:
-        """_CLAIM_QUESTION_SQL: the caps, then the insert or re-run and its count (one day)."""
+        """_CLAIM_QUESTION_SQL: the caps, then the insert or re-run and its count (one day).
+        A guest_cap marks the claiming user as a guest (auth.users.is_anonymous)."""
+        if guest_cap is not None:
+            self.state.guests.add(user_id)
         user_full = self.state.usage.get(user_id, (0, 0))[0] >= user_cap
         global_full = sum(q for q, _ in self.state.usage.values()) >= global_cap
+        if guest_cap is not None:
+            guest_total = sum(q for u, (q, _) in self.state.usage.items() if u in self.state.guests)
+            global_full = global_full or guest_total >= guest_cap
         if user_full or global_full:
             return _Result([(user_full, global_full, None, None, 0)])
         if reclaim is None:
@@ -1034,6 +1051,9 @@ class FakeDatasetDb:
         messages_repo._INSERT_ANSWER_SQL: FakeDatasetConnection.insert_answer,
         messages_repo._RECENT_TURNS_SQL: FakeDatasetConnection.recent_turns,
         usage_repo._TOTAL_QUESTIONS_SQL: FakeDatasetConnection.total_questions,
+        daily_rows.LOCK_ROWS_SQL: FakeDatasetConnection.lock_questions,
+        daily_rows._RUNS_TODAY_SQL: FakeDatasetConnection.runs_today,
+        daily_rows._CONVERSATIONS_TODAY_SQL: FakeDatasetConnection.conversations_today,
         profiles_repo._PROFILE_SQL: FakeDatasetConnection.business_profile,
     }
 

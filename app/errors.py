@@ -112,6 +112,15 @@ class GlobalLimitError(AppError):
     message = "The demo is busy today. Please come back tomorrow (it resets at midnight UTC)."
 
 
+class RateLimitedError(AppError):
+    """Too many requests from one user (TD-019, security review step 7.4 B-M3): a per-minute
+    bucket, or a daily cap on created rows (then the message says which)."""
+
+    status_code = 429
+    code = "rate_limited"
+    message = "Too many requests. Please wait a moment and try again."
+
+
 class QuestionInProgressError(AppError):
     """The same question (client_message_id) is still being answered."""
 

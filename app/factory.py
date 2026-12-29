@@ -40,7 +40,7 @@ from app.api.runs import (
 from app.auth import TokenVerifier, get_current_user
 from app.config import Settings, get_settings
 from app.db import Database
-from app.db.probe import DatabaseProbe
+from app.db.probe import DatabaseProbe, PurgeProbe
 from app.errors import register_error_handlers
 from app.frames import FrameCache
 from app.ingestion.validate import MB
@@ -49,10 +49,13 @@ from app.questions.export import RERUN_SLOTS
 from app.questions.runner import QuestionRunner
 from app.questions.slots import SlotPool
 from app.questions.store import DbQuestionStore
+from app.ratelimit import RateLimits, limit_requests
+from app.security_headers import SecurityHeadersMiddleware
 from app.storage import StorageClient
 from app.upload_limit import (
     MULTIPART_OVERHEAD,
     REQUEST_TOO_LARGE_MESSAGE,
+    TokenGate,
     UploadSizeLimitMiddleware,
 )
 
@@ -87,6 +90,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.database = database
     app.state.database_probe = DatabaseProbe(settings)
+    app.state.purge_probe = PurgeProbe(settings)  # /health/purge (TD-102)
+    app.state.rate_limits = RateLimits(settings)  # per user, per instance (TD-019)
     app.state.token_verifier = TokenVerifier(settings)
     app.state.storage = StorageClient(settings)  # no connection until the first call
     app.state.frame_cache = FrameCache()  # a few parsed versions (Render has 512 MB)
@@ -104,6 +109,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         UploadSizeLimitMiddleware,
         path="/api/datasets",
         max_bytes=max(settings.max_csv_mb, settings.max_xlsx_mb) * MB + MULTIPART_OVERHEAD,
+        # The upload's token, guest flag and request limit before its body (7.4 B-L5).
+        gate=TokenGate(app.state.token_verifier, app.state.rate_limits),
     )
     app.add_middleware(
         UploadSizeLimitMiddleware,
@@ -153,6 +160,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         methods=frozenset({"POST", "PATCH"}),  # save; title, note and pinned
     )
     app.add_middleware(RequestContextMiddleware)
+    # Outside the request context so every answer carries them, errors and 413s included.
+    app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -170,8 +179,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(health.router)
     # Every /api route requires a verified Supabase token, including routes added later.
+    # Then the user's request limit (TD-019), after the token is verified.
     api = APIRouter(
-        prefix="/api", dependencies=[Depends(get_current_user)], responses=ERROR_RESPONSES
+        prefix="/api",
+        dependencies=[Depends(get_current_user), Depends(limit_requests)],
+        responses=ERROR_RESPONSES,
     )
     api.include_router(me.router)
     api.include_router(datasets.router)

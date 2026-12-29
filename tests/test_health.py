@@ -10,8 +10,9 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from app.config import Settings
 from app.factory import create_app
-from tests.conftest import make_settings
+from tests.conftest import ALLOWED_ORIGIN, SUPABASE_URL, make_settings
 
 
 def test_health_ok(client: TestClient) -> None:
@@ -68,6 +69,23 @@ def test_startup_and_health_make_no_outbound_connections(monkeypatch: pytest.Mon
 def test_docs_hidden_outside_development() -> None:
     with TestClient(create_app(make_settings(app_env="production"))) as client:
         assert client.get("/docs").status_code == 404
+
+
+def test_app_env_unset_is_production(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Security review step 7.4 (B-L2): a deploy that loses APP_ENV hides the docs.
+    monkeypatch.delenv("APP_ENV", raising=False)
+    unset = Settings(
+        _env_file=None,
+        cors_origins=ALLOWED_ORIGIN,
+        supabase_url=SUPABASE_URL,
+        supabase_secret_key="test-not-a-key",
+        database_url="postgresql://test:test@127.0.0.1:1/test",
+        anthropic_api_key="test-not-a-key",
+    )
+    assert unset.app_env == "production" and unset.log_level == "INFO"
+    with TestClient(create_app(unset)) as client:
+        assert client.get("/docs").status_code == 404
+        assert client.get("/openapi.json").status_code == 404
 
 
 def test_one_request_log_line_with_route_template_and_hashed_user(

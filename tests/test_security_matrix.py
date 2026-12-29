@@ -188,8 +188,8 @@ MATRIX: dict[tuple[str, str], tuple[Case, ...]] = {
 }
 
 # Routes open without a token (they reveal nothing about users or data). /health is checked
-# below; /health/db without a token in tests/test_db.py.
-PUBLIC = {("GET", "/health"), ("GET", "/health/db")}
+# below; /health/db and /health/purge without a token in tests/test_db.py.
+PUBLIC = {("GET", "/health"), ("GET", "/health/db"), ("GET", "/health/purge")}
 # Documentation routes: only when APP_ENV is development (app/factory.py).
 DEV_ONLY = {("GET", "/docs"), ("GET", "/docs/oauth2-redirect"), ("GET", "/openapi.json")}
 

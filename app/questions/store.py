@@ -288,7 +288,10 @@ class DbQuestionStore:
     def _caps(self, req: QuestionRequest) -> QuestionCaps:
         s = self._settings
         cap = s.daily_questions_guest if req.is_guest else s.daily_questions_registered
-        return QuestionCaps(user=cap, total=s.global_daily_questions)
+        guests = (
+            min(s.global_daily_guest_questions, s.global_daily_questions) if req.is_guest else None
+        )
+        return QuestionCaps(user=cap, total=s.global_daily_questions, guests=guests)
 
     # ----- reads -----
 
