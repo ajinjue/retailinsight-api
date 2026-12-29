@@ -1679,7 +1679,8 @@ limits:
 | Google Cloud budget | Budget alert at US\$1 and US\$5 | Optional automatic billing shut-off through a budget Pub/Sub notification and a small function (stops all services in the project). |
 | Anthropic API | Monthly spend limit in the Anthropic Console (for example US\$20), or prepaid credits only | The real ceiling for LLM cost and the main cost driver. Worst case without it: global cap × cost per question × 30 days (150 × US\$0.10 × 30 ≈ US\$450 on Opus 5.5). Set it before sharing the demo. |
 | Per-user caps | Registered: 30 questions and 10 uploads per day. Guest: 15 questions per day, no uploads. | Stored in usage_counters; values configurable by environment variable. |
-| Global cap | 150 questions per day across all users (configurable) | Protects against repeated anonymous sign-ins; returns a friendly "demo is busy today" message. |
+| Global cap | 150 questions per day across all users (configurable); guests together at most 100 of them (step 7.4) | Protects against repeated anonymous sign-ins; returns a friendly "demo is busy today" message. Registered users keep at least 50 a day. |
+| Request limits | Per user and instance: every /api request (registered burst 40, then 60/min; guests 30, then 30/min); routes that create rows also a stricter bucket (10 and 10/min; guests 5 and 5/min). Rows created per UTC day: analysis runs 300 (guests 60), conversations 100 (guests 30) (step 7.4, TD-019) | 429 rate_limited with Retry-After. The buckets are in memory: review before running more instances. |
 | Token limits | Bounded context (metadata only, ≤ 50 result rows) and max_tokens per call | Token usage logged per run for review. |
 | Supabase | Free plan limits (database, 1 GB storage, egress) | Guest data deleted after about 48 h; uploads capped. |
 | GitHub Actions | Public repositories (free minutes) | Private repositories would consume the monthly allowance (Windows job, browser tests). |

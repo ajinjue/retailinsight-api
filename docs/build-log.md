@@ -4124,3 +4124,57 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
   other 16 recordings deleted. The smoke replay test now replays S01 and U02 as recorded and
   passes. docs/evaluation.md regenerated (eval/compare.py labels both runs as subsets).
 
+
+## 2026-12-28 Step 7.4: security review of the backend and website (fix/step-7-4-security)
+
+- Review report: docs/reviews/2026-12-28-step-7-4-security-review.md. **0 high, 4 medium, 18
+  low.**
+  - Two security-reviewer runs (backend, then website), plus read-only checks of the dev
+    database (supabase-dev) and of CI. Every finding was checked in the code or the database
+    first.
+- **Owner decisions (2026-12-28):**
+  - B-M1 (the guest purge reopens the global cap) and B-L4 (is_guest fails open) need a
+    migration. They go to their own /schema-change PR: TD-105 and TD-106. **TD-105 is required
+    before public launch** and must store the guests' daily total as well as the global total.
+  - TD-102 alert: a public health URL plus a free uptime monitor.
+  - **GitHub Actions are pinned by full commit SHA, with the version in a comment**, so
+    Dependabot can still update them. Each SHA was taken from the action's official repository
+    with `gh api` and checked against the tag in use:
+    - checkout v7 = v7.0.1 3d3c42e5aac5ba805825da76410c181273ba90b1
+    - setup-uv v10.4.2 36300bab3f61b84e19f32b6bd26b7897f3c7e951
+    - dependency-review-action v5.0.1 bbc44d14a204704ccc493733616cd1e93a0321ec
+    - setup-node v6 = v6.5.0 249970729cb0ef3589644e2896645e5dc5ba9c38
+    - upload-artifact v7 = v7.0.2 cf430e030ddbb5b0abf93d22962f4752f3646cd9
+    - The website's lines (checkout, setup-bun v2 = v2.2.0
+      0c5077e51419868618aeaa5fe8019c62421857d6) go to Lovable.
+- **Fixed in this branch** (no migration, no prompt change, no paid run):
+  - **B-L1:** a model clarification that copies the literal-day reply is never a button. A
+    French imitation passed grounding before the fix.
+  - **B-L2:** APP_ENV defaults to production.
+  - **B-L3:** security headers. A header a route already set is never replaced, and the stream
+    still arrives event by event.
+  - **B-L5:** the upload's token is verified, in a worker thread, before its body is read.
+  - **B-L6 / TD-036:** a JWKS fetch hung past the cooldown is abandoned. Each fetch has a
+    generation, so a late result changes nothing; at most 2 abandoned threads.
+  - **B-L7 / TD-102:** GET and HEAD /health/purge, using the DatabaseProbe protections, cached
+    60 s. It returns 503 when the job is inactive, the last success is more than 2 h 15 min old,
+    or overdue_guests or skipped_demo_owners > 0.
+  - **B-M2:** guests together get at most 100 of the 150 daily questions. Until TD-105 this has
+    the same purge hole.
+  - **B-M3 / TD-019:** per-user token buckets on /api, a stricter bucket for routes that create
+    rows, and daily caps on created runs and conversations counted from the database under a
+    per-user advisory lock. The new error code is `rate_limited`.
+  - **CI:** SHA pins, and `permissions: contents: read` on e2e and frontend-contract.
+- **Rate-limit numbers** come from counting the website's requests. The busiest page makes
+  about 5 /api requests, so three page loads in a row (about 20) fit in every burst. The numbers
+  are in PRD 14.
+  - **The buckets are in memory, one per instance.** Review the numbers before the API runs on
+    more than one instance (PRD 14 allows 2 on Cloud Run; one runs on Render today).
+- **The backend can deploy before Lovable updates.** The website shows an unknown code with the
+  server's message and Retry-After. Lovable's changes are listed in the report.
+- **CAPTCHA is not turned on yet.** The safe order and the affected scripts are in the report.
+  It is not needed for launch with the guests' share, TD-105 and a lower anonymous sign-in rate
+  limit: TD-108.
+- **Dependabot:** #73 (fastapi 0.168.5) fails the security matrix on a new route wrapper type,
+  so the test must be taught the type first. #74 (pyarrow 27) is green but a major version.
+  Neither is a security fix; both are for later, one at a time, and are not merged.
