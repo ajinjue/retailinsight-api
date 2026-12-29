@@ -4249,3 +4249,23 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
   after 012, so the bp_insert and bp_update policies still allow registered users.
 - **Snapshot for the full db run (14:00 UTC):** 2026-12-29 questions 1, guest_questions 0;
   marked test users 0. After the run the row must be the same and no marked test users left.
+- **First full db run froze (owner, started about 14:19 UTC):** at about 14:22 it showed 1
+  passed, then failures and errors, with 15 connections open to the pooler and no progress; the
+  owner stopped it. The read-only check from "If a db run is interrupted" (supabase-dev) found
+  nothing left: today 1 / 0 stored and live (the snapshot), no rows for 2026-01-01 or
+  2026-01-02, 0 marked test users, no rows created after 14:15 UTC, no session idle in a
+  transaction, no lock waits, no advisory locks. The Postgres log had no errors in the run's
+  window and Supavisor logged only a few client connections, so the run stalled on the client
+  side while connecting, before any database work. Clean-up command not needed. Cause not
+  established; recorded here in case it repeats.
+- **Full db run (owner, after the freeze):** tests/test_db.py alone first: 8 passed in 38 s.
+  Then `uv run --env-file .env pytest -q -m db`: 303 passed, 5116 deselected (0 failed,
+  0 skipped).
+- **After the run (16:01 UTC, supabase-dev):** 2026-12-29 questions 1, guest_questions 0, live
+  sums 1 and 0: equal to the snapshot. 0 marked test users, no idle transactions, no advisory
+  locks. One expected leftover: ops.daily_question_totals has a row 2026-01-01 with 0 / 0.
+  test_increment_inserts_then_adds (tests/test_db.py) commits 3 questions on that day, and
+  remove_test_users subtracts them again but does not delete the row. A 0 / 0 row counts the
+  same as no row, for the caps and for the safety net. Unrelated to the suite: a registered
+  account (created 2026-11-30) uploaded a dataset on the dev site at 16:01; uploads never touch
+  the totals.

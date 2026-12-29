@@ -78,6 +78,8 @@ then still in the totals.
   `select * from ops.daily_question_totals where day = (now() at time zone 'utc')::date;`
   (compare with the snapshot from step 4), and
   `select id, created_at from auth.users where email like 'db-test+%@example.invalid';`
+  A row for 2026-01-01 with 0 / 0 after a completed run is expected: test_db.py commits
+  questions on that day and the cleanup subtracts them but keeps the row. It counts as no row.
 - Correct it: `uv run --env-file .env python -m tests.db_cleanup`. It finds only the marked users,
   subtracts their own counter rows from the totals per day (under the global question lock,
   never below 0), deletes them in the same transaction, and prints how many it removed. It touches
