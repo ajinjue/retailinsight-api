@@ -1,11 +1,12 @@
-"""Liveness (no external calls) and database health (used by the keep-alive job)."""
+"""Liveness (no external calls), database health (used by the keep-alive job) and the guest
+purge's health (watched by an uptime monitor, TD-102)."""
 
 from fastapi import APIRouter, Request
 
-from app.db.probe import DatabaseProbe
+from app.db.probe import DatabaseProbe, PurgeProbe
 from app.errors import ServiceUnavailableError
 from app.schemas.errors import ErrorResponse
-from app.schemas.health import DatabaseHealthResponse, HealthResponse
+from app.schemas.health import DatabaseHealthResponse, HealthResponse, PurgeHealthResponse
 
 router = APIRouter(tags=["health"])
 
@@ -26,3 +27,16 @@ async def health_db(request: Request) -> DatabaseHealthResponse:
     if not await probe.is_healthy():
         raise ServiceUnavailableError
     return DatabaseHealthResponse()
+
+
+@router.api_route(
+    "/health/purge",
+    methods=["GET", "HEAD"],  # free uptime monitors often send HEAD
+    responses={503: {"model": ErrorResponse, "description": "Guest purge failing or overdue"}},
+)
+async def health_purge(request: Request) -> PurgeHealthResponse:
+    # Public: answers only ok or 503, never counts or ids; at most one database check a minute.
+    probe: PurgeProbe = request.app.state.purge_probe
+    if not await probe.is_healthy():
+        raise ServiceUnavailableError
+    return PurgeHealthResponse()

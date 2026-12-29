@@ -40,7 +40,7 @@ from app.api.runs import (
 from app.auth import TokenVerifier, get_current_user
 from app.config import Settings, get_settings
 from app.db import Database
-from app.db.probe import DatabaseProbe
+from app.db.probe import DatabaseProbe, PurgeProbe
 from app.errors import register_error_handlers
 from app.frames import FrameCache
 from app.ingestion.validate import MB
@@ -88,6 +88,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.database = database
     app.state.database_probe = DatabaseProbe(settings)
+    app.state.purge_probe = PurgeProbe(settings)  # /health/purge (TD-102)
     app.state.token_verifier = TokenVerifier(settings)
     app.state.storage = StorageClient(settings)  # no connection until the first call
     app.state.frame_cache = FrameCache()  # a few parsed versions (Render has 512 MB)

@@ -13,6 +13,11 @@ not hold the pool that /api routes use, nor the shared thread pool. The limits:
 The request waits at most DB_HEALTH_TIMEOUT_S; a check still running after that is abandoned to
 finish in the background and still counts as the one in flight. A check that never started (the
 request was cancelled first) or that outlives every timeout no longer blocks new checks.
+
+PurgeProbe (/health/purge, TD-102) is the same probe with another query and a longer cache: the
+hourly guest purge is healthy when ops.purge_health shows the job active, a success within
+PURGE_MAX_AGE_SECONDS, and no overdue guests or skipped demo owners. A database that cannot be
+reached counts as unhealthy too (the purge's state is unknown).
 """
 
 from __future__ import annotations
@@ -31,9 +36,34 @@ from app.config import Settings
 logger = logging.getLogger(__name__)
 
 DB_HEALTH_CACHE_SECONDS = 5.0
+PURGE_CACHE_SECONDS = 60.0
+# Two missed hourly runs (plus a quarter hour of slack): one failed run that is followed by a
+# success never reports the purge as broken.
+PURGE_MAX_AGE_SECONDS = 2 * 3600 + 15 * 60
+_PURGE_HEALTH_SQL = (
+    "select job_active, extract(epoch from now() - last_success_at)::float8,"
+    " overdue_guests, skipped_demo_owners from ops.purge_health"
+)
+
+
+def purge_ok(row: tuple[object, ...] | None) -> bool:
+    """Whether one ops.purge_health row (job_active, seconds since the last success,
+    overdue_guests, skipped_demo_owners) shows a working purge."""
+    if row is None:
+        return False
+    active, since_success, overdue, skipped = row
+    return (
+        active is True
+        and isinstance(since_success, float)
+        and since_success < PURGE_MAX_AGE_SECONDS
+        and overdue == 0
+        and skipped == 0
+    )
 
 
 class DatabaseProbe:
+    cache_seconds = DB_HEALTH_CACHE_SECONDS
+
     def __init__(self, settings: Settings, clock: Callable[[], float] = monotonic) -> None:
         self._settings = settings
         self._clock = clock
@@ -51,11 +81,11 @@ class DatabaseProbe:
         now = self._clock()
         with self._lock:
             last = self._last
-            if last is not None and now - last[0] < DB_HEALTH_CACHE_SECONDS:
+            if last is not None and now - last[0] < self.cache_seconds:
                 return last[1]
             since = self._in_flight_since
             if since is not None and now - since < self._max_in_flight_s:
-                max_age = DB_HEALTH_CACHE_SECONDS + self._settings.db_health_timeout_s
+                max_age = self.cache_seconds + self._settings.db_health_timeout_s
                 return last is not None and last[1] and now - last[0] < max_age
             self._in_flight_since = now
             self._started = False
@@ -73,7 +103,7 @@ class DatabaseProbe:
                 if not self._started:  # cancelled before the thread ran: nothing is in flight
                     self._in_flight_since = None
         if scope.cancelled_caught:
-            logger.warning("database health check timed out")
+            logger.warning("%s check timed out", self._name)
         return healthy
 
     def _check_and_record(self) -> bool:
@@ -107,8 +137,26 @@ class DatabaseProbe:
             ) as conn:
                 # Transaction-local: the transaction pooler shares server sessions.
                 conn.execute("select set_config('statement_timeout', %s, true)", (timeout_ms,))
-                conn.execute("select 1").fetchone()
+                return self._query(conn)
         except psycopg.Error as exc:
-            logger.warning("database health check error: %s", type(exc).__name__)
+            logger.warning("%s check error: %s", self._name, type(exc).__name__)
             return False
+
+    _name = "database health"
+
+    def _query(self, conn: psycopg.Connection[tuple[object, ...]]) -> bool:
+        conn.execute("select 1").fetchone()
         return True
+
+
+class PurgeProbe(DatabaseProbe):
+    """/health/purge (TD-102): the guest purge's health, with the probe's flood limits."""
+
+    cache_seconds = PURGE_CACHE_SECONDS
+    _name = "guest purge health"
+
+    def _query(self, conn: psycopg.Connection[tuple[object, ...]]) -> bool:
+        healthy = purge_ok(conn.execute(_PURGE_HEALTH_SQL).fetchone())
+        if not healthy:
+            logger.warning("guest purge is not healthy")
+        return healthy

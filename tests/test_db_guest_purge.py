@@ -626,3 +626,16 @@ def test_purge_health_reports_an_overdue_guest(conn: psycopg.Connection, world: 
     assert health(conn)[0] == overdue_before + 1
     row = conn.execute("select job_active, schedule from ops.purge_health").fetchone()
     assert row == (True, "15 * * * *")
+
+
+def test_the_purge_probe_query_reads_the_view_and_sees_an_overdue_guest(
+    conn: psycopg.Connection, world: World
+) -> None:
+    """TD-102 (step 7.4): /health/purge's query runs as the API's role; an overdue guest turns
+    it unhealthy."""
+    from app.db.probe import _PURGE_HEALTH_SQL, purge_ok
+
+    row = conn.execute(_PURGE_HEALTH_SQL).fetchone()
+    assert row is not None and isinstance(row[0], bool)
+    add_guest(conn, world, hours=51)
+    assert purge_ok(conn.execute(_PURGE_HEALTH_SQL).fetchone()) is False
