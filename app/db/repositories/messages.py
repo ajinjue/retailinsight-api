@@ -62,7 +62,9 @@ _RECLAIM_QUESTION_SQL = (
 # both are under their caps, the insert or re-run and the count for that day. A refused
 # claim writes nothing. Run it only under lock_questions(): the cap reads are then exact.
 # Parameters: reclaim (the earlier question's id, or null for a new one), user_id,
-# conversation_id, client_message_id, content, user_cap, global_cap.
+# conversation_id, client_message_id, content, user_cap, global_cap, guest_cap (null for a
+# registered user; for a guest, all guests' count for the day is held to it too, and a guest
+# refused by it is refused as by the global cap: security review step 7.4, B-M2).
 _CLAIM_QUESTION_SQL = (
     "with t as materialized ("
     " select claim_at, (claim_at at time zone 'UTC')::date as day from (select case"
@@ -73,7 +75,10 @@ _CLAIM_QUESTION_SQL = (
     " where u.user_id = %(user_id)s and u.usage_date = t.day), 0) >= %(user_cap)s"
     " as user_full,"
     " (select coalesce(sum(u.questions), 0) from public.usage_counters u"
-    " where u.usage_date = t.day) >= %(global_cap)s as global_full"
+    " where u.usage_date = t.day) >= %(global_cap)s"
+    " or (%(guest_cap)s::int is not null and (select coalesce(sum(u.questions), 0)"
+    " from public.usage_counters u join auth.users g on g.id = u.user_id"
+    " where u.usage_date = t.day and g.is_anonymous) >= %(guest_cap)s::int) as global_full"
     " from t),"
     " ins as ("
     " insert into public.messages"
@@ -252,6 +257,7 @@ class NewQuestion:
 class QuestionCaps:
     user: int  # the user's daily cap (registered or guest)
     total: int  # the global daily cap
+    guests: int | None = None  # for a guest: all guests' daily cap, inside the global one
 
 
 def claim_question(
@@ -277,6 +283,7 @@ def claim_question(
             "content": question.content,
             "user_cap": caps.user,
             "global_cap": caps.total,
+            "guest_cap": caps.guests,
         },
     ).fetchone()
     if row is None:  # pragma: no cover - the statement always returns its caps row

@@ -46,7 +46,7 @@ def test_defaults_match_appendix_b() -> None:
     assert (s.llm_explain_max_tokens, s.anthropic_max_retries) == (8000, 2)
     assert (s.max_csv_mb, s.max_xlsx_mb, s.max_rows, s.max_columns) == (10, 5, 50000, 100)
     assert (s.daily_questions_registered, s.daily_questions_guest, s.daily_uploads) == (30, 15, 10)
-    assert s.global_daily_questions == 150
+    assert (s.global_daily_questions, s.global_daily_guest_questions) == (150, 100)
 
 
 def test_timeouts_must_be_positive() -> None:

@@ -324,6 +324,49 @@ def test_the_claim_statement_refused_at_the_global_cap_writes_nothing(
     assert count == (0,) and _usage_rows(conn, user) == []
 
 
+def _guest_total(conn: psycopg.Connection) -> int:
+    row = conn.execute(
+        "select coalesce(sum(u.questions), 0) from public.usage_counters u"
+        " join auth.users g on g.id = u.user_id"
+        " where u.usage_date = (now() at time zone 'UTC')::date and g.is_anonymous"
+    ).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def test_the_claim_statement_holds_guests_to_their_share(conn: psycopg.Connection) -> None:
+    """Security review step 7.4 (B-M2): guests together stop at their share of the global cap,
+    counted from auth.users.is_anonymous; registered users are not held to it."""
+    guest, _new, cid = setup(conn, demo=True)
+    total = total_questions_for_day(conn, usage_date=utc_today())
+    share = _guest_total(conn)
+    refused = claim_question(
+        conn,
+        user_id=guest,
+        question=NewQuestion(cid, uuid.uuid4(), "q?"),
+        reclaim=None,
+        caps=QuestionCaps(user=15, total=total + 10, guests=share),
+    )
+    assert refused == CountedClaim(None, "global") and _usage_rows(conn, guest) == []
+    claimed = claim_question(
+        conn,
+        user_id=guest,
+        question=NewQuestion(cid, uuid.uuid4(), "q?"),
+        reclaim=None,
+        caps=QuestionCaps(user=15, total=total + 10, guests=share + 1),
+    )
+    assert claimed.claim is not None and _guest_total(conn) == share + 1
+    owner, _new2, owner_cid = setup(conn)
+    registered = claim_question(
+        conn,
+        user_id=owner,
+        question=NewQuestion(owner_cid, uuid.uuid4(), "q?"),
+        reclaim=None,
+        caps=QuestionCaps(user=30, total=total + 10, guests=None),
+    )
+    assert registered.claim is not None
+
+
 def test_a_guest_asks_about_the_demo_in_their_own_conversation(conn: psycopg.Connection) -> None:
     guest, new, cid = setup(conn, demo=True)
     claim = insert_question(

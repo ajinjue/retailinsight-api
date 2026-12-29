@@ -127,6 +127,7 @@ class DbState:
     columns: list[dict[str, Any]] = field(default_factory=list)
     profiles: dict[uuid.UUID, uuid.UUID] = field(default_factory=dict)  # user id -> profile id
     usage: dict[uuid.UUID, tuple[int, int]] = field(default_factory=dict)
+    guests: set[uuid.UUID] = field(default_factory=set)  # auth.users.is_anonymous
     # user id -> (timezone, locale, currency[, country, region]) of their business profile
     business: dict[uuid.UUID, tuple[Any, ...]] = field(default_factory=dict)
     runs: list[dict[str, Any]] = field(default_factory=list)
@@ -867,10 +868,17 @@ class FakeDatasetConnection:
         content: str,
         user_cap: int,
         global_cap: int,
+        guest_cap: int | None,
     ) -> _Result:
-        """_CLAIM_QUESTION_SQL: the caps, then the insert or re-run and its count (one day)."""
+        """_CLAIM_QUESTION_SQL: the caps, then the insert or re-run and its count (one day).
+        A guest_cap marks the claiming user as a guest (auth.users.is_anonymous)."""
+        if guest_cap is not None:
+            self.state.guests.add(user_id)
         user_full = self.state.usage.get(user_id, (0, 0))[0] >= user_cap
         global_full = sum(q for q, _ in self.state.usage.values()) >= global_cap
+        if guest_cap is not None:
+            guest_total = sum(q for u, (q, _) in self.state.usage.items() if u in self.state.guests)
+            global_full = global_full or guest_total >= guest_cap
         if user_full or global_full:
             return _Result([(user_full, global_full, None, None, 0)])
         if reclaim is None:

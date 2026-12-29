@@ -135,6 +135,10 @@ class Settings(BaseSettings):
     daily_questions_guest: int = Field(default=15, ge=0)
     daily_uploads: int = Field(default=10, ge=0)
     global_daily_questions: int = Field(default=150, ge=0)
+    # Guests together, inside the global cap (security review step 7.4, B-M2): scripted guest
+    # accounts cannot use up the day for registered users. Reads the same counters the guest
+    # purge deletes, so TD-105 must keep a daily guest total before public launch.
+    global_daily_guest_questions: int = Field(default=100, ge=0)
 
     demo_dataset_id: UUID | None = None
     admin_user_ids: Annotated[list[UUID], NoDecode] = []

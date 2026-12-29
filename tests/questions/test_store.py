@@ -280,6 +280,24 @@ def test_the_global_cap_counts_every_user(world: World) -> None:
     assert world.db.state.messages == [] and world.slots.in_use == 0
 
 
+def test_guests_together_stop_at_their_share_of_the_global_cap(world: World) -> None:
+    """Security review step 7.4 (B-M2): scripted guest accounts cannot use up the day."""
+    world.db.state.guests.add(OTHER)
+    world.db.state.usage[OTHER] = (100, 0)  # all guests' share (default 100 of 150)
+    with pytest.raises(GlobalLimitError) as caught:
+        world.store.claim(world.request(is_guest=True), world.slots)
+    assert caught.value.code == "global_limit"
+    assert world.db.state.messages == [] and world.slots.in_use == 0
+    # A registered user still has the rest of the global cap.
+    assert world.store.claim(world.request(), world.slots).kind == "run"
+
+
+def test_a_guest_under_the_guests_share_is_answered(world: World) -> None:
+    world.db.state.guests.add(OTHER)
+    world.db.state.usage[OTHER] = (99, 0)
+    assert world.store.claim(world.request(is_guest=True), world.slots).kind == "run"
+
+
 def test_a_rerun_is_refused_by_the_cap_too(world: World) -> None:
     req = world.request()
     first = world.store.claim(req, world.slots)
