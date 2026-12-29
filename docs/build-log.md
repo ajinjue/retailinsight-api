@@ -4231,3 +4231,21 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
   checked against the counter sums by the read-only check right after the apply
   (docs/lovable/td-105-daily-totals.md, step 3), not by a db test: the purge changes the
   counters afterwards.
+- **Applied on dev (2026-12-29):** the owner had the SQL checked, then applied 012 through
+  Lovable (retailinsight-web 8aa5411, the same SQL as the file). Read-only checks at 13:52 UTC
+  (supabase-dev): recorded; RLS on, 0 policies; no table or function privileges for anon,
+  authenticated or service_role; the trigger function has no SECURITY DEFINER and
+  search_path=""; both trg_uc_question_totals_* triggers enabled, after the two
+  RI_ConstraintTrigger_* triggers; is_guest() ends with `, true)` (execute: authenticated yes,
+  anon no); the backfill equals the counter sums on all 15 stored days (0 differences);
+  scripts/check_migrations.py: all migrations applied. Security advisors: only a new INFO
+  "RLS enabled, no policy" on ops.daily_question_totals (intended, as for the two archives); the
+  WARNs (anonymous-access policies, leaked-password protection) were there before 012.
+- **Live +1 under the old code:** before the owner's question, today (2026-12-29) had no row and
+  a live sum of 0. One question, signed in with a registered account: at 14:00 UTC the row is
+  questions 1, guest_questions 0 (live sums 1 and 0), so the trigger counts the deployed API's
+  questions under its role.
+- **TD-106 confirmed live:** the owner saved the Business Profile with a registered account
+  after 012, so the bp_insert and bp_update policies still allow registered users.
+- **Snapshot for the full db run (14:00 UTC):** 2026-12-29 questions 1, guest_questions 0;
+  marked test users 0. After the run the row must be the same and no marked test users left.
