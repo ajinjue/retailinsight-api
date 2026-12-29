@@ -206,12 +206,19 @@ def _operations(route: Any, path: str) -> set[tuple[str, str]]:
     return {(m, path) for m in methods if m != "HEAD"}  # Starlette adds HEAD to every GET
 
 
-def _walk(nodes: Any) -> set[tuple[str, str]]:
+def _walk(nodes: Any, parent: Any = None) -> set[tuple[str, str]]:
     found: set[tuple[str, str]] = set()
     for node in nodes:
         if isinstance(node, fastapi_routing._IncludedRouter):
-            found |= _walk(node.effective_candidates())
-            found |= _walk(node.effective_low_priority_routes())
+            found |= _walk(node.effective_candidates(), node)
+            found |= _walk(node.effective_low_priority_routes(), node)
+        elif isinstance(node, fastapi_routing._APIRouteCandidate):
+            # FastAPI 0.168.5 defers building an included APIRoute's context until a request
+            # matches it; build it the way the router does, so the path has every prefix.
+            assert isinstance(parent, fastapi_routing._IncludedRouter), node
+            context = parent._get_api_route_context(node)
+            assert context.original_route is node.original_route, node
+            found |= _operations(context, context.path)
         elif isinstance(node, fastapi_routing._EffectiveRouteContext):
             found |= _operations(node.original_route, node.path)  # path has every prefix
         elif isinstance(node, Route):  # APIRoute included
@@ -225,7 +232,8 @@ def app_operations(application: FastAPI) -> set[tuple[str, str]]:
     """Every (method, path) the app answers, hidden routes included.
 
     FastAPI 0.168 keeps included routers as nested wrappers in app.routes (not a flat list),
-    so the tree is walked with FastAPI's own resolution of each route's full path. Those names
+    and from 0.168.5 an included APIRoute is a lazy candidate until a request matches it, so
+    the tree is walked with FastAPI's own resolution of each route's full path. Those names
     are private: a node of any type the walk does not know fails the test, so an upgrade that
     changes them cannot make the check pass silently, and the /api part is compared with the
     public openapi.json as well."""
