@@ -65,6 +65,7 @@ from app.ai.literal_days import (
     Continuation,
     LiteralPeriodError,
     LiteralPeriods,
+    imitates_literal_reply,
     judge,
     retry_message,
 )
@@ -680,8 +681,9 @@ class _Question:
         Otherwise the app's own rephrase text answers, with no options. A question that
         sanitises to nothing is the rephrase text, with the options that pass (as before)."""
         locale = self._loaded.business.locale
-        if imitates_reply(question):
-            # Only the app writes the relative reply and its button (security review L1).
+        if imitates_reply(question) or imitates_literal_reply(question):
+            # Only the app writes the relative and literal-day replies and their buttons
+            # (security review L1; step 7.4 B-L1).
             logger.warning(
                 "control text imitates the app's reply", extra={"fields": {"tool": tool}}
             )

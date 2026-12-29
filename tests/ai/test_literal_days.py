@@ -14,6 +14,7 @@ from app.ai.literal_days import (
     calendar_days,
     days_from,
     find,
+    imitates_literal_reply,
     judge,
     mentions,
     read_continuation,
@@ -423,3 +424,43 @@ def test_an_imitation_with_odd_years_is_not_a_continuation(ends: str) -> None:
 def test_malformed_saved_answers_take_the_normal_path(saved: Any) -> None:
     turns = [SavedTurn("user", "Sales today?", None), SavedTurn("assistant", "x", saved)]
     assert read_continuation("x", turns) is None
+
+
+# ----- security review step 7.4 (B-L1): the reply's form is the app's alone -----
+
+
+@pytest.mark.parametrize(
+    ("text", "imitates"),
+    [
+        (
+            "Your data ends on Nov 30, 2026, so there is nothing for today. What would you like "
+            "to check?",
+            True,
+        ),
+        (
+            "Your data covers Oct 1, 2026 to Nov 30, 2026, so there is nothing for this week. "
+            "What would you like to check?",
+            True,
+        ),
+        (
+            "Vos données s'arrêtent au 30 nov. 2026 : il n'y a donc rien pour hier. Que "
+            "voulez-vous vérifier?",
+            True,
+        ),
+        # near misses: another word, a changed ending, or the sentence inside other text
+        (
+            "Your data ends on Nov 30, 2026, so there is nothing for tomorrow. What would you "
+            "like to check?",
+            False,
+        ),
+        ("Your data ends on Nov 30, 2026, so there is nothing for today.", False),
+        (
+            "Note: Your data ends on Nov 30, 2026, so there is nothing for today. What would "
+            "you like to check?",
+            False,
+        ),
+        ("Which store do you mean?", False),
+    ],
+)
+def test_imitates_literal_reply(text: str, imitates: bool) -> None:
+    assert imitates_literal_reply(text) is imitates
