@@ -36,8 +36,12 @@ from app.errors import RateLimitedError
 
 logger = logging.getLogger(__name__)
 
-# Idle buckets (refilled to full) are dropped once this many users are tracked.
+# Buckets refilled to full are dropped once this many are tracked, at most once per
+# PRUNE_EVERY_S. A bucket that is not full is never dropped (that would reset its limit).
 PRUNE_ABOVE = 10_000
+PRUNE_EVERY_S = 10.0
+# Set in the request's state when the upload middleware already took this request's token.
+LIMIT_TAKEN = "rate_limit_taken"
 
 
 @dataclass(frozen=True)
@@ -56,25 +60,32 @@ class TokenBuckets:
     def __init__(self, clock: Callable[[], float] = monotonic) -> None:
         self._clock = clock
         self._lock = threading.Lock()
-        self._state: dict[tuple[str, str], tuple[float, float]] = {}  # key -> (tokens, at)
+        # key -> (tokens, at, seconds from empty to full for that key's bucket)
+        self._state: dict[tuple[str, str], tuple[float, float, float]] = {}
+        self._pruned_at: float | None = None
 
     def take(self, key: tuple[str, str], bucket: Bucket) -> int | None:
         """Take one token; None when taken, else the whole seconds until one is free."""
         now = self._clock()
         with self._lock:
-            tokens, at = self._state.get(key, (float(bucket.burst), now))
+            tokens, at, _ = self._state.get(key, (float(bucket.burst), now, 0.0))
             tokens = min(float(bucket.burst), tokens + (now - at) * bucket.per_second)
+            full_after = bucket.burst / bucket.per_second
             if tokens >= 1.0:
-                self._state[key] = (tokens - 1.0, now)
-                if len(self._state) > PRUNE_ABOVE:
-                    self._prune(now, bucket)
+                self._state[key] = (tokens - 1.0, now, full_after)
+                if len(self._state) > PRUNE_ABOVE and (
+                    self._pruned_at is None or now - self._pruned_at >= PRUNE_EVERY_S
+                ):
+                    self._prune(now)
                 return None
-            self._state[key] = (tokens, now)
+            self._state[key] = (tokens, now, full_after)
             return max(1, math.ceil((1.0 - tokens) / bucket.per_second))
 
-    def _prune(self, now: float, bucket: Bucket) -> None:
-        full_after = bucket.burst / bucket.per_second
-        self._state = {k: v for k, v in self._state.items() if now - v[1] < full_after}
+    def _prune(self, now: float) -> None:
+        """Drop only buckets that have refilled to full (each by its own refill time): a
+        dropped bucket comes back full, so nothing is reset early."""
+        self._pruned_at = now
+        self._state = {k: v for k, v in self._state.items() if now - v[1] < v[2]}
 
 
 class RateLimits:
@@ -108,6 +119,8 @@ def limit_requests(
     request: Request, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> None:
     """Every /api request: the user's general bucket (after the token is verified)."""
+    if getattr(request.state, LIMIT_TAKEN, False):
+        return  # the upload middleware took it before reading the body
     limits: RateLimits = request.app.state.rate_limits
     limits.check(user, "general")
 

@@ -285,3 +285,25 @@ Still missing:
 - Whether Lovable hosting sends custom headers.
 - Whether the router blocks `/\evil.com` in pushState.
 - The db-marked tests: they need TEST_DATABASE_URL, so you run them.
+
+## Review of the fixes (security-reviewer, 2026-12-29)
+
+**0 high, 0 medium, 3 low.** All three are fixed on this branch, with tests:
+
+- **L1, pruning:** the bucket map was pruned with the sizes of whichever bucket triggered it, so
+  a write or guest bucket that was not yet full could come back full (about 15 writes a minute
+  instead of 10). Now each bucket is pruned by its own refill time, at most once every 10 s, and
+  only buckets that have refilled to full are dropped.
+- **L2, JWKS:** a request waiting on a fetch that was abandoned meanwhile counted it as
+  finished. With fresh keys it then answered 401 to a valid token with a newly rotated kid. An
+  abandoned fetch now counts as failing for its waiters (503).
+- **L3, uploads:** the upload middleware accepted any valid token, so a guest's 11 MB body was
+  read before the route's 403. Before the body is read it now also refuses:
+  - guests (403);
+  - users over the request limit (429; the route then takes no second token);
+  - requests with more than one Authorization header (401).
+
+Information only, not changed:
+
+- The question stream keeps `Cache-Control: no-cache`, which a browser may store.
+- The backend's checkouts keep the read-only token (`persist-credentials` not set).

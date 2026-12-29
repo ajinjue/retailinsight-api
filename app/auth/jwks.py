@@ -129,7 +129,10 @@ class JwksKeyCache:
         with self._lock:
             # A fetch still running after the JWKS timeout counts as failing; one that finished
             # meanwhile is judged by its own result.
-            still_running = fetch is not None and self._fetch is fetch
+            # An abandoned fetch counts as failing too: its result is never stored.
+            still_running = fetch is not None and (
+                self._fetch is fetch or fetch.generation != self._generation
+            )
             failing = self._last_fetch_failed or still_running or step is _Next.BUSY
             return self._decide(kid, monotonic(), failing=failing)
 

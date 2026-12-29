@@ -55,6 +55,7 @@ from app.storage import StorageClient
 from app.upload_limit import (
     MULTIPART_OVERHEAD,
     REQUEST_TOO_LARGE_MESSAGE,
+    TokenGate,
     UploadSizeLimitMiddleware,
 )
 
@@ -108,7 +109,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         UploadSizeLimitMiddleware,
         path="/api/datasets",
         max_bytes=max(settings.max_csv_mb, settings.max_xlsx_mb) * MB + MULTIPART_OVERHEAD,
-        verifier=app.state.token_verifier,  # the upload's token before its body (7.4 B-L5)
+        # The upload's token, guest flag and request limit before its body (7.4 B-L5).
+        gate=TokenGate(app.state.token_verifier, app.state.rate_limits),
     )
     app.add_middleware(
         UploadSizeLimitMiddleware,

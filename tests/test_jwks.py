@@ -642,3 +642,31 @@ def test_at_most_two_abandoned_fetches_then_no_new_fetch(
     # The current (third) fetch's late result is kept, as before TD-036.
     assert cache.get_key(KID).key_id == KID
     assert endpoint.calls == 3
+
+
+def test_a_waiter_on_an_abandoned_fetch_gets_503_never_401(
+    monkeypatch: pytest.MonkeyPatch, jwks: dict[str, Any], clock: FakeClock
+) -> None:
+    """Review of the step 7.4 fixes, L2: an abandoned fetch counts as failing for its waiters,
+    so a valid token with a newly rotated kid is never told to sign in again."""
+    hung = threading.Event()
+    endpoint = ScriptedJwksEndpoint([(None, jwks), (hung, None), (None, jwks)])
+    monkeypatch.setattr(jwt.jwks_client.urllib.request, "build_opener", endpoint.build_opener)
+    cache = jwks_module.JwksKeyCache("https://test-project.supabase.co/jwks", 1.0)
+    try:
+        assert cache.get_key(KID).key_id == KID  # keys fresh
+        clock.advance(JWKS_UNKNOWN_KID_COOLDOWN_SECONDS)
+        with pytest.raises(ServiceUnavailableError):
+            cache.get_key("rotated")  # the second fetch hangs
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            waiter = pool.submit(cache.get_key, "rotated")  # waits on the hung fetch
+            time.sleep(0.2)
+            clock.advance(JWKS_UNKNOWN_KID_COOLDOWN_SECONDS)
+            with pytest.raises(UnauthorizedError):
+                cache.get_key("rotated")  # abandons it; a new fetch works: unknown kid
+            with pytest.raises(ServiceUnavailableError):
+                waiter.result(timeout=5)
+        assert endpoint.calls == 3
+    finally:
+        hung.set()
+        join_fetch_threads()

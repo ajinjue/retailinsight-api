@@ -100,3 +100,58 @@ def test_keys_that_cannot_be_fetched_give_503_before_the_body_is_read(
     assert_refused(start, body, 503, "service_unavailable")
     assert header(start, b"retry-after") is not None
     assert asked == 0
+
+
+def test_a_guest_upload_is_refused_before_the_body_is_read(
+    app: FastAPI, make_token: TokenFactory
+) -> None:
+    start, body, asked = call(app, make_token(is_anonymous=True))
+    assert_refused(start, body, 403, "guest_not_allowed")
+    assert asked == 0
+
+
+def test_an_upload_over_the_request_limit_is_refused_before_the_body_is_read(
+    jwks_endpoint: FakeJwksEndpoint, fake_pool: Any, make_token: TokenFactory
+) -> None:
+    from app.factory import create_app
+    from tests.conftest import make_settings
+
+    app = create_app(make_settings(rate_limit_burst=1, rate_limit_per_minute=1))
+    token = make_token()
+    app.state.rate_limits.check(app.state.token_verifier.verify(token), "general")
+    start, body, asked = call(app, token)
+    assert_refused(start, body, 429, "rate_limited")
+    assert asked == 0
+
+
+def test_two_authorization_headers_are_refused(app: FastAPI, make_token: TokenFactory) -> None:
+    """The middleware and the route would read different headers: neither is trusted."""
+    sent: list[dict[str, Any]] = []
+
+    async def receive() -> dict[str, Any]:
+        raise AssertionError("the body was read")
+
+    async def send(message: dict[str, Any]) -> None:
+        sent.append(message)
+
+    good, other = make_token(), make_token()
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "https",
+        "path": "/api/datasets",
+        "raw_path": b"/api/datasets",
+        "query_string": b"",
+        "root_path": "",
+        "server": ("test", 443),
+        "client": ("127.0.0.1", 5000),
+        "headers": [
+            (b"authorization", f"Bearer {good}".encode()),
+            (b"authorization", f"Bearer {other}".encode()),
+        ],
+        "state": {},
+    }
+    anyio.run(app, scope, receive, send)
+    assert next(m for m in sent if m["type"] == "http.response.start")["status"] == 401

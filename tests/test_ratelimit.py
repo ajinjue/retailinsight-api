@@ -179,3 +179,28 @@ def test_analyses_stop_at_the_daily_cap_before_any_work(build_qa: QaFactory) -> 
     assert len(qa.db.state.runs) == 2
     # Refused on the count, before the dataset was loaded or the tool ran.
     assert not any("dataset_versions" in s for s in qa.db.statements[statements:])
+
+
+def test_pruning_never_resets_a_bucket_that_is_not_full(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review of the step 7.4 fixes, L1: each bucket is pruned by its own refill time."""
+    import app.ratelimit as ratelimit
+
+    monkeypatch.setattr(ratelimit, "PRUNE_ABOVE", 1)
+    clock = FakeClock()
+    buckets = TokenBuckets(clock)
+    writes = Bucket(burst=10, per_minute=10)  # full after 60 s
+    general = Bucket(burst=40, per_minute=60)  # full after 40 s
+    for _ in range(10):
+        assert buckets.take(("write", "u"), writes) is None
+    clock.advance(41)  # the write bucket holds about 6.8 tokens, not 10
+    assert buckets.take(("general", "other"), general) is None  # over PRUNE_ABOVE: prunes
+    results = [buckets.take(("write", "u"), writes) for _ in range(7)]
+    assert results[:6] == [None] * 6 and results[6] is not None
+
+
+def test_an_upload_takes_one_token_not_two(build_qa: QaFactory) -> None:
+    """The upload middleware takes the request's token before the body; the route's limit
+    then takes none."""
+    qa = build_qa(rate_limit_burst=2, rate_limit_per_minute=1)  # the fixture uploads once
+    assert qa.api.upload().status_code == 201
+    assert_error_shape(qa.api.upload(), 429, "rate_limited")
