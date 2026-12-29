@@ -17,6 +17,7 @@ from datetime import date
 from typing import Any
 
 import anyio
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
@@ -35,6 +36,7 @@ from tests.conftest import (
     assert_error_shape,
     make_settings,
 )
+from tests.db_cleanup import new_marked_user, remove_test_users
 
 FAST_TIMEOUTS = {"db_pool_timeout_s": 0.5, "db_connect_timeout_s": 2, "db_health_timeout_s": 0.5}
 
@@ -260,13 +262,15 @@ def test_usage_for_unknown_user_is_zero(dev_database: Database) -> None:
 
 @pytest.fixture
 def dev_user(dev_database: Database) -> Iterator[uuid.UUID]:
-    """A throwaway auth.users row (usage_counters references it); deleted with its counters."""
-    user_id = uuid.uuid4()
+    """A throwaway marked auth.users row (usage_counters references it). At the end its own
+    questions are taken out of ops.daily_question_totals and it is deleted with its counters
+    (tests/db_cleanup.py), so the real daily totals are left as they were."""
     with dev_database.connection() as conn:
-        conn.execute("insert into auth.users (id) values (%s)", (user_id,))
+        user_id = new_marked_user(conn)
     yield user_id
-    with dev_database.connection() as conn:
-        conn.execute("delete from auth.users where id = %s", (user_id,))
+    assert TEST_DATABASE_URL
+    with psycopg.connect(TEST_DATABASE_URL, prepare_threshold=None, autocommit=False) as conn:
+        remove_test_users(conn, [user_id])
 
 
 @pytest.mark.db

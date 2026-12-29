@@ -4178,3 +4178,94 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
 - **Dependabot:** #73 (fastapi 0.168.5) fails the security matrix on a new route wrapper type,
   so the test must be taught the type first. #74 (pyarrow 27) is green but a major version.
   Neither is a security fix; both are for later, one at a time, and are not merged.
+
+## 2026-12-29 TD-105 and TD-106: migration 012 (db/td-105-daily-question-totals)
+- **Problem (TD-105, step 7.4 B-M1/B-M2):** the global cap (150) and the guests' share (100) were
+  sums over public.usage_counters, whose rows are deleted with their user, so the hourly guest
+  purge lowered the day's totals and reopened both caps.
+- **Schema: ops, not public.** The ops schema is already closed to anon, authenticated and
+  service_role and is not exposed through the Data API, so the browser cannot see the table and
+  Lovable's types do not change. The table still has RLS on (no policies) and per-object revokes.
+- **A trigger on usage_counters keeps ops.daily_question_totals (owner-approved).** An AFTER
+  INSERT and an AFTER UPDATE row trigger add each change in questions to that row's day (never
+  below 0; the guests' part from auth.users.is_anonymous). No delete trigger: the purge and
+  account deletions never lower the totals. The claim statement's counted upsert fires it in the
+  same statement and transaction, under the existing advisory locks; a refused or repeated claim
+  writes no counter row and so changes no total. A refund (the TD-066 path, fenced by the claim)
+  lowers the totals of its own day once. Chosen over an explicit upsert in the claim, because the
+  code running when the migration lands keeps counting correctly: no gap between the migration
+  and the deploy and no second migration.
+- **Trigger checks:** the user-delete cascade fires no trigger on usage_counters; the foreign key
+  RI triggers sort before `trg_uc_*`, so a counter for a removed user still fails with 23503 first
+  (tested).
+- **Transition:** the migration locks usage_counters (SHARE ROW EXCLUSIVE, 5 s lock_timeout),
+  creates the triggers and backfills every day from the counters in one transaction: earlier
+  writes are in the backfill, later ones wait and fire the triggers.
+- **Safety net (owner):** the claim compares each cap with greatest(stored total, live sum over
+  usage_counters), for the global and the guest total, so missing or dropped triggers fall back
+  to the old behaviour instead of never reaching a cap.
+- **Refund after the user was deleted:** the question row is gone, so fail_question returns
+  False and nothing is given back (nor could it be: the counter row is gone too). The day keeps
+  the question counted: at most one place per question in flight when the user was deleted.
+- **Missing migration:** the claim raises UndefinedTable, mapped to MissingMigrationError; the
+  store logs "database migration 012_daily_question_totals is not applied" (logger.exception) and
+  answers 503 service_unavailable. Rollback order: redeploy the old API first, then drop the
+  triggers (docs/lovable/td-105-daily-totals.md).
+- **TD-106:** is_guest() is now coalesce(..., true). The supabase-dev audit (2026-12-29) found it
+  used only by the bp_insert and bp_update policies on public.business_profiles; no other policy,
+  view or function. Registered users' tokens always carry is_anonymous = false, so they are not
+  affected; the API already treated a missing claim as a guest.
+- **Tests keep the real totals unchanged:** single-connection db tests roll back. Committed db
+  tests use marked users (db-test+<uuid>@example.invalid) that tests/db_cleanup.py takes back out
+  of the totals before deleting them; `python -m tests.db_cleanup` recovers after an interrupted
+  run. test_db_demo, test_db_guest_purge and test_db_security insert counters only through the
+  always-rolled-back conn fixture.
+- **Security review (security-reviewer, 2026-12-29): 0 high, 0 medium, 3 low, all fixed in code
+  and tests; the SQL is unchanged.** L1: the test cleanup now ignores ids that are not marked
+  (db test). L2: the cleanup locks the users' message rows and counter rows (the order a refund
+  takes them) before it reads their sums, so a refund still running cannot be subtracted twice
+  or deadlock with it. L3: only a missing daily_question_totals is reported as migration 012;
+  any other missing relation propagates (fast test). Added from its list of missing tests: an
+  API test (503 in the Appendix C shape, no question text in the logs) and the unmarked-user
+  cleanup test. The is_guest test already covers bp_insert and bp_update. The backfill is
+  checked against the counter sums by the read-only check right after the apply
+  (docs/lovable/td-105-daily-totals.md, step 3), not by a db test: the purge changes the
+  counters afterwards.
+- **Applied on dev (2026-12-29):** the owner had the SQL checked, then applied 012 through
+  Lovable (retailinsight-web 8aa5411, the same SQL as the file). Read-only checks at 13:52 UTC
+  (supabase-dev): recorded; RLS on, 0 policies; no table or function privileges for anon,
+  authenticated or service_role; the trigger function has no SECURITY DEFINER and
+  search_path=""; both trg_uc_question_totals_* triggers enabled, after the two
+  RI_ConstraintTrigger_* triggers; is_guest() ends with `, true)` (execute: authenticated yes,
+  anon no); the backfill equals the counter sums on all 15 stored days (0 differences);
+  scripts/check_migrations.py: all migrations applied. Security advisors: only a new INFO
+  "RLS enabled, no policy" on ops.daily_question_totals (intended, as for the two archives); the
+  WARNs (anonymous-access policies, leaked-password protection) were there before 012.
+- **Live +1 under the old code:** before the owner's question, today (2026-12-29) had no row and
+  a live sum of 0. One question, signed in with a registered account: at 14:00 UTC the row is
+  questions 1, guest_questions 0 (live sums 1 and 0), so the trigger counts the deployed API's
+  questions under its role.
+- **TD-106 confirmed live:** the owner saved the Business Profile with a registered account
+  after 012, so the bp_insert and bp_update policies still allow registered users.
+- **Snapshot for the full db run (14:00 UTC):** 2026-12-29 questions 1, guest_questions 0;
+  marked test users 0. After the run the row must be the same and no marked test users left.
+- **First full db run froze (owner, started about 14:19 UTC):** at about 14:22 it showed 1
+  passed, then failures and errors, with 15 connections open to the pooler and no progress; the
+  owner stopped it. The read-only check from "If a db run is interrupted" (supabase-dev) found
+  nothing left: today 1 / 0 stored and live (the snapshot), no rows for 2026-01-01 or
+  2026-01-02, 0 marked test users, no rows created after 14:15 UTC, no session idle in a
+  transaction, no lock waits, no advisory locks. The Postgres log had no errors in the run's
+  window and Supavisor logged only a few client connections, so the run stalled on the client
+  side while connecting, before any database work. Clean-up command not needed. Cause not
+  established; recorded here in case it repeats.
+- **Full db run (owner, after the freeze):** tests/test_db.py alone first: 8 passed in 38 s.
+  Then `uv run --env-file .env pytest -q -m db`: 303 passed, 5116 deselected (0 failed,
+  0 skipped).
+- **After the run (16:01 UTC, supabase-dev):** 2026-12-29 questions 1, guest_questions 0, live
+  sums 1 and 0: equal to the snapshot. 0 marked test users, no idle transactions, no advisory
+  locks. One expected leftover: ops.daily_question_totals has a row 2026-01-01 with 0 / 0.
+  test_increment_inserts_then_adds (tests/test_db.py) commits 3 questions on that day, and
+  remove_test_users subtracts them again but does not delete the row. A 0 / 0 row counts the
+  same as no row, for the caps and for the safety net. Unrelated to the suite: a registered
+  account (created 2026-11-30) uploaded a dataset on the dev site at 16:01; uploads never touch
+  the totals.

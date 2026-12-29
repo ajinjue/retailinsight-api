@@ -136,8 +136,8 @@ class Settings(BaseSettings):
     daily_uploads: int = Field(default=10, ge=0)
     global_daily_questions: int = Field(default=150, ge=0)
     # Guests together, inside the global cap (security review step 7.4, B-M2): scripted guest
-    # accounts cannot use up the day for registered users. Reads the same counters the guest
-    # purge deletes, so TD-105 must keep a daily guest total before public launch.
+    # accounts cannot use up the day for registered users. Counted in ops.daily_question_totals
+    # (migration 012, TD-105), which the guest purge never lowers.
     global_daily_guest_questions: int = Field(default=100, ge=0)
     # Per-user request limits on /api (TD-019, step 7.4 B-M3; app/ratelimit.py), per instance.
     # The website's busiest page makes about 5 /api requests: three page loads in a row fit.

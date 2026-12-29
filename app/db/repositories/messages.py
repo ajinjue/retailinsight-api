@@ -22,11 +22,24 @@ from typing import Any, Literal
 from uuid import UUID
 
 import psycopg
+from psycopg import errors as pg_errors
 from psycopg.types.json import Jsonb
 
 QuestionStatus = Literal["pending", "complete", "failed"]
 
 _strict_dumps = partial(json.dumps, allow_nan=False, ensure_ascii=False)
+
+# The migration that creates ops.daily_question_totals, which the claim statement reads.
+TOTALS_MIGRATION = "012_daily_question_totals"
+
+
+class MissingMigrationError(RuntimeError):
+    """The database lacks a migration this code needs (the deploy came before the migration)."""
+
+    def __init__(self, migration: str) -> None:
+        super().__init__(f"database migration {migration} is not applied")
+        self.migration = migration
+
 
 # Waits for the question locks end with LockNotAvailable (55P03) after the given time.
 LOCK_TIMEOUT_SQL = "select set_config('lock_timeout', %s, true)"
@@ -65,6 +78,11 @@ _RECLAIM_QUESTION_SQL = (
 # conversation_id, client_message_id, content, user_cap, global_cap, guest_cap (null for a
 # registered user; for a guest, all guests' count for the day is held to it too, and a guest
 # refused by it is refused as by the global cap: security review step 7.4, B-M2).
+# The global and guest counts come from ops.daily_question_totals (migration 012, TD-105), which
+# deleting users (the guest purge) never lowers; the counted upsert below raises them through
+# 012's trigger on usage_counters, in this statement. Safety net: each cap is compared with the
+# greater of the stored total and the day's live sum over usage_counters, so missing or dropped
+# triggers fall back to the old sums instead of never reaching a cap.
 _CLAIM_QUESTION_SQL = (
     "with t as materialized ("
     " select claim_at, (claim_at at time zone 'UTC')::date as day from (select case"
@@ -74,12 +92,13 @@ _CLAIM_QUESTION_SQL = (
     " coalesce((select u.questions from public.usage_counters u"
     " where u.user_id = %(user_id)s and u.usage_date = t.day), 0) >= %(user_cap)s"
     " as user_full,"
-    " (select coalesce(sum(u.questions), 0) from public.usage_counters u"
-    " where u.usage_date = t.day) >= %(global_cap)s"
-    " or (%(guest_cap)s::int is not null and (select coalesce(sum(u.questions), 0)"
+    " greatest(coalesce(d.questions, 0), (select coalesce(sum(u.questions), 0)"
+    " from public.usage_counters u where u.usage_date = t.day)) >= %(global_cap)s"
+    " or (%(guest_cap)s::int is not null and greatest(coalesce(d.guest_questions, 0),"
+    " (select coalesce(sum(u.questions), 0)"
     " from public.usage_counters u join auth.users g on g.id = u.user_id"
-    " where u.usage_date = t.day and g.is_anonymous) >= %(guest_cap)s::int) as global_full"
-    " from t),"
+    " where u.usage_date = t.day and g.is_anonymous)) >= %(guest_cap)s::int) as global_full"
+    " from t left join ops.daily_question_totals d on d.day = t.day),"
     " ins as ("
     " insert into public.messages"
     " (conversation_id, user_id, role, content, status, client_message_id, created_at)"
@@ -272,20 +291,26 @@ def claim_question(
     count it for the UTC day of its claim time, in one statement, when the user's and the
     global count for that day are under their caps (the user's cap first). Only under
     lock_questions(). claim is None, with refused None, when nothing could be claimed (the
-    conversation or the question is not the user's, or is complete)."""
-    row = conn.execute(
-        _CLAIM_QUESTION_SQL,
-        {
-            "reclaim": reclaim,
-            "user_id": user_id,
-            "conversation_id": question.conversation_id,
-            "cmid": question.client_message_id,
-            "content": question.content,
-            "user_cap": caps.user,
-            "global_cap": caps.total,
-            "guest_cap": caps.guests,
-        },
-    ).fetchone()
+    conversation or the question is not the user's, or is complete). MissingMigrationError
+    when ops.daily_question_totals does not exist (migration 012 not applied)."""
+    try:
+        row = conn.execute(
+            _CLAIM_QUESTION_SQL,
+            {
+                "reclaim": reclaim,
+                "user_id": user_id,
+                "conversation_id": question.conversation_id,
+                "cmid": question.client_message_id,
+                "content": question.content,
+                "user_cap": caps.user,
+                "global_cap": caps.total,
+                "guest_cap": caps.guests,
+            },
+        ).fetchone()
+    except pg_errors.UndefinedTable as exc:
+        if "daily_question_totals" not in (exc.diag.message_primary or str(exc)):
+            raise  # another missing relation: not this migration
+        raise MissingMigrationError(TOTALS_MIGRATION) from exc
     if row is None:  # pragma: no cover - the statement always returns its caps row
         raise RuntimeError("question claim returned no row")
     user_full, global_full, message_id, claimed_at, counted = row

@@ -49,6 +49,7 @@ from app.db.repositories.conversations import (
 )
 from app.db.repositories.messages import (
     Claim,
+    MissingMigrationError,
     NewAnswer,
     NewQuestion,
     QuestionCaps,
@@ -223,6 +224,11 @@ class DbQuestionStore:
                     reclaim=None if saved is None else saved.id,
                     caps=self._caps(req),
                 )
+            except MissingMigrationError as exc:
+                # Deployed before migration 012 (ops.daily_question_totals): refuse every
+                # counted question rather than count without the totals (TD-105).
+                logger.exception("database migration %s is not applied", exc.migration)
+                raise ServiceUnavailableError from exc
             except pg_errors.ForeignKeyViolation as exc:
                 # Defensive: the account no longer exists. On PostgreSQL a purge cascades to
                 # the conversation, so the lock above gives 404 first; as for uploads.

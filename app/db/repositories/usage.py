@@ -89,7 +89,8 @@ def refund_upload(conn: psycopg.Connection, *, user_id: UUID, usage_date: date) 
 
 
 # A question given back after a service failure (TD-066): one statement, never below zero, and
-# nothing when the row is gone (the user was removed meanwhile).
+# nothing when the row is gone (the user was removed meanwhile). Migration 012's trigger lowers
+# the day's ops.daily_question_totals by the same 1 in this statement (TD-105).
 _REFUND_QUESTION_SQL = (
     "update public.usage_counters set questions = questions - 1"
     " where user_id = %s and usage_date = %s and questions > 0"
@@ -101,14 +102,22 @@ def refund_question(conn: psycopg.Connection, *, user_id: UUID, usage_date: date
     return conn.execute(_REFUND_QUESTION_SQL, (user_id, usage_date)).rowcount == 1
 
 
-# The global cap (PRD 14) is a total over every user for the day, so this read alone is not
-# scoped to one user; it returns a number only, never another user's row.
-_TOTAL_QUESTIONS_SQL = (
-    "select coalesce(sum(questions), 0) from public.usage_counters where usage_date = %s"
+# The global cap and the guests' share (PRD 14) are totals over every user for the day, kept in
+# ops.daily_question_totals (migration 012, TD-105): deleting users never lowers them. This read
+# returns two numbers only, never another user's row.
+_DAILY_TOTALS_SQL = (
+    "select questions, guest_questions from ops.daily_question_totals where day = %s"
 )
 
 
-def total_questions_for_day(conn: psycopg.Connection, *, usage_date: date) -> int:
-    """Questions counted today across all users (for the global daily cap)."""
-    row = conn.execute(_TOTAL_QUESTIONS_SQL, (usage_date,)).fetchone()
-    return int(row[0]) if row is not None else 0
+class DailyTotals(BaseModel):
+    questions: int
+    guest_questions: int
+
+
+def daily_question_totals(conn: psycopg.Connection, *, usage_date: date) -> DailyTotals:
+    """Questions counted on usage_date across all users, and the guests' part of them."""
+    row = conn.execute(_DAILY_TOTALS_SQL, (usage_date,)).fetchone()
+    if row is None:
+        return DailyTotals(questions=0, guest_questions=0)
+    return DailyTotals(questions=row[0], guest_questions=row[1])

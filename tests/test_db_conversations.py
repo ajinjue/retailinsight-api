@@ -33,7 +33,8 @@ from app.errors import NotFoundError
 from app.questions.slots import SlotPool
 from app.questions.store import DbQuestionStore
 from app.usage import utc_today
-from tests.test_db_datasets import TEST_DATABASE_URL, new_user, register
+from tests.db_cleanup import new_marked_user
+from tests.test_db_datasets import TEST_DATABASE_URL, register
 from tests.test_db_questions import _request, run
 from tests.test_db_questions import committed as committed  # noqa: F401 - fixture
 
@@ -166,7 +167,7 @@ def test_another_users_conversation_is_never_renamed_or_deleted(
 ) -> None:
     w = committed
     with w["database"].connection() as c:
-        stranger = new_user(c)
+        stranger = new_marked_user(c)
     w["users"].append(stranger)
     with w["database"].connection() as c:
         assert rename_conversation(c, user_id=stranger, conversation_id=w["cid"], title="x") is None
@@ -240,7 +241,7 @@ def test_deleting_one_conversation_leaves_the_other_and_other_users_alone(
     _answer(w, w["cid"])
     _answer(w, other)
     with w["database"].connection() as c:
-        stranger = new_user(c)
+        stranger = new_marked_user(c)
         w["users"].append(stranger)
         their_new = register(c, stranger)
         their_cid = create_conversation(
