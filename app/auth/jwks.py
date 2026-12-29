@@ -17,6 +17,12 @@
   request (TD-017). Fresh cached keys are served without waiting.
 - An unknown kid is 401 only while the keys are fresh and fetching works; while fetching fails
   it may be a newly rotated key, so it gets 503.
+- A fetch that never finishes (getaddrinfo has no timeout; a server can trickle a body) is
+  abandoned once the cooldown has passed, and a new fetch starts (TD-036). Each fetch has a
+  generation: only the current one stores its result, so an abandoned fetch that finishes late
+  changes nothing (keys, fetch time or failed flag). At most MAX_ABANDONED_FETCHES abandoned
+  threads may be alive; at that cap no new fetch starts and requests are decided as failing
+  (the last good keys within their grace, else 503).
 
 PyJWKClient is used only for its HTTP fetch (with the configured timeout); caching and
 rate limiting live here because PyJWT's cooldown counts only successful fetches. It gets one
@@ -52,11 +58,15 @@ from app.errors import ServiceUnavailableError, UnauthorizedError
 
 logger = logging.getLogger(__name__)
 
+# Abandoned fetch threads still alive (each blocked on the network) before no new fetch starts.
+MAX_ABANDONED_FETCHES = 2
+
 
 class _Next(enum.Enum):
     FETCH = enum.auto()
     WAIT = enum.auto()
     DECIDE = enum.auto()
+    BUSY = enum.auto()  # hung fetches at the abandon cap: decide as failing
 
 
 @functools.cache
@@ -73,6 +83,8 @@ def _tls_context() -> ssl.SSLContext:
 class _Fetch:
     """One fetch in progress; done is set when it has finished (with any result)."""
 
+    generation: int
+    started_at: float
     done: threading.Event = field(default_factory=threading.Event)
 
 
@@ -88,7 +100,9 @@ class JwksKeyCache:
         self._fetched_at: float | None = None
         self._attempted_at: float | None = None
         self._last_fetch_failed = False
-        self._fetch: _Fetch | None = None  # set while a fetch is in progress
+        self._fetch: _Fetch | None = None  # set while the current fetch is in progress
+        self._generation = 0  # the current fetch's; a fetch of an older one was abandoned
+        self._abandoned = 0  # abandoned fetch threads still running
         self._lock = threading.Lock()
 
     @property
@@ -116,7 +130,7 @@ class JwksKeyCache:
             # A fetch still running after the JWKS timeout counts as failing; one that finished
             # meanwhile is judged by its own result.
             still_running = fetch is not None and self._fetch is fetch
-            failing = self._last_fetch_failed or still_running
+            failing = self._last_fetch_failed or still_running or step is _Next.BUSY
             return self._decide(kid, monotonic(), failing=failing)
 
     def _start_fetch(self, fetch: _Fetch) -> None:
@@ -134,7 +148,8 @@ class JwksKeyCache:
             # so it cannot stay "in progress" and block every later refresh.
             logger.exception("JWKS fetch thread could not start")
             with self._lock:
-                self._last_fetch_failed = True
+                if fetch.generation == self._generation:
+                    self._last_fetch_failed = True
                 if self._fetch is fetch:
                     self._fetch = None
             fetch.done.set()
@@ -144,10 +159,18 @@ class JwksKeyCache:
         if self._is_fresh(now) and kid in self._keys:
             return self._keys[kid], _Next.DECIDE, None
         if self._fetch is not None:
-            return None, _Next.WAIT, self._fetch
+            if now - self._fetch.started_at < JWKS_UNKNOWN_KID_COOLDOWN_SECONDS:
+                return None, _Next.WAIT, self._fetch
+            if self._abandoned >= MAX_ABANDONED_FETCHES:
+                return None, _Next.BUSY, None
+            # Hung past the cooldown: abandon it (its late result is ignored) and fetch again.
+            logger.warning("JWKS fetch abandoned after the cooldown")
+            self._abandoned += 1
+            self._fetch = None
         if self._attempted_at is None or self._cooldown_left(now) == 0:
             self._attempted_at = now
-            self._fetch = _Fetch()
+            self._generation += 1
+            self._fetch = _Fetch(self._generation, now)
             return None, _Next.FETCH, self._fetch
         return None, _Next.DECIDE, None
 
@@ -165,10 +188,14 @@ class JwksKeyCache:
         finally:
             # Always runs, so a fetch can never stay "in progress" and block every later one.
             with self._lock:
-                if keys is not None:
-                    self._keys = keys
-                    self._fetched_at = monotonic()
-                self._last_fetch_failed = keys is None
+                if fetch.generation != self._generation:
+                    # Abandoned (TD-036): a late result changes nothing.
+                    self._abandoned -= 1
+                else:
+                    if keys is not None:
+                        self._keys = keys
+                        self._fetched_at = monotonic()
+                    self._last_fetch_failed = keys is None
                 if self._fetch is fetch:
                     self._fetch = None
             fetch.done.set()

@@ -5,22 +5,31 @@ The JWKS endpoint is mocked at urllib's opener; the cache's clock is replaced by
 
 from __future__ import annotations
 
+import io
+import json
 import logging
 import ssl
 import threading
 import time
+import urllib.error
 import urllib.request
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
+import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
 
 from app.auth import TokenVerifier
 from app.auth import jwks as jwks_module
+from app.config import JWKS_CACHE_SECONDS, JWKS_UNKNOWN_KID_COOLDOWN_SECONDS
+from app.errors import ServiceUnavailableError, UnauthorizedError
 from app.factory import create_app
 from app.observability import current_request_id
 from tests.conftest import (
+    KID,
     FakeClock,
     FakeConnectionPool,
     FakeJwksEndpoint,
@@ -527,3 +536,109 @@ def test_retry_after_is_exactly_the_cooldown_when_the_clock_has_not_moved(
     error = assert_error_shape(response, 503, "service_unavailable")
     assert error["retry_after"] == 60
     assert response.headers["Retry-After"] == "60"
+
+
+# ----- TD-036 (security review step 7.4, B-L6): a hung fetch is abandoned after the cooldown -----
+
+
+class ScriptedJwksEndpoint:
+    """Each fetch takes the next step: hold until its gate opens, then answer its key set (or
+    fail). The opener is urllib's, as FakeJwksEndpoint replaces it."""
+
+    def __init__(self, steps: list[tuple[threading.Event | None, dict[str, Any] | None]]) -> None:
+        self.steps = steps
+        self.calls = 0
+        self.entered = [threading.Event() for _ in steps]
+
+    def build_opener(self, *handlers: Any) -> ScriptedJwksEndpoint:
+        return self
+
+    def open(self, request: Any, timeout: float) -> io.BytesIO:
+        index = self.calls
+        self.calls += 1
+        gate, key_set = self.steps[index]
+        self.entered[index].set()
+        if gate is not None:
+            gate.wait(timeout=10)
+        if key_set is None:
+            raise urllib.error.URLError("connection refused")
+        return io.BytesIO(json.dumps(key_set).encode("utf-8"))
+
+
+def other_key_set(jwks: dict[str, Any]) -> dict[str, Any]:
+    key = ec.generate_private_key(ec.SECP256R1())
+    public = json.loads(jwt.algorithms.ECAlgorithm.to_jwk(key.public_key()))
+    public.update({"kid": "other-key", "alg": "ES256", "use": "sig"})
+    return {"keys": [public]}
+
+
+def join_fetch_threads() -> None:
+    for thread in threading.enumerate():
+        if thread.name == "jwks-fetch":
+            thread.join(timeout=5)
+
+
+def scripted(
+    monkeypatch: pytest.MonkeyPatch, steps: list[tuple[threading.Event | None, Any]]
+) -> tuple[ScriptedJwksEndpoint, jwks_module.JwksKeyCache]:
+    endpoint = ScriptedJwksEndpoint(steps)
+    monkeypatch.setattr(jwt.jwks_client.urllib.request, "build_opener", endpoint.build_opener)
+    cache = jwks_module.JwksKeyCache("https://test-project.supabase.co/jwks", 0.2)
+    return endpoint, cache
+
+
+@pytest.mark.parametrize("late", ["other keys", "failure"])
+def test_an_abandoned_fetch_that_finishes_late_changes_nothing(
+    monkeypatch: pytest.MonkeyPatch, jwks: dict[str, Any], clock: FakeClock, late: str
+) -> None:
+    hung = threading.Event()
+    late_set = other_key_set(jwks) if late == "other keys" else None
+    endpoint, cache = scripted(monkeypatch, [(hung, late_set), (None, jwks), (None, jwks)])
+    try:
+        with pytest.raises(ServiceUnavailableError):
+            cache.get_key(KID)  # the first fetch hangs past the JWKS timeout
+        clock.advance(JWKS_UNKNOWN_KID_COOLDOWN_SECONDS)
+        # Past the cooldown: the hung fetch is abandoned and a new one serves the key.
+        assert cache.get_key(KID).key_id == KID
+        assert endpoint.calls == 2
+        clock.advance(30)  # still inside the cooldown of the second fetch
+        hung.set()
+        join_fetch_threads()
+    finally:
+        hung.set()
+    # Keys and failed flag unchanged: the key is served, and an unknown kid is 401 (keys fresh,
+    # fetching works), with no new fetch inside the cooldown.
+    assert cache.get_key(KID).key_id == KID
+    with pytest.raises(UnauthorizedError):
+        cache.get_key("other-key")
+    assert endpoint.calls == 2
+    # Fetch time unchanged: the keys expire JWKS_CACHE_SECONDS after the second fetch, not
+    # after the late one (30 s later), so this request fetches again.
+    clock.advance(JWKS_CACHE_SECONDS - 30)
+    assert cache.get_key(KID).key_id == KID
+    assert endpoint.calls == 3
+
+
+def test_at_most_two_abandoned_fetches_then_no_new_fetch(
+    monkeypatch: pytest.MonkeyPatch, jwks: dict[str, Any], clock: FakeClock
+) -> None:
+    gates = [threading.Event() for _ in range(3)]
+    endpoint, cache = scripted(monkeypatch, [(gate, jwks) for gate in gates])
+    try:
+        for _ in range(3):
+            with pytest.raises(ServiceUnavailableError):
+                cache.get_key(KID)
+            clock.advance(JWKS_UNKNOWN_KID_COOLDOWN_SECONDS)
+        # Two fetches abandoned, the third hung: no fourth fetch, answered at once as failing.
+        started = time.perf_counter()
+        with pytest.raises(ServiceUnavailableError):
+            cache.get_key(KID)
+        assert time.perf_counter() - started < 0.15
+        assert endpoint.calls == 3
+    finally:
+        for gate in gates:
+            gate.set()
+        join_fetch_threads()
+    # The current (third) fetch's late result is kept, as before TD-036.
+    assert cache.get_key(KID).key_id == KID
+    assert endpoint.calls == 3
