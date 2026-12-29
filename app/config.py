@@ -139,6 +139,22 @@ class Settings(BaseSettings):
     # accounts cannot use up the day for registered users. Reads the same counters the guest
     # purge deletes, so TD-105 must keep a daily guest total before public launch.
     global_daily_guest_questions: int = Field(default=100, ge=0)
+    # Per-user request limits on /api (TD-019, step 7.4 B-M3; app/ratelimit.py), per instance.
+    # The website's busiest page makes about 5 /api requests: three page loads in a row fit.
+    rate_limit_burst: int = Field(default=40, gt=0)
+    rate_limit_per_minute: int = Field(default=60, gt=0)
+    rate_limit_guest_burst: int = Field(default=30, gt=0)
+    rate_limit_guest_per_minute: int = Field(default=30, gt=0)
+    # Routes that create rows (analyze, conversations, feedback, insights), on top of the above.
+    write_limit_burst: int = Field(default=10, gt=0)
+    write_limit_per_minute: int = Field(default=10, gt=0)
+    write_limit_guest_burst: int = Field(default=5, gt=0)
+    write_limit_guest_per_minute: int = Field(default=5, gt=0)
+    # Rows each user may create per UTC day, counted from the database (all instances).
+    daily_runs_registered: int = Field(default=300, ge=0)
+    daily_runs_guest: int = Field(default=60, ge=0)
+    daily_conversations_registered: int = Field(default=100, ge=0)
+    daily_conversations_guest: int = Field(default=30, ge=0)
 
     demo_dataset_id: UUID | None = None
     admin_user_ids: Annotated[list[UUID], NoDecode] = []

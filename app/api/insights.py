@@ -18,7 +18,7 @@ import re
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 from psycopg import errors as pg_errors
 
@@ -32,6 +32,7 @@ from app.db.repositories.insights import (
     update_insight,
 )
 from app.errors import NotFoundError, UnauthorizedError
+from app.ratelimit import limit_writes
 from app.schemas.errors import ErrorResponse
 from app.schemas.insights import CreateInsightRequest, InsightResponse, UpdateInsightRequest
 
@@ -68,6 +69,7 @@ def _response(insight: Insight) -> InsightResponse:
     "",
     status_code=201,
     response_model=InsightResponse,
+    dependencies=[Depends(limit_writes)],  # creates rows (TD-019)
     responses={
         200: {"model": InsightResponse, "description": "Already saved: the existing insight"},
         **_NOT_FOUND,

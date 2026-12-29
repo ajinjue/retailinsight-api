@@ -28,6 +28,7 @@ from psycopg import errors as pg_errors
 from app.db.repositories import analysis_runs as runs_repo
 from app.db.repositories import business_profiles as profiles_repo
 from app.db.repositories import conversations as conversations_repo
+from app.db.repositories import daily_rows
 from app.db.repositories import datasets as repo
 from app.db.repositories import feedback as feedback_repo
 from app.db.repositories import insights as insights_repo
@@ -801,6 +802,14 @@ class FakeDatasetConnection:
         c["updated_at"] = self._now()
         return _Result(rowcount=1)
 
+    def runs_today(self, uid: uuid.UUID) -> _Result:
+        """daily_rows._RUNS_TODAY_SQL: every fake row is from today."""
+        return _Result([(sum(r["user_id"] == uid for r in self.state.runs),)])
+
+    def conversations_today(self, uid: uuid.UUID) -> _Result:
+        found = sum(c["user_id"] == uid for c in self.state.conversations.values())
+        return _Result([(found,)])
+
     def lock_questions(self, *_: Any) -> _Result:
         return _Result([("",)])  # every fake checkout is already serialised
 
@@ -1042,6 +1051,9 @@ class FakeDatasetDb:
         messages_repo._INSERT_ANSWER_SQL: FakeDatasetConnection.insert_answer,
         messages_repo._RECENT_TURNS_SQL: FakeDatasetConnection.recent_turns,
         usage_repo._TOTAL_QUESTIONS_SQL: FakeDatasetConnection.total_questions,
+        daily_rows.LOCK_ROWS_SQL: FakeDatasetConnection.lock_questions,
+        daily_rows._RUNS_TODAY_SQL: FakeDatasetConnection.runs_today,
+        daily_rows._CONVERSATIONS_TODAY_SQL: FakeDatasetConnection.conversations_today,
         profiles_repo._PROFILE_SQL: FakeDatasetConnection.business_profile,
     }
 

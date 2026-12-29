@@ -19,7 +19,7 @@ import re
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from psycopg import errors as pg_errors
 
 from app.auth import CurrentUser
@@ -27,6 +27,7 @@ from app.db import Database
 from app.db.repositories.feedback import delete_rating, save_rating
 from app.errors import NotFoundError, UnauthorizedError
 from app.questions.export import ExportSources, build_export
+from app.ratelimit import limit_writes
 from app.schemas.errors import ErrorResponse
 from app.schemas.feedback import FeedbackRequest, FeedbackResponse
 
@@ -46,6 +47,7 @@ _NOT_FOUND: dict[int | str, dict[str, Any]] = {
 
 @router.put(
     "/{run_id}/feedback",
+    dependencies=[Depends(limit_writes)],  # creates rows (TD-019)
     responses={**_NOT_FOUND, 422: {"model": ErrorResponse, "description": "Invalid rating"}},
 )
 def rate(

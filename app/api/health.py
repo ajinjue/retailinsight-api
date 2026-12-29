@@ -29,9 +29,8 @@ async def health_db(request: Request) -> DatabaseHealthResponse:
     return DatabaseHealthResponse()
 
 
-@router.api_route(
+@router.get(
     "/health/purge",
-    methods=["GET", "HEAD"],  # free uptime monitors often send HEAD
     responses={503: {"model": ErrorResponse, "description": "Guest purge failing or overdue"}},
 )
 async def health_purge(request: Request) -> PurgeHealthResponse:
@@ -40,3 +39,7 @@ async def health_purge(request: Request) -> PurgeHealthResponse:
     if not await probe.is_healthy():
         raise ServiceUnavailableError
     return PurgeHealthResponse()
+
+
+# Free uptime monitors often send HEAD: the same check, outside the schema (one operation id).
+router.add_api_route("/health/purge", health_purge, methods=["HEAD"], include_in_schema=False)

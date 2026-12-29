@@ -29,7 +29,7 @@ import re
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from psycopg import errors as pg_errors
 
@@ -44,10 +44,12 @@ from app.db.repositories.conversations import (
     get_conversation_info,
     rename_conversation,
 )
+from app.db.repositories.daily_rows import reserve_daily_row
 from app.errors import NotFoundError, QuestionInProgressError, UnauthorizedError
 from app.questions import sse
 from app.questions.runner import Job, QuestionRunner
 from app.questions.store import QuestionRequest
+from app.ratelimit import limit_writes
 from app.schemas.conversations import (
     AskRequest,
     ConversationResponse,
@@ -78,6 +80,7 @@ _QUESTION_ERRORS: dict[int | str, dict[str, Any]] = {
 @router.post(
     "",
     status_code=201,
+    dependencies=[Depends(limit_writes)],  # creates rows (TD-019)
     responses={
         **_NOT_FOUND,
         422: {"model": ErrorResponse, "description": "Invalid request"},
@@ -87,8 +90,16 @@ def start_conversation(
     user: CurrentUser, request: Request, body: CreateConversationRequest
 ) -> ConversationResponse:
     database: Database = request.app.state.database
+    settings: Settings = request.app.state.settings
+    cap = (
+        settings.daily_conversations_guest
+        if user.is_anonymous
+        else settings.daily_conversations_registered
+    )
     try:
         with database.connection() as conn:
+            # At most cap new conversations a UTC day (TD-019), counted under the user's lock.
+            reserve_daily_row(conn, user_id=user.id, kind="conversations", cap=cap)
             conversation_id = create_conversation(
                 conn,
                 user_id=user.id,

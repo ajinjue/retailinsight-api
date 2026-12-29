@@ -20,14 +20,16 @@ import re
 from time import perf_counter
 from uuid import UUID
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 
 from app.analytics.contract import ToolContext
 from app.analytics.params import DatasetContext, PeriodOutsideDataError, StaleColumnError
 from app.analytics.registry import validate_arguments
 from app.auth import CurrentUser
+from app.config import Settings
 from app.db import Database
 from app.db.repositories.analysis_runs import NewAnalysisRun, insert_analysis_run, stored_result
+from app.db.repositories.daily_rows import check_daily_rows, reserve_daily_row
 from app.errors import InvalidParametersError, NotFoundError
 from app.frames import FrameCache, load_dataset
 from app.preparation.enrich.place import resolve
@@ -36,6 +38,7 @@ from app.presentation.calendar_notes import stale_text
 from app.presentation.derived import derivations_of
 from app.presentation.format import present
 from app.presentation.templates import outside_data_text
+from app.ratelimit import limit_writes
 from app.schemas.analysis import AnalyzeRequest, AnalyzeResponse
 from app.schemas.errors import ErrorResponse
 from app.storage import StorageClient
@@ -54,8 +57,10 @@ router = APIRouter(
 )
 
 
-def _record(database: Database, *, user_id: UUID, run: NewAnalysisRun) -> UUID:
+def _record(database: Database, *, user_id: UUID, cap: int, run: NewAnalysisRun) -> UUID:
     with database.connection() as conn:
+        # At most cap runs a UTC day (TD-019): counted and inserted under the user's lock.
+        reserve_daily_row(conn, user_id=user_id, kind="runs", cap=cap)
         run_id = insert_analysis_run(conn, user_id=user_id, run=run)
     if run_id is None:  # the version was deleted (or lost its access) since it was loaded
         raise NotFoundError
@@ -68,6 +73,7 @@ def _elapsed_ms(started: float) -> int:
 
 @router.post(
     "/{dataset_id}/analyze",
+    dependencies=[Depends(limit_writes)],  # creates rows (TD-019)
     responses={404: {"model": ErrorResponse, "description": "Missing, or not the user's dataset"}},
 )
 def analyze_dataset(
@@ -76,7 +82,11 @@ def analyze_dataset(
     database: Database = request.app.state.database
     storage: StorageClient = request.app.state.storage
     cache: FrameCache = request.app.state.frame_cache
+    settings: Settings = request.app.state.settings
+    cap = settings.daily_runs_guest if user.is_anonymous else settings.daily_runs_registered
     spec, params = validate_arguments(body.tool, body.params)  # 422 before any I/O
+    with database.connection() as conn:  # at the cap: refused before any work (TD-019)
+        check_daily_rows(conn, user_id=user.id, kind="runs", cap=cap)
     loaded = load_dataset(
         database=database, storage=storage, cache=cache, user_id=user.id, dataset_id=dataset_id
     )
@@ -103,7 +113,7 @@ def analyze_dataset(
             tool_ms=_elapsed_ms(started),
         )
         try:
-            _record(database, user_id=user.id, run=failed)
+            _record(database, user_id=user.id, cap=cap, run=failed)
         except Exception:  # the tool's own error is the one the user gets
             logger.warning("could not record a failed analysis run", exc_info=True)
         if isinstance(exc, PeriodOutsideDataError):
@@ -141,6 +151,6 @@ def analyze_dataset(
         chart_spec=presented.chart_spec.model_dump(mode="json"),
         tool_ms=tool_ms,
     )
-    run_id = _record(database, user_id=user.id, run=success)
+    run_id = _record(database, user_id=user.id, cap=cap, run=success)
     fields = {name: getattr(presented, name) for name in type(presented).model_fields}
     return AnalyzeResponse(**fields, analysis_run_id=run_id)
