@@ -105,6 +105,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         UploadSizeLimitMiddleware,
         path="/api/datasets",
         max_bytes=max(settings.max_csv_mb, settings.max_xlsx_mb) * MB + MULTIPART_OVERHEAD,
+        verifier=app.state.token_verifier,  # the upload's token before its body (7.4 B-L5)
     )
     app.add_middleware(
         UploadSizeLimitMiddleware,
