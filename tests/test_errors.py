@@ -16,6 +16,9 @@ from app.errors import (
     ServiceUnavailableError,
 )
 from tests.conftest import assert_error_shape
+from tests.test_security_headers import EVERYWHERE
+
+DATASET_ID = "00000000-0000-4000-8000-000000000001"
 
 
 def test_unknown_route_is_not_found(client: TestClient) -> None:
@@ -24,6 +27,26 @@ def test_unknown_route_is_not_found(client: TestClient) -> None:
 
 def test_wrong_method_is_not_found(client: TestClient) -> None:
     assert_error_shape(client.post("/health"), 404, "not_found")
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("DELETE", "/api/me"),  # wrong method on a route of the included /api router
+        ("PUT", f"/api/datasets/{DATASET_ID}/prepare/apply"),  # same, two routers deep
+        ("GET", f"/api/datasets/{DATASET_ID}/nope"),  # unknown path inside the /api prefix
+    ],
+)
+def test_misses_inside_the_api_routers_are_not_found_with_headers(
+    client: TestClient, method: str, path: str
+) -> None:
+    # FastAPI 0.168.5 rewrote request-time matching inside included routers: a miss there
+    # must still be the Appendix C 404, before any handler or dependency runs.
+    response = client.request(method, path)
+    assert_error_shape(response, 404, "not_found")
+    for name, value in EVERYWHERE.items():
+        assert response.headers[name] == value
+    assert response.headers["cache-control"] == "no-store"
 
 
 def test_validation_error_is_invalid_parameters(app: FastAPI) -> None:

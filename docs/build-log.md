@@ -4307,3 +4307,10 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
 - **Checks:** ruff, mypy (154 files), fast suite 5108 passed (313 db and slow deselected),
   openapi.json up to date, fingerprints unchanged, completeness ok. Coverage left to CI (the PC
   is low on memory). No paid calls, no db tests.
+- **Security review (security-reviewer):** 0 high, 0 medium, 1 low. The /api checks
+  (get_current_user, limit_requests) are still first in every lazily built route's dependency
+  list, including nested routers; error handlers, upload size limit, security headers and CORS
+  are app-level and unaffected; the walker cannot report a path other than the one served. Low,
+  fixed here: no test covered a miss inside the /api routers, the code 0.168.5 rewrote.
+  tests/test_errors.py now checks DELETE /api/me, PUT .../prepare/apply and an unknown path
+  under /api/datasets: each is the Appendix C 404 with the security headers and no-store.
