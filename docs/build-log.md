@@ -4373,3 +4373,20 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
   deselected), openapi.json up to date, fingerprints unchanged (including analytics results and
   profiling fixtures), completeness ok. Coverage left to CI (the PC is low on memory). No paid
   calls, no db tests.
+- **Full db suite (owner, this branch, pyarrow 27.0.0):** 303 passed, 0 failed, 0 skipped in
+  42:13.
+- **After the run (21:09 UTC, supabase-dev, read-only):** 0 marked test users; 2026-12-29
+  questions 3, guest_questions 0, stored and live sums equal, matching today's 3 analysis runs
+  (the 2 / 0 of 16:38 plus the owner's question after #77 went live, last run 18:24 UTC), so the
+  run left the totals unchanged; the expected 2026-01-01 row 0 / 0; no idle transactions, lock
+  waits or advisory locks.
+
+## 2026-12-29 Dashboard settings confirmed (owner)
+- Supabase Auth: anonymous sign-ins limited to 10 per hour per IP address. Site URL and redirect
+  URLs: the live site, this project's Lovable previews and http://localhost:8080 only.
+- Render: APP_ENV=production.
+- UptimeRobot monitors /health/purge (up, email alerts).
+- Anthropic: auto-reload off, monthly limit US$5.
+- CAPTCHA stays off on purpose (TD-108).
+- Still open: leaked-password protection (dev and demo projects), and removing
+  http://localhost:8080 from the redirect URLs before public launch (STATUS, Open issues).
