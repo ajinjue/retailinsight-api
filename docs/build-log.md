@@ -4390,3 +4390,58 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
 - CAPTCHA stays off on purpose (TD-108).
 - Still open: leaked-password protection (dev and demo projects), and removing
   http://localhost:8080 from the redirect URLs before public launch (STATUS, Open issues).
+
+## 2026-12-29 Step 7.5: browser and device check (e2e/ rewritten)
+Branch test/step-7-5-browser-check. Website wording from retailinsight-web origin/main 6424112
+(read with git show; nothing there changed).
+- **Owner decisions:** the guest journey runs on GitHub (manual dispatch now, from any branch;
+  the weekly schedule stays off until DEMO_URL is set in Phase 8), which avoids browser downloads,
+  memory use and Windows Application Control on the PC; the registered journey runs only on the
+  owner's PC in the installed Edge (channel msedge, no download); no Edge guest project; pinned
+  devDependencies @axe-core/playwright 4.14.1 (with axe-core 4.14.1) and @types/node 22.20.8;
+  website problems are listed for Lovable, never allowlisted.
+- **Guests are real accounts (10 anonymous sign-ins per hour per IP):** one test per browser
+  signs in once; retries 0; a repeat is refused; a second POST /auth/v1/signup is blocked in the
+  browser; locally a ledger stops at 8 guests an hour. 5 guests per GitHub run.
+- **Money:** POST /api/conversations and questions are blocked in the browser unless
+  RUN_AI_QUESTION=1 (so no empty conversation either); then at most one of each per test, and
+  only Chromium asks among the guest browsers. Export CSV exists only on an answer, so it runs
+  only with RUN_AI_QUESTION=1.
+- **Rate limits:** the journey counts its /api requests and paces itself with a model of the
+  API's token buckets at 80% (guest 24 / 0.4 s, registered 32 / 0.8 s, writes 4 and 8); counts
+  per step are attached. A 429 is reported as "test went too fast" (or the daily question limit),
+  never as a website finding. Timeouts: guest journey 15 min, registered 20 min, run 45 min.
+- **Public repository:** no traces, videos or Playwright screenshots; PLAYWRIGHT_NO_COPY_PROMPT
+  keeps the page snapshot out of error-context files (checked in Playwright 1.65.2's source), and
+  the scan deletes those files anyway; the console reporter redacts JWTs, bearer and token
+  values, UUIDs, emails and the E2E credentials before printing (job logs cannot be cleaned
+  afterwards); the HTML report is gone (compressed, cannot be checked); npm run scan redacts
+  every text file, deletes archives, videos and unknown binaries, re-checks, and on any leftover
+  deletes all output and fails; the upload runs only after a passing scan. Guest failure
+  screenshots cover every element whose text looks like a UUID, email or JWT, and all inputs.
+  The registered run writes no results file and no screenshots; the password is set inside the
+  page (not in a step title) and cleared afterwards.
+- **Registered cleanup:** only ids captured from this run's own create responses are deleted
+  (from inside the page, so the token stays in the browser), also after a failure, signing in
+  again in a fresh context if needed; an upload without a captured id deletes nothing and names
+  the dataset for manual removal.
+- **Checks (no guests, no questions):** typecheck; `playwright test --list` (15 guest tests;
+  registered only with credentials; the config throws with credentials in CI); scan self-test
+  with planted JWT, refresh token, bearer, UUID, email, password in plain, JSON and URL form,
+  .zip, error-context and an unknown binary (all removed), and a weakened rule makes the scan
+  purge and exit 1; `npm run selfcheck` in the installed Edge, fully offline: a second signup
+  and unapproved conversation and question are blocked, the flag allows exactly one of each,
+  the pacer waits about 20 s after 20 guest reads, redaction of a reporter error; with the
+  guards disabled the guard checks fail (mutation check). CI runs the self-check before any
+  guest exists.
+- **Security review (security-reviewer subagent, before the PR): 0 high / 2 medium / 5 low, all
+  fixed on this branch.** M1: the question guard now works by path on every host on the browser
+  context, collapses doubled and trailing slashes, blocks any other POST under
+  /api/conversations and any such POST to a host other than API_URL. M2: the registered journey
+  no longer takes a dataset id from the page address (only from its own upload response). L1:
+  api-requests.json is attached by path (the JSON reporter stores bodies as base64, which the
+  scan cannot read). L2: URL-encoded token keys are redacted. L3: no failure screenshot on
+  Settings or Business Profile. L4: service workers blocked (page.route cannot see them). L5: the
+  landing test also installs the guards; the README runs npm run scan with the credentials still
+  set. The self-check now has 7 cases (bypass shapes, encoded and JSON-escaped secrets, the scan's
+  delete, redact and purge paths); disabling the guards' blocks fails 3 of them.
