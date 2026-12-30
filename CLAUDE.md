@@ -56,6 +56,8 @@ app/schemas (they define openapi.json).
   open TD id (scripts/check_completeness.py enforces this).
 - When a change fixes a TD item, update its status in docs/tech-debt.md in the same pull
   request.
+- When a review finding is fixed in another repository, update its status in docs/reviews in
+  the same pull request that records the fix.
 - Dependencies: ask before adding one. Justify it, prefer the standard library, and confirm
   the package exists, is maintained and is widely used (AI tools can invent package names).
   Add it on a branch with a pull request so dependency review runs.

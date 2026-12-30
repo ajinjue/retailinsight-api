@@ -4595,3 +4595,30 @@ Branch test/step-7-5-browser-check. Website wording from retailinsight-web origi
   - Phase 8 order it restated (not new): 002/003 with the purge cron, 011 and 012 on the demo
     project before the API uses it; until the cron runs there, /health/purge is 503.
 - AI questions used: 0. No paid evaluation run.
+
+### Phase 7 check: owner results and decisions (2026-12-30, same branch)
+- Manual check 1 passed (owner): private window, warm backend, Try the demo, "What were total
+  sales last month?": $181,212.17 for Nov 1-30, 2026 (1,131 rows, demo version 2), 18.79 s after
+  the click. supabase-dev: one guest run at 10:21:51 UTC, aggregate_metric, preset last_month,
+  v13, AI explanation, grounding passed, LLM 3.0 s. Closes checklist items 3 and 11.
+- Manual check 2 passed (read-only, 12:24 UTC): the 11:15 and 12:15 UTC runs succeeded; 0 guests
+  created before 2026-12-28 12:15 UTC remain (all 14 deleted). Before -> after, with the owner's
+  guest (+1 guest, +1 conversation, +2 messages, +1 run): users 39 -> 26, guests 33 -> 20,
+  conversations 26 -> 21, messages 64 -> 46, runs 83 -> 70, insights 11 -> 9, ratings 0 -> 0,
+  datasets 4 -> 4, versions 10 -> 10, ops.run_archive 0 -> 14 (archived 2026-12-30, all run on
+  2026-12-28, statuses and tools matching the 14 guest runs), ops.feedback_archive 0 -> 0. Daily
+  totals: 2026-12-27 7/0, 2026-12-28 22/14 and 2026-12-29 4/0 unchanged; 2026-12-30 4/1 -> 5/2
+  (the owner's question only). ops.purge_health: active, last run 12:15 succeeded, 0 overdue
+  guests, 0 skipped demo owners. Every figure matched the expectation; nothing to explain.
+- Owner decisions:
+  1. Cloud Run: request-based billing, min instances 0. The Cloud Scheduler job every 3 days
+     stays (it stops Supabase pausing). "No keep-alive pings" means only that nothing keeps
+     Cloud Run warm all day. Phase 8: review the UptimeRobot monitor when the API moves, since
+     frequent pings would keep an instance warm.
+  2. TD-032 with TD-069: on its own branch before step 8.1, with its own security review.
+  3. Root CLAUDE.md, Change rules: "When a review finding is fixed in another repository, update
+     its status in docs/reviews in the same pull request that records the fix."
+- docs/phase-checklists.md: all 11 Phase 7 items ticked; --timeout-graceful-shutdown 4 and the
+  Cloud Run, Scheduler and UptimeRobot items moved to a new "Step 8.1 and the Cloud Run
+  deployment" list.
+- **Phase 7 complete.** AI questions used in the check: 1 (the owner's guest question).

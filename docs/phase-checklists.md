@@ -78,17 +78,24 @@ Copied from the Build Guide. Used by /phase-check.
 
 ## Phase 7
 
-- [ ] e2e/ committed with package-lock.json; selectors match the Lovable wording (the workflow activates when DEMO_URL is set in Phase 8).
-- [ ] Browser and device check done: both journeys work on Chrome, Edge, Firefox and Safari (WebKit), at desktop width and 375 px, plus one real phone.
-- [ ] In a private window: landing page → Try the demo → first answer in under 60 seconds (warm backend).
-- [ ] A guest cannot upload, clean or enrich; the API returns 403 even when called directly with the guest token.
-- [ ] The 16th guest question shows the daily limit message.
-- [ ] The security test suite passes in CI.
-- [ ] SELECT * FROM cron.job shows the purge job; ops views return rows in the SQL editor.
-- [ ] The security-reviewer subagent has reviewed guest rules and usage caps; no high or medium findings remain.
-- [ ] Step 7.4 security review: the owner has decided whether to pin the GitHub Actions by commit SHA instead of by tag; the decision is recorded in the build log.
-- [ ] Cloud Run question settings (step 5.1b, build log 2026-12-12): the start command uses `--timeout-graceful-shutdown 4` (with SHUTDOWN_WAIT_S 2 and the 1 s mark-failed and pool-close limits, the shutdown fits Cloud Run's 10 s); the owner has decided on CPU allocation: with request-based billing, CPU is throttled once a response ends, so a question whose browser disconnected may stall until its 130 s lease passes and a retry runs it again (counted again); "CPU always allocated" avoids that at a cost while instances are warm. The decision is recorded in the build log.
-- [ ] After step 7.1 seeds the demo: a guest asks S01 on the demo end to end (eval/ask_live.py covers a registered user's own upload until then).
+- [x] e2e/ committed with package-lock.json; selectors match the Lovable wording (the workflow activates when DEMO_URL is set in Phase 8).
+- [x] Browser and device check done: both journeys work on Chrome, Edge, Firefox and Safari (WebKit), at desktop width and 375 px, plus one real phone. Passed by owner decision (2026-12-30) with a limit: the guest journey on Chromium, Firefox, WebKit, iPhone 13 and Pixel 7; the registered journey in Edge only; the owner's manual check on a real Android phone and in Chrome and Edge.
+- [x] In a private window: landing page → Try the demo → first answer in under 60 seconds (warm backend).
+- [x] A guest cannot upload, clean or enrich; the API returns 403 even when called directly with the guest token.
+- [x] The 16th guest question shows the daily limit message.
+- [x] The security test suite passes in CI.
+- [x] SELECT * FROM cron.job shows the purge job; ops views return rows in the SQL editor.
+- [x] The security-reviewer subagent has reviewed guest rules and usage caps; no high or medium findings remain.
+- [x] Step 7.4 security review: the owner has decided whether to pin the GitHub Actions by commit SHA instead of by tag; the decision is recorded in the build log.
+- [x] Cloud Run question settings (step 5.1b, build log 2026-12-12): the owner has decided on CPU allocation: with request-based billing, CPU is throttled once a response ends, so a question whose browser disconnected may stall until its 130 s lease passes and a retry runs it again (counted again); "CPU always allocated" avoids that at a cost while instances are warm. The decision is recorded in the build log. Decided 2026-12-30: request-based billing, min instances 0 (build log 2026-12-30). The `--timeout-graceful-shutdown 4` start command moved to the Step 8.1 list below (no container before 8.1).
+- [x] After step 7.1 seeds the demo: a guest asks S01 on the demo end to end (eval/ask_live.py covers a registered user's own upload until then).
+
+## Step 8.1 and the Cloud Run deployment (carried from the Phase 7 check, 2026-12-30)
+
+- [ ] Step 8.1: the container's start command uses `--timeout-graceful-shutdown 4` (with SHUTDOWN_WAIT_S 2 and the 1 s mark-failed and pool-close limits, the shutdown fits Cloud Run's 10 s).
+- [ ] Cloud Run uses request-based billing with min instances 0 (owner, 2026-12-30); nothing keeps it warm all day.
+- [ ] The Cloud Scheduler job runs every 3 days (it stops Supabase pausing); one wake every 3 days is fine.
+- [ ] The UptimeRobot monitor of /health/purge is reviewed when the API moves to Cloud Run: frequent pings would keep an instance warm (and billed for CPU and memory while it is up).
 
 ## Release (Phase 8)
 

@@ -144,4 +144,4 @@ Remaining candidates:
   upload_limit._limited (10); in the files the Phase 6 checkpoint touched, unchanged:
   _Question._route (10), runner._clean_step (8), runner._check_enrich (7),
   runner._check_clean (7) and group_by_dimension.grouped_by (7).
-Last reviewed: 2026-12-30 (Phase 7 check). No item was fixed without being closed; TD-109 to TD-111 added (readiness review L1-L3); TD-068, TD-069 and TD-074 widened (L4, L5 and the new constants). Phase 7 has no refactoring checkpoint (PRD 15.4: Phases 3-6). TD-032 with TD-069 is still open: its plan said "before the Phase 7 sizing"; it now belongs before the Cloud Run deployment (step 8.x), owner to confirm.
+Last reviewed: 2026-12-30 (Phase 7 check). No item was fixed without being closed; TD-109 to TD-111 added (readiness review L1-L3); TD-068, TD-069 and TD-074 widened (L4, L5 and the new constants). Phase 7 has no refactoring checkpoint (PRD 15.4: Phases 3-6). TD-032 with TD-069 is next: its own branch and security review before step 8.1 (owner, 2026-12-30).
