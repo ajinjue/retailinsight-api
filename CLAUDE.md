@@ -1,4 +1,4 @@
-# RetailInsight AI - backend (retailinsight-api)
+# SalesInPlain - backend (retailinsight-api)
 
 FastAPI + pandas backend and AI orchestration for a retail data assistant. The frontend is a
 separate Lovable project (retailinsight-web): never edit it. Contracts with it: openapi.json

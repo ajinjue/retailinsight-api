@@ -637,7 +637,7 @@ def provenance_lines(
     grouping = _grouping_text(result)
     executed = result.executed_at.astimezone(UTC).replace(microsecond=0)
     lines = [
-        "RetailInsight AI export",
+        "SalesInPlain export",
         f"Dataset: {dataset_name} (version {version_no})",
         *([f"Measure: {measure}"] if measure else []),
         *([grouping] if grouping else []),

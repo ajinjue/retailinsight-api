@@ -174,3 +174,14 @@ def test_the_v13_prompts_separate_bare_requests_and_never_say_anchor_date() -> N
     assert "A complete question that names no period" in routing
     explanation = load_prompt("explanation_system.md")
     assert 'Never write "anchor date"' in explanation  # TD-104 (P03 and P05 in v12)
+
+
+def test_the_v14_prompts_name_the_product_salesinplain() -> None:
+    """The owner renamed the product on 2026-12-30 (v14 changed only this name)."""
+    for name, role in (
+        ("routing_system.md", "analysis planner"),
+        ("explanation_system.md", "explainer"),
+    ):
+        prompt = load_prompt(name)
+        assert prompt.startswith(f"You are the {role} of SalesInPlain, a data assistant"), name
+        assert "retailinsight" not in prompt.casefold(), name

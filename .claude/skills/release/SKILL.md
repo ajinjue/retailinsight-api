@@ -1,6 +1,6 @@
 ---
 name: release
-description: Pre-release checks, version tag and post-deployment verification for the RetailInsight AI backend.
+description: Pre-release checks, version tag and post-deployment verification for the SalesInPlain backend.
 argument-hint: <version, for example v1.0.0>
 disable-model-invocation: true
 ---

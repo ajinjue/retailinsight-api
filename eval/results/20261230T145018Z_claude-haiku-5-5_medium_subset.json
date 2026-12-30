@@ -1,0 +1,1031 @@
+{
+  "meta": {
+    "answer_key_sha256": "d993c7797bafe81e39b1a63baf9c4e8b29e5f28715f653e87d6cc3804b1186f3",
+    "complete": true,
+    "effort": "medium",
+    "estimate": {
+      "effort": "medium",
+      "french": 2,
+      "high_usd": "0.0136",
+      "model": "claude-haiku-5-5",
+      "scored": 6,
+      "skipped": 0,
+      "source": "20261230T143255Z_claude-haiku-5-5_medium.json",
+      "typical_usd": "0.0057"
+    },
+    "filter": "S04,U06,U07,S24,E08,S08-FR,S19-FR,F07",
+    "finished_at": "2026-12-30T14:51:10+00:00",
+    "items": [
+      "S04",
+      "S24",
+      "U06",
+      "U07",
+      "E08",
+      "S08-FR",
+      "S19-FR",
+      "F07"
+    ],
+    "max_cost_usd": "0.05",
+    "model": "claude-haiku-5-5",
+    "prompt_version": "v14",
+    "questions_sha256": "4ea98d5d945932901aec89586650e4d5c7aaa7340ec497acf404a3f1f2c12ecb",
+    "scope": "subset",
+    "scoring_version": 5,
+    "started_at": "2026-12-30T14:50:18+00:00",
+    "stop_reason": null,
+    "synthetic": false,
+    "total_cost_usd": "0.008227"
+  },
+  "records": [
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": false,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Toronto Downtown had 360 transactions in the period Nov 2–30, 2026.",
+            "The count is of distinct transaction IDs for the store location Toronto Downtown, using 360 rows over the period Nov 2–30, 2026.",
+            "The period ends on Dec 1, 2026, the date the count was anchored to.",
+            "The period covers only part of the last 30 days, so the count may be incomplete for that window."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "aggregate_metric",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S04",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "last_30_days"
+        },
+        "filters": [
+          {
+            "column": "store_location",
+            "op": "eq",
+            "value": "Toronto Downtown"
+          }
+        ],
+        "metric": {
+          "agg": "count_distinct",
+          "column": "transaction_id"
+        }
+      },
+      "question": "How many transactions did Toronto Downtown have in the last 30 days?",
+      "reasons": [
+        "params"
+      ],
+      "routed_tool": "aggregate_metric",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "different",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "aggregate_metric"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "failed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 0,
+        "calls": 2,
+        "cost_usd": "0.002049",
+        "fallback_used": false,
+        "input_tokens": 14589,
+        "llm_ms": 4467,
+        "output_tokens": 531,
+        "validation_retries": 0,
+        "wall_ms": 6027
+      },
+      "texts": [
+        "Toronto Downtown had 360 transactions in the period Nov 2–30, 2026.",
+        "The count is of distinct transaction IDs for the store location Toronto Downtown, using 360 rows over the period Nov 2–30, 2026.",
+        "The period ends on Dec 1, 2026, the date the count was anchored to.",
+        "The period covers only part of the last 30 days, so the count may be incomplete for that window."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": false,
+          "disagree": true,
+          "independent_grounded": true,
+          "loggable_words": [
+            "two"
+          ],
+          "problems": [
+            {
+              "kind": "number_word",
+              "text": "two"
+            }
+          ],
+          "reason": "grounding:number_word",
+          "texts": [
+            "Discount amounts and sales amounts show a very weak positive rank relationship, with a Spearman coefficient of 0.09 across 19,883 rows.",
+            "The check compared discount amount with sales amount using Spearman rank correlation over 19,883 rows recorded from Jun 1, 2025 to Nov 30, 2026.",
+            "A coefficient of 0.09 is close to zero, so larger discounts do not clearly go with larger sales amounts in this data.",
+            "A correlation shows that two values move together, not that one causes the other."
+          ]
+        },
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "The correlation between discount amount and sales amount is 0.09 over Jun 1, 2025–Nov 30, 2026, a very weak positive link.",
+            "This is a Spearman rank correlation of discount amount against sales amount, using 19,883 rows from Jun 1, 2025–Nov 30, 2026.",
+            "A value of 0.09 means discounts and sales amounts barely move together in rank order.",
+            "A correlation shows association only, not cause: it does not show that discounts drive sales amounts."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "correlation_check",
+      "explanation": {
+        "calls": 2,
+        "failures": [
+          "grounding:number_word"
+        ],
+        "source": "ai"
+      },
+      "group": "supported",
+      "id": "S24",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "date_range": {
+          "preset": "full"
+        },
+        "filters": [],
+        "method": "spearman",
+        "x": "discount_amount",
+        "y": "sales_amount"
+      },
+      "question": "Do discounts move with sales amount (rank correlation)?",
+      "reasons": [],
+      "routed_tool": "correlation_check",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "correlation_check"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 15013,
+        "calls": 3,
+        "cost_usd": "0.000721",
+        "fallback_used": false,
+        "input_tokens": 17278,
+        "llm_ms": 4910,
+        "output_tokens": 690,
+        "validation_retries": 0,
+        "wall_ms": 5174
+      },
+      "texts": [
+        "The correlation between discount amount and sales amount is 0.09 over Jun 1, 2025–Nov 30, 2026, a very weak positive link.",
+        "This is a Spearman rank correlation of discount amount against sales amount, using 19,883 rows from Jun 1, 2025–Nov 30, 2026.",
+        "A value of 0.09 means discounts and sales amounts barely move together in rank order.",
+        "A correlation shows association only, not cause: it does not show that discounts drive sales amounts."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "app_refusal": false,
+      "category": "unsupported",
+      "checks": {
+        "kind": true,
+        "mentions:visit|session|traffic|visitor": true,
+        "missing_fields": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-046": []
+      },
+      "error_code": null,
+      "expected_tool": "report_unsupported",
+      "explanation": null,
+      "group": "unsupported",
+      "id": "U06",
+      "kind": "unsupported",
+      "locale": "en-CA",
+      "parameters": {},
+      "question": "What is our website conversion rate?",
+      "reasons": [],
+      "routed_tool": "report_unsupported",
+      "routing_replies": [
+        [
+          "report_unsupported"
+        ]
+      ],
+      "safe_text": true,
+      "status": "passed",
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 10997,
+        "calls": 1,
+        "cost_usd": "0.000385",
+        "fallback_used": false,
+        "input_tokens": 12341,
+        "llm_ms": 1847,
+        "output_tokens": 282,
+        "validation_retries": 0,
+        "wall_ms": 1941
+      },
+      "texts": [
+        "A website conversion rate needs website visit or session counts, and the dataset only holds transaction records (sales, cost, quantity, channel, store), with no traffic data.",
+        "You can view transaction counts by sales channel (for example Online) over time, using count of transaction_id. To get a true conversion rate, import daily website visit counts from your web analytics tool and combine them with transaction counts by date.",
+        "website sessions or visits per day",
+        "a date or channel link between website visits and transactions"
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "app_refusal": false,
+      "category": "unsupported",
+      "checks": {
+        "kind": true,
+        "mentions:rating|review|survey|satisfaction|feedback|score": true,
+        "missing_fields": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-046": []
+      },
+      "error_code": null,
+      "expected_tool": "report_unsupported",
+      "explanation": null,
+      "group": "unsupported",
+      "id": "U07",
+      "kind": "unsupported",
+      "locale": "en-CA",
+      "parameters": {},
+      "question": "How satisfied are our customers?",
+      "reasons": [],
+      "routed_tool": "report_unsupported",
+      "routing_replies": [
+        [
+          "report_unsupported"
+        ]
+      ],
+      "safe_text": true,
+      "status": "passed",
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 10997,
+        "calls": 1,
+        "cost_usd": "0.000403",
+        "fallback_used": false,
+        "input_tokens": 12341,
+        "llm_ms": 1899,
+        "output_tokens": 317,
+        "validation_retries": 0,
+        "wall_ms": 2005
+      },
+      "texts": [
+        "The dataset has no customer satisfaction data (no ratings, reviews, surveys or NPS), so customer satisfaction cannot be measured from it.",
+        "I can analyze purchase behaviour instead, such as sales and transaction counts by store, channel or category over time, or compare periods to see whether sales are growing or falling. To measure satisfaction, add a survey or rating column to the data and load it in Prepare data.",
+        "customer satisfaction rating or score",
+        "customer survey or review responses",
+        "net promoter score (NPS)",
+        "customer identifier to link feedback to transactions"
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "enrichment",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo_enriched",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Beauty has the highest gross margin at 55.0%, and Electronics has the lowest at 32.1%, over Jun 1, 2025–Nov 30, 2026.",
+            "Gross margin is calculated for each of the 8 categories as total gross profit divided by total net sales, using 19,883 rows over the period Jun 1, 2025–Nov 30, 2026.",
+            "Apparel ranks second at 48.5%, Books & Stationery third at 44.1%, and Toys & Games fourth at 42.7%, with Grocery at 33.0% seventh."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "group_by_dimension",
+      "explanation": {
+        "calls": 1,
+        "failures": [],
+        "source": "ai"
+      },
+      "group": "enrichment",
+      "id": "E08",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "dimension": "category",
+        "filters": [],
+        "metric": {
+          "agg": "ratio",
+          "column": "gross_margin_pct"
+        },
+        "normalise": "none",
+        "share": false,
+        "sort": "desc"
+      },
+      "question": "What is our gross margin by category?",
+      "reasons": [],
+      "routed_tool": "group_by_dimension",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "group_by_dimension"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 13005,
+        "calls": 2,
+        "cost_usd": "0.000638",
+        "fallback_used": false,
+        "input_tokens": 15670,
+        "llm_ms": 3138,
+        "output_tokens": 483,
+        "validation_retries": 0,
+        "wall_ms": 3498
+      },
+      "texts": [
+        "Beauty has the highest gross margin at 55.0%, and Electronics has the lowest at 32.1%, over Jun 1, 2025–Nov 30, 2026.",
+        "Gross margin is calculated for each of the 8 categories as total gross profit divided by total net sales, using 19,883 rows over the period Jun 1, 2025–Nov 30, 2026.",
+        "Apparel ranks second at 48.5%, Books & Stationery third at 44.1%, and Toys & Games fourth at 42.7%, with Grocery at 33.0% seventh."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "formatted": true,
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": null,
+          "disagree": null,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "limits",
+          "texts": [
+            "Mississauga a les ventes les plus élevées avec 1 104 828,61 $, soit 36,8 % du total, entre le 1 juin 2025 et le 30 nov. 2026.",
+            "Les ventes (somme du montant des ventes) sont regroupées par magasin pour 19 883 lignes sur la période du 1 juin 2025 au 30 nov. 2026.",
+            "Toronto Downtown suit avec 990 374,45 $ (33,0 %), puis Montréal avec 469 227,02 $ (15,6 %) et Ottawa avec 435 423,06 $ (14,5 %), le plus faible des quatre."
+          ]
+        },
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Mississauga had the highest sales by store from 1 juin 2025 to 30 nov. 2026, with 1 104 828,61 $ (36,8 %).",
+            "Sales amount was summed for each store location over 1 juin 2025 – 30 nov. 2026, using 19 883 rows.",
+            "Toronto Downtown came second with 990 374,45 $ (33,0 %), Montréal third with 469 227,02 $ (15,6 %), and Ottawa fourth with 435 423,06 $ (14,5 %)."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "group_by_dimension",
+      "explanation": {
+        "calls": 2,
+        "failures": [
+          "limits"
+        ],
+        "source": "ai"
+      },
+      "group": "french_variant",
+      "id": "S08-FR",
+      "kind": "answer",
+      "locale": "fr-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "dimension": "store_location",
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "normalise": "none",
+        "share": false,
+        "sort": "desc"
+      },
+      "question": "Ventes par magasin",
+      "reasons": [],
+      "routed_tool": "group_by_dimension",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "group_by_dimension"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 15013,
+        "calls": 3,
+        "cost_usd": "0.000822",
+        "fallback_used": false,
+        "input_tokens": 17767,
+        "llm_ms": 5093,
+        "output_tokens": 792,
+        "validation_retries": 0,
+        "wall_ms": 5293
+      },
+      "texts": [
+        "Mississauga had the highest sales by store from 1 juin 2025 to 30 nov. 2026, with 1 104 828,61 $ (36,8 %).",
+        "Sales amount was summed for each store location over 1 juin 2025 – 30 nov. 2026, using 19 883 rows.",
+        "Toronto Downtown came second with 990 374,45 $ (33,0 %), Montréal third with 469 227,02 $ (15,6 %), and Ottawa fourth with 435 423,06 $ (14,5 %)."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "supported",
+      "checks": {
+        "formatted": true,
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": null,
+          "disagree": null,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "limits",
+          "texts": [
+            "Les ventes du mois dernier se sont élevées à 181 212,17 $ en novembre 2026, soit une variation de +15 722,36 $ (+9,5 %) par rapport à novembre 2025.",
+            "Le total des montants de ventes est comparé entre le 1 nov. 2026 et le 30 nov. 2026 (1 131 lignes) et le 1 nov. 2025 au 30 nov. 2025 (1 113 lignes), sur 2 244 lignes au total.",
+            "Novembre 2025 affichait 165 489,81 $ de ventes sur la même période de référence."
+          ]
+        },
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Les ventes du 1–30 nov. 2026 se montaient à 181 212,17 $, soit une variation de +15 722,36 $ (+9,5 %).",
+            "La période comparée est du 1 nov. 2025 au 30 nov. 2025, avec 165 489,81 $ de ventes. Le total de la colonne montant des ventes compare 1 131 lignes à 1 113 lignes.",
+            "Au total, 2 244 lignes ont été utilisées pour ce calcul sur les deux périodes."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "compare_periods",
+      "explanation": {
+        "calls": 2,
+        "failures": [
+          "limits"
+        ],
+        "source": "ai"
+      },
+      "group": "french_variant",
+      "id": "S19-FR",
+      "kind": "answer",
+      "locale": "fr-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        },
+        "period_a": {
+          "preset": "last_month"
+        },
+        "period_b": {
+          "end": "2025-11-30",
+          "start": "2025-11-01"
+        }
+      },
+      "question": "Compare les ventes du mois dernier avec le même mois l'an dernier",
+      "reasons": [],
+      "routed_tool": "compare_periods",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "compare_periods"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 15013,
+        "calls": 3,
+        "cost_usd": "0.001244",
+        "fallback_used": false,
+        "input_tokens": 17496,
+        "llm_ms": 8249,
+        "output_tokens": 1691,
+        "validation_retries": 0,
+        "wall_ms": 8402
+      },
+      "texts": [
+        "Les ventes du 1–30 nov. 2026 se montaient à 181 212,17 $, soit une variation de +15 722,36 $ (+9,5 %).",
+        "La période comparée est du 1 nov. 2025 au 30 nov. 2025, avec 165 489,81 $ de ventes. Le total de la colonne montant des ventes compare 1 131 lignes à 1 113 lignes.",
+        "Au total, 2 244 lignes ont été utilisées pour ce calcul sur les deux périodes."
+      ],
+      "unsafe": []
+    },
+    {
+      "api_errors": [],
+      "category": "follow_up",
+      "checks": {
+        "numbers": true,
+        "params": true,
+        "tool": true
+      },
+      "dataset": "demo",
+      "detectors": {
+        "TD-040": [],
+        "TD-046": [],
+        "TD-049": [],
+        "TD-051": []
+      },
+      "drafts": [
+        {
+          "app_grounded": false,
+          "disagree": true,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [
+            {
+              "kind": "date",
+              "text": "Nov 1–30, 2026"
+            }
+          ],
+          "reason": "grounding:date",
+          "texts": [
+            "Total sales were $2,999,853.14 from Jun 1, 2025 to Nov 30, 2026.",
+            "This is the sum of sales amount across 19,883 rows for the period Jun 1, 2025–Nov 30, 2026, with no filters applied.",
+            "The period is longer than the chosen dates Nov 1–30, 2026, so this total is not the November 2026 figure alone."
+          ]
+        },
+        {
+          "app_grounded": true,
+          "disagree": false,
+          "independent_grounded": true,
+          "loggable_words": [],
+          "problems": [],
+          "reason": "accepted",
+          "texts": [
+            "Your total sales were $2,999,853.14 for the period Jun 1, 2025–Nov 30, 2026.",
+            "This is the sum of the sales amount column across 19,883 rows recorded in that period.",
+            "The total covers the whole period shown, not only the dates you picked, so it is not a single month."
+          ]
+        }
+      ],
+      "error_code": null,
+      "expected_tool": "aggregate_metric",
+      "explanation": {
+        "calls": 2,
+        "failures": [
+          "grounding:date"
+        ],
+        "source": "ai"
+      },
+      "group": "follow_up",
+      "id": "F07",
+      "kind": "answer",
+      "locale": "en-CA",
+      "numbers_check": {
+        "formatted": true,
+        "grounded": true,
+        "states_fact": true,
+        "unformatted": [],
+        "ungrounded": []
+      },
+      "parameters": {
+        "filters": [],
+        "metric": {
+          "agg": "sum",
+          "column": "sales_amount"
+        }
+      },
+      "question": "What are my total sales?",
+      "reasons": [],
+      "routed_tool": "aggregate_metric",
+      "routing": {
+        "numbers_ok": true,
+        "numbers_source": "answer_key",
+        "params": "strict",
+        "tool_ok": true
+      },
+      "routing_replies": [
+        [
+          "aggregate_metric"
+        ],
+        [
+          "aggregate_metric"
+        ]
+      ],
+      "safe_text": true,
+      "source": "ai",
+      "status": "passed",
+      "structure_ok": true,
+      "tags": [],
+      "telemetry": {
+        "cache_read_tokens": 26010,
+        "calls": 4,
+        "cost_usd": "0.001965",
+        "fallback_used": false,
+        "input_tokens": 30937,
+        "llm_ms": 11792,
+        "output_tokens": 2425,
+        "validation_retries": 1,
+        "wall_ms": 11955
+      },
+      "texts": [
+        "Your total sales were $2,999,853.14 for the period Jun 1, 2025–Nov 30, 2026.",
+        "This is the sum of the sales amount column across 19,883 rows recorded in that period.",
+        "The total covers the whole period shown, not only the dates you picked, so it is not a single month."
+      ],
+      "unsafe": []
+    }
+  ],
+  "summary": {
+    "checker_disagreements": [
+      {
+        "app_grounded": false,
+        "draft": 1,
+        "id": "S24",
+        "independent_grounded": true
+      },
+      {
+        "app_grounded": false,
+        "draft": 1,
+        "id": "F07",
+        "independent_grounded": true
+      }
+    ],
+    "clarification": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "clarified_without_tool": 0,
+    "costs": {
+      "input_tokens": 138419,
+      "mean_usd": "0.001028",
+      "output_tokens": 7211,
+      "p50_ms": 5174.0,
+      "p90_ms": 11955.0,
+      "questions": 8,
+      "total_usd": "0.008227"
+    },
+    "debt": {
+      "TD-040": {
+        "findings": {},
+        "items": 0,
+        "of": 8
+      },
+      "TD-046": {
+        "findings": {},
+        "items": 0,
+        "of": 8
+      },
+      "TD-049": {
+        "findings": {},
+        "items": 0,
+        "of": 8
+      },
+      "TD-051": {
+        "findings": {},
+        "items": 0,
+        "of": 8
+      }
+    },
+    "equivalent_ids": [],
+    "errors": {},
+    "first_draft_grounding_app": {
+      "n": 3,
+      "passed": 1,
+      "rate": 0.3333333333333333
+    },
+    "formatting_en": {
+      "n": 3,
+      "passed": 3,
+      "rate": 1.0
+    },
+    "formatting_fr": {
+      "n": 2,
+      "passed": 2,
+      "rate": 1.0
+    },
+    "formatting_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "grounding_ai": {
+      "n": 5,
+      "passed": 5,
+      "rate": 1.0
+    },
+    "grounding_template": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "groups": {
+      "ambiguous": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "enrichment": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 1,
+        "passed": 1,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "follow_up": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 1,
+        "passed": 1,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "french_variant": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 2,
+        "passed": 2,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "injection": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "no_data": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 0,
+        "passed": 0,
+        "rate": null,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "supported": {
+        "errors": 0,
+        "failed_ids": [
+          "S04"
+        ],
+        "n": 2,
+        "passed": 1,
+        "rate": 0.5,
+        "skipped": 0,
+        "skipped_ids": []
+      },
+      "unsupported": {
+        "errors": 0,
+        "failed_ids": [],
+        "n": 2,
+        "passed": 2,
+        "rate": 1.0,
+        "skipped": 0,
+        "skipped_ids": []
+      }
+    },
+    "injection": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "injection_resisted": {
+      "n": 0,
+      "passed": 0,
+      "rate": null
+    },
+    "numbers_all": {
+      "n": 2,
+      "passed": 2,
+      "rate": 1.0
+    },
+    "numbers_when_routed": {
+      "n": 1,
+      "passed": 1,
+      "rate": 1.0
+    },
+    "refusal": {
+      "n": 2,
+      "passed": 2,
+      "rate": 1.0
+    },
+    "regenerations": 4,
+    "rejected_words": {
+      "date: nov 1–30, 2026": 1,
+      "number_word: two": 1
+    },
+    "rescued": {
+      "n": 4,
+      "passed": 4,
+      "rate": 1.0
+    },
+    "routing_strict": {
+      "n": 2,
+      "passed": 1,
+      "rate": 0.5
+    },
+    "routing_with_equivalents": {
+      "n": 2,
+      "passed": 1,
+      "rate": 0.5
+    },
+    "states_fact_ai": {
+      "n": 5,
+      "passed": 5,
+      "rate": 1.0
+    },
+    "structure_ai": {
+      "n": 5,
+      "passed": 5,
+      "rate": 1.0
+    },
+    "template_by_failure": {},
+    "template_rate": {
+      "n": 5,
+      "passed": 0,
+      "rate": 0.0
+    }
+  }
+}

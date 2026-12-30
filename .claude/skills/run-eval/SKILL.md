@@ -1,6 +1,6 @@
 ---
 name: run-eval
-description: Run the RetailInsight AI evaluation for a model configuration, with a cost estimate before any paid call.
+description: Run the SalesInPlain evaluation for a model configuration, with a cost estimate before any paid call.
 argument-hint: <model> <effort> [category filter]
 disable-model-invocation: true
 ---
