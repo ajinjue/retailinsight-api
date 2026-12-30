@@ -4496,3 +4496,33 @@ Branch test/step-7-5-browser-check. Website wording from retailinsight-web origi
   plus a control that shows the race). Mutation check: with the wait removed from
   `goBackAndSettle` the Back test fails with "/insights", as on WebKit. CI runs the browser
   self-checks on Chromium, Firefox and WebKit.
+
+## 2026-12-30 Step 7.5: final runs (PR #79, test code at 01401e5)
+- **GitHub run 52719438642 at 01401e5: passed** (5 guests). The guest journey passed in Chromium,
+  Firefox, WebKit, iPhone 13 and Pixel 7. The only findings were the allowlisted Cloudflare
+  "__cf_bm" cookie message in Firefox (minor). Firefox did not crash with Playwright 1.66.1
+  (Firefox r1589), which confirms the diagnosis above.
+- **Edge run e2e-202612300919-da654e at 01401e5:** every step completed, including Versions,
+  delete dataset and sign out (the scoping and Columns fixes worked). It was marked failed only
+  because of two console 400 errors.
+- **Cause of the 400s (from the new failed-request records):** not the analysis_run_id queries
+  (the owner's guess, now disproved), but GET conversations and GET messages sent with an empty
+  user_id before the website knew who was signed in. Lovable fixed this in retailinsight-web
+  c3d70de (published).
+- **"POST no response (net::ERR_ABORTED)" on /api/conversations/:id/messages/stream** is
+  expected: the website closes the stream itself once the full answer has arrived. It is recorded
+  as a moderate request finding and does not fail the test (README notes it).
+- **Website accessibility fixes** in retailinsight-web f8f984d (published): darker teal (oklch
+  0.48 0.1 190), keyboard-scrollable tables and underlined links. The two runs above found no
+  remaining accessibility or 360 px sideways-scrolling problems.
+- **Final Edge run (after c3d70de was published): passed**, 2026-12-30 09:43 UTC, with
+  RUN_AI_QUESTION=1 (1 question from the account's 30). Read from the scanned
+  e2e/test-results/ (`.last-run.json` status passed): Edge 159.0.4402.78; one finding, the
+  expected messages/stream abort on "AI Analyst (answer)" (moderate); no accessibility, console
+  or layout findings; no browser crash; 22 /api requests (20 reads, 2 limited writes), no 429,
+  no pacing wait; the PC's free memory stayed between 734 and 847 MB of 7998 MB.
+- **Step 7.5 done** when PR #79 is merged. Next in the Build Guide: "Phase 7 verification"
+  (/phase-check 7), then Phase 8, Step 8.1 Container. Note for the phase check: the checklist
+  line asks for both journeys on Chrome, Edge, Firefox and Safari; the registered journey ran in
+  Edge only (owner decision 2026-12-29), the guest journey on all engines plus the owner's manual
+  check on an Android phone and in Chrome and Edge.

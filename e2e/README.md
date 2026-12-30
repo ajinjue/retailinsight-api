@@ -16,6 +16,11 @@ request (method, status and address with ids, query values and tokens removed) s
 "status of 400" can be traced. `browser-<browser>.json` has the browser version, crash details if
 the test browser crashed, and the runner's free memory at each page.
 
+Expected, do not investigate: `POST no response (net::ERR_ABORTED)` on
+`/api/conversations/:id/messages/stream` after an answer. The website closes the answer stream
+itself once the full answer has arrived; it is a moderate request finding and does not fail the
+test.
+
 One allowlist entry, approved by the owner: Firefox's "Cookie “__cf_bm” has been rejected for
 invalid domain." (Cloudflare's own cookie, not the website's code). It is matched exactly, does not
 fail the test, and is still counted (severity minor, and an "allowlisted console messages"
