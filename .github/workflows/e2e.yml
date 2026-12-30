@@ -1,41 +1,85 @@
-# The weekly live check: browser journeys on the live demo plus one API and database health check.
-# Free and read-only, so it runs weekly on its own.
-# Asking the AI analyst costs money, so that test runs only when you start this workflow by hand and tick
-# "ask_ai_question" (design rule: anything that costs money keeps you in the loop).
+# Browser and device check of the live website (step 7.5): the guest journey on Chromium, Firefox,
+# WebKit, an iPhone and a Pixel profile, plus one API and database health check.
+# - Manual runs work now (Actions > e2e > Run workflow; any branch). The weekly schedule stays
+#   inactive until the repository variable DEMO_URL is set in Phase 8.
+# - Each run creates 5 guest accounts (one per browser; no retries). Supabase allows 10 anonymous
+#   sign-ins per hour per IP address, so start at most one run an hour.
+# - Asking the AI costs money: only a manual run with "ask_ai_question" ticked asks, and only on
+#   Chromium (1 guest question).
+# - The registered journey never runs here (it needs the owner's credentials; see e2e/README.md).
+# - The repository is public: the log is printed by a redacting reporter, and the report is
+#   uploaded only after npm run scan has redacted and checked it.
 name: e2e
 on:
   schedule:
     - cron: "0 7 * * 1"
   workflow_dispatch:
     inputs:
+      demo_url:
+        description: "Website address"
+        type: string
+        default: "https://retailinsight-web.lovable.app"
+      api_url:
+        description: "API address"
+        type: string
+        default: "https://retailinsight-api.onrender.com"
       ask_ai_question:
-        description: "Also ask one AI question per browser (costs API tokens)"
+        description: "Also ask one AI question as a guest on Chromium (costs API tokens)"
         type: boolean
         default: false
 # Read-only token (security review step 7.4).
 permissions:
   contents: read
+concurrency:
+  group: e2e
+  cancel-in-progress: false
 jobs:
   browsers:
-    if: ${{ vars.DEMO_URL != '' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.DEMO_URL != '' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: e2e
+    env:
+      CI: "true"
+      DEMO_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.demo_url || vars.DEMO_URL }}
+      API_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.api_url || vars.API_URL }}
+      RUN_AI_QUESTION: ${{ github.event_name == 'workflow_dispatch' && inputs.ask_ai_question && '1' || '0' }}
+      # Never set here: the config refuses credentials in CI.
+      E2E_EMAIL: ""
+      E2E_PASSWORD: ""
+      PLAYWRIGHT_NO_COPY_PROMPT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
       - run: npm ci
-      - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npx playwright test
-        env:
-          DEMO_URL: ${{ vars.DEMO_URL }}
-          API_URL: ${{ vars.API_URL }}
-          RUN_AI_QUESTION: ${{ github.event_name == 'workflow_dispatch' && inputs.ask_ai_question && '1' || '0' }}
+      - run: npm run typecheck
+      - run: npx playwright install --with-deps --only-shell chromium firefox webkit
+      # Offline: proves the guards, redaction and browser workarounds (Chromium, Firefox, WebKit)
+      # on this runner before any guest exists.
+      - run: npm run selfcheck
+      # Runner memory before and after the journeys (a "Page crashed" is checked against these and
+      # against browser-<project>.json). Nothing sensitive: totals only.
+      - run: free -m
+      - run: npx playwright test --project=chromium --project=firefox --project=webkit --project=iphone --project=pixel
+      - if: ${{ always() }}
+        run: free -m
+      - id: scan
+        if: ${{ always() }}
+        run: npm run scan
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        # Uploaded after every run whose scan passed (findings of any severity are in it); never
+        # when the scan failed (it has then deleted everything anyway).
+        if: ${{ always() && steps.scan.outcome == 'success' }}
         with:
-          name: playwright-report
-          path: e2e/playwright-report
+          name: e2e-results
+          path: |
+            e2e/results.json
+            e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

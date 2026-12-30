@@ -1,12 +1,17 @@
 {
   "name": "retailinsight-e2e",
   "private": true,
-  "description": "Node tools: Playwright browser checks of the live demo and the pinned openapi-typescript used to generate and check the frontend API types.",
+  "description": "Node tools: Playwright browser and device checks of the live website (e2e/README.md) and the pinned openapi-typescript used to generate and check the frontend API types.",
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "scan": "node scan-artifacts.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "selfcheck": "playwright test -c selfcheck.config.ts"
   },
   "devDependencies": {
-    "@playwright/test": "^1.50.0",
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "22.20.8",
     "openapi-typescript": "^7.4.0"
   }
 }

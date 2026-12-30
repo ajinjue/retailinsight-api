@@ -4390,3 +4390,139 @@ The script never deletes or changes a finished demo, and prevent_demo_delete
 - CAPTCHA stays off on purpose (TD-108).
 - Still open: leaked-password protection (dev and demo projects), and removing
   http://localhost:8080 from the redirect URLs before public launch (STATUS, Open issues).
+
+## 2026-12-29 Step 7.5: browser and device check (e2e/ rewritten)
+Branch test/step-7-5-browser-check. Website wording from retailinsight-web origin/main 6424112
+(read with git show; nothing there changed).
+- **Owner decisions:** the guest journey runs on GitHub (manual dispatch now, from any branch;
+  the weekly schedule stays off until DEMO_URL is set in Phase 8), which avoids browser downloads,
+  memory use and Windows Application Control on the PC; the registered journey runs only on the
+  owner's PC in the installed Edge (channel msedge, no download); no Edge guest project; pinned
+  devDependencies @axe-core/playwright 4.14.1 (with axe-core 4.14.1) and @types/node 22.20.8;
+  website problems are listed for Lovable, never allowlisted.
+- **Guests are real accounts (10 anonymous sign-ins per hour per IP):** one test per browser
+  signs in once; retries 0; a repeat is refused; a second POST /auth/v1/signup is blocked in the
+  browser; locally a ledger stops at 8 guests an hour. 5 guests per GitHub run.
+- **Money:** POST /api/conversations and questions are blocked in the browser unless
+  RUN_AI_QUESTION=1 (so no empty conversation either); then at most one of each per test, and
+  only Chromium asks among the guest browsers. Export CSV exists only on an answer, so it runs
+  only with RUN_AI_QUESTION=1.
+- **Rate limits:** the journey counts its /api requests and paces itself with a model of the
+  API's token buckets at 80% (guest 24 / 0.4 s, registered 32 / 0.8 s, writes 4 and 8); counts
+  per step are attached. A 429 is reported as "test went too fast" (or the daily question limit),
+  never as a website finding. Timeouts: guest journey 15 min, registered 20 min, run 45 min.
+- **Public repository:** no traces, videos or Playwright screenshots; PLAYWRIGHT_NO_COPY_PROMPT
+  keeps the page snapshot out of error-context files (checked in Playwright 1.65.2's source), and
+  the scan deletes those files anyway; the console reporter redacts JWTs, bearer and token
+  values, UUIDs, emails and the E2E credentials before printing (job logs cannot be cleaned
+  afterwards); the HTML report is gone (compressed, cannot be checked); npm run scan redacts
+  every text file, deletes archives, videos and unknown binaries, re-checks, and on any leftover
+  deletes all output and fails; the upload runs only after a passing scan. Guest failure
+  screenshots cover every element whose text looks like a UUID, email or JWT, and all inputs.
+  The registered run writes no results file and no screenshots; the password is set inside the
+  page (not in a step title) and cleared afterwards.
+- **Registered cleanup:** only ids captured from this run's own create responses are deleted
+  (from inside the page, so the token stays in the browser), also after a failure, signing in
+  again in a fresh context if needed; an upload without a captured id deletes nothing and names
+  the dataset for manual removal.
+- **Checks (no guests, no questions):** typecheck; `playwright test --list` (15 guest tests;
+  registered only with credentials; the config throws with credentials in CI); scan self-test
+  with planted JWT, refresh token, bearer, UUID, email, password in plain, JSON and URL form,
+  .zip, error-context and an unknown binary (all removed), and a weakened rule makes the scan
+  purge and exit 1; `npm run selfcheck` in the installed Edge, fully offline: a second signup
+  and unapproved conversation and question are blocked, the flag allows exactly one of each,
+  the pacer waits about 20 s after 20 guest reads, redaction of a reporter error; with the
+  guards disabled the guard checks fail (mutation check). CI runs the self-check before any
+  guest exists.
+- **Security review (security-reviewer subagent, before the PR): 0 high / 2 medium / 5 low, all
+  fixed on this branch.** M1: the question guard now works by path on every host on the browser
+  context, collapses doubled and trailing slashes, blocks any other POST under
+  /api/conversations and any such POST to a host other than API_URL. M2: the registered journey
+  no longer takes a dataset id from the page address (only from its own upload response). L1:
+  api-requests.json is attached by path (the JSON reporter stores bodies as base64, which the
+  scan cannot read). L2: URL-encoded token keys are redacted. L3: no failure screenshot on
+  Settings or Business Profile. L4: service workers blocked (page.route cannot see them). L5: the
+  landing test also installs the guards; the README runs npm run scan with the credentials still
+  set. The self-check now has 7 cases (bypass shapes, encoded and JSON-escaped secrets, the scan's
+  delete, redact and purge paths); disabling the guards' blocks fails 3 of them.
+
+## 2026-12-30 Step 7.5: first runs and test fixes (PR #79)
+- **Owner's manual check passed** on an Android phone and in Chrome and Edge on the PC.
+- **Runs:** GitHub run 52707046138 (5 guests, 0 questions) and the registered journey in Edge on
+  the owner's PC. The website findings (teal contrast, keyboard scrolling of tables, the sign-up
+  link) went to Lovable; the website was not changed from here. The test problems below were
+  fixed on this branch; no live run was started for the fixes.
+- **Registered: deleted-insight check.** `getByText(tag)` also matched the dataset switcher in
+  the top bar, which keeps naming the run's dataset. It now checks that the insight's card is
+  gone. The steps that had not run yet (Versions, delete dataset) had the same risk: their
+  lookups and "is gone" checks are now limited to `<main>` (the top bar is outside it).
+- **Registered: "No column changes were left to save after cleaning"** came from counting the
+  buttons before the Columns tab had loaded. The step now waits for "Loading columns…" to go,
+  for "Save column definitions", the summary line and the column list, then confirms and saves;
+  after "Confirm all suggestions", Save must become enabled.
+- **Console "status of 400" (twice after an answer):** every failed request is now recorded next
+  to the console errors of the same page (findings kind "request", severity moderate): method,
+  status and an address with ids, numbers, long segments, query values and the fragment removed,
+  then redacted. API 429s stay with the pacer. The owner's guess (the two Supabase queries that
+  filter on analysis_run_id) is unproven until the next run with a question.
+- **Firefox "Page crashed" after Try the demo: the test browser, not the website.** Playwright
+  issues #43967 and #44135: in Firefox build r1572 (Playwright 1.65.x) an axe scan followed by a
+  role or label lookup on a page with `aria-labelledby` crashes the content process (a Firefox
+  defect, Mozilla bug 2090055); fixed from r1575. The journey does exactly that: axe on Landing,
+  then `getByRole("button", { name: "Try the demo" })`; the landing page has `aria-labelledby`
+  sections. The other browsers passed the same step. Owner approved: @playwright/test pinned at
+  1.66.1 (Firefox r1589; was ^1.50.0 resolving to 1.65.2). Release notes checked: its breaking
+  changes (waitForFunction, aria snapshots, cookie default path) do not touch this suite, and
+  PLAYWRIGHT_NO_COPY_PROMPT is still read. A new offline self-check runs that pattern on Firefox
+  in CI before the live run. More detail is now recorded: `browser-<project>.json` (browser
+  version, the check the crash followed, the route, the runner's free memory at each check) and
+  `free -m` before and after the journeys. Firefox is not skipped.
+- **Firefox console:** all 33 Firefox console errors in that run were "Cookie “__cf_bm” has been
+  rejected for invalid domain." (Cloudflare's cookie, one per file). The owner approved one
+  allowlist entry for that exact message (with or without Firefox's `[JavaScript Error: …]`
+  wrapper); it is counted per page (severity minor) and in an annotation. Near misses stay
+  serious findings (self-checked).
+- **WebKit and iPhone: `goto("/dashboard")` interrupted** by the redirect to
+  /sign-in?redirect=/insights: Back had landed on /insights, and WebKit reported Back as done
+  before the app's redirect. Back now waits until the address has been unchanged for 2 s (also in
+  the registered sign-out step), and `goto("/dashboard")` waits for the commit and then its own
+  redirect. The old URL check passed too early because its pattern also accepts `/`.
+- **README:** on the owner's PC `npm.cmd` and `npx.cmd` (PowerShell scripts are disabled there;
+  the execution policy stays as it is). A registered account has 30 questions a day
+  (`daily_questions_registered`), not 50 as the hand-off said.
+- **Checks (offline, no guests, no questions):** typecheck; `npm run selfcheck` in Edge, 13
+  passed (new: safe addresses, the exact allowlist and its near misses, failed requests recorded
+  with the console 400 beside them, the Firefox crash pattern, Back waiting for a late redirect
+  plus a control that shows the race). Mutation check: with the wait removed from
+  `goBackAndSettle` the Back test fails with "/insights", as on WebKit. CI runs the browser
+  self-checks on Chromium, Firefox and WebKit.
+
+## 2026-12-30 Step 7.5: final runs (PR #79, test code at 01401e5)
+- **GitHub run 52719438642 at 01401e5: passed** (5 guests). The guest journey passed in Chromium,
+  Firefox, WebKit, iPhone 13 and Pixel 7. The only findings were the allowlisted Cloudflare
+  "__cf_bm" cookie message in Firefox (minor). Firefox did not crash with Playwright 1.66.1
+  (Firefox r1589), which confirms the diagnosis above.
+- **Edge run e2e-202612300919-da654e at 01401e5:** every step completed, including Versions,
+  delete dataset and sign out (the scoping and Columns fixes worked). It was marked failed only
+  because of two console 400 errors.
+- **Cause of the 400s (from the new failed-request records):** not the analysis_run_id queries
+  (the owner's guess, now disproved), but GET conversations and GET messages sent with an empty
+  user_id before the website knew who was signed in. Lovable fixed this in retailinsight-web
+  c3d70de (published).
+- **"POST no response (net::ERR_ABORTED)" on /api/conversations/:id/messages/stream** is
+  expected: the website closes the stream itself once the full answer has arrived. It is recorded
+  as a moderate request finding and does not fail the test (README notes it).
+- **Website accessibility fixes** in retailinsight-web f8f984d (published): darker teal (oklch
+  0.48 0.1 190), keyboard-scrollable tables and underlined links. The two runs above found no
+  remaining accessibility or 360 px sideways-scrolling problems.
+- **Final Edge run (after c3d70de was published): passed**, 2026-12-30 09:43 UTC, with
+  RUN_AI_QUESTION=1 (1 question from the account's 30). Read from the scanned
+  e2e/test-results/ (`.last-run.json` status passed): Edge 159.0.4402.78; one finding, the
+  expected messages/stream abort on "AI Analyst (answer)" (moderate); no accessibility, console
+  or layout findings; no browser crash; 22 /api requests (20 reads, 2 limited writes), no 429,
+  no pacing wait; the PC's free memory stayed between 734 and 847 MB of 7998 MB.
+- **Step 7.5 done** when PR #79 is merged. Next in the Build Guide: "Phase 7 verification"
+  (/phase-check 7), then Phase 8, Step 8.1 Container. Note for the phase check: the checklist
+  line asks for both journeys on Chrome, Edge, Firefox and Safari; the registered journey ran in
+  Edge only (owner decision 2026-12-29), the guest journey on all engines plus the owner's manual
+  check on an Android phone and in Chrome and Edge.
