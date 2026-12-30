@@ -3,7 +3,7 @@ import { ApiPacer } from "./support/api-pacer";
 import { apiUrl, GUEST_AI_PROJECT, IN_CI, RUN_AI } from "./support/env";
 import { Guards, reserveLocalGuestSignIn } from "./support/guards";
 import { maskedFailureScreenshot } from "./support/masked-screenshot";
-import { goTo } from "./support/nav";
+import { goBackAndSettle, goTo, settle } from "./support/nav";
 import { PageChecks } from "./support/page-checks";
 
 // Wording from retailinsight-web (origin/main 6424112). If Lovable changes a label, update the
@@ -162,16 +162,20 @@ test("guest journey", async ({ page }, testInfo) => {
     });
 
     await test.step("Back does not return to the demo", async () => {
-      await page.goBack();
-      await page.waitForLoadState("domcontentloaded");
-      await expect(page).toHaveURL(new RegExp(`^${escape(origin)}/(?:sign-in(?:\\?.*)?|\\?demoEnded=true|)$`), {
-        timeout: 30_000,
-      });
+      // Back can land on an app page that then redirects to sign-in, and WebKit reports Back as
+      // done before that redirect: wait until the address stops changing before going on.
+      const settled = await goBackAndSettle(page);
+      expect(settled, "address after Back").toMatch(
+        new RegExp(`^${escape(origin)}/(?:sign-in(?:\\?.*)?|\\?demoEnded=true|)$`),
+      );
       await expect(page.getByRole("complementary", { name: "Guest demo notice" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Leave demo" })).toHaveCount(0);
       await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0);
 
-      await page.goto("/dashboard");
+      // "/dashboard" itself redirects to sign-in, which could interrupt a goto that waits for
+      // "load": wait for the commit, then for the redirect to finish.
+      await page.goto("/dashboard", { waitUntil: "commit" });
+      await settle(page);
       await expect(page).toHaveURL(/\/sign-in(?:[?#]|$)/, { timeout: 30_000 });
       await checks.check("Sign in (after leaving)");
     });

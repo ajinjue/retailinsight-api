@@ -4,7 +4,7 @@ import { ApiPacer } from "./support/api-pacer";
 import { CreatedByThisRun } from "./support/cleanup";
 import { hasCredentials, IN_CI, RUN_AI } from "./support/env";
 import { Guards } from "./support/guards";
-import { goTo } from "./support/nav";
+import { goBackAndSettle, goTo } from "./support/nav";
 import { PageChecks } from "./support/page-checks";
 import { runTag, smallMessyCsv } from "./support/upload-file";
 
@@ -25,6 +25,9 @@ test("registered journey", async ({ page, browser }, testInfo) => {
   const pacer = new ApiPacer(page, "registered");
   const checks = new PageChecks(page, testInfo);
   const toast = (text: string | RegExp) => page.getByText(text).first();
+  // The page content. The top bar (outside <main>) has the dataset switcher, which keeps showing
+  // this run's tag, so checks that something is gone look only inside <main>.
+  const main = page.getByRole("main");
   testInfo.annotations.push({ type: "run tag", description: tag });
 
   try {
@@ -87,14 +90,34 @@ test("registered journey", async ({ page, browser }, testInfo) => {
     await test.step("Columns: confirm and save", async () => {
       await pacer.step("columns (confirm)");
       await page.getByRole("tab", { name: "Columns" }).click();
-      const confirmAll = page.getByRole("button", { name: "Confirm all suggestions" });
-      if ((await confirmAll.count()) > 0 && (await confirmAll.isEnabled())) await confirmAll.click();
-      const save = page.getByRole("button", { name: "Save column definitions" });
-      if ((await save.count()) > 0 && (await save.isEnabled())) {
+      await expect(page.getByRole("tab", { name: "Columns" })).toHaveAttribute("aria-selected", "true");
+      // Wait for the columns to load before deciding anything: "Save column definitions" and
+      // the summary line appear only once the column list is there.
+      const save = main.getByRole("button", { name: "Save column definitions" });
+      await expect(main.getByText("Loading columns…")).toHaveCount(0, { timeout: 60_000 });
+      await expect(save).toBeVisible({ timeout: 60_000 });
+      await expect(
+        main.getByText(/All columns are confirmed\.|needs? your confirmation\.|needs? cleaning first\./).first(),
+      ).toBeVisible();
+      await expect(main.getByRole("listitem").first()).toBeVisible();
+      const confirmAll = main.getByRole("button", { name: "Confirm all suggestions" });
+      let confirmed = false;
+      if ((await confirmAll.count()) > 0 && (await confirmAll.isEnabled())) {
+        await confirmAll.click();
+        confirmed = true;
+      }
+      if (confirmed) {
+        // Confirming changes the drafts, so Save must become available.
+        await expect(save, "Save after Confirm all suggestions").toBeEnabled({ timeout: 10_000 });
+      }
+      if (await save.isEnabled()) {
         await save.click();
         await expect(toast("Column definitions saved")).toBeVisible({ timeout: 60_000 });
       } else {
-        testInfo.annotations.push({ type: "note", description: "No column changes were left to save after cleaning." });
+        testInfo.annotations.push({
+          type: "note",
+          description: "Columns loaded; no suggestion to confirm and nothing to save after cleaning.",
+        });
       }
       await checks.check("Data › Columns (after cleaning)");
     });
@@ -136,7 +159,7 @@ test("registered journey", async ({ page, browser }, testInfo) => {
         await pacer.step("insights");
         await goTo(page, "Insights");
         await checks.check("Insights");
-        const card = page.locator("article").filter({ hasText: tag });
+        const card = main.locator("article").filter({ hasText: tag });
         await expect(card).toHaveCount(1);
         await card.getByRole("button", { name: "Delete", exact: true }).click();
         const removed = page.waitForResponse(
@@ -146,7 +169,8 @@ test("registered journey", async ({ page, browser }, testInfo) => {
         const removedStatus = (await removed).status();
         expect(removedStatus, "insight delete status").toBe(204);
         if (typeof insightId === "string") created.markDeleted("insight", insightId);
-        await expect(page.getByText(tag)).toHaveCount(0);
+        // The insight's card is gone (the dataset switcher in the top bar still names the tag).
+        await expect(card).toHaveCount(0);
       });
     } else {
       testInfo.annotations.push({
@@ -158,7 +182,7 @@ test("registered journey", async ({ page, browser }, testInfo) => {
     await test.step("Versions: make version 1 current", async () => {
       await pacer.step("data list (versions)");
       await goTo(page, "Data");
-      await page.getByRole("link", { name: tag, exact: true }).click();
+      await main.getByRole("link", { name: tag, exact: true }).click();
       await pacer.step("versions");
       await page.getByRole("tab", { name: "Versions" }).click();
       await checks.check("Data › Versions");
@@ -171,7 +195,7 @@ test("registered journey", async ({ page, browser }, testInfo) => {
     await test.step("Delete the dataset", async () => {
       await pacer.step("delete dataset");
       await goTo(page, "Data");
-      await page.getByRole("button", { name: `Delete ${tag}`, exact: true }).click();
+      await main.getByRole("button", { name: `Delete ${tag}`, exact: true }).click();
       const removed = page.waitForResponse(
         (r) => r.request().method() === "DELETE" && /\/api\/datasets\/[^/]+$/.test(new URL(r.url()).pathname),
         { timeout: 120_000 },
@@ -181,15 +205,17 @@ test("registered journey", async ({ page, browser }, testInfo) => {
       expect(response.status(), "dataset delete status").toBe(204);
       const id = new URL(response.url()).pathname.split("/").pop();
       if (id) created.markDeleted("dataset", id);
-      await expect(page.getByRole("link", { name: tag, exact: true })).toHaveCount(0);
+      // The dataset's row in the list is gone (checked inside <main>, not the top bar).
+      await expect(main.getByRole("link", { name: tag, exact: true })).toHaveCount(0);
+      await expect(main.getByRole("button", { name: `Delete ${tag}`, exact: true })).toHaveCount(0);
     });
 
     await test.step("Sign out", async () => {
       await pacer.step("sign out");
       await page.getByRole("button", { name: "Sign out" }).filter({ visible: true }).first().click();
       await expect(page).toHaveURL(/\/sign-in(?:[?#]|$)/, { timeout: 60_000 });
-      await page.goBack();
-      await page.waitForLoadState("domcontentloaded");
+      // Back may land on an app page that redirects to sign-in; wait for that to finish.
+      await goBackAndSettle(page);
       await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
       await checks.check("Sign in (after signing out)");

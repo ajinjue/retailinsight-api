@@ -4445,3 +4445,54 @@ Branch test/step-7-5-browser-check. Website wording from retailinsight-web origi
   landing test also installs the guards; the README runs npm run scan with the credentials still
   set. The self-check now has 7 cases (bypass shapes, encoded and JSON-escaped secrets, the scan's
   delete, redact and purge paths); disabling the guards' blocks fails 3 of them.
+
+## 2026-12-30 Step 7.5: first runs and test fixes (PR #79)
+- **Owner's manual check passed** on an Android phone and in Chrome and Edge on the PC.
+- **Runs:** GitHub run 52707046138 (5 guests, 0 questions) and the registered journey in Edge on
+  the owner's PC. The website findings (teal contrast, keyboard scrolling of tables, the sign-up
+  link) went to Lovable; the website was not changed from here. The test problems below were
+  fixed on this branch; no live run was started for the fixes.
+- **Registered: deleted-insight check.** `getByText(tag)` also matched the dataset switcher in
+  the top bar, which keeps naming the run's dataset. It now checks that the insight's card is
+  gone. The steps that had not run yet (Versions, delete dataset) had the same risk: their
+  lookups and "is gone" checks are now limited to `<main>` (the top bar is outside it).
+- **Registered: "No column changes were left to save after cleaning"** came from counting the
+  buttons before the Columns tab had loaded. The step now waits for "Loading columns…" to go,
+  for "Save column definitions", the summary line and the column list, then confirms and saves;
+  after "Confirm all suggestions", Save must become enabled.
+- **Console "status of 400" (twice after an answer):** every failed request is now recorded next
+  to the console errors of the same page (findings kind "request", severity moderate): method,
+  status and an address with ids, numbers, long segments, query values and the fragment removed,
+  then redacted. API 429s stay with the pacer. The owner's guess (the two Supabase queries that
+  filter on analysis_run_id) is unproven until the next run with a question.
+- **Firefox "Page crashed" after Try the demo: the test browser, not the website.** Playwright
+  issues #43967 and #44135: in Firefox build r1572 (Playwright 1.65.x) an axe scan followed by a
+  role or label lookup on a page with `aria-labelledby` crashes the content process (a Firefox
+  defect, Mozilla bug 2090055); fixed from r1575. The journey does exactly that: axe on Landing,
+  then `getByRole("button", { name: "Try the demo" })`; the landing page has `aria-labelledby`
+  sections. The other browsers passed the same step. Owner approved: @playwright/test pinned at
+  1.66.1 (Firefox r1589; was ^1.50.0 resolving to 1.65.2). Release notes checked: its breaking
+  changes (waitForFunction, aria snapshots, cookie default path) do not touch this suite, and
+  PLAYWRIGHT_NO_COPY_PROMPT is still read. A new offline self-check runs that pattern on Firefox
+  in CI before the live run. More detail is now recorded: `browser-<project>.json` (browser
+  version, the check the crash followed, the route, the runner's free memory at each check) and
+  `free -m` before and after the journeys. Firefox is not skipped.
+- **Firefox console:** all 33 Firefox console errors in that run were "Cookie “__cf_bm” has been
+  rejected for invalid domain." (Cloudflare's cookie, one per file). The owner approved one
+  allowlist entry for that exact message (with or without Firefox's `[JavaScript Error: …]`
+  wrapper); it is counted per page (severity minor) and in an annotation. Near misses stay
+  serious findings (self-checked).
+- **WebKit and iPhone: `goto("/dashboard")` interrupted** by the redirect to
+  /sign-in?redirect=/insights: Back had landed on /insights, and WebKit reported Back as done
+  before the app's redirect. Back now waits until the address has been unchanged for 2 s (also in
+  the registered sign-out step), and `goto("/dashboard")` waits for the commit and then its own
+  redirect. The old URL check passed too early because its pattern also accepts `/`.
+- **README:** on the owner's PC `npm.cmd` and `npx.cmd` (PowerShell scripts are disabled there;
+  the execution policy stays as it is). A registered account has 30 questions a day
+  (`daily_questions_registered`), not 50 as the hand-off said.
+- **Checks (offline, no guests, no questions):** typecheck; `npm run selfcheck` in Edge, 13
+  passed (new: safe addresses, the exact allowlist and its near misses, failed requests recorded
+  with the console 400 beside them, the Firefox crash pattern, Back waiting for a late redirect
+  plus a control that shows the race). Mutation check: with the wait removed from
+  `goBackAndSettle` the Back test fails with "/insights", as on WebKit. CI runs the browser
+  self-checks on Chromium, Firefox and WebKit.

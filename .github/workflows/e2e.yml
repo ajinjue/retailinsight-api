@@ -60,9 +60,15 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npx playwright install --with-deps --only-shell chromium firefox webkit
-      # Offline: proves the guards and the redaction work on this runner before any guest exists.
+      # Offline: proves the guards, redaction and browser workarounds (Chromium, Firefox, WebKit)
+      # on this runner before any guest exists.
       - run: npm run selfcheck
+      # Runner memory before and after the journeys (a "Page crashed" is checked against these and
+      # against browser-<project>.json). Nothing sensitive: totals only.
+      - run: free -m
       - run: npx playwright test --project=chromium --project=firefox --project=webkit --project=iphone --project=pixel
+      - if: ${{ always() }}
+        run: free -m
       - id: scan
         if: ${{ always() }}
         run: npm run scan

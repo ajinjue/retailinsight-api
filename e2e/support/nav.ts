@@ -29,3 +29,33 @@ export async function goTo(page: Page, label: NavLabel): Promise<void> {
   }
   await expect(page).toHaveURL(PATHS[label]);
 }
+
+/**
+ * Goes Back and waits until the address has stopped changing (Back can land on a protected page
+ * that then redirects to sign-in, and WebKit reports Back as done before that redirect). Returns
+ * the settled address. The address must stay the same for `quietMs` in a row.
+ */
+export async function goBackAndSettle(page: Page, quietMs = 2_000, timeoutMs = 30_000): Promise<string> {
+  await page.goBack();
+  return settle(page, quietMs, timeoutMs);
+}
+
+export async function settle(page: Page, quietMs = 2_000, timeoutMs = 30_000): Promise<string> {
+  const end = Date.now() + timeoutMs;
+  let last = page.url();
+  let since = Date.now();
+  while (Date.now() < end) {
+    await page.waitForTimeout(200);
+    const now = page.url();
+    if (now !== last) {
+      last = now;
+      since = Date.now();
+    } else if (Date.now() - since >= quietMs) {
+      await page.waitForLoadState("domcontentloaded");
+      if (page.url() === now) return now;
+      last = page.url();
+      since = Date.now();
+    }
+  }
+  throw new Error(`The address kept changing for ${Math.round(timeoutMs / 1000)} s after Back.`);
+}

@@ -8,7 +8,9 @@ import { expect, test } from "@playwright/test";
 import { ApiPacer } from "./support/api-pacer";
 import { apiUrl } from "./support/env";
 import { Guards } from "./support/guards";
+import { allowedConsole, PageChecks } from "./support/page-checks";
 import { findLeaks, redact } from "./support/redact.cjs";
+import { safeAddress } from "./support/safe-address";
 
 test("guards block a second guest and unapproved conversations", async ({ page }) => {
   const seen: string[] = [];
@@ -127,4 +129,61 @@ test("scan: deletes forbidden files, redacts text, and purges when a leak surviv
   expect(second.status).toBe(1);
   expect(existsSync(bad)).toBe(false);
   expect(`${second.stdout}${second.stderr}`).not.toContain("eyJhbGciOiJIUzI1");
+});
+
+test("failed-request addresses keep method and status but drop ids, query values and tokens", () => {
+  const id = "0b7f1c2e-1234-4abc-9def-0123456789ab";
+  const out = safeAddress(
+    `https://abc.supabase.co/rest/v1/analysis_runs?select=id,status&analysis_run_id=eq.${id}&access_token=eyJhbGciOi.eyJzdWIiOi.abcdefghij#frag`,
+  );
+  expect(out).toBe("https://abc.supabase.co/rest/v1/analysis_runs?select=*&analysis_run_id=*&access_token=*");
+  expect(safeAddress(`https://api.invalid/api/datasets/${id}/versions/3?x=a@b.example`)).toBe(
+    "https://api.invalid/api/datasets/:id/versions/:n?x=*",
+  );
+  expect(safeAddress(`https://a.invalid/u/${"x".repeat(41)}`)).toBe("https://a.invalid/u/:long");
+  expect(safeAddress("not a url")).toBe("[unreadable address]");
+  expect(findLeaks(out)).toEqual([]);
+});
+
+test("console allowlist matches only the exact Cloudflare __cf_bm message", () => {
+  const exact = 'Cookie “__cf_bm” has been rejected for invalid domain.';
+  expect(allowedConsole(exact)).toBe("cloudflare-cf_bm-cookie");
+  expect(
+    allowedConsole(`[JavaScript Error: "${exact}" {file: "https://retailinsight-web.lovable.app/assets/a-B1.js" line: 0}]`),
+  ).toBe("cloudflare-cf_bm-cookie");
+  // Near misses stay website findings.
+  for (const other of [
+    'Cookie “session” has been rejected for invalid domain.',
+    'Cookie “__cf_bm” has been rejected because it is in a cross-site context.',
+    `${exact} Uncaught TypeError: x is undefined`,
+    'Failed to load resource: the server responded with a status of 400 ()',
+  ]) {
+    expect(allowedConsole(other), other).toBeUndefined();
+  }
+});
+
+test("page checks record failed requests safely and count the allowlisted cookie message", async ({ page }, testInfo) => {
+  const id = "0b7f1c2e-1234-4abc-9def-0123456789ab";
+  await page.context().route("**/*", (r) => {
+    const u = new URL(r.request().url());
+    if (u.pathname.startsWith("/rest/")) return r.fulfill({ status: 400, body: "{}", headers: { "access-control-allow-origin": "*" } });
+    return r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><html lang=en><title>t</title><main><h1>ok</h1></main>" });
+  });
+  const checks = new PageChecks(page, testInfo, false);
+  await page.goto("https://selfcheck.invalid/");
+  await page.evaluate(async (id) => {
+    await fetch(`https://abc.supabase.co/rest/v1/analysis_runs?analysis_run_id=eq.${id}`).catch(() => undefined);
+    console.error('[JavaScript Error: "Cookie “__cf_bm” has been rejected for invalid domain." {file: "https://selfcheck.invalid/a.js" line: 0}]');
+  }, id);
+  await checks.check("Selfcheck");
+  const requests = checks.findings.filter((f) => f.kind === "request");
+  expect(requests.map((f) => f.description)).toEqual(["GET 400 https://abc.supabase.co/rest/v1/analysis_runs?analysis_run_id=*"]);
+  const allowed = checks.findings.filter((f) => f.rule === "allowlisted:cloudflare-cf_bm-cookie");
+  expect(allowed.map((f) => f.severity)).toEqual(["minor"]);
+  expect(allowed[0]?.description).toContain("1 time(s)");
+  // The browser's own console line for the 400 stays a serious website finding, next to the
+  // request it belongs to.
+  const consoleErrors = checks.findings.filter((f) => f.rule === "console-error");
+  expect(consoleErrors.map((f) => f.description).join(" ")).toContain("400");
+  expect(JSON.stringify(checks.findings)).not.toContain(id);
 });

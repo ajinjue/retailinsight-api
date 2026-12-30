@@ -11,7 +11,15 @@ label, update the text in the spec, never the website from here.
 
 Every page and tab is checked for console errors, horizontal scrolling at 360 px (by resizing, no
 reload) and accessibility (axe, WCAG 2.0/2.1 A and AA). Problems are website findings for Lovable:
-`test-results/findings-<browser>.json` lists page, browser, severity and rule. There is no allowlist.
+`test-results/findings-<browser>.json` lists page, browser, severity and rule, plus every failed
+request (method, status and address with ids, query values and tokens removed) so a console
+"status of 400" can be traced. `browser-<browser>.json` has the browser version, crash details if
+the test browser crashed, and the runner's free memory at each page.
+
+One allowlist entry, approved by the owner: Firefox's "Cookie “__cf_bm” has been rejected for
+invalid domain." (Cloudflare's own cookie, not the website's code). It is matched exactly, does not
+fail the test, and is still counted (severity minor, and an "allowlisted console messages"
+annotation).
 
 ## Guest journey on GitHub
 
@@ -26,15 +34,16 @@ Actions > e2e > Run workflow > choose the branch > keep the default addresses > 
 ## Registered journey in Edge (owner's PC)
 
 Needs an account that already has a business profile. In a separate PowerShell window (not `!`
-in Claude Code), from `e2e/`:
+in Claude Code), from `e2e/`. On this PC PowerShell scripts are disabled, so call `npm.cmd` and
+`npx.cmd` (the plain `npm` and `npx` names start `.ps1` scripts that PowerShell refuses):
 
 ```powershell
-npm ci
+npm.cmd ci
 $env:DEMO_URL = "https://retailinsight-web.lovable.app"
 $env:API_URL = "https://retailinsight-api.onrender.com"
 $env:E2E_EMAIL = Read-Host "E2E email"
 $env:E2E_PASSWORD = [Net.NetworkCredential]::new('', (Read-Host "E2E password" -AsSecureString)).Password
-npx playwright test --project=registered; npm run scan
+npx.cmd playwright test --project=registered; npm.cmd run scan
 Remove-Item Env:E2E_EMAIL, Env:E2E_PASSWORD
 ```
 
@@ -42,13 +51,13 @@ Remove-Item Env:E2E_EMAIL, Env:E2E_PASSWORD
   checks Columns ("needs cleaning"), cleans into version 2, confirms the columns, makes version 1
   current, deletes the dataset and signs out.
 - With `$env:RUN_AI_QUESTION = "1"` before the run, it also asks one question, exports the CSV,
-  and saves and deletes an insight (1 of the account's 50 daily questions). Remove the variable
+  and saves and deletes an insight (1 of the account's 30 daily questions). Remove the variable
   afterwards: `Remove-Item Env:RUN_AI_QUESTION`.
 - It deletes only the dataset and insight it created, by the ids it captured, also after a
   failure. If an upload's id could not be captured it deletes nothing and names the dataset to
   delete by hand.
 - Credentials are never printed or written: no screenshots, traces or results file; the console
-  reporter redacts; `npm run scan` checks `test-results/`.
+  reporter redacts; `npm.cmd run scan` checks `test-results/`.
 - One upload counts toward the daily upload limit; deleting the dataset does not give it back.
 
 ## Optional: guest journey locally
@@ -57,19 +66,24 @@ Only if Playwright's own browsers run on this PC; if Windows Application Control
 the GitHub run instead.
 
 ```powershell
-npx playwright install --only-shell chromium   # about 110 MB; firefox and webkit are similar
+npx.cmd playwright install --only-shell chromium   # about 110 MB; firefox and webkit are similar
 $env:DEMO_URL = "https://retailinsight-web.lovable.app"
-npx playwright test --project=chromium; npm run scan
+npx.cmd playwright test --project=chromium; npm.cmd run scan
 ```
 
 One guest per command; the local ledger (`.guest-ledger.json`) refuses a 9th guest within an hour.
 
 ## Checks without the live site
 
+(On the owner's PC: `npm.cmd run ...`.)
+
 - `npm run typecheck`
-- `npm run selfcheck`: offline proof (installed Edge locally) that the guards block a second guest
-  sign-in and any unapproved conversation or question, that the pacer waits before the API rate
-  limit, and that redaction removes ids, tokens and emails.
+- `npm run selfcheck`: offline proof (installed Edge locally; Chromium, Firefox and WebKit in CI)
+  that the guards block a second guest sign-in and any unapproved conversation or question, that
+  the pacer waits before the API rate limit, that redaction removes ids, tokens and emails, that
+  failed-request addresses lose ids and query values, that only the exact Cloudflare cookie message
+  is allowlisted, that Back waits for a late redirect, and that the pinned Firefox does not crash on
+  an axe scan followed by role lookups (Playwright issues #43967 and #44135, fixed from 1.66).
 - `npm run scan`: redacts and checks `test-results/` and `results.json`; deletes everything and
   exits 1 if anything sensitive is left.
 
