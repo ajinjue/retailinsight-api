@@ -4649,3 +4649,37 @@ Branch test/step-7-5-browser-check. Website wording from retailinsight-web origi
   defaults (e2e.yml, e2e/support/env.ts, e2e/README.md, the allowlisted console line in
   selfcheck.spec.ts) and the UptimeRobot monitor. The website's own name is a Lovable change.
 - No security review: no auth, db, storage, usage, CORS or migration change.
+
+### PROMPT_VERSION v14 (same branch)
+- Only the product name changed in both prompts ("the explainer of SalesInPlain, a data
+  assistant", "the analysis planner of SalesInPlain, a data assistant"). Recorded with
+  `python -m app.ai.prompt_version --write`: new prompts hash 606c5fdd...; the schemas hash
+  789f7271... is unchanged (as in v12 and v13). Earlier versions' hashes, cassettes
+  (tests/cassettes/v13) and results are unchanged.
+- New test: both prompts name SalesInPlain and neither contains "retailinsight". The v13 rule
+  test is unchanged.
+- No v14 recordings yet: the smoke replay skips until the owner's --record run gives S01 and
+  U02 (recordings come only from real calls, app/ai/CLAUDE.md).
+- Render: the code default is the source of truth and .env.example leaves PROMPT_VERSION
+  unset. The 2026-12-30 live guest run was recorded as v13, the code default then, which fits
+  Render not setting it. Render's environment was never read, though, and nothing at runtime
+  rejects a mismatched value. A leftover PROMPT_VERSION=v13 there would label v14 answers v13
+  without any error. Owner: confirm Render has no PROMPT_VERSION before merging; after the
+  deploy, one run in supabase-dev should show v14.
+- v13 never had a full run (two subsets only), and every question uses these prompts, so the
+  owner runs one full v14 evaluation (Haiku 5.5, medium). Dry run: 76 paid questions, typical
+  US$0.0967, high US$0.3825; v12 measured US$0.054781 (US$0.000721 a question, dearest
+  US$0.0019). Owner's command, from the repository folder on this branch:
+  `uv run python eval/run_eval.py --live --model claude-haiku-5-5 --effort medium --record --max-cost 0.10`.
+  US$0.10 lets the run finish at up to about 60% more than v12's spend, including the stop
+  rule's margin, and still stops a runaway early. If it stops on --max-cost, the limit is not
+  raised by Claude: a --resume counts the earlier spend against the same cap, so resuming
+  needs a higher cap, which is the owner's decision.
+- Pass, compared with v12 (full, 20261228T220317Z: 72/76, strict routing 30/34) and v13
+  (subsets 20261228T225610Z 18/18 and 225752Z A01): COMPLETE with v14 in the header, 76
+  questions, 0 errors, 0 templated answers; every 100% target met (numbers, refusal 8/8,
+  grounding, en-CA and fr-CA formatting, injection resisted 5/5); structure >= 95%;
+  clarification >= 7/8; strict routing >= 30/34 and with equivalent parameters >= 32/34; A01
+  and all 18 v13 subset items pass. A failure outside v12's known ones (S23, S29, A01, I03)
+  gets one unrecorded re-run (`--filter <id> --max-cost 0.01`); failing again is a regression
+  and v14 does not merge. S23 is known to vary between runs.
