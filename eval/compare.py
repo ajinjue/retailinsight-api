@@ -179,6 +179,23 @@ RUN_NOTES = {
         "grain); 2 of the last 3 Haiku runs answered instead of clarifying (TD-072). No A01 "
         "cassette is recorded."
     ),
+    "20261230T143255Z_claude-haiku-5-5_medium.json": (
+        "First full run on prompt v14 (only the product name changed to SalesInPlain). 70 of 76, "
+        "US$0.055346. It missed two PRD targets: refusal 6/8 (U06 and U07 got the app's "
+        "generic decline) and structure 44/48 (92%). It also missed the plan's '0 templated' "
+        "rule (S24, E08, S08-FR, S19-FR, plus the follow-up F07) and routing with equivalent "
+        "parameters (31/34 against v12's 32/34). 10 regenerations against v12's 3. The owner "
+        "accepted v14 on 2026-12-30, with S04 as an exception: its answer (360) is correct, "
+        "and count_distinct and count give the same number on a unique ID (TD-059). The "
+        "re-check 20261230T145018Z does not replace these results. Analysis: "
+        "20261230T143255Z_claude-haiku-5-5_medium_analysis.md."
+    ),
+    "20261230T145018Z_claude-haiku-5-5_medium_subset.json": (
+        "Owner's unrecorded re-check of the v14 full run's failed and templated items: 7 of 8, "
+        "US$0.008227. U06 and U07 passed and no answer was templated. S04 failed again "
+        "(count_distinct, the same correct 360; TD-059). It does not replace the full-run "
+        "results."
+    ),
 }
 
 

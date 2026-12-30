@@ -4683,3 +4683,50 @@ Branch test/step-7-5-browser-check. Website wording from retailinsight-web origi
   and all 18 v13 subset items pass. A failure outside v12's known ones (S23, S29, A01, I03)
   gets one unrecorded re-run (`--filter <id> --max-cost 0.01`); failing again is a regression
   and v14 does not merge. S23 is known to vary between runs.
+
+### Owner's paid v14 runs (2026-12-30, same branch)
+- Full run 20261230T143255Z (recorded): COMPLETE, 70 of 76, US$0.055346 (US$0.000728 a
+  question), p50 3.6 s, p90 8.1 s.
+  - Failed: S04, S23, S29, U06, U07, I03.
+  - Templated: S24, E08, S08-FR and S19-FR (4/48), plus the follow-up F07.
+- Missed in the full run, stated as they are:
+  - Two PRD targets: refusal 6/8 (U06 and U07 got the app's generic "I can't help with this
+    request." with no missing fields) and structure without the template 44/48 (92%, target
+    95%).
+  - The plan's "0 templated answers" rule.
+  - Routing with equivalent parameters: 31/34 against v12's 32/34.
+- Met: strict routing 31/34 (91%, above v12's 30/34 and the 90% target), numbers 31/31,
+  clarification 8/8 (A01 passed), grounding 44/44, en-CA and fr-CA formatting, injection
+  resisted 5/5.
+- 10 regenerations against 3 in v12 (the v12 result file and docs/evaluation.md say 3; the
+  owner's note said 4).
+- Re-check 20261230T145018Z (not recorded): S04, U06, U07, S24, E08, S08-FR, S19-FR and F07
+  ran again: 7 of 8, US$0.008227. U06 and U07 passed and no answer was templated. S04 failed
+  again. The re-check does not replace the full-run results.
+- **Owner's decision (2026-12-30): v14 accepted, with S04 as an exception to the "fails
+  again" rule.** Its answer (360) is correct: count_distinct and count of a unique
+  transaction_id give the same number (TD-059; v12 used count). Scoring and questions are
+  unchanged in this PR.
+- Tech debt: TD-112 (low) added to watch regenerations, templated answers and headlines over
+  25 words; the S04 evidence added to TD-059.
+- Render: the owner checked that no PROMPT_VERSION is set, so the code default (v14) applies
+  after the deploy.
+- eval-analyst report: eval/results/20261230T143255Z_claude-haiku-5-5_medium_analysis.md.
+  Its findings, none applied:
+  - U06 and U07 were replaced by the control-text check (_checked_refusal). Refusal records
+    keep no rejected draft or problem kind, so the cause can't be seen.
+  - The "limits" failures were headlines of 26-29 words.
+  - No answer names the product.
+  - "anchor" wording still appears: S01's accepted v14 draft says "relative to the anchor
+    date Dec 1, 2026". The re-check's S04 says "the date the count was anchored to". v12 had
+    it too. TD-104 was closed on the v13 subsets, whose rule covers only the literal phrase.
+    The owner decides whether to reopen it.
+- docs/evaluation.md regenerated, with the owner's notes on both runs in eval/compare.py
+  RUN_NOTES.
+- Recordings: none committed for v14 (owner, 2026-12-30). The v14 S01 recording broke the
+  smoke replay. Its first draft said "The period ends on Nov 20, 2026": the app's grounding
+  rejected it, the independent check missed it, and the second draft was accepted (3 calls).
+  tests/eval/test_smoke.py expects 2 calls and I02 as the only checker disagreement. With no
+  more paid calls allowed, the replay skips for v14, as it did for v13 before its recording.
+  S01 and U02 are to be recorded at the next paid run. The recordings were moved out of the
+  repository, not committed.

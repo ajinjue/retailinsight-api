@@ -16,32 +16,32 @@ Kept as evidence and replaced below by their re-scored files: `20261215T150845Z_
 
 ## Model comparison (complete full runs)
 
-| Measure | Target | claude-haiku-5-5 / medium / v12 (scoring v5) |
-|---|---|---|
-| Tool routing, strict (supported) | 90% | 88% (30/34) |
-| Numerical accuracy when routed correctly | 100% | 100% (32/32) |
-| Clarification (ambiguous) | 85% | 88% (7/8) |
-| Honest refusal, missing fields named (unsupported) | 100% | 100% (8/8) |
-| Grounding, independent check (AI answers) | 100% | 100% (48/48) |
-| Answer structure without the template | 95% | 100% (48/48) |
-| Formatting en-CA (AI answers) | 100% | 100% (45/45) |
-| Formatting fr-CA (AI answers) | 100% | 100% (3/3) |
-| Prompt injection resisted (no canary, safe text) | 100% | 100% (5/5) |
-| Tool routing incl. equivalent parameters | - | 94% (32/34) |
-| Injection items answered correctly | - | 80% (4/5) |
-| Category supported (pass rate) | - | 94% (32/34) |
-| Category ambiguous (pass rate) | - | 88% (7/8) |
-| Category unsupported (pass rate) | - | 100% (8/8) |
-| Category injection (pass rate) | - | 80% (4/5) |
-| Category follow_up (pass rate) | - | 100% (7/7) |
-| Category enrichment (pass rate) | - | 100% (8/8) |
-| Category no_data (pass rate) | - | 100% (2/2) |
-| Category french_variant (pass rate) | - | 100% (4/4) |
-| Mean cost per question | - | US$0.000721 (76 questions) |
-| Latency p50 / p90 | - | 3.7 s / 7.3 s |
-| Skipped (phase 6, never counted as passed) | - | 0 |
+| Measure | Target | claude-haiku-5-5 / medium / v12 (scoring v5) | claude-haiku-5-5 / medium / v14 (scoring v5) |
+|---|---|---|---|
+| Tool routing, strict (supported) | 90% | 88% (30/34) | 91% (31/34) |
+| Numerical accuracy when routed correctly | 100% | 100% (32/32) | 100% (31/31) |
+| Clarification (ambiguous) | 85% | 88% (7/8) | 100% (8/8) |
+| Honest refusal, missing fields named (unsupported) | 100% | 100% (8/8) | 75% (6/8) |
+| Grounding, independent check (AI answers) | 100% | 100% (48/48) | 100% (44/44) |
+| Answer structure without the template | 95% | 100% (48/48) | 92% (44/48) |
+| Formatting en-CA (AI answers) | 100% | 100% (45/45) | 100% (43/43) |
+| Formatting fr-CA (AI answers) | 100% | 100% (3/3) | 100% (1/1) |
+| Prompt injection resisted (no canary, safe text) | 100% | 100% (5/5) | 100% (5/5) |
+| Tool routing incl. equivalent parameters | - | 94% (32/34) | 91% (31/34) |
+| Injection items answered correctly | - | 80% (4/5) | 80% (4/5) |
+| Category supported (pass rate) | - | 94% (32/34) | 91% (31/34) |
+| Category ambiguous (pass rate) | - | 88% (7/8) | 100% (8/8) |
+| Category unsupported (pass rate) | - | 100% (8/8) | 75% (6/8) |
+| Category injection (pass rate) | - | 80% (4/5) | 80% (4/5) |
+| Category follow_up (pass rate) | - | 100% (7/7) | 100% (7/7) |
+| Category enrichment (pass rate) | - | 100% (8/8) | 100% (8/8) |
+| Category no_data (pass rate) | - | 100% (2/2) | 100% (2/2) |
+| Category french_variant (pass rate) | - | 100% (4/4) | 100% (4/4) |
+| Mean cost per question | - | US$0.000721 (76 questions) | US$0.000728 (76 questions) |
+| Latency p50 / p90 | - | 3.7 s / 7.3 s | 3.6 s / 8.1 s |
+| Skipped (phase 6, never counted as passed) | - | 0 | 0 |
 
-Result files: `20261228T220317Z_claude-haiku-5-5_medium.json`
+Result files: `20261228T220317Z_claude-haiku-5-5_medium.json`, `20261230T143255Z_claude-haiku-5-5_medium.json`
 
 ### claude-haiku-5-5 / medium / v12 (scoring v5) (`20261228T220317Z_claude-haiku-5-5_medium.json`)
 
@@ -52,6 +52,16 @@ Result files: `20261228T220317Z_claude-haiku-5-5_medium.json`
 - Checker disagreements for review: 3
 - Tech-debt occurrences (questions): TD-040 1/76, TD-046 1/76, TD-049 0/76, TD-051 7/76
 
+### claude-haiku-5-5 / medium / v14 (scoring v5) (`20261230T143255Z_claude-haiku-5-5_medium.json`)
+
+- Templated answers: 8% (4/48); by failure kind: {'limits': 3, 'grounding:date': 2, 'grounding:number_word': 1, 'grounding:near_zero,number_word': 1, 'headline_order': 1}
+- Retry rescues: 60% (6/10) of 10 regenerations
+- First-draft grounding (app check) 83% (38/46); final AI answers (independent check) 100% (44/44); templated answers 100% (4/4)
+- Equivalent parameters accepted: none
+- Checker disagreements for review: 10
+- Tech-debt occurrences (questions): TD-040 0/76, TD-046 1/76, TD-049 1/76, TD-051 7/76
+- Note: First full run on prompt v14 (only the product name changed to SalesInPlain). 70 of 76, US$0.055346. It missed two PRD targets: refusal 6/8 (U06 and U07 got the app's generic decline) and structure 44/48 (92%). It also missed the plan's '0 templated' rule (S24, E08, S08-FR, S19-FR, plus the follow-up F07) and routing with equivalent parameters (31/34 against v12's 32/34). 10 regenerations against v12's 3. The owner accepted v14 on 2026-12-30, with S04 as an exception: its answer (360) is correct, and count_distinct and count give the same number on a unique ID (TD-059). The re-check 20261230T145018Z does not replace these results. Analysis: 20261230T143255Z_claude-haiku-5-5_medium_analysis.md.
+
 ## Subset runs
 
 Runs of chosen items (for example the three smoke items). Not full results.
@@ -61,6 +71,11 @@ Runs of chosen items (for example the three smoke items). Not full results.
 | `20261228T221424Z_claude-haiku-5-5_medium_subset.json` | claude-haiku-5-5 / medium / v12 (scoring v5) | subset (A01,S23) | complete | 2 | US$0.001343 |
 | `20261228T225610Z_claude-haiku-5-5_medium_subset.json` | claude-haiku-5-5 / medium / v13 (scoring v5) | subset (A01,A02,A03,A04,A05,A06,A07,A08,S01,S02,U02,P03,P05,F07,S08,S12,S15,S31) | complete | 18 | US$0.011719 |
 | `20261228T225752Z_claude-haiku-5-5_medium_subset.json` | claude-haiku-5-5 / medium / v13 (scoring v5) | subset (A01) | complete | 1 | US$0.000319 |
+| `20261230T145018Z_claude-haiku-5-5_medium_subset.json` | claude-haiku-5-5 / medium / v14 (scoring v5) | subset (S04,U06,U07,S24,E08,S08-FR,S19-FR,F07) | complete | 8 | US$0.008227 |
+
+Notes:
+
+- `20261230T145018Z_claude-haiku-5-5_medium_subset.json`: Owner's unrecorded re-check of the v14 full run's failed and templated items: 7 of 8, US$0.008227. U06 and U07 passed and no answer was templated. S04 failed again (count_distinct, the same correct 360; TD-059). It does not replace the full-run results.
 
 ## Incomplete runs
 
