@@ -494,13 +494,11 @@ def test_apply_counts_one_upload_and_is_refused_at_the_limit(build_api: ApiFacto
     assert len(api.db.state.versions) == versions
 
 
-def test_a_busy_server_is_503_and_gives_the_upload_back(
-    api: Api, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_busy_server_is_503_and_gives_the_upload_back(build_api: ApiFactory) -> None:
+    api = build_api(parse_wait_s=0.01)
     dataset_id = api.uploaded(SMALL)
     body = suggested_body(api, dataset_id)
     used = api.db.state.usage[api.owner][1]
-    monkeypatch.setattr(pipeline, "PARSE_WAIT_S", 0.01)
     assert pipeline._parse_slot.acquire(timeout=1)
     try:
         response = post(api, dataset_id, "apply", body)
@@ -678,15 +676,19 @@ def test_a_failed_commit_removes_the_file_and_gives_the_upload_back(api: Api) ->
     assert api.db.state.usage[api.owner][1] == used
 
 
+@pytest.mark.parametrize("retry_after", [None, 7])
 def test_one_preparation_request_per_user_at_a_time(
-    api: Api, monkeypatch: pytest.MonkeyPatch
+    build_api: ApiFactory, retry_after: int | None
 ) -> None:
-    """A user cannot hold the shared parse slot with parallel requests (security review M1)."""
+    """A user cannot hold the shared parse slot with parallel requests (security review M1).
+    Its Retry-After is PARSE_RETRY_AFTER_S (default 10)."""
     import app.api.prepare as prepare
 
+    extra = {} if retry_after is None else {"parse_retry_after_s": retry_after}
+    api = build_api(parse_wait_s=5.0, **extra)
+    expected = str(retry_after or 10)
     dataset_id = api.uploaded(SMALL)
     body = suggested_body(api, dataset_id)
-    monkeypatch.setattr(pipeline, "PARSE_WAIT_S", 5.0)
     assert pipeline._parse_slot.acquire(timeout=1)
     results: list[int] = []
     first = threading.Thread(
@@ -701,7 +703,7 @@ def test_one_preparation_request_per_user_at_a_time(
             response = post(api, dataset_id, action, body)
             error = assert_error_shape(response, 503, "service_unavailable")
             assert "previous request" in error["message"]
-            assert response.headers["Retry-After"] == "10"
+            assert response.headers["Retry-After"] == expected
         other = api.client.get(url(uuid.uuid4(), "suggestions"), headers=api.auth(api.stranger))
         assert_error_shape(other, 404, "not_found")  # another user is not held up
     finally:

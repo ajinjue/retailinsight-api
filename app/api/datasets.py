@@ -72,8 +72,6 @@ router = APIRouter(
     responses={422: {"model": ErrorResponse, "description": "Invalid parameters"}},
 )
 
-PREVIEW_ROWS = 50
-
 # PATCH /columns is parsed before the token is verified, so its body is capped first (TD-048,
 # app/upload_limit.py). The largest valid body: MAX_COLUMN_UPDATES columns, each with at most
 # 740 characters of text (name 200, description 500, unit 40). JSON may escape a character
@@ -211,11 +209,12 @@ def _readable(request: Request, user: AuthenticatedUser, dataset_id: UUID) -> Da
     return version
 
 
-def _preview_rows(data: bytes) -> list[list[Any]]:
-    """The first rows of a stored Parquet file; an unreadable file is a degraded 503."""
+def _preview_rows(data: bytes, limit: int) -> list[list[Any]]:
+    """The first rows (PREVIEW_ROWS, a setting) of a stored Parquet file; an unreadable file is
+    a degraded 503."""
     try:
         parquet = pq.ParquetFile(io.BytesIO(data))
-        batch = next(parquet.iter_batches(batch_size=PREVIEW_ROWS), None)
+        batch = next(parquet.iter_batches(batch_size=limit), None)
     except (pa.ArrowException, OSError) as exc:
         logger.warning("stored parquet file could not be read: %s", type(exc).__name__)
         raise ServiceUnavailableError(
@@ -238,7 +237,7 @@ def preview_dataset(user: CurrentUser, request: Request, dataset_id: UUID) -> Pr
     rows: list[list[Any]] = []
     if version.parquet_path:
         data = _storage(request).download(version.parquet_path)  # missing object: 404
-        rows = _preview_rows(data)
+        rows = _preview_rows(data, _settings(request).preview_rows)
     return PreviewResponse(
         dataset_id=version.dataset_id,
         version_id=version.version_id,

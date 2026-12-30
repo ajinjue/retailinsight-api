@@ -1,7 +1,7 @@
 """The upload pipeline (PRD 11.4): validate, parse, profile, store, then register.
 
 Parsing and profiling run for one upload at a time per process (memory on small hosts); a
-second upload waits up to PARSE_WAIT_S and then gets a 503 with Retry-After. Files are
+second upload waits up to PARSE_WAIT_S (a setting) and then gets a 503 with Retry-After. Files are
 stored before any database row exists, and the dataset, version 1 and its columns are written
 in one transaction. If anything fails after the first file is sent, every file that may have
 been written is deleted again, so a failed upload leaves no rows and no files.
@@ -40,8 +40,6 @@ from app.storage import StorageClient, StorageError, original_key, parquet_key
 
 logger = logging.getLogger(__name__)
 
-PARSE_WAIT_S = 10.0
-RETRY_AFTER_S = 10
 _parse_slot = threading.BoundedSemaphore(1)
 
 
@@ -54,15 +52,15 @@ UPLOAD_BUSY_MESSAGE = "Another upload is being processed. Please try again in a 
 
 
 @contextmanager
-def parse_slot(busy_message: str) -> Iterator[None]:
+def parse_slot(busy_message: str, settings: Settings) -> Iterator[None]:
     """Hold the process's one slot for heavy pandas work (uploads and data preparation);
-    ParseSlotBusyError (503 with Retry-After) after waiting PARSE_WAIT_S."""
-    if not _parse_slot.acquire(timeout=PARSE_WAIT_S):
+    ParseSlotBusyError (503 with Retry-After PARSE_RETRY_AFTER_S) after waiting PARSE_WAIT_S."""
+    if not _parse_slot.acquire(timeout=settings.parse_wait_s):
         logger.warning("waited too long for the parse slot")
         raise ParseSlotBusyError(
             busy_message,
-            retry_after=RETRY_AFTER_S,
-            headers={"Retry-After": str(RETRY_AFTER_S)},
+            retry_after=settings.parse_retry_after_s,
+            headers={"Retry-After": str(settings.parse_retry_after_s)},
         )
     try:
         yield
@@ -113,7 +111,7 @@ def prepare_upload(
     convert in memory; nothing is stored."""
     if kind is None:
         kind = check_upload(filename, data, settings)
-    with parse_slot(UPLOAD_BUSY_MESSAGE):
+    with parse_slot(UPLOAD_BUSY_MESSAGE, settings):
         raw = read_xlsx(data, settings) if kind.file_type == "xlsx" else read_csv(data, settings)
         profiled = profile_table(raw)
         parquet = to_parquet(profiled)

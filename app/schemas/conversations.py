@@ -19,7 +19,7 @@ from app.schemas.analysis import PresentedResult
 from app.schemas.errors import ErrorDetail
 
 ANSWER_SCHEMA_VERSION: Literal[1] = 1
-QUESTION_CHARS = 1000  # app/ai/context.QUESTION: the routing call sees the whole question
+QUESTION_CHARS = 1000  # also app/ai/context.QUESTION: the routing call sees the whole question
 TABLE_ROWS = 50  # display-table rows and result.data list items kept in an answer
 
 # app/presentation/CLAUDE.md: never stream AI text, only these stage names.

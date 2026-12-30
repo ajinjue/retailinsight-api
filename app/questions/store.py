@@ -38,6 +38,7 @@ from uuid import UUID, uuid4
 from psycopg import errors as pg_errors
 from pydantic import ValidationError
 
+from app.ai.context import TURNS  # completed turns sent as follow-up context (PRD 9.4)
 from app.config import Settings
 from app.db import Database
 from app.db.repositories.analysis_runs import NewAnalysisRun, insert_analysis_run
@@ -80,11 +81,8 @@ from app.usage import refund_question, utc_day
 
 logger = logging.getLogger(__name__)
 
-TURNS = 6  # completed turns sent as follow-up context (PRD 9.4)
 LOCK_WAIT_S = 2.0  # a claim waits at most this long for the question locks, then 503
 BUSY_RETRY_AFTER_S = 5
-SHUTDOWN_DB_WAIT_S = 1.0
-SHUTDOWN_STATEMENT_S = 1.0
 
 DIFFERENT_TEXT_MESSAGE = "This message id was already used for a different question."
 ANSWER_GONE_MESSAGE = "This answer is no longer available."
@@ -422,7 +420,8 @@ class DbQuestionStore:
         keep their count: whether their run made a billed Claude call is unknown (TD-066)."""
         failed = 0
         with self._db.connection(
-            wait_s=SHUTDOWN_DB_WAIT_S, statement_timeout_s=SHUTDOWN_STATEMENT_S
+            wait_s=self._settings.shutdown_db_wait_s,
+            statement_timeout_s=self._settings.shutdown_statement_s,
         ) as conn:
             for req, claim in claims:
                 failed += fail_question(conn, user_id=req.user_id, claim=claim)

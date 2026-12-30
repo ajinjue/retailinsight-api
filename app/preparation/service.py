@@ -89,7 +89,7 @@ def run_to_parquet(
 ) -> tuple[ProfiledTable, Prepared, bytes]:
     """Run the steps, profile the result and convert it to Parquet, inside the shared parse
     slot (as an upload's)."""
-    with parse_slot(BUSY_MESSAGE):
+    with parse_slot(BUSY_MESSAGE, settings):
         prepared = run_steps(settings, loaded, steps)
         if prepared.changes_nothing():
             raise InvalidParametersError(NOTHING_TO_CHANGE)

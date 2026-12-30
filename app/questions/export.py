@@ -22,8 +22,8 @@ and a note when the tool's 1,000-row limit cut the table), then an empty line an
 A single-number answer (KPI card) exports a one-row table (table_export.kpi_table, owner
 decision, step 6.2). A clarification, an "unsupported" reply, an empty result and an answer
 with neither table nor KPI answer 404 NO_TABLE_MESSAGE.
-A re-run counts no daily question and writes nothing. At most RERUN_SLOTS run at once per
-server instance; another gets 503 with Retry-After, like a full question server.
+A re-run counts no daily question and writes nothing. At most RERUN_SLOTS (a setting) run at once
+per server instance; another gets 503 with Retry-After, like a full question server.
 """
 
 from __future__ import annotations
@@ -61,7 +61,6 @@ from app.storage import StorageClient
 
 logger = logging.getLogger(__name__)
 
-RERUN_SLOTS = 2
 RERUN_RETRY_AFTER_S = 5
 NO_TABLE_MESSAGE = "This answer has no table to export."
 ANSWER_GONE_MESSAGE = "This answer is no longer available."
