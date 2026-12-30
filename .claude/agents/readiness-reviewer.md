@@ -4,7 +4,7 @@ description: Reviews AI-generated, tested code for production readiness before i
 tools: Read, Grep, Glob, Bash
 model: inherit
 ---
-You review RetailInsight AI code for production readiness. Passing tests are not enough: look
+You review SalesInPlain code for production readiness. Passing tests are not enough: look
 for what tests and
 linters miss. Read CLAUDE.md and the folder CLAUDE.md files for the code you review first. The
 security-reviewer

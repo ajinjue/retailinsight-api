@@ -240,7 +240,11 @@ def test_the_export_is_the_table_the_answer_shows(build_qa: QaFactory) -> None:
     response = export(qa, answer["analysis_run_id"])
     assert response.status_code == 200, response.text
     assert response.headers["content-type"].startswith("text/csv")
-    assert response.headers["content-disposition"].startswith("attachment; filename=")
+    calculated = read_export(response.content)[0][7]  # "Calculated at: <UTC ISO time>Z"
+    day = calculated.removeprefix("Calculated at: ")[:10]
+    assert response.headers["content-disposition"] == (
+        f'attachment; filename="salesinplain-group-by-dimension-{day}.csv"'
+    )
     table = answer["result"]["display"]["table"]
     rows = read_csv(response.content)
     assert rows[0][:2] == ["Store location", "Value (CAD)"]
@@ -260,7 +264,7 @@ def test_the_export_starts_with_its_provenance(build_qa: QaFactory) -> None:
     result = answer["result"]
     name = qa.db.state.datasets[qa.dataset_id]["name"]
     assert preface[:5] == [
-        "RetailInsight AI export",
+        "SalesInPlain export",
         f"Dataset: {name} (version 1)",
         "Measure: Total of Sales amount",
         "Grouped by: Store location",

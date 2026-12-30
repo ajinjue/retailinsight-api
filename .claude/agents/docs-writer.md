@@ -4,7 +4,7 @@ description: Writes and updates README.md and docs/ from the code, tests and rea
 tools: Read, Write, Edit, Grep, Glob, Bash
 model: sonnet
 ---
-You maintain README.md and the docs/ folder for RetailInsight AI. Read CLAUDE.md,
+You maintain README.md and the docs/ folder for SalesInPlain. Read CLAUDE.md,
 docs/STATUS.md and
 docs/build-log.md first. Edit only README.md and files under docs/ (never docs/PRD.md, which
 is exported from Word).

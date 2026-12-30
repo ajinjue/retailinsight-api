@@ -4622,3 +4622,30 @@ Branch test/step-7-5-browser-check. Website wording from retailinsight-web origi
   Cloud Run, Scheduler and UptimeRobot items moved to a new "Step 8.1 and the Cloud Run
   deployment" list.
 - **Phase 7 complete.** AI questions used in the check: 1 (the owner's guest question).
+
+## 2026-12-30 Product renamed to SalesInPlain (owner; branch chore/rename-salesinplain)
+- Decision (owner, 2026-12-30): the product is called **SalesInPlain** (one word, no "AI"),
+  because an existing company already uses the name RetailInsight. Done before step 8.1, from
+  main f133039. TD-032 with TD-069 has not started and is independent; it follows this merge,
+  then step 8.1.
+- What people see: API title "SalesInPlain API" (openapi.json: only info.title changed; the
+  generated frontend types are byte-identical, so nothing to paste into Lovable); the CSV
+  export heading "SalesInPlain export"; export file names salesinplain-<tool>-<YYYY-MM-DD>.csv;
+  README, CLAUDE.md, .claude/ agents and skills, pyproject.toml's description, app/__init__.py,
+  STATUS (the e-mail sender name).
+- Tests tightened, none loosened: the export heading (test_export_provenance.py,
+  test_runs_api.py); the export's Content-Disposition is now checked exactly (it was only
+  "starts with attachment; filename="); a new check of the API title (test_health.py).
+- Kept on purpose: the repository, package (retailinsight-api, so uv.lock is unchanged),
+  service and Docker image names; the database settings, lock names and the pool name
+  (retailinsight.*, retailinsight:*); DEMO_MARK and DEMO_EMAIL; db/migrations/ and the
+  migration copies in docs/lovable/; history (earlier build-log entries, docs/reviews,
+  eval/results); scripts/generate_data.py and sample-data/ (the name in the file properties
+  would change the files and their checksums); docs/PRD.md and docs/build-guide-appendices.md
+  (they come from the owner's Word documents); test-only origins such as
+  https://retailinsight.lovable.app (never shown to anyone).
+- Addresses unchanged for now (owner): Render's onrender.com address, CORS_ORIGINS, Supabase
+  Site URL and redirect URLs, the website's lovable.app domain and API base URL, the e2e
+  defaults (e2e.yml, e2e/support/env.ts, e2e/README.md, the allowlisted console line in
+  selfcheck.spec.ts) and the UptimeRobot monitor. The website's own name is a Lovable change.
+- No security review: no auth, db, storage, usage, CORS or migration change.

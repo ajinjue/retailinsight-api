@@ -1,7 +1,7 @@
 [project]
 name = "retailinsight-api"
 version = "0.1.0"
-description = "RetailInsight AI backend: FastAPI, pandas analytics and AI orchestration"
+description = "SalesInPlain backend: FastAPI, pandas analytics and AI orchestration"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [

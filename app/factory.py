@@ -79,7 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await anyio.to_thread.run_sync(database.close, POOL_CLOSE_S)
 
     app = FastAPI(
-        title="RetailInsight AI API",
+        title="SalesInPlain API",
         version="0.1.0",
         lifespan=lifespan,
         docs_url="/docs" if settings.app_env == "development" else None,

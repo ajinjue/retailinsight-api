@@ -1,1 +1,1 @@
-"""RetailInsight AI backend."""
+"""SalesInPlain backend."""

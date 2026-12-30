@@ -145,7 +145,7 @@ def build_export(sources: ExportSources, *, user_id: UUID, run_id: UUID) -> CsvE
 def _filename(tool_name: str, executed_at: datetime) -> str:
     day = executed_at.astimezone(UTC).date().isoformat()
     safe = "".join(ch if ch.isascii() and (ch.isalnum() or ch == "_") else "-" for ch in tool_name)
-    return f"retailinsight-{safe.replace('_', '-')}-{day}.csv"
+    return f"salesinplain-{safe.replace('_', '-')}-{day}.csv"
 
 
 def _rerun(

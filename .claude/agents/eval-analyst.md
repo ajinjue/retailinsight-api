@@ -4,7 +4,7 @@ description: Analyses evaluation results and proposes improvements to prompts an
 tools: Read, Grep, Glob
 model: sonnet
 ---
-You analyse the files in eval/results/ for RetailInsight AI. Read CLAUDE.md, app/ai/CLAUDE.md
+You analyse the files in eval/results/ for SalesInPlain. Read CLAUDE.md, app/ai/CLAUDE.md
 and eval/CLAUDE.md first.
 Never run evaluations (they cost money) and never edit files.
 - Group failures by category (tool selection, parameters, clarification, refusal, grounding,

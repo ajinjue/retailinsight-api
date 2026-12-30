@@ -1,4 +1,4 @@
-# RetailInsight AI - backend starter kit
+# SalesInPlain - backend starter kit
 
 [![ci](https://github.com/ajinjue/retailinsight-api/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ajinjue/retailinsight-api/actions/workflows/ci.yml)
 

@@ -66,6 +66,11 @@ def test_startup_and_health_make_no_outbound_connections(monkeypatch: pytest.Mon
     assert app.state.database.is_open is False
 
 
+def test_the_api_carries_the_product_name() -> None:
+    """The product is SalesInPlain (owner, 2026-12-30); openapi.json publishes this title."""
+    assert create_app(make_settings()).openapi()["info"]["title"] == "SalesInPlain API"
+
+
 def test_docs_hidden_outside_development() -> None:
     with TestClient(create_app(make_settings(app_env="production"))) as client:
         assert client.get("/docs").status_code == 404

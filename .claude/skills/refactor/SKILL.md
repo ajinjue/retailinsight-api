@@ -1,6 +1,6 @@
 ---
 name: refactor
-description: Behaviour-preserving refactoring of the RetailInsight AI backend, checked against tests, coverage and the behaviour fingerprints. Use for restructuring code, reducing complexity or duplication, and fixing tech-debt items.
+description: Behaviour-preserving refactoring of the SalesInPlain backend, checked against tests, coverage and the behaviour fingerprints. Use for restructuring code, reducing complexity or duplication, and fixing tech-debt items.
 argument-hint: <target: file, module, TD id, or "candidates">
 ---
 Refactor: $ARGUMENTS

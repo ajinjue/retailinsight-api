@@ -49,7 +49,7 @@ def test_the_lines_name_the_data_the_measure_the_period_and_the_filters() -> Non
         filters=[{"column": "sales_channel", "op": "in", "value": ["Online", "In-store"]}],
     )
     assert lines(result) == [
-        "RetailInsight AI export",
+        "SalesInPlain export",
         "Dataset: Shop sales (version 2)",
         "Measure: Total of Sales amount",
         "Grouped by: Store location",
