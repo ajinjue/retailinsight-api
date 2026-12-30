@@ -4526,3 +4526,72 @@ Branch test/step-7-5-browser-check. Website wording from retailinsight-web origi
   line asks for both journeys on Chrome, Edge, Firefox and Safari; the registered journey ran in
   Edge only (owner decision 2026-12-29), the guest journey on all engines plus the owner's manual
   check on an Android phone and in Chrome and Edge.
+
+## 2026-12-30 Phase 7 check (branch docs/phase-7-check)
+- Start: PR #79 merged (main f1802be); ci on main passed (run 52726758622: checks ubuntu, fast
+  tests windows). Documentation only on this branch; no code change, no paid AI call, no live e2e
+  run, no db suite. Evidence below is from CI, the build log, tests, retailinsight-web origin/main
+  (read only) and read-only supabase-dev queries at about 10:07 UTC.
+- Checklist:
+  1. e2e/ committed with package-lock.json: passed. Selectors match the live wording (guest run
+     52719438642 and the Edge run, both at 01401e5); the schedule runs only when DEMO_URL is set
+     (.github/workflows/e2e.yml:38), manual runs work now.
+  2. Browsers and devices: **passed by owner decision, with a stated limit.** The guest journey
+     passed in Chromium, Firefox, WebKit (Safari engine), iPhone 13 and Pixel 7 (run
+     52719438642); the registered journey passed in Edge only (2026-12-30 09:43 UTC); the owner's
+     manual check passed on a real Android phone and in Chrome and Edge. Every page is also
+     checked at 360 px (narrower than 375 px). **The registered journey was not run in Chrome,
+     Firefox or Safari/WebKit, and no real iPhone was used.** The owner accepts this as enough
+     for a portfolio project (decision 2026-12-30).
+  3. Private window, Try the demo, first answer under 60 s: **manual (no evidence yet).** The CI
+     guest run asked no question (RUN_AI_QUESTION 0). Guest runs on the demo in dev show LLM time
+     1.2 to 7.5 s per question, but not the landing-to-answer time.
+  4. Guests cannot upload, clean or enrich (403 when called directly with a guest token): passed
+     from CI. tests/test_security_matrix.py calls every route with a guest token and checks that
+     nothing changed; tests/test_guest_journey.py::test_a_guest_uses_the_demo_and_cannot_change_it.
+  5. 16th guest question shows the daily limit message: passed from tests, no questions spent.
+     API: tests/test_guest_journey.py::test_a_guest_gets_15_questions_a_day (16th is 429
+     daily_limit, nothing saved or called), tests/test_conversations_api.py (cap 15 for guests),
+     /api/me questions_limit 15 (tests/test_auth.py:53). Website: QuestionComposer shows
+     "You've reached today's question limit (15)" when questions_used >= questions_limit, and
+     src/test/guest-presentation.test.tsx tests the message, the disabled buttons and the guest's
+     "Create a free account" link.
+  6. Security test suite passes in CI: passed (run 52726758622 on f1802be).
+  7. cron.job and ops views (supabase-dev): passed. purge-guest-users, 15 * * * *, active, as
+     postgres; ops views daily_usage 6 rows, llm_cost 13, quality 13, tool_usage 41,
+     purge_health 1, feedback_summary 0 (no ratings on dev); purge_health: last run 09:15 UTC
+     succeeded, 0 overdue guests, 0 skipped demo owners.
+  8. Security reviews of guest rules and usage caps: passed. Step 7.4: 0 high, 4 medium, all
+     closed (B-M1 by TD-105/migration 012, B-M2 and B-M3 in PR #75, W-M1 in retailinsight-web
+     9565cc5, checked in its code today); step 7.5: 2 medium, fixed in PR #79. The report's
+     status column still said "To send" for the website items: updated on this branch from
+     retailinsight-web origin/main (W-L3, W-L5 to W-L8 done in 9565cc5; W-L1 and W-L4 stay in
+     STATUS Open issues; B-L7 monitor and B-L8 spend limit done 2026-12-29).
+  9. GitHub Actions pinning: passed. The owner decided full commit SHA pins with the version in a
+     comment (2026-12-28); every workflow here and the website's web-ci.yml are pinned.
+  10. Cloud Run: **open.** The start command does not exist yet (no container until step 8.1),
+      so --timeout-graceful-shutdown 4 moves to step 8.1. CPU allocation is still the owner's
+      decision (build log 2026-12-12 deferred it to deployment).
+  11. A guest asks S01 on the demo: **manual.** Guests on dev asked 15 questions on the demo
+      (11 answered, 3 clarifications, 1 unsupported; all-time total sales $2,999,853.14, the
+      known total), but none asked S01 ("What were total sales last month?").
+- Guest clean-up (read-only, 10:07 UTC): the first real guests are due today, not on 31
+  December. Guests are deleted at the first :15 run after 48 hours: 7 guests at 11:15 UTC (no
+  rows) and 7 at 12:15 UTC (6 conversations, 20 messages, 14 runs, 2 insights, 0 ratings, 0
+  datasets). Totals before: users 39, guests 33, datasets 4, versions 10, conversations 26,
+  messages 64, runs 83, insights 11, ratings 0, ops.run_archive 0, ops.feedback_archive 0;
+  ops.daily_question_totals 2026-12-27 7/0, 2026-12-28 22/14, 2026-12-29 4/0, 2026-12-30 4/1.
+  Expected after 12:15 UTC, if nothing else happens: guests 19, conversations 20, messages 44,
+  runs 69, insights 9, run_archive 14, everything else and the daily totals unchanged. Left open
+  until that check is done.
+- Readiness review (readiness-reviewer, 699eb39..f1802be, 80 commits): **ready for Phase 8, 0
+  high, 1 medium, 5 low.**
+  - M1 (website findings with no record after "To send"): the code was already fixed; the record
+    is now updated (item 8). No open action except W-L1 and W-L4, already in STATUS.
+  - L1 daily_question_totals reads the stored total only: TD-109. L2 pyarrow proof not
+    committed: TD-110. L3 /health/purge 500 on a malformed row: TD-111. L4 two more places
+    drop the time-zone fallback flag: added to TD-068. L5 daily row caps' Retry-After uses the
+    app clock: added to TD-074. New product constants added to TD-069.
+  - Phase 8 order it restated (not new): 002/003 with the purge cron, 011 and 012 on the demo
+    project before the API uses it; until the cron runs there, /health/purge is 503.
+- AI questions used: 0. No paid evaluation run.
