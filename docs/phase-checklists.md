@@ -92,7 +92,7 @@ Copied from the Build Guide. Used by /phase-check.
 
 ## Step 8.1 and the Cloud Run deployment (carried from the Phase 7 check, 2026-12-30)
 
-- [ ] Step 8.1: the container's start command uses `--timeout-graceful-shutdown 4` (with SHUTDOWN_WAIT_S 2 and the 1 s mark-failed and pool-close limits, the shutdown fits Cloud Run's 10 s).
+- [x] Step 8.1: the container's start command uses `--timeout-graceful-shutdown 4` (with SHUTDOWN_WAIT_S 2 and the 1 s mark-failed and pool-close limits, the shutdown fits Cloud Run's 10 s). Done 2026-12-31 (branch feat/step-8-1-container): tests/test_container.py ties it to GRACEFUL_SHUTDOWN_S; CI job "container (docker smoke)" stopped the image 0.8 s after SIGTERM with a clean exit (run 52948819798; build log 2026-12-31).
 - [ ] Cloud Run uses request-based billing with min instances 0 (owner, 2026-12-30); nothing keeps it warm all day.
 - [ ] The Cloud Scheduler job runs every 3 days (it stops Supabase pausing); one wake every 3 days is fine.
 - [ ] The UptimeRobot monitor of /health/purge is reviewed when the API moves to Cloud Run: frequent pings would keep an instance warm (and billed for CPU and memory while it is up).
