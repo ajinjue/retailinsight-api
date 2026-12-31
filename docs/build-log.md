@@ -4806,3 +4806,72 @@ now" lines (history left as written).
 - No behaviour, API contract, prompt or migration change; no paid calls. No security review: no
   auth, db, storage, usage, CORS or migration code changed.
 - Next: Step 8.1 Container.
+
+## 2026-12-31 Step 8.1 Container (branch feat/step-8-1-container)
+Context: PR #83 is merged (main b6197b5) and Render deployed it. Step 8.1 builds the image Cloud
+Run will run. Nothing is deployed and no Google Cloud resource is created in this step; no paid
+calls.
+Decisions:
+- Testing in CI, not on the owner's PC (owner): the PC has 8 GB of RAM, so Docker Desktop is not
+  run there. The new CI job "container (docker smoke)" (ci.yml job id `container`, Ubuntu,
+  pinned checkout without persisted credentials, workflow permissions contents: read, no
+  secrets, builds only: no push, no deploy) runs scripts/container_smoke.py on every push and
+  pull request. The owner makes it a required check on main after the merge.
+- Base images pinned by digest: python:3.12.16-slim@sha256:df5f432e... (the same image as
+  3.12-slim on 2026-12-31) and ghcr.io/astral-sh/uv:0.13.17@sha256:83780471... (the newest patch
+  of the uv minor used locally, 0.13.7; 0.14.0 was not taken so the lock file is read by the
+  same uv minor). uv is a named build stage, so Dependabot updates it like the base. Digests
+  came from anonymous registry manifest requests.
+- Dependabot "docker" (weekly) watches both; python minor and major updates are ignored
+  (requires-python >=3.12,<3.13), digest and patch updates allowed (owner).
+- Install: uv sync --locked --no-dev --no-install-project in a build stage; the runtime stage
+  gets only /app/.venv and /app/app, owned by root, and runs as user 10001 (cannot change its
+  code). PYTHONDONTWRITEBYTECODE; bytecode compiled at build time for the packages.
+- Start command: CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port
+  \"${PORT:-8080}\" --workers 1 --timeout-graceful-shutdown 4"]. The shell only expands $PORT;
+  exec makes uvicorn PID 1, so it receives SIGTERM itself. tests/test_container.py ties the 4 to
+  GRACEFUL_SHUTDOWN_S in app/config.py (changing it to 5 fails the test). uvicorn 0.58 raises the
+  captured signal again after a graceful shutdown, so exit code 143 counts as clean, like 0; 137
+  (killed) and anything else fail (owner).
+- .dockerignore is an allowlist by file type: app/**/*.py, app/ai/prompts/*.md,
+  app/ai/prompt_versions.json, pyproject.toml, uv.lock; then CLAUDE.md, env files and bytecode
+  are excluded again anywhere (owner: env files too, tested with names the file-type rules would
+  otherwise admit). A new kind of runtime file under app/ must be added to the list:
+  test_every_tracked_runtime_file_in_app_is_sent fails until it is.
+- Render unchanged: the repository has no render.yaml, and the service runs on Render's native
+  Python runtime (confirmed in the dashboard by the owner). Render's docs
+  (render.com/docs/docker, render.com/docs/native-runtimes, read 2026-12-31) tie Dockerfile
+  builds to the Docker language/runtime; a runtime changes only by an explicit edit in Settings,
+  the API or a Blueprint, never because a Dockerfile appears. pyproject.toml, uv.lock and app/
+  are unchanged, so Render's build inputs are the same.
+Smoke test (scripts/container_smoke.py, standard library only): files under /app/app equal git
+ls-files app minus CLAUDE.md; nothing else in /app but .venv; no development material, CLAUDE.md
+or env file; non-root; no secret-looking variable (the base image's PATH, LANG, GPG_KEY (public
+signing key id), PYTHON_VERSION and PYTHON_SHA256 allowed by exact name, owner); no build
+arguments; no dummy setting value in any file (grep as root) or the history; no credential shape
+(Anthropic or Supabase key, JWT, Postgres URL with a password) in the history or outside the
+installed Python; America/Toronto offsets -5/-4 h with no fallback warning (resolve_time_zone
+falls back silently, so ZoneInfo is checked directly); every prompt file loads and the hashes
+equal those recorded for v14; started with --network none and dummy settings (SUPABASE_URL on
+the reserved .invalid domain), /health 200 from inside; PID 1 is python running uvicorn;
+docker stop finishes in under 10 s with exit 0 or 143, "Application shutdown complete" logged,
+no OOM kill; a second run with PORT=9090 published answers /health from the host (0.0.0.0 and
+$PORT, owner).
+Result (CI run 52948445718 at 03b73a9): image 232 MB, 162.6 MiB at rest, stopped 0.9 s after
+SIGTERM; every check passed except one false positive: the credential-shape scan matched the key
+prefixes named in app/storage/client.py's docstring. Fixed in 9be65a6 (whole shapes: prefix plus
+a long body); CI run 52948819798 at 9be65a6: container smoke passed, image 232 MB, 162.1 MiB
+at rest, stopped 0.8 s after SIGTERM.
+Security review (security-reviewer): 0 high, 2 medium, 4 low, all fixed on this branch:
+- M1 the first allowlist (!app/) admitted any stray local file under app/ (a key, a database):
+  file-type allowlist, and the smoke test compares the image's files with git ls-files.
+- M2 the secret scan could only find the dummy values: credential shapes added, scanned as root.
+- L1 persist-credentials: false on the container job's checkout. L2 PID 1 check is exact
+  (python running .../uvicorn, never sh). L3 probe errors no longer hidden (set -e; grep exit 2
+  fails). L4 dummy host on the reserved .invalid domain.
+- Noted for the deployment step: build images only from a clean CI checkout, never from the PC;
+  `gcloud run deploy --source` uploads by .gcloudignore (or .gitignore), not .dockerignore, so
+  add a .gcloudignore if that route is ever used.
+Checklist: "Step 8.1: the container's start command uses --timeout-graceful-shutdown 4" ticked
+(test plus the CI clean stop). Cloud Run billing, Scheduler, UptimeRobot and the Release lines
+stay open (deployment step). No API contract, prompt, migration, dependency or Lovable change.

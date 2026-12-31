@@ -31,7 +31,7 @@ money,
 deploys, touches Lovable or needs judgement waits for you.
 Nothing in .claude/, CLAUDE.md files, .mcp.json, docs/ or eval/ is part of the deployed
 container;
-scripts/container_smoke.py checks this.
+scripts/container_smoke.py checks this in the CI job "container (docker smoke)".
 
 ## Run locally
 

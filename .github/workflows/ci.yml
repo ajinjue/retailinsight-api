@@ -136,6 +136,21 @@ jobs:
       - name: Fast tests (not slow, not db)
         run: uv run pytest -q -m "not slow and not db"
 
+  # Step 8.1: builds the Cloud Run image and checks it (contents, secrets, time zone, prompt files,
+  # startup with no network, PID 1, clean stop after SIGTERM, $PORT). Builds only: no push, no
+  # deploy, no secrets. The owner's PC does not run Docker, so this is where the image is tested.
+  container:
+    name: container (docker smoke)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # no token in .git/config near the build context
+
+      - name: Build and smoke-test the image
+        run: python3 scripts/container_smoke.py
+
   dependency-review:
     name: dependency review
     if: ${{ github.event_name == 'pull_request' }}

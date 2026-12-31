@@ -1,0 +1,15 @@
+# Allowlist: the build context holds only what the image needs (step 8.1).
+# Everything else stays out: .env, .git, .claude/, .mcp.json, docs/, eval/, tests/, db/, e2e/,
+# sample-data/, scripts/, and any stray file under app/ that is not code or a prompt file.
+# Checked by tests/test_container.py and scripts/container_smoke.py (image files = git ls-files).
+*
+!app/**/*.py
+!app/ai/prompts/*.md
+!app/ai/prompt_versions.json
+!pyproject.toml
+!uv.lock
+# Never ship these, even inside app/.
+**/CLAUDE.md
+**/.env*
+**/__pycache__/
+**/*.py[cod]
