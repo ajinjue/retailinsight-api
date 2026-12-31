@@ -1,6 +1,6 @@
 # SalesInPlain - backend starter kit
 
-[![ci](https://github.com/ajinjue/retailinsight-api/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ajinjue/retailinsight-api/actions/workflows/ci.yml)
+[![ci](https://github.com/ajinjue/salesinplain-api/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ajinjue/salesinplain-api/actions/workflows/ci.yml)
 
 Windows (PowerShell), macOS/Linux (bash) commands and .gitattributes are to be copied into this repository's root.
 It keeps line endings identical on every platform. If the repository already has commits, run
@@ -18,7 +18,7 @@ pyproject-additions.toml is merged into pyproject.toml at Step 2.1b (ruff comple
 pytest markers,
 coverage settings). scripts/fingerprints.py and scripts/check_coverage.py support refactoring
 and CI.
-web-ci/ is for the Lovable repository (retailinsight-web), not this one: see Build Guide Step
+web-ci/ is for the Lovable repository (salesinplain-web), not this one: see Build Guide Step
 2.2b.
 .github/ (Dependabot and the browser-check workflow) and e2e/ (Playwright tests of the live
 demo) belong to

@@ -18,7 +18,7 @@ on:
       demo_url:
         description: "Website address"
         type: string
-        default: "https://retailinsight-web.lovable.app"
+        default: "https://salesinplain.lovable.app"
       api_url:
         description: "API address"
         type: string

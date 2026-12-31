@@ -4774,3 +4774,35 @@ next PROMPT_VERSION), TD-113 (a refusal replaced by the generic text leaves no r
 evaluation results, U06 and U07; record problem kinds only, never the text). Security review:
 0 high, 0 medium, 1 low (fixed above); TD-115 records the same truncation for
 DB_STATEMENT_TIMEOUT_S, which exists on main and is left for a behaviour-change branch.
+
+## 2026-12-31 Repositories renamed, website moved (owner; branch chore/repo-names-and-address)
+Context: PR #82 (TD-032 with TD-069) is merged (main 24d4e84) and live; the owner checked the
+preview, a question and the CSV export.
+Decision (owner): the GitHub repositories are renamed retailinsight-api -> salesinplain-api and
+retailinsight-web -> salesinplain-web; Lovable's sync and Render's connection work with the new
+names. The Render service is renamed salesinplain-api; its address stays
+https://retailinsight-api.onrender.com. The website moved to https://salesinplain.lovable.app (the
+old address returns 404); CORS_ORIGINS on Render and the Supabase dev Site URL and redirect URLs
+were updated by the owner. This supersedes, for the repository names, the Render service name and
+the website address, the 2026-12-30 rename entry's "Kept on purpose" and "Addresses unchanged for
+now" lines (history left as written).
+- Changed (current references only): the README badge and links, CLAUDE.md (repository vs local
+  folder), .claude/agents/security-reviewer.md (repository salesinplain-web, folder
+  ../retailinsight-web), code comments (table_export.py, test_table_export.py,
+  guest-journey.spec.ts), the website address in .github/workflows/e2e.yml, e2e/README.md and the
+  sample console line in e2e/selfcheck.spec.ts, docs/phase-checklists.md, docs/lovable prompt
+  headers, open TD-075, STATUS.md. No current document named the Render service.
+- Kept: local folder names (../retailinsight-web); the API address everywhere; package names
+  (pyproject.toml, uv.lock, e2e/package.json); the Docker image; all database names (retailinsight.*
+  settings, lock keys, pool name, DEMO_MARK, DEMO_EMAIL, retailinsight-dev); the website's own
+  localStorage prefix in guest-journey.spec.ts; test-only origins; migrations and migration copies;
+  build-log history, docs/reviews, eval/results, closed TD rows, docs/PRD.md and
+  docs/build-guide-appendices.md (the owner changes the Word documents).
+- frontend-contract: the workflow reads only vars.WEB_TYPES_URL, so its file is unchanged. The
+  current value (the retailinsight-web raw address) still returns 200 through GitHub's rename
+  redirect, which breaks if a repository with the old name is ever created. New value, set by the
+  owner: https://raw.githubusercontent.com/ajinjue/salesinplain-web/main/src/lib/api/types.ts
+  (checked with scripts/check_frontend_types.py --web-url on this branch).
+- No behaviour, API contract, prompt or migration change; no paid calls. No security review: no
+  auth, db, storage, usage, CORS or migration code changed.
+- Next: Step 8.1 Container.

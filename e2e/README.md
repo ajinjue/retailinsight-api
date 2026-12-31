@@ -1,7 +1,7 @@
 # e2e: browser and device check (step 7.5)
 
-Playwright checks of the live website (https://retailinsight-web.lovable.app, API
-https://retailinsight-api.onrender.com). The wording follows retailinsight-web; if Lovable changes a
+Playwright checks of the live website (https://salesinplain.lovable.app, API
+https://retailinsight-api.onrender.com). The wording follows salesinplain-web; if Lovable changes a
 label, update the text in the spec, never the website from here.
 
 | Journey | Where | Browsers | Guest accounts | AI questions |
@@ -44,7 +44,7 @@ in Claude Code), from `e2e/`. On this PC PowerShell scripts are disabled, so cal
 
 ```powershell
 npm.cmd ci
-$env:DEMO_URL = "https://retailinsight-web.lovable.app"
+$env:DEMO_URL = "https://salesinplain.lovable.app"
 $env:API_URL = "https://retailinsight-api.onrender.com"
 $env:E2E_EMAIL = Read-Host "E2E email"
 $env:E2E_PASSWORD = [Net.NetworkCredential]::new('', (Read-Host "E2E password" -AsSecureString)).Password
@@ -72,7 +72,7 @@ the GitHub run instead.
 
 ```powershell
 npx.cmd playwright install --only-shell chromium   # about 110 MB; firefox and webkit are similar
-$env:DEMO_URL = "https://retailinsight-web.lovable.app"
+$env:DEMO_URL = "https://salesinplain.lovable.app"
 npx.cmd playwright test --project=chromium; npm.cmd run scan
 ```
 

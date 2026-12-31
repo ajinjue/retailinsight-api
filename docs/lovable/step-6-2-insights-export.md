@@ -1,6 +1,6 @@
 # Lovable prompt: step 6.2, saved insights and CSV export
 
-Paste the prompt below into Lovable (retailinsight-web) after the backend branch
+Paste the prompt below into Lovable (salesinplain-web) after the backend branch
 feat/insights-export is deployed. First replace src/lib/api/types.ts with the generated
 build/types.ts (see "Types" at the end).
 

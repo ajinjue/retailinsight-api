@@ -1,6 +1,6 @@
 # Lovable prompt: TD-047 contract step (migration 010)
 
-Paste the prompt below into Lovable (retailinsight-web). It applies
+Paste the prompt below into Lovable (salesinplain-web). It applies
 db/migrations/010_insights_contract_not_null.sql to the development project. Afterwards the
 generated Supabase types show saved_insights.answer_json and dataset_id as non-null in Row
 (and required in Insert); the website never writes saved_insights, so no page changes.

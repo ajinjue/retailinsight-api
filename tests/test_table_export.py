@@ -1,6 +1,6 @@
 """The exported table and its cells (app/presentation/table_export.py).
 
-shown_table() ports the website's table rules (retailinsight-web src/lib/analyst-result.ts and
+shown_table() ports the website's table rules (salesinplain-web src/lib/analyst-result.ts and
 analyst-outlier.ts); shown_table(raw=True) is the CSV: the same rows, columns and headings with
 raw values and each numeric column's unit. tests/fixtures/table_export_cases.json pins both for
 real results of the demo data; its "expected" tables go into the website's own test (Lovable

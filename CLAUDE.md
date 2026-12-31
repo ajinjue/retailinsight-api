@@ -1,7 +1,7 @@
-# SalesInPlain - backend (retailinsight-api)
+# SalesInPlain - backend (repository salesinplain-api; local folder retailinsight-api)
 
 FastAPI + pandas backend and AI orchestration for a retail data assistant. The frontend is a
-separate Lovable project (retailinsight-web): never edit it. Contracts with it: openapi.json
+separate Lovable project (repository salesinplain-web): never edit it. Contracts with it: openapi.json
 (generated) and db/migrations/ (applied through Lovable; visible here read-only through the
 supabase-dev MCP server).
 
