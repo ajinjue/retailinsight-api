@@ -18,3 +18,12 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+  # Base images in the Dockerfile (step 8.1): digest and patch updates. Python stays on 3.12
+  # (requires-python >=3.12,<3.13), so its minor and major updates are ignored.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
