@@ -5,9 +5,9 @@ Copied from the Build Guide. Used by /phase-check.
 ## Phase 0
 
 - [ ] Both Supabase projects exist with Email and Anonymous sign-ins enabled and redirect URLs set.
-- [ ] Lovable is connected to retailinsight-dev and to the retailinsight-web GitHub repository.
+- [ ] Lovable is connected to retailinsight-dev and to the salesinplain-web GitHub repository.
 - [ ] The Anthropic spend limit is set; the Google Cloud budget alerts exist.
-- [ ] The starter kit, docs/PRD.md and the completed .mcp.json are committed in retailinsight-api; starting claude in the folder shows the "Session context" block and /mcp shows supabase-dev after you sign in.
+- [ ] The starter kit, docs/PRD.md and the completed .mcp.json are committed in the salesinplain-api repository; starting claude in its folder (retailinsight-api) shows the "Session context" block and /mcp shows supabase-dev after you sign in.
 
 ## Phase 1
 

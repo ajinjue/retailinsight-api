@@ -6,7 +6,7 @@ import { maskedFailureScreenshot } from "./support/masked-screenshot";
 import { goBackAndSettle, goTo, settle } from "./support/nav";
 import { PageChecks } from "./support/page-checks";
 
-// Wording from retailinsight-web (origin/main 6424112). If Lovable changes a label, update the
+// Wording from salesinplain-web (origin/main 6424112). If Lovable changes a label, update the
 // text here; never change the website from this repository.
 
 const STARTERS = [

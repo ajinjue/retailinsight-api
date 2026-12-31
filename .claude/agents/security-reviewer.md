@@ -27,7 +27,7 @@ against:
 If supabase-dev MCP tools are available to you, also confirm on the development database that
 every public table
 has RLS enabled, and list any security advisor warnings.
-If the frontend repository is part of this session (../retailinsight-web), search it for
+If the frontend repository is part of this session (repository salesinplain-web, cloned in the folder ../retailinsight-web), search it for
 secret keys (service_role,
 secret key names, sk-ant), direct writes to API-owned tables, and hand edits to
 src/lib/api/types.ts.

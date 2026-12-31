@@ -149,7 +149,7 @@ test("console allowlist matches only the exact Cloudflare __cf_bm message", () =
   const exact = 'Cookie “__cf_bm” has been rejected for invalid domain.';
   expect(allowedConsole(exact)).toBe("cloudflare-cf_bm-cookie");
   expect(
-    allowedConsole(`[JavaScript Error: "${exact}" {file: "https://retailinsight-web.lovable.app/assets/a-B1.js" line: 0}]`),
+    allowedConsole(`[JavaScript Error: "${exact}" {file: "https://salesinplain.lovable.app/assets/a-B1.js" line: 0}]`),
   ).toBe("cloudflare-cf_bm-cookie");
   // Near misses stay website findings.
   for (const other of [

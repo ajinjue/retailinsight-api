@@ -1,7 +1,7 @@
 """The table an answer shows, as a CSV file (Phase 6 step 1).
 
 The website shows a result's table with headings and, for unusual values (outlier_check),
-a reshaped table that it builds itself (retailinsight-web src/lib/analyst-result.ts and
+a reshaped table that it builds itself (salesinplain-web src/lib/analyst-result.ts and
 analyst-outlier.ts). The export must hold exactly what the user saw, so shown_table() ports
 those rules: readable headings, the grouping's name for the first column, no "Asked" column
 and a High or Low "Unusual?" column. A focus-mode outlier answer (one asked period against
