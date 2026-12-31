@@ -51,12 +51,13 @@ DUMMY_VALUES = sorted(
     {DUMMY_ENV[name] for name in ("SUPABASE_SECRET_KEY", "DATABASE_URL", "ANTHROPIC_API_KEY")}
 )
 # Shapes of real credentials, joined at run time so the secret scan of this file stays quiet:
-# Anthropic and Supabase keys, a JWT header, a Postgres URL with a password.
+# Anthropic and Supabase keys, a JWT, a Postgres URL with a password. Whole shapes (prefix and
+# a long body), so documentation that names a prefix (app/storage/client.py) does not match.
+_BODY = "[A-Za-z0-9_-]{20,}"
 SECRET_SHAPES = [
-    "sk" + "-ant-",
-    "sb" + "_secret_",
-    "service" + "_role",
-    "eyJhbGci" + "Oi",
+    "sk" + "-ant-" + _BODY,
+    "sb" + "_secret_" + _BODY,
+    "eyJhbGci" + "Oi[A-Za-z0-9_-]{10,}[.][A-Za-z0-9_-]{10,}",
     "postgres(ql)?://[^:@/ ]+:[^@/ ]+@",
 ]
 # Files are searched as root over the whole file system except the kernel's views; the shapes
