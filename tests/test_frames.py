@@ -17,7 +17,7 @@ import app.db.pool
 from app.db import Database
 from app.db.repositories import datasets as repo
 from app.errors import NotFoundError, ServiceUnavailableError
-from app.frames import FRAME_CACHE_ENTRIES, FrameCache, load_dataset
+from app.frames import FrameCache, load_dataset
 from app.ingestion.pipeline import prepare_upload, store_and_register
 from app.storage import StorageClient, StorageObjectMissingError
 from tests.conftest import make_settings
@@ -72,7 +72,7 @@ def env(monkeypatch: pytest.MonkeyPatch) -> Env:
         db=db,
         storage=StorageClient(settings, transport=fake_storage.transport()),
         fake_storage=fake_storage,
-        cache=FrameCache(),
+        cache=FrameCache(settings.frame_cache_entries),
         owner=uuid.uuid4(),
         stranger=uuid.uuid4(),
     )
@@ -139,7 +139,7 @@ def test_cache_keeps_the_most_recently_used_versions(env: Env) -> None:
 
 
 def test_cache_bound_is_small_and_positive() -> None:
-    assert 1 <= FRAME_CACHE_ENTRIES <= 5
+    assert make_settings().frame_cache_entries == 3
     with pytest.raises(ValueError, match="at least one"):
         FrameCache(max_entries=0)
 

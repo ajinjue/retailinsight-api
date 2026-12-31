@@ -29,6 +29,14 @@ JWKS_UNKNOWN_KID_COOLDOWN_SECONDS = 60
 # cache lifetime ends (a Supabase blip must not sign everyone out).
 JWKS_STALE_GRACE_SECONDS = 3600
 
+# Shutdown budget (TD-032/TD-069). Cloud Run sends SIGTERM and kills the process
+# CLOUD_RUN_SHUTDOWN_S later; uvicorn runs with --timeout-graceful-shutdown GRACEFUL_SHUTDOWN_S
+# (start command, step 8.1). The settings' shutdown times plus the graceful time must stay within
+# SHUTDOWN_BUDGET_S, which leaves 1 s for the process to exit.
+CLOUD_RUN_SHUTDOWN_S = 10
+GRACEFUL_SHUTDOWN_S = 4
+SHUTDOWN_BUDGET_S = 9
+
 
 @dataclass(frozen=True)
 class ModelPrice:
@@ -179,9 +187,27 @@ class Settings(BaseSettings):
     max_concurrent_questions: int = Field(default=2, ge=1, le=16)
     sse_heartbeat_s: float = Field(default=10.0, gt=0)
     # Shutdown (best effort; the lease is the guarantee): wait this long for running
-    # questions, then mark the rest failed. With --timeout-graceful-shutdown 4 the whole
-    # sequence fits Cloud Run's 10 s (build log 2026-12-12).
-    shutdown_wait_s: float = Field(default=2.0, ge=0)
+    # questions, then mark the rest failed (pool wait, then statement limit), then close the
+    # pool. With --timeout-graceful-shutdown 4 the planned total fits Cloud Run's 10 s (build
+    # log 2026-12-12; checked by _check_shutdown_budget).
+    shutdown_wait_s: float = Field(default=2.0, ge=0, le=5, allow_inf_nan=False)
+    # At least 0.01 s: 0 would fall back to the 5 s pool or 15 s statement settings, and a
+    # statement limit under 1 ms becomes statement_timeout '0', which means no limit.
+    shutdown_db_wait_s: float = Field(default=1.0, ge=0.01, le=3, allow_inf_nan=False)
+    shutdown_statement_s: float = Field(default=1.0, ge=0.01, le=3, allow_inf_nan=False)
+    pool_close_s: float = Field(default=1.0, ge=0.01, le=3, allow_inf_nan=False)
+
+    # Host limits (TD-032/TD-069): tune per host (Render 512 MB, Cloud Run) without code.
+    # Parsed versions kept in memory; a worst-case frame is about 33 MB (app/frames/loader.py).
+    frame_cache_entries: int = Field(default=3, ge=1, le=5)
+    # One upload or preparation parses at a time per process; others wait this long, then 503
+    # with Retry-After PARSE_RETRY_AFTER_S.
+    parse_wait_s: float = Field(default=10.0, gt=0, le=30, allow_inf_nan=False)
+    parse_retry_after_s: int = Field(default=10, ge=1, le=60)
+    # Rows in GET /api/datasets/{id}/preview (the response promises at most 50).
+    preview_rows: int = Field(default=50, ge=1, le=50)
+    # CSV exports that re-run a tool at once per instance (app/questions/export.py).
+    rerun_slots: int = Field(default=2, ge=1, le=8)
 
     @field_validator("cors_origins", mode="before")
     @classmethod
@@ -221,6 +247,32 @@ class Settings(BaseSettings):
     def _check_question_times(self) -> Settings:
         if self.question_wait_s <= self.question_deadline_s:
             raise ValueError("QUESTION_WAIT_S must be longer than QUESTION_DEADLINE_S")
+        return self
+
+    @model_validator(mode="after")
+    def _check_shutdown_budget(self) -> Settings:
+        """A planned budget, not a hard limit: SHUTDOWN_STATEMENT_S applies to each statement
+        and marking questions failed runs one statement per unfinished question, so many
+        unfinished questions can take longer. The check only refuses settings whose planned
+        sequence could not fit even in the normal case."""
+        parts = (
+            GRACEFUL_SHUTDOWN_S,
+            self.shutdown_wait_s,
+            self.shutdown_db_wait_s,
+            self.shutdown_statement_s,
+            self.pool_close_s,
+        )
+        # Decimal(str(x)) so binary rounding cannot refuse a total of exactly the budget
+        # (for example 1.9 + 1.1 + 1 + 1 + 4.3 in floats is 9.000000000000002).
+        total = sum((Decimal(str(part)) for part in parts), Decimal(0))
+        if total > SHUTDOWN_BUDGET_S:
+            raise ValueError(
+                f"shutdown times add up to {total} s: {GRACEFUL_SHUTDOWN_S} (graceful) + "
+                f"SHUTDOWN_WAIT_S {self.shutdown_wait_s} + SHUTDOWN_DB_WAIT_S "
+                f"{self.shutdown_db_wait_s} + SHUTDOWN_STATEMENT_S {self.shutdown_statement_s} "
+                f"+ POOL_CLOSE_S {self.pool_close_s}; at most {SHUTDOWN_BUDGET_S} s fits Cloud "
+                f"Run's {CLOUD_RUN_SHUTDOWN_S} s"
+            )
         return self
 
     @property

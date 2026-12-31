@@ -602,7 +602,9 @@ def test_a_click_in_a_reopened_conversation_and_a_replay(world_factory: Any) -> 
     w.ask(LIVE)
     # Reopened later: a new cache and a new day; the history comes from the database.
     w.deps = dataclasses.replace(w.deps, clock=lambda: DEC_16 + timedelta(days=3))
-    w.deps = dataclasses.replace(w.deps, frames=type(w.deps.frames)())
+    w.deps = dataclasses.replace(
+        w.deps, frames=type(w.deps.frames)(w.deps.settings.frame_cache_entries)
+    )
     click = QuestionRequest(
         USER, False, w.conversation_id, uuid.uuid4(), "Nov 30, 2026 (latest day)"
     )
@@ -634,7 +636,9 @@ def replace_data(w: Any, csv: str) -> None:
     for key in list(w.storage.objects):
         if key.endswith(".parquet"):
             w.storage.objects[key] = to_parquet(profiled)
-    w.deps = dataclasses.replace(w.deps, frames=type(w.deps.frames)())
+    w.deps = dataclasses.replace(
+        w.deps, frames=type(w.deps.frames)(w.deps.settings.frame_cache_entries)
+    )
 
 
 def test_typed_text_that_is_not_a_button_takes_the_normal_path(world_factory: Any) -> None:

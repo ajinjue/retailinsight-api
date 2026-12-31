@@ -10,6 +10,7 @@ from __future__ import annotations
 import io
 import json
 import threading
+import time
 import uuid
 import zipfile
 from collections.abc import Callable, Iterator
@@ -487,10 +488,8 @@ def test_too_many_cells(build_api: ApiFactory, fixture: str) -> None:
     assert_nothing_stored(api)
 
 
-def test_second_concurrent_upload_gets_503_with_retry_after(
-    api: Api, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(pipeline, "PARSE_WAIT_S", 0.05)
+def test_second_concurrent_upload_gets_503_with_retry_after(build_api: ApiFactory) -> None:
+    api = build_api(parse_wait_s=0.05)  # PARSE_RETRY_AFTER_S keeps its default, 10
     assert pipeline._parse_slot.acquire(timeout=1)  # another upload is being parsed
     try:
         response = api.upload()
@@ -501,6 +500,22 @@ def test_second_concurrent_upload_gets_503_with_retry_after(
     assert response.headers["Retry-After"] == "10"
     assert_nothing_stored(api)
     assert api.db.state.usage[api.owner] == (0, 0)  # a service failure is given back
+
+
+def test_parse_wait_and_retry_after_come_from_settings(build_api: ApiFactory) -> None:
+    """PARSE_WAIT_S bounds the wait for the parse slot; PARSE_RETRY_AFTER_S is the hint."""
+    api = build_api(parse_wait_s=0.2, parse_retry_after_s=7)
+    assert pipeline._parse_slot.acquire(timeout=1)
+    try:
+        started = time.monotonic()
+        response = api.upload()
+        waited = time.monotonic() - started
+    finally:
+        pipeline._parse_slot.release()
+    error = assert_error_shape(response, 503, "service_unavailable")
+    assert error["retry_after"] == 7
+    assert response.headers["Retry-After"] == "7"
+    assert 0.2 <= waited < 5
 
 
 def test_parse_slot_is_released_after_a_failed_parse(api: Api) -> None:
@@ -614,6 +629,15 @@ def test_preview_returns_first_50_rows_with_raw_values(api: Api) -> None:
     first = body["rows"][0]
     assert first[:2] == ["TX000001", "2025-06-01"]
     assert first[5] == 1 and first[6] == 112.99
+
+
+def test_preview_row_count_comes_from_settings(build_api: ApiFactory) -> None:
+    api = build_api(preview_rows=2)
+    dataset_id = api.uploaded()
+    response = api.client.get(f"/api/datasets/{dataset_id}/preview", headers=api.auth(api.owner))
+    assert response.status_code == 200, response.text
+    rows = strict_json(response.text)["rows"]
+    assert [row[0] for row in rows] == ["TX000001", "TX000002"]
 
 
 def test_profile_returns_the_stored_profile_and_roles(api: Api) -> None:

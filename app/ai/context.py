@@ -41,6 +41,7 @@ from app.presentation.format import (
 from app.presentation.ranking import ranking_payload
 from app.presentation.sanitize import is_hidden
 from app.schemas.analysis import PresentedResult
+from app.schemas.conversations import QUESTION_CHARS as QUESTION  # one limit: API and prompt
 from app.schemas.datasets import DatasetColumn
 
 logger = logging.getLogger(__name__)
@@ -55,10 +56,9 @@ GOALS = 300
 DESCRIPTION = 200
 SAMPLE_VALUES = 3
 SAMPLE_TEXT = 40
-TURNS = 6
+TURNS = 6  # completed turns sent as follow-up context (PRD 9.4); also read by questions.store
 TURN_TEXT = 500
 LAST_RESULT_TEXT = 500
-QUESTION = 1000
 RESULT_TEXT = 200  # a category or other text value inside the result
 MAX_CONTEXT_CHARS = 24_000  # the routing context as a whole; samples go first, then the rest
 

@@ -223,7 +223,7 @@ def build_world(
         db,
         database,
         client,
-        FrameCache(),
+        FrameCache(settings.frame_cache_entries),
         DbQuestionStore(database, settings),
         user_id,
         dataset_id,

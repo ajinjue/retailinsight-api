@@ -44,7 +44,7 @@ from app.errors import (
     ServiceUnavailableError,
 )
 from app.frames import FrameCache, LoadedDataset, load_owned_dataset
-from app.ingestion.pipeline import RETRY_AFTER_S, parse_slot
+from app.ingestion.pipeline import parse_slot
 from app.preparation.display import Displays
 from app.preparation.numbers import currency_rule
 from app.preparation.runner import (
@@ -160,14 +160,15 @@ def _displays(loaded: LoadedDataset) -> Displays:
 def _run(
     request: Request, loaded: LoadedDataset, body: PrepareRequest
 ) -> tuple[ProfiledTable, Prepared]:
-    with parse_slot(BUSY_MESSAGE):
-        prepared = run_steps(_settings(request), loaded, body.steps)
+    settings = _settings(request)
+    with parse_slot(BUSY_MESSAGE, settings):
+        prepared = run_steps(settings, loaded, body.steps)
         profiled = profile_result(prepared.frame, base_profile(loaded), prepared.derived_types())
     return profiled, prepared
 
 
 @contextmanager
-def _one_per_user(user_id: UUID) -> Iterator[None]:
+def _one_per_user(user_id: UUID, settings: Settings) -> Iterator[None]:
     """One heavy preparation request per user at a time in this process (security review M1):
     a user cannot hold the shared parse slot with parallel previews. Across instances this is
     TD-019 (no per-user rate limit)."""
@@ -176,8 +177,8 @@ def _one_per_user(user_id: UUID) -> Iterator[None]:
             raise ServiceUnavailableError(
                 "Your previous request on this data is still running. Please try again in a few "
                 "seconds.",
-                retry_after=RETRY_AFTER_S,
-                headers={"Retry-After": str(RETRY_AFTER_S)},
+                retry_after=settings.parse_retry_after_s,
+                headers={"Retry-After": str(settings.parse_retry_after_s)},
             )
         _busy_users.add(user_id)
     try:
@@ -190,10 +191,10 @@ def _one_per_user(user_id: UUID) -> Iterator[None]:
 @router.get("/{dataset_id}/prepare/suggestions", responses=_RESPONSES)
 def get_suggestions(user: CurrentUser, request: Request, dataset_id: UUID) -> SuggestionsResponse:
     require_registered(user)
-    with _one_per_user(user.id):
+    with _one_per_user(user.id, _settings(request)):
         loaded = _load(request, user, dataset_id)
         rule = currency_rule(loaded.business.currency, loaded.business.locale)
-        with parse_slot(BUSY_MESSAGE):
+        with parse_slot(BUSY_MESSAGE, _settings(request)):
             steps = suggest_steps(
                 loaded.frame,
                 base_profile(loaded),
@@ -214,7 +215,7 @@ def preview_steps(
     user: CurrentUser, request: Request, dataset_id: UUID, body: PrepareRequest
 ) -> PreparePreviewResponse:
     require_registered(user)
-    with _one_per_user(user.id):
+    with _one_per_user(user.id, _settings(request)):
         loaded = _checked(request, user, dataset_id, body)
         profiled, prepared = _run(request, loaded, body)
     with _database(request).connection() as conn:
@@ -260,7 +261,7 @@ def apply_steps(
     user: CurrentUser, request: Request, dataset_id: UUID, body: PrepareRequest
 ) -> PrepareApplyResponse:
     require_registered(user)
-    with _one_per_user(user.id):
+    with _one_per_user(user.id, _settings(request)):
         loaded = _checked(request, user, dataset_id, body)  # 403, 404, 409, 422: not counted
         settings, database = _settings(request), _database(request)
         day = utc_today()

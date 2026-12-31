@@ -155,7 +155,7 @@ def make_world(
         settings=settings,
         database=database,
         storage=storage_client,
-        frames=FrameCache(),
+        frames=FrameCache(settings.frame_cache_entries),
         store=DbQuestionStore(database, settings),
         client=api.client(settings),
         clock=lambda: NOW,

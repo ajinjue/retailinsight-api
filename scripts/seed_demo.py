@@ -576,7 +576,7 @@ def seed(
     loaded = load_owned_dataset(
         database=database,
         storage=storage,
-        cache=FrameCache(),
+        cache=FrameCache(settings.frame_cache_entries),
         user_id=user_id,
         dataset_id=dataset_id,
     )

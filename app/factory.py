@@ -45,7 +45,6 @@ from app.errors import register_error_handlers
 from app.frames import FrameCache
 from app.ingestion.validate import MB
 from app.observability import REQUEST_ID_HEADER, RequestContextMiddleware, configure_logging
-from app.questions.export import RERUN_SLOTS
 from app.questions.runner import QuestionRunner
 from app.questions.slots import SlotPool
 from app.questions.store import DbQuestionStore
@@ -59,8 +58,6 @@ from app.upload_limit import (
     UploadSizeLimitMiddleware,
 )
 
-POOL_CLOSE_S = 1.0  # at shutdown; see the lifespan
-
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
@@ -72,11 +69,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         # Best effort, in this order (build log 2026-12-12): uvicorn has already waited up to
         # --timeout-graceful-shutdown 4 for open connections; wait up to SHUTDOWN_WAIT_S for
-        # running questions, mark the rest failed (1 s pool wait, 1 s statement), and only
-        # then close the pool (1 s). 4 + 2 + 2 + 1 s fits Cloud Run's 10 s. Kept off the loop.
+        # running questions, mark the rest failed (SHUTDOWN_DB_WAIT_S pool wait,
+        # SHUTDOWN_STATEMENT_S per statement), and only then close the pool (POOL_CLOSE_S).
+        # Defaults 4 + 2 + 2 + 1 s fit Cloud Run's 10 s (config._check_shutdown_budget).
+        # Kept off the loop.
         runner: QuestionRunner = app.state.question_runner
         await anyio.to_thread.run_sync(runner.shutdown, settings.shutdown_wait_s)
-        await anyio.to_thread.run_sync(database.close, POOL_CLOSE_S)
+        await anyio.to_thread.run_sync(database.close, settings.pool_close_s)
 
     app = FastAPI(
         title="SalesInPlain API",
@@ -94,13 +93,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.rate_limits = RateLimits(settings)  # per user, per instance (TD-019)
     app.state.token_verifier = TokenVerifier(settings)
     app.state.storage = StorageClient(settings)  # no connection until the first call
-    app.state.frame_cache = FrameCache()  # a few parsed versions (Render has 512 MB)
+    app.state.frame_cache = FrameCache(settings.frame_cache_entries)  # Render has 512 MB
     # Questions: the Claude client is created without contacting anything (startup rule).
     app.state.claude_client = ClaudeClient(settings)
     app.state.question_store = DbQuestionStore(database, settings)
     app.state.question_runner = QuestionRunner(settings, app.state.question_store)
     # CSV exports that re-run a tool (capped answers): a few at once per instance.
-    app.state.export_slots = SlotPool(RERUN_SLOTS)
+    app.state.export_slots = SlotPool(settings.rerun_slots)
 
     register_error_handlers(app)
     # Added first = innermost. CORS is outermost so error responses carry CORS headers too.

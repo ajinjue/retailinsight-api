@@ -5,9 +5,10 @@ through the app/db repository (the user's own dataset, or a demo dataset for rea
 call, before the cache is consulted: a cached frame is never returned to a user who may not
 read it. Versions are immutable (one Parquet file per version), so the version id is a safe key.
 
-The cache holds at most FRAME_CACHE_ENTRIES frames because Render's instance has 512 MB: a
-2,000,000-cell frame (the max_cells limit; half text, half numbers) measured about 33 MB, so the
-cache stays near 100 MB even when every entry is a worst-case dataset.
+The cache holds at most FRAME_CACHE_ENTRIES frames (a setting, default 3, at most 5) because
+Render's instance has 512 MB: a 2,000,000-cell frame (the max_cells limit; half text, half
+numbers) measured about 33 MB, so 3 entries stay near 100 MB even when every entry is a
+worst-case dataset.
 Cached frames are shared between requests; pandas copy-on-write keeps a caller's change from
 reaching the cached copy, and tools never modify their input.
 """
@@ -40,8 +41,6 @@ from app.storage import StorageClient
 
 logger = logging.getLogger(__name__)
 
-FRAME_CACHE_ENTRIES = 3
-
 
 @dataclass(frozen=True)
 class LoadedDataset:
@@ -54,7 +53,7 @@ class LoadedDataset:
 class FrameCache:
     """Least-recently-used frames by version id; thread-safe (routes run in a thread pool)."""
 
-    def __init__(self, max_entries: int = FRAME_CACHE_ENTRIES) -> None:
+    def __init__(self, max_entries: int) -> None:
         if max_entries < 1:
             raise ValueError("the frame cache needs at least one entry")
         self._max = max_entries

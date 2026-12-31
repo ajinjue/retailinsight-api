@@ -4730,3 +4730,47 @@ Branch test/step-7-5-browser-check. Website wording from retailinsight-web origi
   more paid calls allowed, the replay skips for v14, as it did for v13 before its recording.
   S01 and U02 are to be recorded at the next paid run. The recordings were moved out of the
   repository, not committed.
+
+## 2026-12-30 v14 live; TD-032 with TD-069: host limits into Settings (branch refactor/operational-limits-settings)
+Context: PR #81 (the rename and PROMPT_VERSION v14) is merged and live. The owner confirmed that
+the newest analysis run in supabase-dev shows prompt v14, so v14 is confirmed live. Next, before
+step 8.1: limits that depend on the host (Render or Cloud Run) become environment variables.
+Decision: a behaviour-preserving refactor (/refactor). Every new setting has the old constant's
+default, and lower and upper bounds that stop the app at startup with the setting's name.
+Number settings refuse nan, inf and text.
+- Moved (TD-032, the owner's agreed split): FRAME_CACHE_ENTRIES (1-5), PARSE_WAIT_S (above 0,
+  at most 30), PARSE_RETRY_AFTER_S (1-60; the old RETRY_AFTER_S, renamed because the name was
+  ambiguous), PREVIEW_ROWS (1-50, the response's documented maximum).
+- Moved (TD-069): SHUTDOWN_DB_WAIT_S, SHUTDOWN_STATEMENT_S and POOL_CLOSE_S (0.01-3) and
+  RERUN_SLOTS (1-8). SHUTDOWN_WAIT_S gets an upper limit of 5. The minimum of 0.01 comes from
+  the security review (low, fixed here): 0 would fall back to the 5 s pool or 15 s statement
+  settings, and a statement limit under 1 ms is truncated to statement_timeout '0', which
+  Postgres reads as no limit. DB_STATEMENT_TIMEOUT_S has the same truncation on main (TD-115).
+- Stay constants: MAX_JSON_BODY, STORED_ROWS, MAX_PARAMS_* (API contract); MAX_XLSX_* and the
+  blank-row limits, MAX_ABANDONED_FETCHES and PRUNE_* (abuse protection); LOCK_WAIT_S (lock
+  fairness); BUSY_RETRY_AFTER_S and RERUN_RETRY_AFTER_S (client hints); MIN_ATTEMPT_S, the
+  backoff constants and MIN_EXPLAIN_S (Claude latency, not the host); PURGE_* (the purge job's
+  schedule).
+- One constant per duplicated pair: TURNS lives in app/ai/context.py (store.py imports it);
+  QUESTION is app/schemas/conversations.QUESTION_CHARS (the API contract's maxLength).
+- Shutdown budget, checked at startup: 4 (--timeout-graceful-shutdown, start command at step
+  8.1) + SHUTDOWN_WAIT_S + SHUTDOWN_DB_WAIT_S + SHUTDOWN_STATEMENT_S + POOL_CLOSE_S <= 9 s, 1 s
+  inside Cloud Run's 10 s. The defaults add up to exactly 9, so raising one value means lowering
+  another. The sum is compared in Decimal, so float rounding cannot refuse a valid total of
+  exactly 9. Because of this budget, SHUTDOWN_WAIT_S can never actually reach its limit of 5.
+  The budget is planned, not a hard limit: SHUTDOWN_STATEMENT_S applies to each statement, and
+  marking questions failed runs one statement per unfinished question. With a slow database
+  (each statement just under 1 s) and the default 2 questions running, the sequence reaches
+  about 10 s. A statement that times out ends the loop. Shutdown behaviour is unchanged (owner);
+  recorded as TD-114.
+Consequence: nothing needs setting on Render; .env.example lists the new names with their
+defaults. tests/test_host_limits.py checks the defaults, bounds, nan/inf/text, the budget
+(including totals whose float sum is 9.000000000000002) and that each setting is the value the
+app uses; reverting each wiring to its old constant (11 mutants) fails a test. openapi.json,
+prompts and every fingerprint are unchanged. Records in the same pull request: TD-104 reopened
+(v14 answers still say "anchor date" or "anchored"; the example date "Nov 20, 2026" in
+explanation_system.md is the likely source of S01's wrong first-draft date; fix both at the
+next PROMPT_VERSION), TD-113 (a refusal replaced by the generic text leaves no reason in the
+evaluation results, U06 and U07; record problem kinds only, never the text). Security review:
+0 high, 0 medium, 1 low (fixed above); TD-115 records the same truncation for
+DB_STATEMENT_TIMEOUT_S, which exists on main and is left for a behaviour-change branch.

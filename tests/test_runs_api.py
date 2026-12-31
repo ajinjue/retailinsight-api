@@ -461,7 +461,7 @@ def test_a_storage_failure_during_a_re_run_is_503_and_frees_the_slot(
     qa, capped = answered(build_qa, BY_PRODUCT)
     slots = SlotPool(1)
     qa.client.app.state.export_slots = slots  # type: ignore[attr-defined]
-    qa.client.app.state.frame_cache = FrameCache()  # type: ignore[attr-defined]  # read Storage
+    qa.client.app.state.frame_cache = FrameCache(3)  # type: ignore[attr-defined]  # read Storage
     qa.api.storage.fail_download = True
     failed = export(qa, capped["analysis_run_id"])
     assert_error_shape(failed, 503, "service_unavailable")
