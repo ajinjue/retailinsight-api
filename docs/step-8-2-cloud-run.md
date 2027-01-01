@@ -146,9 +146,10 @@ time (B4 step 4). Cloud Run writes its logs and metrics without any role on this
    - **Database:** demo project → Connect → **Transaction pooler** connection string, with the
      demo database password filled in and `?sslmode=require` added at the end (user
      `postgres.<demo-ref>`, port 6543). **Before you save it, check that the ref in the user
-     name is the demo ref from A0.** The dev and demo dashboards look alike, and the API does
-     not check that DATABASE_URL and SUPABASE_URL name the same project (TD-117): with dev's
-     string it would read and write the dev database while checking tokens against the demo.
+     name is the demo ref from A0.** The dev and demo dashboards look alike. Since TD-117 the
+     API refuses to start in production when DATABASE_URL and SUPABASE_URL name different
+     projects, so a wrong string stops the deployment (B6) instead of reaching the dev
+     database; this check finds it earlier.
    - **Anthropic:** spend limits apply to a **workspace**. In the Anthropic Console → Workspaces,
      create a workspace `salesinplain-demo`. Set **its own low monthly spend limit** (for example
      US$5, like dev's), and create an API key **inside that workspace**. The workspace still draws
@@ -287,6 +288,15 @@ gcloud run deploy salesinplain-api --image=us-east4-docker.pkg.dev/<project-id>/
 **Expected:** `Deploying container to Cloud Run service [salesinplain-api] ... Done.` and
 `Service URL: https://salesinplain-api-....run.app`. Write down the Service URL as `<run-url>`.
 If it fails, nothing is serving yet; read the message and ask.
+   If the two Supabase addresses name different projects (TD-117), the deployment fails with
+   "The user-provided container failed to start" and the revision never becomes ready. The
+   logs (B7 step 9) then show one line naming both project refs, for example `DATABASE_URL
+   names Supabase project <ref-a> but SUPABASE_URL names <ref-b>` (or `names a different
+   project` when the first ref does not look like one), and never a value. Fix the
+   wrong one: a new version of the `database-url` secret (then change `:1` to `:2` in your
+   flags file) or SUPABASE_URL in the flags file, and deploy again. An address the check
+   cannot recognise (not the Supabase pooler or `db.<ref>.supabase.co`) is refused the same
+   way, with a message that says which setting.
 
 ## B7. Checks (no paid calls, no question asked)
 1. The API answers:
@@ -338,7 +348,7 @@ gcloud run services describe salesinplain-api --region=us-east4
 ```powershell
 gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=salesinplain-api AND severity>=ERROR" --freshness=1h --limit=20
 ```
-**Expected:** no output.
+**Expected:** no output. (After a failed start, this is where the TD-117 message appears.)
 10. Later (after a week, and after the website switch): requests turned away because both
     instances were full:
 ```powershell

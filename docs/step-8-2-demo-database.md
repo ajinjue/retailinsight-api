@@ -293,6 +293,11 @@ uv run --project $repo python "$repo\scripts\seed_demo.py"; "exit code: $LASTEXI
 **If the ref is not the demo ref, stop.** Close the window (that clears everything) and start
 again.
 
+If the two values name different projects, the dry run stops before anything else with
+`Stopped: The settings are incomplete or invalid: DATABASE_URL names Supabase project <ref-a>
+but SUPABASE_URL names <ref-b>; ...` and `exit code: 1` (TD-117: the same check the API runs at
+start-up; it names the refs, never a value). Close the window and start again from step 1.
+
 12. The real run. The `finally` part clears the values even when the script fails:
 ```powershell
 try { uv run --project $repo python "$repo\scripts\seed_demo.py" --confirm-project <demo-ref>; "exit code: $LASTEXITCODE" } finally { Remove-Item Env:SUPABASE_URL, Env:DATABASE_URL, Env:SUPABASE_SECRET_KEY, Env:CORS_ORIGINS, Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue }

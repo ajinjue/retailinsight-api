@@ -4956,3 +4956,57 @@ Docs and read-only SQL only: nothing was created or deployed, no paid calls, no 
 - Checks: ruff, mypy (154 files), check_completeness.py and check_migrations.py --lint passed
   locally. pytest could not run locally: Windows Application Control blocked the pytest launcher
   and pyarrow's Parquet DLL, so CI is the test run for this branch.
+
+## 2027-01-01 TD-117: one Supabase project in production (branch fix/td-117-project-match)
+PR #90 merged (main 9c717a7). Owner approved fixing TD-117 before the first Cloud Run deployment.
+- **Behaviour change:** with APP_ENV=production the API refuses to start unless DATABASE_URL and
+  SUPABASE_URL name the same Supabase project.
+  - Recognised: the pooler (user `postgres.<ref>` at `*.pooler.supabase.com`, transaction or
+    session) and the direct host `db.<ref>.supabase.co`, in URI or key=value form.
+  - An address that names no project it can recognise (localhost, another host, an unreadable
+    string) is refused too (fail closed): production is always a Supabase project, and such an
+    address is exactly the one that cannot be checked.
+  - The messages name the setting and the project refs (public in every Supabase address),
+    never a value. Development, test and smoke skip the check.
+- **One parser:** app/supabase_project.py (`ref_from_supabase_url`, `ref_from_database_url`),
+  moved out of scripts/seed_demo.py. The seed's own SeedError messages are unchanged; its
+  settings errors now also show the message of whole-settings checks (names and refs only).
+- **Found and fixed while planning:** a failed settings check printed the raw settings it was
+  given. pydantic puts `input_value={...}` (DATABASE_URL and the keys among them, truncated in
+  `str()`) into the error a start-up traceback shows, and a too-short SUPABASE_JWT_SECRET was
+  echoed in full. `hide_input_in_errors=True` removes the input from `str()` and `repr()`.
+  `errors()` still holds it unless called with `include_input=False`; our callers read only
+  `loc` (the seed now passes include_input=False). Mutation-checked: without the setting,
+  tests/test_config.py::test_other_settings_errors_never_show_a_secret_either fails.
+- **Who still starts:** local development (development), CI tests (test), the container smoke
+  test (smoke) skip the check. scripts/export_openapi.py (production, dummy values) now uses a
+  matching pooler address: openapi.json unchanged (`--check` up to date). Tests that build
+  production settings use tests/conftest.py PRODUCTION_DATABASE_URL: the host names the pooler
+  for the check, and `hostaddr=127.0.0.1 port=1` keeps any connection local without a DNS
+  lookup, like the default test address. Render (dev, production): the owner previews the
+  check against the dev settings before merging (PR description); Render keeps the previous
+  deploy live if a new one fails to start.
+- Fingerprints: API contract, analytics, grounding, fixtures and schema unchanged. "Prompts and
+  tool schemas" showed CHANGED locally on this branch and on main alike, because the script runs
+  `uv run pytest`, which Windows Application Control blocks; tests/test_prompt_version.py passes
+  through `python -m pytest` and app/ai/prompt_versions.json is unchanged.
+- Runbooks: docs/step-8-2-cloud-run.md (B4, B6, B7) and docs/step-8-2-demo-database.md (A5) say
+  what the refusal looks like. TD-117 closed in docs/tech-debt.md.
+- **Security review (security-reviewer): 0 high, 0 medium, 4 low.** No leak found through the
+  start-up traceback, the exception chain or the seed's output; CI, the container smoke test,
+  the export and eval still start.
+  - L2 fixed: the ref read from DATABASE_URL is printed only when it has a real ref's shape
+    (20 lowercase letters, app/supabase_project.py PROJECT_REF); otherwise the message says "a
+    different project", so a password typed against the ref never reaches a log. Test with a
+    run-time marker.
+  - L4 fixed: the seed's project_target also turns a ValueError from the parser (for example
+    a lone surrogate) into its own "could not be read" message, as the shared parser does.
+  - L1 (hostaddr, host lists, service files and PG* variables can route a hand-edited string
+    elsewhere) is TD-118; L3 (a wrong APP_ENV turns the check off silently) is TD-119. Both low,
+    for the owner to decide.
+- **Local checks:** ruff and mypy (155 files) passed. The changed test files passed one at a
+  time through `python -m pytest`: test_supabase_project 28, test_config 33, test_seed_demo 46,
+  test_health 8, the changed test_security_matrix test 1. The full fast suite did not finish
+  locally: Claude Code stopped both background runs because the PC ran critically low on memory,
+  and Windows Application Control blocks the `pytest` launcher, so the quality-gate hook cannot
+  run here. By the owner's decision, CI is the full test run for this branch.

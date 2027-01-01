@@ -712,6 +712,42 @@ def test_invalid_settings_show_field_names_only(
     assert SECRET not in text
 
 
+def test_settings_naming_two_projects_stop_the_seed_with_the_reason_and_no_secret(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The seed runs with production settings (APP_ENV unset), so the API's own check (TD-117)
+    # stops it before anything is read or written.
+    other = "zzzzzzzzzzzzzzzzzzzz"
+    database_url = (
+        f"postgresql://postgres.{other}:{DB_PASSWORD}@aws-0-ca-central-1.pooler.supabase.com"
+        ":6543/postgres"
+    )
+    monkeypatch.delenv("APP_ENV", raising=False)
+    monkeypatch.setenv("SUPABASE_URL", f"https://{REF}.supabase.co")
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", SECRET)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "not-used")
+    monkeypatch.setenv("CORS_ORIGINS", "https://salesinplain.lovable.app")
+    monkeypatch.chdir(pathlib.Path(__file__).parent)  # no .env here
+    lines: list[str] = []
+    assert seed_demo.main([], out=lines.append) == 1
+    text = "\n".join(lines) + capsys.readouterr().out
+    assert f"DATABASE_URL names Supabase project {other} but SUPABASE_URL names {REF}" in text
+    assert DB_PASSWORD not in text and database_url not in text and SECRET not in text
+
+
+def test_a_database_url_the_parser_cannot_encode_stops_the_seed() -> None:
+    # UnicodeEncodeError (a ValueError) from conninfo_to_dict becomes the seed's own message.
+    settings = make_settings(
+        supabase_url=f"https://{REF}.supabase.co",
+        database_url=f"postgresql://postgres.{REF}:{DB_PASSWORD}@h/d\ud800",
+    )
+    with pytest.raises(seed_demo.SeedError) as caught:
+        seed_demo.project_target(settings)
+    assert "could not be read" in str(caught.value)
+    assert DB_PASSWORD not in str(caught.value)
+
+
 def test_an_unreadable_database_url_stops_without_echoing_it() -> None:
     settings = make_settings(
         supabase_url=f"https://{REF}.supabase.co",

@@ -40,7 +40,6 @@ import secrets
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
-from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx
@@ -104,6 +103,7 @@ from app.schemas.preparation import (  # noqa: E402
     PrepStep,
 )
 from app.storage import StorageClient, StorageError, StorageObjectMissingError  # noqa: E402
+from app.supabase_project import ref_from_database_url, ref_from_supabase_url  # noqa: E402
 
 DEMO_EMAIL = "retailinsight-demo@example.com"  # reserved domain: no mail is ever sent
 DATASET_NAME = "Demo Retail Co."
@@ -197,31 +197,19 @@ class Target:
     database_host: str
 
 
-def _supabase_ref(url: str) -> str | None:
-    host = urlsplit(url).hostname or ""
-    if urlsplit(url).scheme != "https" or not host.endswith(".supabase.co"):
-        return None
-    ref = host.removesuffix(".supabase.co")
-    return ref if ref and "." not in ref else None
-
-
 def project_target(settings: Settings) -> Target:
-    """The project both SUPABASE_URL and DATABASE_URL point to; stops when they differ."""
-    ref = _supabase_ref(settings.supabase_url)
+    """The project both SUPABASE_URL and DATABASE_URL point to; stops when they differ.
+    Parsing is shared with the API's own production check (app/supabase_project.py)."""
+    ref = ref_from_supabase_url(settings.supabase_url)
     if ref is None:
         raise SeedError("SUPABASE_URL is not a Supabase project address; nothing was done.")
+    database_url = settings.database_url.get_secret_value()
     try:
-        info = conninfo_to_dict(settings.database_url.get_secret_value())
-    except psycopg.ProgrammingError:
+        info = conninfo_to_dict(database_url)
+    except (psycopg.ProgrammingError, ValueError):  # as app/supabase_project.py
         raise SeedError("DATABASE_URL could not be read; nothing was done.") from None
-    user, host = str(info.get("user") or ""), str(info.get("host") or "")
-    if user.startswith("postgres.") and host.endswith(".pooler.supabase.com"):  # the pooler
-        db_ref: str | None = user.removeprefix("postgres.")
-    elif host.startswith("db.") and host.endswith(".supabase.co"):  # the direct address
-        db_ref = host.removeprefix("db.").removesuffix(".supabase.co")
-    else:
-        db_ref = None
-    if db_ref != ref:
+    host = str(info.get("host") or "")
+    if ref_from_database_url(database_url) != ref:
         raise SeedError(
             "SUPABASE_URL and DATABASE_URL do not point to the same Supabase project; "
             "nothing was done."
@@ -708,9 +696,15 @@ def _settings() -> Settings:
     try:
         return Settings()
     except ValidationError as exc:
-        # Field names only: a validation error's text can echo the values, keys included.
-        fields = sorted({".".join(map(str, e["loc"])) for e in exc.errors()})
-        raise SeedError(f"The settings are incomplete or invalid: {', '.join(fields)}") from None
+        # Field names only: a field's message can echo its value, keys included. Checks of the
+        # settings as a whole (no field, such as the same-project check, TD-117) give their own
+        # message, which names settings and project refs, never a value.
+        errors = exc.errors(include_input=False)
+        fields = sorted({".".join(map(str, e["loc"])) for e in errors if e["loc"]})
+        parts = [str(e["msg"]).removeprefix("Value error, ") for e in errors if not e["loc"]]
+        if fields:
+            parts.insert(0, ", ".join(fields))
+        raise SeedError(f"The settings are incomplete or invalid: {'; '.join(parts)}") from None
 
 
 def connect(settings: Settings) -> Services:
