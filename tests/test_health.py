@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.factory import create_app
-from tests.conftest import ALLOWED_ORIGIN, SUPABASE_URL, make_settings
+from tests.conftest import ALLOWED_ORIGIN, PRODUCTION_DATABASE_URL, SUPABASE_URL, make_settings
 
 
 def test_health_ok(client: TestClient) -> None:
@@ -72,7 +72,9 @@ def test_the_api_carries_the_product_name() -> None:
 
 
 def test_docs_hidden_outside_development() -> None:
-    with TestClient(create_app(make_settings(app_env="production"))) as client:
+    with TestClient(
+        create_app(make_settings(app_env="production", database_url=PRODUCTION_DATABASE_URL))
+    ) as client:
         assert client.get("/docs").status_code == 404
 
 
@@ -84,7 +86,7 @@ def test_app_env_unset_is_production(monkeypatch: pytest.MonkeyPatch) -> None:
         cors_origins=ALLOWED_ORIGIN,
         supabase_url=SUPABASE_URL,
         supabase_secret_key="test-not-a-key",
-        database_url="postgresql://test:test@127.0.0.1:1/test",
+        database_url=PRODUCTION_DATABASE_URL,
         anthropic_api_key="test-not-a-key",
     )
     assert unset.app_env == "production" and unset.log_level == "INFO"

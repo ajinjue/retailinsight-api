@@ -51,6 +51,13 @@ def pinned_clock(monkeypatch: pytest.MonkeyPatch) -> None:
 SUPABASE_URL = "https://test-project.supabase.co"
 ISSUER = f"{SUPABASE_URL}/auth/v1"
 ALLOWED_ORIGIN = "https://retailinsight.lovable.app"
+# Production settings must name SUPABASE_URL's project (TD-117). The host names the pooler for
+# that check, while hostaddr sends any connection to 127.0.0.1:1 without a DNS lookup, as the
+# default test address does.
+PRODUCTION_DATABASE_URL = (
+    "host=aws-0-test.pooler.supabase.com hostaddr=127.0.0.1 port=1"
+    " user=postgres.test-project password=test dbname=test"
+)
 KID = "test-key-1"
 
 

@@ -24,7 +24,8 @@ DUMMY = {
     "cors_origins": "https://example.lovable.app",
     "supabase_url": "https://example.supabase.co",
     "supabase_secret_key": "export-not-a-key",
-    "database_url": "postgresql://export:export@db.invalid:6543/postgres",
+    # Production settings must name one Supabase project (TD-117); nothing connects here.
+    "database_url": "postgresql://postgres.example:export@aws-0-example.pooler.supabase.com:6543/postgres",
     "anthropic_api_key": "export-not-a-key",
 }
 

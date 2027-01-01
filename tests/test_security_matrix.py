@@ -28,7 +28,7 @@ from fastapi.testclient import TestClient
 from starlette.routing import Route
 
 from app.factory import create_app
-from tests.conftest import assert_error_shape, make_settings
+from tests.conftest import PRODUCTION_DATABASE_URL, assert_error_shape, make_settings
 from tests.test_analyze_api import TOTAL_SALES, analyze
 from tests.test_conversations_api import Qa, QaFactory, draft, routed
 from tests.test_conversations_api import build_qa as build_qa  # noqa: F401 - fixture
@@ -290,7 +290,9 @@ def test_a_table_entry_without_a_route_is_reported_stale() -> None:
 
 def test_documentation_routes_exist_only_in_development(fake_pool: Any, jwks_endpoint: Any) -> None:
     assert app_operations(development_app()) >= DEV_ONLY
-    production = create_app(make_settings(app_env="production"))
+    production = create_app(
+        make_settings(app_env="production", database_url=PRODUCTION_DATABASE_URL)
+    )
     assert app_operations(production) & DEV_ONLY == set()
     with TestClient(production, raise_server_exceptions=False) as client:
         for _method, path in sorted(DEV_ONLY):

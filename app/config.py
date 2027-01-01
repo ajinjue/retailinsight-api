@@ -18,6 +18,8 @@ from uuid import UUID
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from app.supabase_project import PROJECT_REF, ref_from_database_url, ref_from_supabase_url
+
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1"})
 
 # How long the JWK Set stays cached, and the minimum gap between refetches triggered by a
@@ -108,6 +110,10 @@ class Settings(BaseSettings):
         extra="ignore",
         case_sensitive=False,
         env_ignore_empty=True,  # VAR= means "unset", not an empty value
+        # A failed check must never print the settings it was given: without this, pydantic
+        # puts the raw input (DATABASE_URL and the keys included) into the error text that a
+        # start-up traceback shows (TD-117 branch, 2027-01-01).
+        hide_input_in_errors=True,
     )
 
     # Production unless set (security review step 7.4, B-L2): a deploy that loses APP_ENV
@@ -242,6 +248,41 @@ class Settings(BaseSettings):
         if not parts.netloc or (parts.scheme != "https" and not local_http):
             raise ValueError("SUPABASE_URL must be an https URL (http only for localhost)")
         return value
+
+    @model_validator(mode="after")
+    def _check_same_project(self) -> Settings:
+        """In production, DATABASE_URL and SUPABASE_URL must name the same Supabase project
+        (TD-117): otherwise the API would check tokens against one project while reading and
+        writing another's database. An address that names no recognisable project is refused
+        too, because it cannot be checked. The messages name settings and project refs only,
+        never a value."""
+        if self.app_env != "production":
+            return self
+        url_ref = ref_from_supabase_url(self.supabase_url)
+        if url_ref is None:
+            raise ValueError(
+                "SUPABASE_URL must be a Supabase project address (https://<ref>.supabase.co) "
+                "in production"
+            )
+        db_ref = ref_from_database_url(self.database_url.get_secret_value())
+        if db_ref is None:
+            raise ValueError(
+                "DATABASE_URL must be the Supabase pooler (user postgres.<ref>) or the direct "
+                "address (db.<ref>.supabase.co) in production"
+            )
+        if db_ref != url_ref:
+            # db_ref comes from the secret DATABASE_URL: it is shown only when it has the shape
+            # of a real project ref, so a password pasted against the ref is never printed.
+            named = (
+                f"Supabase project {db_ref}"
+                if PROJECT_REF.fullmatch(db_ref)
+                else "a different project"
+            )
+            raise ValueError(
+                f"DATABASE_URL names {named} but SUPABASE_URL names {url_ref}; "
+                "both must name the same Supabase project"
+            )
+        return self
 
     @model_validator(mode="after")
     def _check_question_times(self) -> Settings:
