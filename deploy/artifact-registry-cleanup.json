@@ -1,0 +1,12 @@
+[
+  {
+    "name": "delete-older-than-1-day",
+    "action": {"type": "Delete"},
+    "condition": {"tagState": "any", "olderThan": "1d"}
+  },
+  {
+    "name": "keep-3-most-recent",
+    "action": {"type": "Keep"},
+    "mostRecentVersions": {"packageNamePrefixes": ["api"], "keepCount": 3}
+  }
+]

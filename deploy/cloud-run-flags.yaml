@@ -1,0 +1,25 @@
+# Flags for the first Cloud Run deployment (docs/step-8-2-cloud-run.md, step B6):
+#   gcloud run deploy salesinplain-api --image=<image by digest> --flags-file=<your filled copy>
+# Copy this file outside the repository, then replace the three <...> values (none is secret).
+# Secrets are never here: --set-secrets names Secret Manager secrets, pinned to version 1.
+--region: us-east4
+--service-account: salesinplain-api-run@<project-id>.iam.gserviceaccount.com
+--allow-unauthenticated:
+--cpu: "1"
+--memory: 2Gi
+--concurrency: "8"
+--min-instances: "0"
+--max-instances: "2"
+--timeout: "120"
+--cpu-throttling:
+--set-env-vars:
+  APP_ENV: production
+  CORS_ORIGINS: https://salesinplain.lovable.app
+  SUPABASE_URL: https://<demo-ref>.supabase.co
+  ANTHROPIC_MODEL: claude-haiku-5-5
+  LLM_EFFORT: medium
+  DEMO_DATASET_ID: <demo-dataset-id>
+--set-secrets:
+  SUPABASE_SECRET_KEY: supabase-secret-key:1
+  DATABASE_URL: database-url:1
+  ANTHROPIC_API_KEY: anthropic-api-key:1
