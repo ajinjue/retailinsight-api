@@ -4875,3 +4875,84 @@ Security review (security-reviewer): 0 high, 2 medium, 4 low, all fixed on this 
 Checklist: "Step 8.1: the container's start command uses --timeout-graceful-shutdown 4" ticked
 (test plus the CI clean stop). Cloud Run billing, Scheduler, UptimeRobot and the Release lines
 stay open (deployment step). No API contract, prompt, migration, dependency or Lovable change.
+
+## 2027-01-01 Step 8.2: demo database and first Cloud Run deployment, runbooks (branch docs/step-8-2-demo-setup)
+PR #85 (step 8.1) merged at d4193b2; "container (docker smoke)" is a required check on main.
+Docs and read-only SQL only: nothing was created or deployed, no paid calls, no app code change.
+- **Owner decisions (2027-01-01):** retailinsight-demo (paused) is not resumed; its replacement
+  salesinplain-demo was created empty in Supabase us-east-1. retailinsight-dev (us-west-2) stays
+  for development. Google Cloud project salesinplain: free trial until about 2027-02-28, upgrade
+  about a week before; budgets CAD 5 (email alert) and CAD 10 (an enforced spend cap on Cloud
+  Run). Model claude-haiku-5-5 at medium effort (not the Build Guide's Opus). Cloud Run 1 vCPU,
+  2 GiB, **concurrency 8** (replacing the earlier 2), min 0, max 2, timeout 120 s, request-based
+  billing; MAX_CONCURRENT_QUESTIONS stays 2.
+- **Decided in planning (owner):** the CI-tested image reaches Google Cloud through Workload
+  Identity Federation (the key-less part of step 8.4), in its own pull request
+  feat/step-8-4-image-publish (workflow_dispatch only; the build job smoke-tests the image, the
+  push job alone has id-token: write and pushes that same image, checked by image ID); the
+  website switch (Lovable: Supabase project and API address) is a separate step with its own
+  runbook.
+- **Found:** CI built and tested the image but pushed it nowhere (ci.yml "Builds only: no push").
+  The website hard-codes the dev Supabase project (Lovable-generated client.ts) and the Render
+  address (src/lib/config.ts), and Lovable keeps its own copies of 001-011 (no 012), so the
+  switch needs its own check of how Lovable connects a second project.
+- **Region:** us-east4 confirmed from the Cloud Run pricing and locations pages: Tier 1 (same
+  prices as us-central1; the free tier applies), no feature limit except GPUs, next to Supabase
+  us-east-1.
+- **Migration order for an empty project:** the order dev used, 001, 004-011, 002, 003, 012
+  (ops.applied_migrations on dev); 002 and 003 were rewritten after 007-011 and rely on them. The
+  old special steps (the older-002/003 check, the null check before 010) no longer apply.
+- **Sizing at concurrency 8:** heavy work stays bounded by the app (2 question slots, 1 parse,
+  2 CSV exports per instance); the 4-connection pool is never held across slow work; 2 instances
+  use at most 8 database connections; memory well under 2 GiB. Requests beyond 2 x 8 wait briefly
+  in Cloud Run's queue, then get 429 (log filter in the runbook).
+- **TD-116 (new, known limit):** with request-based billing a question that outlives its request
+  gets almost no CPU while no other request is open. Checked in app/questions/runner.py and
+  store.py: no question is lost; one question can be counted twice (and pay Claude twice) when it
+  is retried after the 130 s lease, or after the instance stops. Same design as TD-066/TD-073,
+  accepted for cost; the website-switch checklist gets the close-the-tab check.
+- **Seeding without mixing projects:** seed_demo.py already refuses mismatched URLs and needs
+  --confirm-project. Settings also reads the env file in the current folder and any matching
+  environment variable, so the runbook runs it from an empty folder, checks for leftover
+  variables by name, takes secrets through a masked prompt and clears them in a finally block.
+- **Parity check:** db/queries/schema_parity.sql gives one row per object (376 of ours and 42
+  platform rows on dev today), with CR LF made LF before function bodies are hashed. The owner
+  exports it from both projects and compares with Compare-Object, which names the differing
+  objects. Dev fingerprints were not built into the query, because they would go stale at the
+  next migration. db/queries/demo_project_check.sql (16 checks) ran on dev through supabase-dev.
+- **Auth difference on purpose:** the demo's redirect URLs list the live site only (no Lovable
+  previews, no localhost), unlike dev.
+- **Spend cap (owner, source docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps):**
+  above 100% of the estimated gross cost, Cloud Run usage is paused and the service returns 5xx;
+  billing stays on and no redeploy is needed; lifted in Budgets & caps (up to an hour) or reset
+  next month; enforcement is not instant.
+- **Anthropic:** a separate Console workspace for the demo with its own low spend limit and key;
+  it still draws on the organisation's one credit balance.
+- New files: docs/step-8-2-demo-database.md, docs/step-8-2-cloud-run.md,
+  db/queries/demo_project_check.sql, db/queries/schema_parity.sql,
+  deploy/artifact-registry-cleanup.json (delete older than 1 day, keep the 3 newest),
+  deploy/wif-github-provider.yaml and deploy/cloud-run-flags.yaml (gcloud flags files, so
+  PowerShell never parses the quotes, && and commas). Current docs that said to resume the old
+  demo project carry a dated "superseded" note; their text is unchanged.
+- **Security review (security-reviewer, 2027-01-01): 0 high, 1 medium, 9 low.** All handled in
+  the runbooks except the code part of M1:
+  - M1 (the API does not check that DATABASE_URL and SUPABASE_URL name the same project): the
+    runbook now checks the ref before saving the secret and views the stored value once; the
+    Settings check is **TD-117**, for its own branch with the owner's approval (app code).
+  - L1: the provider condition also requires `event_name == workflow_dispatch`; rule "no other
+    provider in pool github"; the numeric ids are confirmed with gh before setup.
+  - L2: Enforce SSL on the demo and `?sslmode=require` in every demo connection string (psycopg
+    takes the URI as it is).
+  - L3: the "Run without RLS" button named; an RLS check after every migration.
+  - L4: row counts checked before the CSV comparison (stop at 100, 500 or 1000);
+    Compare-Object -CaseSensitive.
+  - L5: the demo's legacy JWT-based API keys are disabled after the seed (reversible).
+  - L6: "Confirm email" on for the demo, whatever dev has.
+  - L7: rule "deploy every published image, or publish at most 2 between deployments".
+  - L8: recreate the project at most once.
+  - L9: B6 starts with Set-Location; B7 expects no access-control-allow-credentials; the seed
+    script's own usage text is for dev (noted in the runbook; the script is unchanged); a
+    dev-token-gets-401 check belongs to the website switch (owner-run, no token in chat).
+- Checks: ruff, mypy (154 files), check_completeness.py and check_migrations.py --lint passed
+  locally. pytest could not run locally: Windows Application Control blocked the pytest launcher
+  and pyarrow's Parquet DLL, so CI is the test run for this branch.

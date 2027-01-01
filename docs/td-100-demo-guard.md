@@ -3,6 +3,7 @@
 Status: decided (owner, 2026-12-27): B + D in one migration, db/migrations/011_demo_guard.sql
 (branch feat/demo-guard), with D widened (see "Decision" at the end). Applied to dev first, then
 the demo project before the next release: docs/lovable/td-100-demo-guard.md.
+(2027-01-01: the demo project is now salesinplain-demo, set up from empty with docs/step-8-2-demo-database.md, which applies 011 in its place in the order.)
 
 ## What protects the demo today
 - Browser tokens (anon, guests, registered users, the demo account itself):
@@ -171,6 +172,7 @@ demo rows themselves:
   test_known_gap_td100_demo_account_can_change_the_demo_profile inverted (the guard's own
   SQLSTATE and message, the row unchanged, a registered user's own update still 1 row).
   Then the demo project, after 006 to 010 and before the next release.
+  (2027-01-01: superseded for the demo by docs/step-8-2-demo-database.md.)
 
 ## Decision (owner, 2026-12-27)
 - **B + D in one migration (011)**, as recommended, with one change found while planning: the

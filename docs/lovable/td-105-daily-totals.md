@@ -26,6 +26,7 @@ also changes public.is_guest() so that a token without the is_anonymous claim co
    Expected: 0 failed, 0 skipped.
 5. The owner merges, then deploys the API. One live question: today's totals rise by 1.
 
+(2027-01-01: superseded. The paused retailinsight-demo project is not resumed; the new, empty salesinplain-demo gets every migration in the order 001, 004-011, 002, 003, 012 with docs/step-8-2-demo-database.md. The text below is kept as it was written. Step 3's read-only check is still run there after 012.)
 Before the next release (step 8.3), apply 012 to the demo project after 011, 002 and 003, check it
 the same way, and deploy the new API there only after that. Without 012 the new API answers every
 question with 503 service_unavailable and logs "database migration 012_daily_question_totals is

@@ -18,6 +18,7 @@ step 7.2.
 7. The owner merges.
 
 Later, before the next release, apply 011 to the demo project after 006 to 010.
+(2027-01-01: superseded. The paused retailinsight-demo project is not resumed; the new, empty salesinplain-demo gets every migration in the order 001, 004-011, 002, 003, 012 with docs/step-8-2-demo-database.md. The text below is kept as it was written. The ban in step 6 is still how the demo account is banned; step A5 of that runbook uses it.)
 
 ## Step 2: the changed db test files, before 011
 ```

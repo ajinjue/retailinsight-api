@@ -97,6 +97,23 @@ Copied from the Build Guide. Used by /phase-check.
 - [ ] The Cloud Scheduler job runs every 3 days (it stops Supabase pausing); one wake every 3 days is fine.
 - [ ] The UptimeRobot monitor of /health/purge is reviewed when the API moves to Cloud Run: frequent pings would keep an instance warm (and billed for CPU and memory while it is up).
 
+## Step 8.2: demo database and first Cloud Run deployment (owner decisions, 2027-01-01)
+
+Runbooks: docs/step-8-2-demo-database.md (A) and docs/step-8-2-cloud-run.md (B).
+- [ ] A1: db/queries/demo_project_check.sql shows OK on every row in salesinplain-demo (or each difference handled as the runbook says); Data API on; an asymmetric JWT signing key.
+- [ ] A3: migrations 001, 004-011, 002, 003, 012 applied in that order, each followed by its read-only check; td-105 step 3 check after 012.
+- [ ] A4: bucket datasets private with no storage policies; Auth matches dev except the redirect URLs (live site only) and Confirm email (on); Enforce SSL on; the purge job succeeded and ops.purge_health is healthy; legacy API keys disabled after A5.
+- [ ] A5: seeded from an empty folder with no leftover variables; the dry run showed the demo ref; DEMO_DATASET_ID recorded; the demo account banned; the seed key deleted.
+- [ ] A6: schema_parity.sql compared on dev and demo: no difference in section ours; every platform difference explained in the build log.
+- [ ] B2: Artifact Registry cleanup with a delete rule and keep-3, dry run read before it was switched on; stored size checked against 0.5 GB.
+- [ ] B3-B4: runtime service account with no project role and secretAccessor on its three secrets only; secret values entered in the Console only, pinned to version 1; database-url checked to hold the demo ref and sslmode=require (TD-117); Anthropic demo workspace with its own spend limit.
+- [ ] B5: Workload Identity limited to repository_id 1475763758, owner 100845693, refs/heads/main, publish-image.yml and workflow_dispatch, with no other provider in the pool; only the push job has id-token: write; the pushed image is the smoke-tested one (same image ID).
+- [ ] B6-B7: deployed by digest (1 vCPU, 2 GiB, concurrency 8, min 0, max 2, 120 s, request-based billing); /health, /health/db and /health/purge ok; /api/me 401; foreign preflight 400; /docs 404; no ERROR logs.
+- [ ] B8: both budgets checked after the deployment; what the CAD 10 cap counts is recorded.
+
+## Website switch (its own step after 8.2)
+- [ ] TD-116 check: ask a question, close the tab within about 5 s, reopen after more than 130 s; compare /api/me usage before and after. Expected +1 (answer saved) or +2 after a retry (TD-116). A lost question, or any other count, stops the switch.
+
 ## Release (Phase 8)
 
 - [ ] Functionality: All PRD §15.1 acceptance criteria pass on the live demo.

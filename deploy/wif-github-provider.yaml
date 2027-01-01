@@ -1,0 +1,20 @@
+# Flags for: gcloud iam workload-identity-pools providers create-oidc salesinplain-api
+#   --location=global --workload-identity-pool=github --flags-file=deploy/wif-github-provider.yaml
+# (docs/step-8-2-cloud-run.md, step B5). A flags file keeps the quotes and && of the condition
+# away from PowerShell. Only this repository (numeric ids, so a renamed or re-created repository
+# with the same name does not match), only main, only the image-publishing workflow file, and
+# only runs started by hand (workflow_dispatch). No other provider may be added to this pool.
+--display-name: salesinplain-api publish
+--issuer-uri: https://token.actions.githubusercontent.com
+--attribute-mapping:
+  google.subject: assertion.sub
+  attribute.repository_id: assertion.repository_id
+  attribute.repository_owner_id: assertion.repository_owner_id
+  attribute.ref: assertion.ref
+  attribute.workflow_ref: assertion.workflow_ref
+--attribute-condition: >-
+  assertion.repository_id == '1475763758' &&
+  assertion.repository_owner_id == '100845693' &&
+  assertion.ref == 'refs/heads/main' &&
+  assertion.workflow_ref == 'ajinjue/salesinplain-api/.github/workflows/publish-image.yml@refs/heads/main' &&
+  assertion.event_name == 'workflow_dispatch'

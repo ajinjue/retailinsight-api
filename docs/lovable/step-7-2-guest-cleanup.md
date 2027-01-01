@@ -33,7 +33,7 @@ Instead, you can switch the job off under Dashboard → Integrations → Cron. B
   migration history, as for 004 to 011.
 - No public table changes, so the TypeScript types stay the same.
 - The SQL editor is used only for the demo project, in step 8.3, because Lovable is connected only
-  to dev.
+  to dev. (2027-01-01: now step 8.2, docs/step-8-2-demo-database.md, for salesinplain-demo.)
 
 ## When to run the db tests
 - The db tests run the purge inside their own rolled-back transactions. While a test holds the
@@ -201,6 +201,8 @@ commit;
   them, if the plan has one.
 
 ## Demo project (step 8.3)
+2027-01-01: superseded. The paused retailinsight-demo project is not resumed; the new, empty salesinplain-demo gets every migration in the order 001, 004-011, 002, 003, 012 with docs/step-8-2-demo-database.md. The text below is kept as it was written. The check below is not needed there: the project starts empty, so no older 002 or 003 can exist.
+
 The demo project is paused. In step 8.3, before 002 runs there, run this read-only query in its SQL
 editor:
 ```sql

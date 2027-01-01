@@ -5,6 +5,8 @@ db/migrations/010_insights_contract_not_null.sql to the development project. Aft
 generated Supabase types show saved_insights.answer_json and dataset_id as non-null in Row
 (and required in Insert); the website never writes saved_insights, so no page changes.
 
+(2027-01-01: superseded. The paused retailinsight-demo project is not resumed; the new, empty salesinplain-demo gets every migration in the order 001, 004-011, 002, 003, 012 with docs/step-8-2-demo-database.md. The text below is kept as it was written. The null check below is not needed there: the project starts empty.)
+
 Demo project: it does not have migrations 006 to 009 yet, so these columns do not exist there.
 Apply 006 to 009 first; then, just before 010, run this read-only check in the demo project's
 SQL editor and apply 010 only if both counts are 0:
