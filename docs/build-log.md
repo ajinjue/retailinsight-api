@@ -5113,3 +5113,44 @@ Google Cloud, the workflow was not started, no paid calls.
   - L6 not now, no immutable tags: deployments use the digest, never the tag, and a re-run for the
     same commit pushes the same `api:<commit>` tag again, which an immutable repository would
     refuse.
+
+## 2027-01-01 Provider condition on one line; TD-120 (branch fix/wif-flags-one-line)
+PR #92 merged at 4a32100. The owner is creating the provider from a corrected copy; nothing in
+Google Cloud was touched from here, no paid calls.
+- **Found (owner):** B5 step 2 failed with "Invalid attribute condition ... token recognition
+  error". Confirmed by the owner with gcloud's own loader: --flags-file is read with
+  location_value=True, which leaves a BEL character (0x07) at every fold of a `>-` block; the
+  same condition on one line in double quotes loads with no hidden characters.
+- **Fix:** deploy/wif-github-provider.yaml has `--attribute-condition` on one line in double
+  quotes, the rule unchanged (the six parts joined by ` && `, as the fold produced), with a
+  comment saying why it must stay on one line. The other deploy/ files: cloud-run-flags.yaml has
+  only one-line values and one-line mapping entries; artifact-registry-cleanup.json is JSON for
+  `--policy`, not a flags file. The runbook (B5 step 2) names the error and what to do.
+- **tests/test_deploy_flags.py (new, fast, no dependency):** every deploy/*.yaml flags file may
+  hold only flags with one-line values, or flags whose value is a mapping of one-line entries; a
+  `>`/`|` value, a continuation line, an unclosed quote or a control character fails. The merged
+  folded file fails at lines 17-23 (checked). It also closes **TD-120**: the provider
+  condition must have exactly the six claims, the repository and owner ids 1475763758 and
+  100845693, ref main, and workflow_ref exactly
+  `ajinjue/salesinplain-api/.github/workflows/publish-image.yml@refs/heads/main`; the workflow
+  must have dispatch as its only trigger, GitHub-hosted runs-on labels only, top-level
+  permissions exactly {}, the push job's permissions exactly id-token: write and no job-level
+  write-all or id-token (quoted or not) anywhere else, the build job's main-only `if:` and
+  push's `needs: build` (comments ignored), no checkout or git clone/fetch in push, every
+  checkout with persist-credentials false, every auth step with both no-credentials settings,
+  and SHA pins. Every job header under `jobs:` is read, whatever its name. Line-based, because
+  the project has no YAML parser; the files have a fixed shape.
+- **Security review (security-reviewer): 0 high, 1 medium, 5 low, all fixed in the test before
+  the first commit.** The condition is byte-for-byte what `>-` produced. M1: a job-level
+  `permissions: write-all` or `id-token: 'write'` in build passed; now refused. L1: a job whose
+  name did not match the pattern was merged into the previous one; every indent-2 line is now a
+  header. L2: the main check passed when only in a comment, and without `needs: build`. L3: ids
+  and the repository prefix are pinned. L4: settings are checked per step (a second checkout or
+  auth step without them fails; git clone in push fails). L5: the glob is `*.y*ml` and a test
+  asserts both flags files are checked.
+  36 negative controls: 6 layout, 5 provider-parser shapes (unquoted, single-quoted, two lines,
+  `||`, missing), 7 changed conditions (ref, event, runner dropped, repository id, owner id,
+  other repository, extra claim), 1 renamed file, 2 workflow rule changes (push trigger,
+  self-hosted), 15 token changes (including each review case).
+- Checks: ruff on the new test; `python -m pytest tests/test_deploy_flags.py` 41 passed (0.20 s);
+  check_completeness.py. No full suite locally (low memory); CI runs it.
