@@ -138,7 +138,7 @@ versions of the image Cloud Run runs, nor of the two publishes before it.
    **Correcting the keep rule (2027-01-02).** The policy first set here kept 3 versions. To
    apply the corrected file (keepCount 9), still as a dry run, from the repository folder:
 ```powershell
-gcloud.cmd artifacts repositories set-cleanup-policies salesinplain --location=us-east4 --policy=deployrtifact-registry-cleanup.json --dry-run
+gcloud.cmd artifacts repositories set-cleanup-policies salesinplain --location=us-east4 --policy=deploy\artifact-registry-cleanup.json --dry-run
 ```
 **Expected:** the two policies printed back, the keep policy `keep-9-most-recent` with
 `keepCount: 9`. Then wait at least a day and read the dry-run log again (the command in

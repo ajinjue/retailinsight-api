@@ -5328,6 +5328,10 @@ here, no paid calls, PROMPT_VERSION unchanged (v14).
   shows the newest revision's image. R1: about 2 to 5 minutes (the publish runs took 1m48s and
   1m49s). R3 step 8: the owner's severity check (severity=INFO AND jsonPayload.level=INFO,
   one entry from the new revision).
-- Checks: tests/test_artifact_registry_cleanup.py, tests/test_deploy_flags.py, ruff check, ruff
+- **Review fix (PR #97):** a BEL (U+0007) had replaced "\a" in the B2 dry-run command's
+  deploy\artifact-registry-cleanup.json; fixed, and tests/test_control_characters.py now fails
+  on any control character except tab, LF and CR in tracked files under docs/, deploy/ and
+  .github/ (none others found).
+- Checks: tests/test_control_characters.py, tests/test_artifact_registry_cleanup.py, tests/test_deploy_flags.py, ruff check, ruff
   format --check, check_completeness.py; CI runs the rest. No app code, API, schema, migration
   or PROMPT_VERSION change. Nothing in Google Cloud, Supabase or Lovable was contacted.
