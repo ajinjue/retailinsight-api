@@ -5,8 +5,8 @@
     "condition": {"tagState": "any", "olderThan": "1d"}
   },
   {
-    "name": "keep-3-most-recent",
+    "name": "keep-9-most-recent",
     "action": {"type": "Keep"},
-    "mostRecentVersions": {"packageNamePrefixes": ["api"], "keepCount": 3}
+    "mostRecentVersions": {"packageNamePrefixes": ["api"], "keepCount": 9}
   }
 ]
