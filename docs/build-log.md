@@ -5275,3 +5275,59 @@ here, no paid calls, PROMPT_VERSION unchanged (v14).
   tests/test_analyze_api.py (122 passed), ruff, mypy app, check_completeness.py; CI runs the
   rest. No API or schema change, so no /regenerate-api-types. Security review not needed
   (owner).
+
+## 2027-01-02 First routine release; image clean-up keeps 3 releases (branch fix/image-cleanup-and-release-records)
+
+- **First routine release (owner, 2027-01-02), with docs/release-api-version.md:** PR #96 merged
+  at 0e71b3a, CI on main passed. Publish run 53315861693 from 0e71b3a succeeded. Image
+  us-east4-docker.pkg.dev/salesinplain/salesinplain/api@sha256:aacb25321949610a1a9c232080988631b51700c4f5c6586807ad7aa9f3b4aff5.
+  Revision salesinplain-api-00002-sc5 serves 100 percent, latestRevision True. Previous
+  revision salesinplain-api-00001-mnl, image
+  sha256:8e086f80b80af5919980b56b863a2e0e8f5f05133ce1a56899b70048199f0551. Settings unchanged;
+  health, database and purge ok; 401 without a token; 404 for /docs and /openapi.json; website
+  origin allowed; foreign origin refused with 400. Severity confirmed in Cloud Logging: an
+  app.request line from 00002-sc5 has severity INFO. No API messages above INFO in the last
+  hour; a dataset opened normally on the website. UptimeRobot: both monitors Up, 0 incidents
+  in the last 24 hours.
+- **Image clean-up rule corrected: keepCount 3 -> 9** (deploy/artifact-registry-cleanup.json,
+  rule renamed keep-9-most-recent). The owner's image list shows that one publish creates
+  three versions in the api package, all with the same time: 8e086f80... (no size shown; the
+  digest deployed), 9a64f177... (231618662 bytes) and c3358340... (1710 bytes). The keep rule
+  counts versions, so keep-3 may protect only the newest publish, not three; 9 = 3 versions
+  per publish x 3 releases. The policy is still a dry run in Google Cloud, so nothing has been
+  deleted. This corrects the entries of 2027-01-01 ("keep the 3 newest") and 2027-01-02 ("at
+  most 1 image may be newer"); those entries are left as written.
+  - From documentation: Artifact Registry's cleanup page
+    (docs.cloud.google.com/artifact-registry/docs/repositories/cleanup-policy): "The specified
+    number of recent versions of each package in your repository are kept"; when an artifact
+    matches both a delete and a keep policy "the artifact is kept"; "Cleanup policies for
+    Docker images don't delete images referenced by a parent manifest. If the parent manifest
+    is deleted, then any related images are deleted when the cleanup policy is next run."
+    Docker's attestation pages (docs.docker.com/build/metadata/attestations/): provenance
+    attestations with mode=min "are added to images by default" and "attach to images as a
+    manifest in the image index"; the containerd image store, which keeps image indexes and
+    attestations, is "the default storage backend for Docker Engine 29.0 and later on fresh
+    installations" (docs.docker.com/engine/storage/containerd/).
+  - Not in the documentation: whether mostRecentVersions counts the child manifests of an
+    index (the image and the attestation) as versions, and which time it orders by. Google's
+    page does not say. keepCount 9 is right if they count and only keeps more if they do not,
+    so the documentation does not contradict it.
+  - Inference (not confirmed): the three versions are the image index (8e086f80..., deployed),
+    the linux/amd64 image manifest (9a64f177...) and the build's provenance attestation
+    manifest (c3358340...). It fits the sizes and Docker's default attestations, but the
+    publish workflow was not inspected on the runner for its Docker version or image store.
+  - Runbooks: docs/step-8-2-cloud-run.md B2 (the keep rule, the expected dry-run log, the
+    command to apply the corrected file again with --dry-run, --no-dry-run only after a
+    dry-run log shows the three newest publishes kept in full), docs/phase-checklists.md B2,
+    and docs/release-api-version.md R0 step 6 (three rows per publish; at most 3 rows newer
+    than the previous image before R1).
+- **docs/release-api-version.md corrected:** R0 now takes `<previous>` from status.traffic (the
+  revision serving visitors), not status.latestReadyRevisionName, which differs when traffic is
+  pinned after going back; `<previous-image>` is read from that revision with
+  gcloud.cmd run revisions describe --format=json, because with pinned traffic spec.template
+  shows the newest revision's image. R1: about 2 to 5 minutes (the publish runs took 1m48s and
+  1m49s). R3 step 8: the owner's severity check (severity=INFO AND jsonPayload.level=INFO,
+  one entry from the new revision).
+- Checks: tests/test_artifact_registry_cleanup.py, tests/test_deploy_flags.py, ruff check, ruff
+  format --check, check_completeness.py; CI runs the rest. No app code, API, schema, migration
+  or PROMPT_VERSION change. Nothing in Google Cloud, Supabase or Lovable was contacted.

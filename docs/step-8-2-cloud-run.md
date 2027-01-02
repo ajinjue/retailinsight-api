@@ -108,11 +108,14 @@ gcloud.cmd artifacts repositories create salesinplain --repository-format=docker
 
 2. Cleanup. A keep rule alone deletes nothing, so
    [deploy/artifact-registry-cleanup.json](../deploy/artifact-registry-cleanup.json) has both: a
-   **delete** rule (every image older than 1 day) and a **keep** rule (the 3 newest `api`
-   images). When both match an image, keep wins, so the 3 newest always stay. Rollbacks can
-   therefore go back 2 images at most. **Rule: deploy every image you publish, or publish at
-   most 2 between deployments**; otherwise the image Cloud Run runs could be deleted a day
-   later, and so could the image a rollback needs.
+   **delete** rule (every image older than 1 day) and a **keep** rule (the 9 newest `api`
+   versions). When both match a version, keep wins. One publish adds **three** versions with
+   the same time (the digest Cloud Run deploys, the image itself and a small one of about
+   1.7 KB; see the build log of 2027-01-02), so 9 versions are the 3 newest releases. Rollbacks
+   can therefore go back 2 releases at most. **Rule: deploy every image you publish, or publish
+   at most 2 between deployments**; otherwise the image Cloud Run runs could be deleted a day
+   later, and so could the image a rollback needs. (Until 2027-01-02 the keep rule was 3
+   versions, which protected only the newest publish.)
    First turn on the audit log that shows what a dry run would delete: Console → IAM & Admin →
    Audit Logs → **Artifact Registry API** → tick **Data Write** → Save.
    **Expected:** the row shows Data Write ticked.
@@ -128,10 +131,22 @@ gcloud.cmd artifacts repositories set-cleanup-policies salesinplain --location=u
 ```powershell
 gcloud.cmd logging read "protoPayload.serviceName=artifactregistry.googleapis.com AND protoPayload.methodName=google.devtools.artifactregistry.v1.ArtifactRegistry.BatchDeleteVersions AND protoPayload.request.validateOnly=true" --freshness=3d --limit=20
 ```
-**Expected:** nothing while there are 3 images or fewer; with more, only entries for the older
-ones. It must never list the image Cloud Run runs.
+**Expected:** nothing while there are 9 versions (3 publishes) or fewer; with more, only
+entries for versions older than the 3 newest publishes. It must never list any of the three
+versions of the image Cloud Run runs, nor of the two publishes before it.
 
-5. Then switch the rules on:
+   **Correcting the keep rule (2027-01-02).** The policy first set here kept 3 versions. To
+   apply the corrected file (keepCount 9), still as a dry run, from the repository folder:
+```powershell
+gcloud.cmd artifacts repositories set-cleanup-policies salesinplain --location=us-east4 --policy=deployrtifact-registry-cleanup.json --dry-run
+```
+**Expected:** the two policies printed back, the keep policy `keep-9-most-recent` with
+`keepCount: 9`. Then wait at least a day and read the dry-run log again (the command in
+step 4). Step 5 (`--no-dry-run`) must wait until that log has been checked and shows that the
+three newest publishes are kept in full: none of their versions is listed.
+
+5. Only after the dry-run log of step 4 shows that the three newest publishes are kept in full,
+   switch the rules on:
 ```powershell
 gcloud.cmd artifacts repositories set-cleanup-policies salesinplain --location=us-east4 --policy=deploy\artifact-registry-cleanup.json --no-dry-run
 ```
@@ -142,7 +157,7 @@ gcloud.cmd artifacts repositories set-cleanup-policies salesinplain --location=u
 gcloud.cmd artifacts repositories describe salesinplain --location=us-east4
 ```
 **Expected:** a `sizeBytes` line (if it is not shown, Console → Artifact Registry lists the
-repository's size). Images share their base layers, so 3 images take much less than 3 times
+repository's size). Images share their base layers, so 3 releases take much less than 3 times
 one. Above 0.5 GB the extra storage costs about US$0.10 per GB a month.
 
 ## B3. The API's own service account (least privilege)
