@@ -333,6 +333,12 @@ gcloud.cmd iam workload-identity-pools create github --location=global --display
 gcloud.cmd iam workload-identity-pools providers create-oidc salesinplain-api --location=global --workload-identity-pool=github --flags-file=deploy\wif-github-provider.yaml
 ```
 **Expected:** `Created workload identity pool provider [salesinplain-api].`
+   If it fails with `Invalid attribute condition ... token recognition error`, the flags file is
+   an older copy whose condition is folded over several lines (`>-`): gcloud reads flags files in
+   a way that leaves an invisible BEL character at each fold. Use the file from `main` after the
+   fix/wif-flags-one-line pull request, where the condition is one line in double quotes
+   (tests/test_deploy_flags.py keeps it so). Nothing was created by the failed command; run it
+   again.
 
 3. Check the rule as stored:
 ```powershell

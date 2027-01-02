@@ -14,10 +14,8 @@
   attribute.repository_owner_id: assertion.repository_owner_id
   attribute.ref: assertion.ref
   attribute.workflow_ref: assertion.workflow_ref
---attribute-condition: >-
-  assertion.repository_id == '1475763758' &&
-  assertion.repository_owner_id == '100845693' &&
-  assertion.ref == 'refs/heads/main' &&
-  assertion.workflow_ref == 'ajinjue/salesinplain-api/.github/workflows/publish-image.yml@refs/heads/main' &&
-  assertion.event_name == 'workflow_dispatch' &&
-  assertion.runner_environment == 'github-hosted'
+# Keep --attribute-condition on ONE line in double quotes. gcloud reads flags files with
+# location_value=True, which leaves a BEL character (0x07) at every fold of a ">-" or "|"
+# block, and the provider then fails with "Invalid attribute condition ... token recognition
+# error" (found creating the provider, 2027-01-01). tests/test_deploy_flags.py checks this.
+--attribute-condition: "assertion.repository_id == '1475763758' && assertion.repository_owner_id == '100845693' && assertion.ref == 'refs/heads/main' && assertion.workflow_ref == 'ajinjue/salesinplain-api/.github/workflows/publish-image.yml@refs/heads/main' && assertion.event_name == 'workflow_dispatch' && assertion.runner_environment == 'github-hosted'"
