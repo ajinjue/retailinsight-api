@@ -5010,3 +5010,95 @@ PR #90 merged (main 9c717a7). Owner approved fixing TD-117 before the first Clou
   locally: Claude Code stopped both background runs because the PC ran critically low on memory,
   and Windows Application Control blocks the `pytest` launcher, so the quality-gate hook cannot
   run here. By the owner's decision, CI is the full test run for this branch.
+
+## 2027-01-01 Part A done on salesinplain-demo; step 8.4 image publishing (branch feat/step-8-4-image-publish)
+PR #91 (TD-117) merged at 53c33e6. Part A of docs/step-8-2-demo-database.md done by the owner on
+salesinplain-demo (ref waiioaqlxwsfkwsswmct, not secret). No app code change, nothing created in
+Google Cloud, the workflow was not started, no paid calls.
+- **Part A results (owner):** all 12 migrations applied in the runbook order; the demo and dev
+  parity exports are identical (418 rows each: 376 ours, 42 platform; no difference to explain).
+  Auth settings, Enforce SSL and the guest purge checked. The demo is seeded:
+  DEMO_DATASET_ID=da2a8f84-5e3f-4181-a604-c442066b3c43 (for B6); the demo account is banned until
+  2126 (TD-100). The `seed` secret key is deleted and the legacy JWT-based API keys are disabled.
+- **Runbook fixes found while doing Part A:**
+  - This PC does not run PowerShell scripts, and `gcloud` in PowerShell starts gcloud.ps1. Every
+    command now uses `gcloud.cmd` (deploy/*.yaml comments too); no execution-policy change is
+    advised.
+  - Batch-file arguments, tested with dummy .cmd files (python printing argv; no gcloud):
+    PowerShell 5.1 drops the quotes around `--format="value(projectNumber)"`, so the `( )` reach
+    cmd.exe unquoted. On a plain line and in a single-line IF (the two shapes gcloud.cmd 146 and
+    158 use today) the argument arrived whole; inside an `IF ( ... )` block it arrived cut short
+    (`value(projectNumber`), and the line after the block ran nothing at all, with exit code 0.
+    Quoted arguments with spaces, `=` and `>=` arrived whole in all three. Because a later SDK
+    could put `%*` in a block, the runbook uses no parentheses: single fields are read as
+    `(gcloud.cmd ... --format=json | Out-String | ConvertFrom-Json).field` (Out-String because
+    ConvertFrom-Json in 5.1 reads piped lines one at a time).
+  - A5 and B4: the pooler host and the password are typed separately; the password goes through
+    `Read-Host -AsSecureString` and `[Uri]::EscapeDataString`, so `@ : / ? # %` in it cannot break
+    the URI. Checked locally: psycopg's conninfo_to_dict decodes the encoded password exactly, and
+    app/supabase_project.py still reads the ref from `postgres.<ref>`.
+  - B4 database-url: no Console paste, clipboard, file or command-line value. Sent to
+    `gcloud.cmd secrets versions add --data-file=-` through a ProcessStartInfo stdin with
+    `Write()` (no newline), then the version just created (parsed from `Created version [N]`) is
+    read back as raw bytes and compared in memory; only `version: N`, `matches: True|False` and
+    user | host | port | query are printed. Tested with a fake gcloud.cmd (a python stand-in that
+    stores stdin) and dummy text, running the runbook command verbatim: with
+    [Console]::InputEncoding UTF-8 (this PC's setting) the stored value started with a BOM
+    (efbbbf, 146 bytes for 143), and a *text* read-back still compared equal because decoding
+    removed the BOM again; hence the ASCII input encoding (restored in `finally`) and the byte
+    comparison, which reports False for the BOM case and for a changed value. With ASCII: 143
+    bytes exactly, no CR LF. A failed save and a failed read-back print only the exit code and
+    gcloud's stderr; neither output contained the dummy password, and the variables were gone
+    afterwards. The runbook says how to disable and destroy a bad version and when to change
+    `database-url:1` in the B6 flags file.
+  - The leftover-settings check in A5 matched Windows' own `PROMPT` variable; it now matches
+    `PROMPT_` (the app's setting is PROMPT_VERSION).
+  - The project ID `salesinplain` is filled in (runbook and deploy/cloud-run-flags.yaml); B1
+    prints the project number.
+- **Workflow .github/workflows/publish-image.yml** (the file name, ref, event and repository the
+  provider condition in deploy/wif-github-provider.yaml requires): `workflow_dispatch` only;
+  top-level `permissions: {}`; `concurrency: publish-image` without cancel (one run at a time).
+  Job `build` (contents: read, main only): checks the three variables, checks out without
+  persisted credentials, runs scripts/container_smoke.py (builds once), records the image ID,
+  `docker save`, uploads the file with retention 1 day. Job `push` (id-token: write only, no
+  checkout, so no repository code runs beside the token): downloads, `docker load`, stops unless
+  the image ID is the tested one, gets a 600 s access token through Workload Identity (no
+  credentials file, no exported variables), logs in through stdin, pushes `api:<commit>`, reads
+  the digest from RepoDigests and writes `…/api@sha256:…` to the summary, logs out. No deploy.
+  Actions pinned by SHA: checkout v7.0.1, upload-artifact v7.0.2 (both already used),
+  download-artifact v8.0.2 (3d3c42e…, cf430e0…, 9000827…).
+- **New dependency (owner approved 2027-01-01):** google-github-actions/auth v3.1.0 at
+  9f7340860df7cdfaba9f643d21e26ff0024a5e77, Google's official action (released 2026-12-18, not
+  archived). Dependabot's github-actions entry covers it.
+- **Repository variables (runbook B5 step 7; not secrets):** GCP_PROJECT_ID `salesinplain`;
+  GCP_WORKLOAD_IDENTITY_PROVIDER
+  `projects/<project-number>/locations/global/workloadIdentityPools/github/providers/salesinplain-api`
+  (printed by B5 step 3); GCP_PUBLISH_SERVICE_ACCOUNT
+  `salesinplain-ci-publish@salesinplain.iam.gserviceaccount.com`.
+- **Security review (security-reviewer, 2027-01-01): 0 high, 0 medium, 6 low.** Confirmed: the
+  provider condition matches this file and trigger; no path from another branch or event gets a
+  token; only push has id-token and runs no repository code; the image ID check and the
+  run-scoped artifact stop a swapped image; no ${{ }} inside run blocks; the B4 password is never
+  on a command line, in history or in output.
+  - L3 fixed: the concurrency wording (a later start waits; of several waiting runs only the
+    newest runs, the older shows as cancelled).
+  - L4 fixed: B4 step 4 now refuses an empty password, a `<demo-ref>` left in, a host that is not
+    `...pooler.supabase.com` and a space or non-ASCII character outside the password (printing
+    only the reason, sending nothing); says what to do when the version number is missing
+    (versions list) and when the third line is missing. Re-tested with the fake gcloud.cmd in
+    eight cases (success, those four refusals, no version message, failed save, failed
+    read-back): the dummy password never appeared, the variables were gone and the input
+    encoding restored each time.
+  - L5 fixed: B4 step 5 lists any gcloud log file containing `postgresql://` (names only; tried
+    on this PC: 9 log files, no match).
+  - L1 is **TD-120** (no test guards the workflow against the provider file).
+  - L2 (add `runner_environment == 'github-hosted'` to the provider condition) and L6 (an
+    `environment:` with the owner as required reviewer on push; `--immutable-tags` on the
+    repository) are optional hardening, left to the owner's decision. The provider does not
+    exist yet, so L2 would cost only an edit of deploy/wif-github-provider.yaml.
+  - The action SHAs were resolved from the release tags with gh before writing (auth v3.1.0
+    9f73408…, download-artifact v8.0.2 9000827…).
+- Checks: check_completeness.py ok; the four run blocks pass bash -n; every `uses:` is a
+  40-character SHA; the provider's workflow_ref names this file; no plain `gcloud` command left;
+  git diff --check clean. The workflow YAML was not parsed locally (no YAML parser installed;
+  GitHub parses it on push). No pytest, by the owner's decision (low memory); CI runs the rest.

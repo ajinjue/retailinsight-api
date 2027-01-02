@@ -1,4 +1,4 @@
-# Flags for: gcloud iam workload-identity-pools providers create-oidc salesinplain-api
+# Flags for: gcloud.cmd iam workload-identity-pools providers create-oidc salesinplain-api
 #   --location=global --workload-identity-pool=github --flags-file=deploy/wif-github-provider.yaml
 # (docs/step-8-2-cloud-run.md, step B5). A flags file keeps the quotes and && of the condition
 # away from PowerShell. Only this repository (numeric ids, so a renamed or re-created repository

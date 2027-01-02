@@ -206,11 +206,13 @@ from the repository with the repository's env file; for the demo, follow these s
 ### Keys for the seed (dashboard)
 1. Demo project → Project Settings → API Keys → Secret keys → **Create new secret key**, named
    `seed`. Keep the page open; you paste the key in step 8 below. You delete this key at the end.
-2. Demo project → **Connect** (top bar) → **Transaction pooler**. Keep it open: you paste the
-   connection string (with your demo database password filled in) in step 7. The user name
-   looks like `postgres.<demo-ref>` and the port is `6543`. **Check the ref in the user name is
-   the demo ref from A0**, then add `?sslmode=require` at the end of the string when you paste
-   it (encrypted connections only).
+2. Demo project → **Connect** (top bar) → **Transaction pooler**. Keep it open. You do not paste
+   the whole string: step 7 asks for the **pooler host** (the part between `@` and `:6543`, for
+   example `aws-1-us-east-1.pooler.supabase.com`; not secret) and, separately, the **demo
+   database password**, and builds the string itself, with the password URL-encoded and
+   `?sslmode=require` at the end (encrypted connections only). The user name looks like
+   `postgres.<demo-ref>` and the port is `6543`. **Check the ref in the user name is the demo ref
+   from A0.**
 
 ### In the new PowerShell window
 1. A folder with nothing in it, outside the repository:
@@ -233,10 +235,12 @@ Test-Path .env
 
 4. No setting left over in this window (names only, never values):
 ```powershell
-Get-ChildItem Env: | Where-Object Name -match '^(SUPABASE|DATABASE|ANTHROPIC|DEMO|CORS|APP_ENV|ADMIN|STORAGE|LLM|PROMPT)' | Select-Object -ExpandProperty Name
+Get-ChildItem Env: | Where-Object Name -match '^(SUPABASE|DATABASE|ANTHROPIC|DEMO|CORS|APP_ENV|ADMIN|STORAGE|LLM|PROMPT_)' | Select-Object -ExpandProperty Name
 ```
-**Expected:** no output. If a name is printed, close the window, find where it is set (for
-example Windows "Environment Variables" for your user) and ask before going on.
+**Expected:** no output. (`PROMPT_` ends with an underscore on purpose: the app's setting is
+PROMPT_VERSION, while `PROMPT` alone is a normal Windows variable for the command prompt.) If a
+name is printed, close the window, find where it is set (for example Windows "Environment
+Variables" for your user) and ask before going on.
 
 5. Where the repository is (not secret):
 ```powershell
@@ -250,12 +254,21 @@ $env:SUPABASE_URL = "https://<demo-ref>.supabase.co"
 ```
 **Expected:** no output.
 
-7. The demo database connection string, typed into a masked prompt (it never appears on screen
-   or in the command history):
+7. The demo database connection string, built from the host and the password. A password with
+   special characters must be URL-encoded: in a connection string `@ : / ? # %` and similar
+   characters would be read as parts of the address, so each is written as `%` and two hex
+   digits (`@` becomes `%40`); the database library decodes them again. The password goes into a
+   masked prompt, so it never appears on screen or in the command history. First the host (not
+   secret; shown as you type):
 ```powershell
-$env:DATABASE_URL = [System.Net.NetworkCredential]::new('', (Read-Host 'Demo DATABASE_URL' -AsSecureString)).Password
+$dbHost = Read-Host 'Demo pooler host'
 ```
-**Expected:** the prompt `Demo DATABASE_URL:`; paste, press Enter; stars only.
+**Expected:** the prompt `Demo pooler host:`; type or paste the host, press Enter.
+   Then the password and the whole string (replace `<demo-ref>` before pasting):
+```powershell
+$env:DATABASE_URL = 'postgresql://postgres.<demo-ref>:' + [Uri]::EscapeDataString([System.Net.NetworkCredential]::new('', (Read-Host 'Demo database password' -AsSecureString)).Password) + '@' + $dbHost + ':6543/postgres?sslmode=require'
+```
+**Expected:** the prompt `Demo database password:`; paste, press Enter; stars only.
 
 8. The `seed` secret key, the same way:
 ```powershell
@@ -311,7 +324,7 @@ steps 6 to 11) and ask before anything else.
 
 13. Check that nothing is left in the window:
 ```powershell
-Get-ChildItem Env: | Where-Object Name -match '^(SUPABASE|DATABASE|ANTHROPIC|DEMO|CORS|APP_ENV|ADMIN|STORAGE|LLM|PROMPT)' | Select-Object -ExpandProperty Name
+Get-ChildItem Env: | Where-Object Name -match '^(SUPABASE|DATABASE|ANTHROPIC|DEMO|CORS|APP_ENV|ADMIN|STORAGE|LLM|PROMPT_)' | Select-Object -ExpandProperty Name
 ```
 **Expected:** no output.
 
