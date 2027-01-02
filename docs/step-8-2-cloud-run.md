@@ -545,8 +545,8 @@ gcloud.cmd run services delete salesinplain-api --region=us-east4
 ```
 **Expected:** a confirmation prompt, then `Deleted service [salesinplain-api].` The image, the
 secrets and the demo database stay; deploying again is B6.
-- The way back from Cloud Run to Render **after** the website switch belongs to the switch
-  runbook.
+- The way back from Cloud Run to Render **after** the website switch is in the switch runbook,
+  [step 8.3, S9](step-8-3-website-switch.md#s9-going-back-to-render--dev).
 
 ## Not in this step
 Cloud Scheduler keep-alive, the read-only migration_checker role for the deploy workflow's

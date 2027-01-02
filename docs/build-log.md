@@ -5162,3 +5162,50 @@ Google Cloud was touched from here, no paid calls.
   tests/CLAUDE.md rule for key-shaped strings). .gitleaks.toml is unchanged.
 - Checks: ruff on the new test; `python -m pytest tests/test_deploy_flags.py` 41 passed (0.52 s);
   check_completeness.py. No full suite locally (low memory); CI runs it.
+
+## 2027-01-02 Step 8.2 complete; step 8.3 website-switch runbook (branch docs/step-8-3-website-switch)
+PR #94 merged at 0c2f05b (TD-120 closed). Docs only from here; no app code, Google Cloud,
+Supabase or Lovable change, no paid calls.
+- **Step 8.2 complete (owner, 2027-01-02).** Part B done: B1 to B6, then B7 steps 1 to 9 and B8.
+  - Cloud Run: https://salesinplain-api-380802479895.us-east4.run.app, revision
+    salesinplain-api-00001-mnl; image
+    us-east4-docker.pkg.dev/salesinplain/salesinplain/api@sha256:8e086f80b80af5919980b56b863a2e0e8f5f05133ce1a56899b70048199f0551,
+    built from main 4a32100 by the publish-image workflow; database-url, supabase-secret-key and
+    anthropic-api-key all version 1; demo project waiioaqlxwsfkwsswmct.
+  - B7: /health, /health/db and /health/purge ok; /api/me 401 without a token; /docs 404; the
+    foreign origin refused (400); the website origin allowed; the deployed settings match B7
+    step 8; the error log empty. Step 10 (429s) is due a week after the website switch.
+  - B8: the CAD 10 Cloud Run budget shows spend cap status "Configured"; the CAD 5 budget is
+    alert only ("Not applicable"); spend about $0.00 on both.
+  - The live website still uses Render and the dev project.
+- **Decision: the website switch is its own runbook, docs/step-8-3-website-switch.md.** Read from
+  salesinplain-web origin/main 321f493 (fetched, read only):
+  - The API address is only in src/lib/config.ts; src/test/api-client.test.ts pins it, so the
+    Lovable prompt changes both (else web CI fails).
+  - The Supabase URL and publishable key are in the generated src/integrations/supabase/client.ts;
+    the project's env file, supabase/config.toml and types.ts are written by the same Lovable
+    connection. They change only by reconnecting Lovable to the demo project, never by hand.
+  - No content security policy exists yet (open issue); auth emails return to
+    window.location.origin, covered by the demo Site URL and redirect URLs (part A, A4).
+  - Sessions are in localStorage under sb-<ref>-auth-token, so after the switch dev sessions
+    are ignored and visitors appear signed out; dev accounts and data stay on dev.
+  - The editor preview switches as soon as Lovable saves, before Publish; its origin is not in
+    CORS_ORIGINS (as on Render), so the API is tested on the published site only.
+- **Database risk (owner):** salesinplain-web has 12 files in supabase/migrations/ and the demo
+  has no Lovable migration history. The runbook asks Lovable first (Chat mode) whether the
+  reconnection would apply any of them, and reruns db/queries/schema_parity.sql on demo and dev
+  after reconnecting and before the address change; any difference stops the switch.
+- **Paid calls in the checks:** only questions call Claude (app/api/conversations.py is the only
+  user of the Claude client; uploads, suggestions, preparation, insights and the CSV export are
+  deterministic). The switch uses 2 questions (a guest starter question, then the TD-116 check),
+  3 at most if the TD-116 check needs its retry; each question makes at most 4 Claude calls.
+- **Going back:** first option, republish the pre-switch Lovable version, only if Lovable
+  confirms (S1) that it brings back all three values; second, reconnect dev and change the
+  address back. Render stays running for a week after a stable switch.
+- **UptimeRobot:** after the switch a second monitor on the Cloud Run /health/purge (GET or HEAD;
+  HEAD on /health/db is 404). It queries the demo database, so it also keeps the demo project
+  from pausing; the Render monitor stays until Render is stopped.
+- Not confirmed here (only in Lovable): how Lovable's Supabase reconnection behaves, whether it
+  touches migrations or published server settings, and whether republishing an older version
+  restores the connection. The runbook asks these in S1 and stops on an unclear answer.
+- Checks: ruff and check_completeness.py; CI runs the rest.
