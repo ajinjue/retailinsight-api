@@ -4,6 +4,10 @@ This step moves https://salesinplain.lovable.app from **Render + the dev Supabas
 **Cloud Run + salesinplain-demo**. Do step 8.2 first ([part A](step-8-2-demo-database.md),
 [part B](step-8-2-cloud-run.md)); it was completed on 2027-01-02.
 
+**Done on 2027-01-02** (build log 2027-01-02 "Step 8.3 done"). The log commands (S6 step 7, S7
+step 6), the editor-preview note and S7 step 5 were corrected afterwards; the rest is kept as
+it was run.
+
 The addresses used below:
 
 | What | Now (Render + dev) | After the switch (Cloud Run + demo) |
@@ -47,8 +51,10 @@ one Lovable change sets all three, and one Publish takes them live together.
 - **The editor preview** uses the new values as soon as Lovable saves the change (S2 and S3),
   before any Publish. Sign-in in the preview then goes to the demo project, so dev accounts no
   longer work there. API pages show errors in the preview: its address (`*.lovableproject.com`)
-  is not in the API's allowed origins, which is the same as on Render today. Test the API on
-  the published site only.
+  is not in Cloud Run's allowed origins. (Corrected 2027-01-02: this runbook said Render
+  refuses it too, but Render's CORS_ORIGINS allows the preview address; Cloud Run does not.)
+  Test the API on the published site only. How later website changes are tested before
+  Publish is an open decision (STATUS, Open issues); the preview address is not added for now.
 - **The published site** keeps Render + dev until you click Publish (S1 confirms this).
 - **Visitors signed in at the moment of Publish:** on their next page load the website looks
   for the demo session key, does not find one and treats them as signed out. Protected pages
@@ -229,15 +235,19 @@ export are all calculated by the API without Claude. A question makes at most 4 
    columns; the column suggestions load (no Claude call).
 7. No errors on Cloud Run:
 ```powershell
-gcloud.cmd logging read "resource.type=cloud_run_revision AND resource.labels.service_name=salesinplain-api AND severity>=ERROR" --freshness=1h --limit=20
+gcloud.cmd logging read "resource.type=cloud_run_revision AND resource.labels.service_name=salesinplain-api AND (severity>=ERROR OR jsonPayload.level=ERROR OR jsonPayload.level=CRITICAL)" --freshness=1h --limit=20
 ```
 **Expected:** no output. **Stop** and go to S9 if a check fails and you cannot see why.
+(Corrected 2027-01-02: the earlier filter, `severity>=ERROR` alone, missed the API's own
+errors, because revision `salesinplain-api-00001-mnl` writes only `level`; the
+`jsonPayload.level` half finds them. See part B, B7 step 9. No double quotes inside the filter.)
 
 ## S7. The TD-116 check (paid, 1; 2 at most)
 TD-116: with request-based billing, a question that outlives its request can crawl. This check
 shows whether that costs an extra daily question. Use the registered account from S6 and the
 dataset you uploaded.
-1. Settings → Backend connection: write down "Questions today" (**Expected:** `0 of 30`).
+1. Settings → Backend connection: write down "Questions today" as N (**Expected:** `0 of 30`,
+   or more if this account already asked today; 1 on 2027-01-02).
 2. Open the AI Analyst on your uploaded dataset, ask a short question (for example "What were
    total sales last month?") and close the tab **within about 5 seconds**, before the answer.
 3. Wait **at least 130 seconds** (use a timer).
@@ -245,15 +255,24 @@ dataset you uploaded.
    is there, or the question shows as failed. If it shows as still running or failed and offers
    a retry, retry **once** (this is the second paid question, the most this check uses).
 5. Settings → "Questions today" again. **Expected:**
-   - `1 of 30`: fine.
-   - `2 of 30` after one retry: TD-116 as described; write it down for the build log. Not a
+   - N + 1: fine (2027-01-02: 1 to 2, the answer saved, no retry needed).
+   - N + 2 after one retry: TD-116 as described; write it down for the build log. Not a
      reason to go back.
-   - anything else (`0`, or more than 2): **stop** and go back (S9).
-6. Look for the log line TD-116 describes:
+   - N (unchanged): **pause and check**, do not go back yet (corrected 2027-01-02; it said go
+     back). It can be a correct refund: a question that failed before any Claude call was made
+     is not counted (TD-066). Open the conversation and run the step 6 command; go back (S9)
+     only if the answer was saved and still nothing was counted, or you cannot see why.
+   - more than N + 2: **stop** and go back (S9).
+6. Look for the log line TD-116 describes, in the API's own messages only (Cloud Run's request
+   log marks ordinary 401, 404 and refused preflight requests as WARNING too; this filter
+   leaves them out):
 ```powershell
-gcloud.cmd logging read "resource.type=cloud_run_revision AND resource.labels.service_name=salesinplain-api AND severity=WARNING" --freshness=1h --limit=20
+gcloud.cmd logging read "resource.type=cloud_run_revision AND resource.labels.service_name=salesinplain-api AND jsonPayload.level:* AND NOT jsonPayload.level=INFO" --freshness=1h --limit=20
 ```
 **Expected:** no output, or lines such as `question claim lost`; write down any you see.
+(Corrected 2027-01-02: the earlier filter, `severity=WARNING`, found only request-log entries,
+never the API's own warnings. The warnings-only form, which includes those request entries, is
+in part B, B7 step 9.)
 
 **Total paid use for S6 and S7: 2 questions (3 at most, if S7 needs its one retry), each at most
 4 Claude calls on Haiku: a few cents in all.** Do not start the e2e workflow with
@@ -280,7 +299,7 @@ gcloud.cmd logging read "resource.type=cloud_run_revision AND resource.labels.se
 
 ## S9. Going back to Render + dev
 When: sign-in or questions fail on the live site and the cause is not clear; Google's own 5xx
-errors (the spend cap, B8); or a TD-116 result other than +1 or +2. Accounts and data created on
+errors (the spend cap, B8); or a TD-116 result above +2, or an unchanged count that S7 step 5 could not explain. Accounts and data created on
 the demo stay there; they just are not used while the website is back on dev.
 
 ### Option A, fastest: republish the version from before the switch

@@ -78,7 +78,16 @@ def test_an_app_answer_outside_a_request_is_still_logged(
 
 @pytest.mark.parametrize(
     "name",
-    [*sorted(BASE_FIELDS), "request_id", "ts", "level", "logger", "message", "question"],
+    [
+        *sorted(BASE_FIELDS),
+        "request_id",
+        "ts",
+        "level",
+        "severity",
+        "logger",
+        "message",
+        "question",
+    ],
 )
 def test_a_note_never_replaces_or_adds_another_field(app: FastAPI, name: str) -> None:
     with pytest.raises(ValueError, match="not a request note"):

@@ -200,6 +200,7 @@ def test_anthropic_log_debug_cannot_turn_sdk_logging_on() -> None:
 FAKE_FIELDS = {
     "ts": "1999-01-01T00:00:00",
     "level": "DEBUG",
+    "severity": "DEBUG",
     "logger": "fake.logger",
     "message": "fake message",
     "request_id": "req_fake",
@@ -229,6 +230,7 @@ def test_log_fields_never_replace_the_line_keys_inside_a_request(app: FastAPI) -
     entry = json.loads(response.json()["line"])
     assert entry["request_id"] == response.headers["X-Request-ID"]
     assert entry["level"] == "WARNING"
+    assert entry["severity"] == "WARNING"
     assert entry["logger"] == "app.test"
     assert entry["message"] == "real"
     assert entry["ts"] != FAKE_FIELDS["ts"]
@@ -237,12 +239,13 @@ def test_log_fields_never_replace_the_line_keys_inside_a_request(app: FastAPI) -
     assert entry["field_ts"] == FAKE_FIELDS["ts"]
     assert entry["field_field_level"] == "DEBUG"
     assert entry["field_level"] == "an existing field"
+    assert entry["field_severity"] == "DEBUG"
     assert entry["field_logger"] == "fake.logger"
     assert entry["field_message"] == "fake message"
     assert entry["field_request_id"] == "req_fake"
     assert entry["field_exc_info"] == "fake trace"
     assert entry["rows"] == 3
-    assert len(entry) == len(FAKE_FIELDS) + 6  # the line's six keys plus every field
+    assert len(entry) == len(FAKE_FIELDS) + 7  # the line's seven keys plus every field
 
 
 def test_a_request_id_field_never_passes_for_the_request_id_outside_a_request() -> None:
@@ -268,3 +271,63 @@ def test_keys_that_read_the_same_are_all_kept() -> None:
     assert entry["level"] == "INFO"
     assert entry["field_level"] == "object"
     assert {entry["1"], entry["field_1"]} == {"number", "text"}
+
+
+# Google Cloud Logging reads "severity", not "level": every line carries both.
+@pytest.mark.parametrize(
+    ("levelno", "name"),
+    [
+        (logging.DEBUG, "DEBUG"),
+        (logging.INFO, "INFO"),
+        (logging.WARNING, "WARNING"),
+        (logging.ERROR, "ERROR"),
+        (logging.CRITICAL, "CRITICAL"),
+    ],
+)
+def test_each_standard_level_has_the_severity_google_reads(levelno: int, name: str) -> None:
+    record = logging.LogRecord("app.test", levelno, __file__, 1, "real", None, None)
+    entry = json.loads(JsonFormatter().format(record))
+    assert entry["severity"] == name
+    assert entry["level"] == name
+
+
+@pytest.mark.parametrize(("levelno", "name"), [(25, "INFO"), (45, "ERROR"), (5, "DEFAULT")])
+def test_a_custom_level_maps_down_to_a_severity_google_accepts(levelno: int, name: str) -> None:
+    record = logging.LogRecord("app.test", levelno, __file__, 1, "real", None, None)
+    entry = json.loads(JsonFormatter().format(record))
+    assert entry["severity"] == name
+
+
+def test_a_logged_exception_is_an_error_and_stays_scrubbed(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.ERROR, logger="app.test"):
+        try:
+            raise ValueError(CELL_MESSAGE)
+        except ValueError:
+            logging.getLogger("app.test").exception("failed")
+    [entry] = formatted_errors(caplog)
+    assert entry["severity"] == "ERROR"
+    assert entry["level"] == "ERROR"
+    assert "builtins.ValueError: [message removed]" in entry["exc_info"]
+    assert CELL_MESSAGE not in json.dumps(entry)
+
+
+def test_a_uvicorn_warning_reaches_stdout_with_its_severity(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from app.observability import configure_logging
+
+    configure_logging("INFO")
+    root = logging.getLogger()
+    try:
+        capsys.readouterr()
+        logging.getLogger("uvicorn.error").warning("Invalid HTTP request received.")
+        lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line]
+    finally:
+        for handler in [h for h in root.handlers if type(h).__name__ == "_JsonStdoutHandler"]:
+            root.removeHandler(handler)
+    [entry] = [line for line in lines if line["logger"] == "uvicorn.error"]
+    assert entry["severity"] == "WARNING"
+    assert entry["level"] == "WARNING"
+    assert entry["message"] == "Invalid HTTP request received."

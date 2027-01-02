@@ -5209,3 +5209,69 @@ Supabase or Lovable change, no paid calls.
   touches migrations or published server settings, and whether republishing an older version
   restores the connection. The runbook asks these in S1 and stops on an unclear answer.
 - Checks: ruff and check_completeness.py; CI runs the rest.
+
+## 2027-01-02 Step 8.3 done; log severity for Cloud Logging; release runbook (branch fix/log-severity-step-8-3-records)
+PR #95 merged at bc4fdc8. No Google Cloud, Supabase, Lovable or salesinplain-web change from
+here, no paid calls, PROMPT_VERSION unchanged (v14).
+- **Step 8.3 done (owner, 2027-01-02).** https://salesinplain.lovable.app now uses Cloud Run and
+  salesinplain-demo.
+  - Lovable's Supabase connection was switched to salesinplain-demo (waiioaqlxwsfkwsswmct). No
+    migration was offered or run. The parity check afterwards (S2b) was identical: 418 rows.
+  - Website commits e012984, d6bd2ab and 16396e0. Besides the expected files, connecting also
+    moved @supabase/supabase-js from 2.119.2 to 2.121.0 in package.json and bun.lock. Web CI
+    passed; supabase/migrations/ did not change.
+  - Lovable's answers (S1): old migration files are applied only when asked; the live site does
+    not change before Publish; restoring a version restores the code but not the Supabase
+    connection. The way back is the version published on Dec 31, 2026, 3:45 AM, plus
+    reconnecting dev (S9: option A with option B step 1).
+  - The published site calls only Cloud Run and the demo project (S6 step 1).
+  - Guest and registered questions both returned $2,999,853.14 from 19,883 rows. CSV export,
+    email confirmation and upload worked.
+  - TD-116 check (S7): the tab was closed early, the answer was saved, no retry was needed, and
+    the count went from 1 to 2 (+1). TD-116 stays open as a known limit, with this result.
+  - No API warnings or errors in the previous 6 hours (the API's own messages).
+  - UptimeRobot: a monitor for the Cloud Run /health/purge, every 5 minutes. Render, its
+    monitor and dev stay unchanged until at least 2027-01-09 (then S10).
+- **Fix: every JSON log line has "severity".** Google Cloud Logging reads a JSON line's
+  severity, not level, so the API's own warnings and errors were stored as DEFAULT and
+  severity>=WARNING or severity>=ERROR missed them (the earlier runbook filters found only Cloud
+  Run's request-log entries). app/observability.py adds severity (DEBUG, INFO, WARNING, ERROR,
+  CRITICAL; a custom level maps down, below DEBUG is DEFAULT) beside level, which stays; severity
+  is one of the line's own keys, so a log call's field named severity is kept as field_severity
+  (TD-099 rule). Scrubbing unchanged. Tests: tests/test_logging.py (each level, custom levels, a
+  logged exception, a uvicorn.error warning through configure_logging to stdout),
+  tests/test_request_notes.py. It takes effect at the next release; revision
+  salesinplain-api-00001-mnl writes only level.
+- **Runbook log commands corrected** (step 8.2 B7 step 9; step 8.3 S6 step 7 and S7 step 6):
+  filters that also match jsonPayload.level, so they work on 00001-mnl and later revisions; a
+  note that Cloud Run's request log marks ordinary 401, 404 and refused preflight (400)
+  requests as WARNING; the API's own messages with
+  jsonPayload.level:* AND NOT jsonPayload.level=INFO (the owner ran this form on 2027-01-02).
+  Owner's rules for these commands: no double quotes inside a filter (Windows PowerShell 5.1
+  removes them when calling gcloud.cmd, and >= could then reach cmd as a redirect), no % in an
+  argument, no --format with parentheses. Checked locally, without contacting Google Cloud:
+  PowerShell 5.1.26100 called a .cmd that forwards %* to Python exactly as gcloud.cmd does (its
+  line 158); all three filters arrived as one whole argument each, and no file was created. (A
+  first probe whose own echo used %~1 stripped the quotes and wrote a file named ERROR: a fault
+  of that probe, which is why the check uses gcloud.cmd's forwarding.)
+- **Runbook corrections (step 8.3):** Render allows the Lovable preview address, Cloud Run does
+  not (the runbook said both refuse it). S7: an unchanged question count can be a correct refund
+  when no Claude call was made (TD-066): pause and check, not go back; the expected counts are
+  now relative to the count before the check.
+- **Open decision (owner):** how later website changes are tested before Publish, now that the
+  editor preview cannot call Cloud Run. The preview address is not added to CORS_ORIGINS for now.
+- **TD-121 (low):** /health/purge and /health/db answer 503 to a second request while the first
+  check runs with no recent result (2027-01-02: 200 at 12:49:21.939 UTC in 72 ms, 503 at
+  12:49:21.968 in 3 ms). A rare false alarm; possible fix: wait briefly for the running check.
+- **New runbook docs/release-api-version.md:** publish image from main, deploy by digest with
+  only --image (every other setting kept), check, go back with --to-revisions. It reads the
+  service with --format=json | Out-String | ConvertFrom-Json and shows status.traffic, because
+  after --to-revisions traffic stays pinned and a new deployment gets none until
+  update-traffic --to-latest; the release checks for a pin and ends with 100% on the new
+  revision. Going back needs the previous image in Artifact Registry: the cleanup rule keeps
+  the 3 newest api images, so before publishing at most 1 image may be newer than the one
+  running.
+- Checks: tests/test_logging.py, tests/test_request_notes.py, tests/test_config.py and
+  tests/test_analyze_api.py (122 passed), ruff, mypy app, check_completeness.py; CI runs the
+  rest. No API or schema change, so no /regenerate-api-types. Security review not needed
+  (owner).
