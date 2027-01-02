@@ -306,6 +306,9 @@ That workflow, [publish-image.yml](../.github/workflows/publish-image.yml), came
   token, pushes the image (tagged with the commit) and prints its **digest** (`sha256:...`);
 - never deploys.
 
+Google also requires a **GitHub-hosted runner** (`runner_environment == 'github-hosted'`): a
+self-hosted runner keeps its disk, so a token or registry login could outlive the run there.
+
 Rule: **no other provider is ever added to the pool `github`.** The permission below trusts
 every provider in that pool for this repository, so a later provider with looser rules (for
 example for pull requests) would get publishing rights too. Later needs get their own pool.
@@ -335,9 +338,13 @@ gcloud.cmd iam workload-identity-pools providers create-oidc salesinplain-api --
 ```powershell
 (gcloud.cmd iam workload-identity-pools providers describe salesinplain-api --location=global --workload-identity-pool=github --format=json | Out-String | ConvertFrom-Json).attributeCondition
 ```
-**Expected:** the condition with `1475763758`, `100845693`, `refs/heads/main`,
-`ajinjue/salesinplain-api/.github/workflows/publish-image.yml@refs/heads/main` and
-`workflow_dispatch`.
+**Expected:** one line, the six parts of the flags file joined by `&&`:
+`assertion.repository_id == '1475763758' && assertion.repository_owner_id == '100845693' &&
+assertion.ref == 'refs/heads/main' && assertion.workflow_ref ==
+'ajinjue/salesinplain-api/.github/workflows/publish-image.yml@refs/heads/main' &&
+assertion.event_name == 'workflow_dispatch' && assertion.runner_environment == 'github-hosted'`
+(shown here over several lines). If `runner_environment` is missing, the provider was created
+from an older copy of the file: stop and ask.
    Then the provider's full name, for the repository variable in step 7:
 ```powershell
 (gcloud.cmd iam workload-identity-pools providers describe salesinplain-api --location=global --workload-identity-pool=github --format=json | Out-String | ConvertFrom-Json).name

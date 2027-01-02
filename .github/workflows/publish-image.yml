@@ -5,8 +5,10 @@
 #
 # Google accepts this workflow's token only under the conditions in deploy/wif-github-provider.yaml:
 # repository id 1475763758, owner id 100845693, ref refs/heads/main, this exact file
-# (.github/workflows/publish-image.yml@refs/heads/main) and event workflow_dispatch. Renaming or
-# moving this file stops publishing until the provider is changed to match.
+# (.github/workflows/publish-image.yml@refs/heads/main), event workflow_dispatch and a
+# GitHub-hosted runner (runner_environment github-hosted; both jobs use ubuntu-latest). Renaming
+# or moving this file, or moving the push job to a self-hosted runner, stops publishing until the
+# provider is changed to match.
 #
 # Repository variables (names, not secrets): GCP_PROJECT_ID, GCP_WORKLOAD_IDENTITY_PROVIDER,
 # GCP_PUBLISH_SERVICE_ACCOUNT (values in the runbook, B5).

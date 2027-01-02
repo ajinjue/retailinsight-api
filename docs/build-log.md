@@ -5102,3 +5102,14 @@ Google Cloud, the workflow was not started, no paid calls.
   40-character SHA; the provider's workflow_ref names this file; no plain `gcloud` command left;
   git diff --check clean. The workflow YAML was not parsed locally (no YAML parser installed;
   GitHub parses it on push). No pytest, by the owner's decision (low memory); CI runs the rest.
+- **Owner decisions on the review's optional hardening (2027-01-01):**
+  - L2 accepted: deploy/wif-github-provider.yaml also requires
+    `assertion.runner_environment == 'github-hosted'` (the GitHub OIDC claim; both jobs run on
+    ubuntu-latest), so a self-hosted runner, whose disk outlives the run, can never get the token.
+    B5 step 3 now expects the whole six-part condition; the workflow comment and TD-120 name it.
+    The provider does not exist yet, so nothing in Google Cloud changes.
+  - L6 not now, no GitHub environment with required approval on the push job: the owner starts
+    every run by hand, so an approval step would only repeat that decision.
+  - L6 not now, no immutable tags: deployments use the digest, never the tag, and a re-run for the
+    same commit pushes the same `api:<commit>` tag again, which an immutable repository would
+    refuse.

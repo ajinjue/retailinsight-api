@@ -2,8 +2,10 @@
 #   --location=global --workload-identity-pool=github --flags-file=deploy/wif-github-provider.yaml
 # (docs/step-8-2-cloud-run.md, step B5). A flags file keeps the quotes and && of the condition
 # away from PowerShell. Only this repository (numeric ids, so a renamed or re-created repository
-# with the same name does not match), only main, only the image-publishing workflow file, and
-# only runs started by hand (workflow_dispatch). No other provider may be added to this pool.
+# with the same name does not match), only main, only the image-publishing workflow file, only
+# runs started by hand (workflow_dispatch), and only on GitHub-hosted runners (a self-hosted
+# runner keeps its disk, so a token or registry login there could outlive the run; owner
+# decision 2027-01-01). No other provider may be added to this pool.
 --display-name: salesinplain-api publish
 --issuer-uri: https://token.actions.githubusercontent.com
 --attribute-mapping:
@@ -17,4 +19,5 @@
   assertion.repository_owner_id == '100845693' &&
   assertion.ref == 'refs/heads/main' &&
   assertion.workflow_ref == 'ajinjue/salesinplain-api/.github/workflows/publish-image.yml@refs/heads/main' &&
-  assertion.event_name == 'workflow_dispatch'
+  assertion.event_name == 'workflow_dispatch' &&
+  assertion.runner_environment == 'github-hosted'
