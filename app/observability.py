@@ -4,7 +4,8 @@ Logs carry the request id, route template, status, duration and a hashed user id
 question text, comments, file contents, tokens or keys. Logged exceptions keep their type, SQLSTATE
 and traceback frames but never their message text, which can carry data values (TD-014).
 Code that runs for a request adds a fixed app value to that request's one INFO line with
-note_request (TD-097).
+note_request (TD-097). Each line has "level" (Python's name) and "severity" (the name Google
+Cloud Logging reads).
 """
 
 from __future__ import annotations
@@ -175,6 +176,26 @@ def _scrubbed_message(record: logging.LogRecord) -> str:
     return record.getMessage()
 
 
+# Google Cloud Logging reads a JSON line's "severity", not "level": without it every line is
+# stored as DEFAULT and a severity>=WARNING filter misses the API's own warnings and errors.
+# Only names Google accepts; a custom level maps down to the nearest standard one.
+_SEVERITIES = (
+    (logging.CRITICAL, "CRITICAL"),
+    (logging.ERROR, "ERROR"),
+    (logging.WARNING, "WARNING"),
+    (logging.INFO, "INFO"),
+    (logging.DEBUG, "DEBUG"),
+)
+
+
+def cloud_severity(levelno: int) -> str:
+    """The Google Cloud Logging severity for a Python log level number."""
+    for threshold, name in _SEVERITIES:
+        if levelno >= threshold:
+            return name
+    return "DEFAULT"
+
+
 class JsonFormatter(logging.Formatter):
     def formatException(  # noqa: N802 - overrides logging.Formatter
         self,
@@ -188,6 +209,7 @@ class JsonFormatter(logging.Formatter):
         entry: dict[str, Any] = {
             "ts": datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds"),
             "level": record.levelname,
+            "severity": cloud_severity(record.levelno),
             "logger": record.name,
             "message": _scrubbed_message(record),
         }
@@ -203,8 +225,8 @@ class JsonFormatter(logging.Formatter):
 
 
 # The line's own keys (TD-099): a log call's field never replaces them, so a field cannot hide
-# or fake the request id, level or time that support and log filters rely on.
-LINE_KEYS = frozenset({"ts", "level", "logger", "message", "request_id", "exc_info"})
+# or fake the request id, level, severity or time that support and log filters rely on.
+LINE_KEYS = frozenset({"ts", "level", "severity", "logger", "message", "request_id", "exc_info"})
 CLASH_PREFIX = "field_"
 
 
