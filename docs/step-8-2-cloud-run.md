@@ -494,9 +494,29 @@ gcloud.cmd run services describe salesinplain-api --region=us-east4
 (missing or `'true'` means request-based billing).
 9. No errors in the logs:
 ```powershell
-gcloud.cmd logging read "resource.type=cloud_run_revision AND resource.labels.service_name=salesinplain-api AND severity>=ERROR" --freshness=1h --limit=20
+gcloud.cmd logging read "resource.type=cloud_run_revision AND resource.labels.service_name=salesinplain-api AND (severity>=ERROR OR jsonPayload.level=ERROR OR jsonPayload.level=CRITICAL)" --freshness=1h --limit=20
 ```
 **Expected:** no output. (After a failed start, this is where the TD-117 message appears.)
+   Why both halves (corrected 2027-01-02): Cloud Logging reads a line's `severity`, and the
+   API wrote only `level` until the log-severity fix (build log 2027-01-02). Revision
+   `salesinplain-api-00001-mnl`, and any revision built before that fix, is found only by the
+   `jsonPayload.level` half; from the next release `severity` works on its own, and the filter
+   stays correct for both. Never put double quotes inside the filter: Windows PowerShell 5.1
+   removes them on the way to `gcloud.cmd`, and `>=` could then reach cmd as a redirect.
+   Cloud Run's own request log also has entries: every 4xx is WARNING and every 5xx ERROR, so
+   this filter also shows requests the API answered with 500 or Google's own 5xx.
+   For warnings (expected here: only request-log entries, see below):
+```powershell
+gcloud.cmd logging read "resource.type=cloud_run_revision AND resource.labels.service_name=salesinplain-api AND (severity=WARNING OR jsonPayload.level=WARNING)" --freshness=1h --limit=20
+```
+   Ordinary requests appear here as WARNING: 401 (no token, step 4), 404 (step 7) and the
+   refused preflight (400, step 5). They are Cloud Run's request log, not the API's messages.
+   To see only the API's own messages above INFO (this form was run successfully on
+   2027-01-02):
+```powershell
+gcloud.cmd logging read "resource.type=cloud_run_revision AND resource.labels.service_name=salesinplain-api AND jsonPayload.level:* AND NOT jsonPayload.level=INFO" --freshness=1h --limit=20
+```
+   **Expected:** no output after these checks.
 10. Later (after a week, and after the website switch): requests turned away because both
     instances were full:
 ```powershell
@@ -545,6 +565,7 @@ gcloud.cmd run services delete salesinplain-api --region=us-east4
 ```
 **Expected:** a confirmation prompt, then `Deleted service [salesinplain-api].` The image, the
 secrets and the demo database stay; deploying again is B6.
+- Releasing a later API version (and going back from it): [release-api-version.md](release-api-version.md).
 - The way back from Cloud Run to Render **after** the website switch is in the switch runbook,
   [step 8.3, S9](step-8-3-website-switch.md#s9-going-back-to-render--dev).
 
