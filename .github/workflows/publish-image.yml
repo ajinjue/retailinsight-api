@@ -1,0 +1,149 @@
+# Step 8.4 (first part): publish the CI-tested image to Artifact Registry without a long-lived key
+# (docs/step-8-2-cloud-run.md, B5). Started by hand only, from main. The build job builds the image
+# once and smoke-tests it; the push job, the only one that can get a Google token, loads that same
+# image file, checks its image ID, pushes it and prints its digest. It never deploys.
+#
+# Google accepts this workflow's token only under the conditions in deploy/wif-github-provider.yaml:
+# repository id 1475763758, owner id 100845693, ref refs/heads/main, this exact file
+# (.github/workflows/publish-image.yml@refs/heads/main), event workflow_dispatch and a
+# GitHub-hosted runner (runner_environment github-hosted; both jobs use ubuntu-latest). Renaming
+# or moving this file, or moving the push job to a self-hosted runner, stops publishing until the
+# provider is changed to match.
+#
+# Repository variables (names, not secrets): GCP_PROJECT_ID, GCP_WORKLOAD_IDENTITY_PROVIDER,
+# GCP_PUBLISH_SERVICE_ACCOUNT (values in the runbook, B5).
+name: publish image
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+# Runs never overlap: a later start waits; if several wait, GitHub keeps only the newest (the
+# older waiting run shows as cancelled, not as a failed publish).
+concurrency:
+  group: publish-image
+  cancel-in-progress: false
+
+env:
+  REGISTRY: us-east4-docker.pkg.dev
+  REPOSITORY: salesinplain
+  IMAGE: api
+  LOCAL_TAG: salesinplain-api:publish
+
+jobs:
+  build:
+    name: build and smoke-test
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      image_id: ${{ steps.save.outputs.image_id }}
+    steps:
+      - name: Repository variables are set
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_PUBLISH_SERVICE_ACCOUNT: ${{ vars.GCP_PUBLISH_SERVICE_ACCOUNT }}
+        run: |
+          missing=0
+          for name in GCP_PROJECT_ID GCP_WORKLOAD_IDENTITY_PROVIDER GCP_PUBLISH_SERVICE_ACCOUNT; do
+            if [ -z "${!name}" ]; then
+              echo "::error::repository variable $name is not set (runbook B5)"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # no token in .git/config near the build context
+
+      - name: Build and smoke-test the image
+        run: python3 scripts/container_smoke.py --image "$LOCAL_TAG"
+
+      - name: Save the tested image
+        id: save
+        run: |
+          image_id=$(docker image inspect --format '{{.Id}}' "$LOCAL_TAG")
+          docker save -o "$RUNNER_TEMP/image.tar" "$LOCAL_TAG"
+          echo "image_id=$image_id" >> "$GITHUB_OUTPUT"
+          echo "Tested image ID: $image_id"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: ${{ runner.temp }}/image.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  push:
+    name: push the tested image
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The only job that can ask GitHub for an OIDC token. No checkout: no repository code runs here.
+    permissions:
+      id-token: write
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      TESTED_IMAGE_ID: ${{ needs.build.outputs.image_id }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+          path: ${{ runner.temp }}
+
+      - name: Load the image and check it is the tested one
+        run: |
+          docker load -i "$RUNNER_TEMP/image.tar"
+          loaded=$(docker image inspect --format '{{.Id}}' "$LOCAL_TAG")
+          if [ "$loaded" != "$TESTED_IMAGE_ID" ]; then
+            echo "::error::loaded image $loaded is not the tested image $TESTED_IMAGE_ID"
+            exit 1
+          fi
+          echo "Image ID matches the tested image: $loaded"
+
+      - id: auth
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_PUBLISH_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 600s
+          create_credentials_file: false
+          export_environment_variables: false
+
+      - name: Push and print the digest
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          printf '%s' "$ACCESS_TOKEN" | docker login -u oauth2accesstoken --password-stdin "https://$REGISTRY"
+          unset ACCESS_TOKEN
+          target="$REGISTRY/$PROJECT_ID/$REPOSITORY/$IMAGE"
+          docker tag "$LOCAL_TAG" "$target:$GITHUB_SHA"
+          docker push "$target:$GITHUB_SHA"
+          digest_ref=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$LOCAL_TAG" \
+            | grep -F "$target@sha256:" | head -n 1)
+          if [ -z "$digest_ref" ]; then
+            echo "::error::pushed, but no digest found for $target"
+            exit 1
+          fi
+          echo "Image for B6: $digest_ref"
+          {
+            echo "## Published image"
+            echo
+            echo "Use this line in docs/step-8-2-cloud-run.md, B6:"
+            echo
+            echo '```'
+            echo "$digest_ref"
+            echo '```'
+            echo
+            echo "- commit: $GITHUB_SHA (tag \`$GITHUB_SHA\`)"
+            echo "- tested image ID: $TESTED_IMAGE_ID"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Log out of the registry
+        if: ${{ always() }}
+        run: docker logout "https://$REGISTRY" || true
